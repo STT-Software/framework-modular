@@ -1,13 +1,6 @@
 import { Link } from "react-router";
 import { Checkbox } from "@/elements/form/checkbox";
-
-/**
- * Ruta de la vista de términos y condiciones. Está vacía porque esa vista todavía no
- * existe: mientras tanto el enlace se muestra pero no navega. Al crear la vista,
- * basta con poner aquí su ruta (por ejemplo "/super/terms") y se abrirá en otra
- * pestaña para no perder lo que la persona ya escribió en el formulario.
- */
-const TERMS_PATH = "";
+import { LEGAL_PATHS } from "@/modules/legal";
 
 interface TermsCheckboxProps {
   checked: boolean;
@@ -34,15 +27,9 @@ export function TermsCheckbox({ checked, onChange, error }: TermsCheckboxProps) 
           className="cursor-pointer text-[14px] font-normal leading-5 text-[#212121] dark:text-[#ECECEC]"
         >
           Acepto los{" "}
-          {TERMS_PATH ? (
-            <Link to={TERMS_PATH} target="_blank" rel="noopener noreferrer" className={linkClassName}>
-              términos y condiciones
-            </Link>
-          ) : (
-            <a href="#" onClick={(event) => event.preventDefault()} className={linkClassName}>
-              términos y condiciones
-            </a>
-          )}
+          <Link to={LEGAL_PATHS.terms} target="_blank" rel="noopener noreferrer" className={linkClassName}>
+            términos y condiciones
+          </Link>
         </label>
       </div>
       {error && (

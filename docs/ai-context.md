@@ -121,6 +121,11 @@ independientes). **Hoy está construido el acceso del SuperAdmin, su bienvenida 
 El registro pide: usuario, contraseña + confirmación, correo, tipo y número de documento
 (`CC`, `CE`, `PA`, `NIT`) y aceptación de términos.
 
+En `feature/centro-legal`, el módulo web `src/modules/legal` publica Términos, Privacidad y
+Cookies en `/terminos`, `/privacidad` y `/cookies`. El registro y los pies de acceso, workspace
+y negocio enlazan al centro legal. Desde las tres rutas se puede descargar o imprimir una
+copia completa. El flujo de compra de suscripciones de Necto está pendiente.
+
 ### Lo que NO existe (no lo des por hecho)
 
 - **Operación de los seis módulos**: tras entrar, `/business/access` lleva a la configuración (administrador) o a la vista del operador. Existen la configuración base (`business-setup`), **la configuración de Turnos** (filas, reglas, operadores) y **la configuración de Pedidos** (perfil, modalidades, logística, pagos/políticas, SLA y operadores por etapa, junto con la vista de acceso del operador), pero **no** la operación en vivo (emitir ni atender turnos, llamados, pantalla de sala, recepción/tablero/seguimiento de pedidos ni estadísticas). Los demás módulos (reservas, agendamiento, referidos e inventario) siguen sin configuración propia y el backend marca su `settings.status` como `pending`. Existen los guards (`@BusinessAdminOnly`, `@RecentlyVerified`, `@RequiresBusinessModule`, `@OperatesModule`) para que cada módulo futuro proteja sus rutas.
@@ -128,8 +133,6 @@ El registro pide: usuario, contraseña + confirmación, correo, tipo y número d
 - **Pruebas automáticas contra MongoDB y del frontend** del acceso de administradores (sí hay 164 del backend con repositorios en memoria; las sesiones y los índices reales se verificaron a mano).
 - Los seis **módulos funcionales** (reservas, turnos, agendamiento, referidos, inventario, pedidos) como sistemas: solo existen el catálogo y la habilitación por negocio.
 - Los módulos **Turnos, Agendamiento, Reservas y Referidos** no están portados a este repo.
-- La **vista de términos y condiciones** (el enlace del registro no navega: `TERMS_PATH` está vacío
-  en `components/TermsCheckbox.tsx`).
 - **Validación de la sesión contra el servidor**: la puerta de acceso solo mira que haya un token
   guardado y no vencido. No hay todavía rutas protegidas que lo exijan al servidor.
 - **Endpoint de logout**: el JWT no tiene estado; cerrar sesión solo lo borra del navegador.
@@ -637,7 +640,6 @@ Contrato completo en el README del servicio. Rutas del administrador (token de a
 
 **Diferidas a propósito (no las trabajes sin que lo pidan)**
 - Que el SuperAdmin solo exista tras comprar la suscripción de Necto. **Hoy el registro es público.**
-- La vista de términos y condiciones.
 - Cualquier módulo de negocio (Turnos, Agendamiento, Reservas, Referidos).
 
 **Abiertas / sin responder**

@@ -2,6 +2,7 @@ import type { AppModule } from "@/app/module";
 import { businessAccessModule } from "@/modules/business-access";
 import { businessDashboardModule } from "@/modules/business-dashboard";
 import { businessSetupModule } from "@/modules/business-setup";
+import { legalModule } from "@/modules/legal";
 import { onboardingModule } from "@/modules/onboarding";
 import { ordersConfigModule } from "@/modules/orders-config/public";
 import { superAdminAuthModule } from "@/modules/super-admin-auth";
@@ -18,4 +19,5 @@ export const modules: AppModule[] = [
   businessDashboardModule,
   turnosModule,
   ordersConfigModule,
+  legalModule,
 ];

@@ -2,6 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BaseAppShell } from "@/shell";
 import { PageMeta } from "@/shell/meta";
+import { LegalCenterLink } from "@/modules/legal";
 import { WorkspaceSupportWidget } from "@/modules/workspace";
 import { toastStore } from "../stores/toast.store";
 import "../styles/business-app.css";
@@ -100,6 +101,7 @@ export const BusinessAppShell = observer((props: BusinessAppShellProps) => {
           </main>
           <footer className="nd-footer">
             <span>© 2026 Necto · Conecta. Comparte. Crece.</span>
+            <LegalCenterLink />
             <span>
               <i />
               {props.dataStatus ?? (props.live === undefined ? "Datos reales de tu negocio" : props.live ? "En vivo" : "Se actualiza al recargar")}

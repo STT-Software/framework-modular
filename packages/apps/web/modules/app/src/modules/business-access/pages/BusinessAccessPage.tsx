@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { Skeleton, SkeletonGroup } from "@/components/skeleton";
+import { LegalCenterLink } from "@/modules/legal";
 import { PageMeta } from "@/shell/meta";
 import { ThemeIconButton } from "@/shell";
 import { BrandPanel } from "../components/BrandPanel";
@@ -83,6 +84,7 @@ const BusinessAccessPage = observer(() => {
         </main>
         <footer className="na-auth-footer">
           <span>© 2026 Necto</span>
+          <LegalCenterLink />
         </footer>
       </div>
       <BrandPanel view={view} />

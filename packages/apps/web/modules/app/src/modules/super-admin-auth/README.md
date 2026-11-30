@@ -90,9 +90,9 @@ forma de entrar.
 
 - **Confirmar contraseña:** solo se valida en el navegador (debe coincidir); no se envía al servicio.
 - **Documento de identidad:** un selector con el tipo (por defecto cédula de ciudadanía) y el campo del número. Los dos se envían al servicio.
-- **Términos y condiciones:** la casilla es obligatoria y se envía como `acceptTerms`. El enlace
-  "términos y condiciones" todavía no navega porque esa vista no existe: al crearla, hay que poner
-  su ruta en `TERMS_PATH` (`components/TermsCheckbox.tsx`) y se abrirá en una pestaña nueva.
+- **Términos y condiciones.** La casilla es obligatoria y se envía como `acceptTerms`. El enlace
+  abre `/terminos` en otra pestaña para conservar el formulario. El pie enlaza al mismo centro
+  legal, donde también se consultan Privacidad y Cookies y se descarga el PDF de los tres documentos.
 
 ## Comportamiento a tener en cuenta
 

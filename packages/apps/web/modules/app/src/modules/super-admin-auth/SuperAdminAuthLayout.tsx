@@ -1,6 +1,7 @@
 import "./styles/auth-layout.css";
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
+import { LegalCenterLink } from "@/modules/legal";
 import { AuthThemeToggle } from "./components/AuthThemeToggle";
 import { DecorativeCircles } from "./components/DecorativeCircles";
 import InteractiveDotGrid from "@/brand/InteractiveDotGrid";
@@ -69,6 +70,7 @@ export default function SuperAdminAuthLayout() {
 
         <footer className="sa-footer text-[12px] font-light text-[#212121]/70 dark:text-[#ECECEC]/70">
           © {new Date().getFullYear()} Necto
+          <LegalCenterLink />
         </footer>
       </section>
 

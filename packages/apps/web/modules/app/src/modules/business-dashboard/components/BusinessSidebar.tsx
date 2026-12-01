@@ -250,6 +250,23 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
   ];
   const all = [...leadingLinks, ...items];
 
+  if (!isExpanded && navTitle === "AGENDAMIENTO") {
+    return (
+      <nav className="flex flex-col gap-2 items-center py-2" aria-label="Menú rápido de Agendamiento">
+        {[...all, ...accountItems].map(item => (
+          <Link key={item.to} to={item.to} title={item.label} aria-label={item.label} aria-current={item.current ? "page" : undefined}
+            className={`grid size-10 place-items-center rounded-full transition-colors ${item.current ? "bg-brand-50 text-brand-500 dark:bg-brand-500/15" : "text-gray-500 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"}`}>
+            <NavIcon name={item.icon} className="size-5" />
+          </Link>
+        ))}
+        <button type="button" title="Cerrar sesión" aria-label="Cerrar sesión" onClick={onSignOut}
+          className="grid size-10 place-items-center rounded-full text-error-700 hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10">
+          <ArrowRightIcon className="size-5" />
+        </button>
+      </nav>
+    );
+  }
+
   // En modo contraído (rail)
   if (!isExpanded) {
     const isPedidosActive = pathname.includes("/pedidos") || navTitle === "PEDIDOS";

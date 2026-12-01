@@ -20,7 +20,7 @@ import { WorkspaceSupportDropdown, WorkspaceSupportWidget } from "@/modules/work
 import { ModulesView } from "../components/ModulesView";
 import { SavedDialog } from "../components/SavedDialog";
 import { STEP_TITLES, Wizard } from "../components/Wizard";
-import { hasModuleConfiguration, hasModuleOperation, isConfigurableModule, moduleConfigurationPath } from "../moduleNavigation";
+import { hasModuleConfiguration, isConfigurableModule, moduleConfigurationPath, operationPath } from "../moduleNavigation";
 import { businessSetupStore } from "../stores/businessSetup.store";
 import { SETUP_STEPS, type SetupStep } from "../types";
 import { Skeleton, SkeletonGroup } from "@/components/skeleton";
@@ -28,7 +28,6 @@ import { Skeleton, SkeletonGroup } from "@/components/skeleton";
 type View = SetupStep | "modules";
 const isStep = (value: string | undefined): value is SetupStep => SETUP_STEPS.includes(value as SetupStep);
 const pathOf = (businessId: string, view: View) => `/business/setup/${businessId}${view === "modules" ? "" : `/${view}`}`;
-const operationPath = (businessId: string, moduleId: string) => `/business/app/${businessId}/${moduleId}/dashboard`;
 
 /**
  * La configuración inicial de un negocio, para su administrador (la sesión es la de `business-access`):
@@ -147,15 +146,15 @@ const BusinessSetupPage = observer(() => {
             section: "workspace" as const,
           },
           ...state.modules
-            .filter((m) => hasModuleOperation(m.id))
+            .filter(hasModuleConfiguration)
             .map((m) => ({
               id: `module-${m.id}`,
               name: m.name,
               path:
                 m.settings.status === "ready"
                   ? operationPath(businessId, m.id)
-                  : `/business/${m.id}/${businessId}/profile`,
-              icon: (m.id === "pedidos" ? "pedidos" : "turnos") as "pedidos" | "turnos",
+                  : moduleConfigurationPath(businessId, m.id, false),
+              icon: m.id,
               readyDot: m.settings.status === "ready",
               section: "workspace" as const,
             })),
@@ -223,9 +222,9 @@ const BusinessSetupPage = observer(() => {
                           : "Configuración pendiente",
                       onSelect: () =>
                         navigate(
-                          m.settings.status === "ready" && hasModuleOperation(m.id)
+                          m.settings.status === "ready"
                             ? operationPath(businessId, m.id)
-                            : moduleConfigurationPath(businessId, m.id, m.settings.status === "ready"),
+                            : moduleConfigurationPath(businessId, m.id, false),
                         ),
                     })),
                 ]

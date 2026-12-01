@@ -1,12 +1,12 @@
-import { agendamientoSetupPath } from "@/modules/agendamiento/public";
+import { agendamientoOperationPath, agendamientoSetupPath } from "@/modules/agendamiento/public";
 
 type ConfigurableId = "turnos" | "pedidos" | "agendamiento";
 
-export const hasModuleOperation = (id: string): id is "turnos" | "pedidos" =>
-  id === "turnos" || id === "pedidos";
-
 export const isConfigurableModule = (id: string): id is ConfigurableId =>
-  hasModuleOperation(id) || id === "agendamiento";
+  id === "turnos" || id === "pedidos" || id === "agendamiento";
+
+export const operationPath = (businessId: string, moduleId: string) =>
+  moduleId === "agendamiento" ? agendamientoOperationPath(businessId) : `/business/app/${businessId}/${moduleId}/dashboard`;
 
 export const hasModuleConfiguration = <T extends { id: string }>(module: T): module is T & { id: ConfigurableId } =>
   isConfigurableModule(module.id);

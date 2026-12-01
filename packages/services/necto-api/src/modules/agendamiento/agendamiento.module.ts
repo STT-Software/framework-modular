@@ -5,6 +5,11 @@ import { TimeModule } from '../../platform/time/time.module';
 import { BusinessAccessModule } from '../business-access/public';
 import { BusinessSetupModule } from '../business-setup/public';
 import { BusinessesModule } from '../businesses/public';
+import { AgendamientoOperationController } from './api/operation.controller';
+import { AgendamientoOperationService } from './application/operation.service';
+import { AgendamientoOperatorAccessSource } from './application/operator-access.source';
+import { AppointmentRepository } from './domain/appointment.repository';
+import { AppointmentRecord, AppointmentSchema, MongoAppointmentRepository } from './infrastructure/mongo-appointment.repository';
 import { AgendamientoController } from './api/configuration.controller';
 import { AgendamientoConfigurationService } from './application/configuration.service';
 import { AgendamientoRepository } from './domain/configuration.repository';
@@ -15,12 +20,18 @@ import {
 @Module({
   imports: [
     SecurityModule, TimeModule, BusinessAccessModule, BusinessesModule, BusinessSetupModule,
-    MongooseModule.forFeature([{ name: AgendamientoConfigurationRecord.name, schema: AgendamientoConfigurationSchema }]),
+    MongooseModule.forFeature([
+      { name: AgendamientoConfigurationRecord.name, schema: AgendamientoConfigurationSchema },
+      { name: AppointmentRecord.name, schema: AppointmentSchema },
+    ]),
   ],
-  controllers: [AgendamientoController],
+  controllers: [AgendamientoController, AgendamientoOperationController],
   providers: [
     { provide: AgendamientoRepository, useClass: MongoAgendamientoRepository },
+    { provide: AppointmentRepository, useClass: MongoAppointmentRepository },
     AgendamientoConfigurationService,
+    AgendamientoOperationService,
+    AgendamientoOperatorAccessSource,
   ],
 })
 export class AgendamientoModule {}

@@ -241,18 +241,24 @@ export function QueueArt({ code, name, minutes }: {code:string; name:string; min
     </g>
   </>;
 }
-export function TeamArt({ names, total }: { names:string[]; total:number }) {
+export function TeamArt({ names, total, moduleLabel = "PEDIDOS", member = "operator" }: {
+  names: string[];
+  total: number;
+  moduleLabel?: string;
+  member?: "operator" | "professional";
+}) {
+  const [singular, plural] = member === "professional" ? ["profesional", "profesionales"] : ["operador", "operadores"];
   const chips = names.length ? names.slice(0, 2) : ["Administrador"];
   return <>
     <path className="sa-art-link" strokeDasharray="1 4" d="M194 142q36-30 67-34m-66 91q27 9 58 14"/>
     <g className="art-floating-card" transform="rotate(-3 152 174)">
       <rect className="sa-art-card" x="89" y="94" width="120" height="167" rx="18"/>
       <MarkTile x={103} y={109}/>
-      <text className="sa-art-label" x="103" y="159" fontSize="8.5">PEDIDOS</text>
+      <text className="sa-art-label" x="103" y="159" fontSize="8.5">{moduleLabel}</text>
       <text className="sa-art-text" x="103" y="179" fontSize="15">Tu equipo</text>
       <path className="sa-art-rule" d="M103 191h91"/>
       <circle className="sa-art-cyan" cx="111" cy="213" r="4"/>
-      <text key={total} className="sa-art-text art-value-change" x="123" y="217" fontSize="11">{total} {total === 1 ? "operador" : "operadores"}</text>
+      <text key={total} className="sa-art-text art-value-change" x="121" y="217" fontSize="10">{total} {total === 1 ? singular : plural}</text>
       <rect className="sa-art-soft" x="103" y="231" width="78" height="6" rx="3"/>
     </g>
     {chips.map((name,i)=>{
@@ -264,7 +270,7 @@ export function TeamArt({ names, total }: { names:string[]; total:number }) {
         <circle className="sa-art-orange-tint" cx="24" cy="27" r="14"/>
         <text className="sa-art-text" x="24" y="31" fontSize="11" textAnchor="middle">{initials}</text>
         <text className="sa-art-text" x="46" y="25" fontSize="11">{short(name,16)}</text>
-        <text className="sa-art-label" x="46" y="39" fontSize="8.5">{total ? "OPERADOR" : "ADMINISTRADOR"}</text>
+        <text className="sa-art-label" x="46" y="39" fontSize="8.5">{total ? singular.toUpperCase() : "ADMINISTRADOR"}</text>
         </g>
       </g>;
     })}

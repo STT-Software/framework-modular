@@ -1,3 +1,4 @@
+import { ConfigProfileCard } from "@/components/configuration/ConfigProfileCard";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { turnosStore } from "../stores/turnos.store";
@@ -30,25 +31,19 @@ export const ProfilePanel = observer(() => {
     <section className="nt-panel-enter" aria-label="Perfil de Turnos">
       <fieldset className="nt-profile-fieldset">
         <legend className="nt-sr-only">Perfil de atención de Turnos</legend>
-        <div className="nt-profile-grid">
+        <div className="config-profile-grid">
           {state.catalog.profiles.map((profile) => (
-            <label key={profile.id} className="nt-profile-card">
-              <input
-                type="radio"
-                name="nt-profile"
-                value={profile.id}
-                aria-label={profile.name}
-                checked={state.profile.id === profile.id}
-                disabled={store.saving}
-                onChange={() => choose(profile)}
-              />
-              <span className="nt-profile-icon">
-                <Icon paths={PROFILE_ICONS[profile.id]} />
-              </span>
-              <strong>{profile.name}</strong>
-              <p>{profile.description}</p>
-              <i>✓</i>
-            </label>
+            <ConfigProfileCard
+              key={profile.id}
+              name="nt-profile"
+              value={profile.id}
+              title={profile.name}
+              description={profile.description}
+              icon={<Icon paths={PROFILE_ICONS[profile.id]} />}
+              checked={state.profile.id === profile.id}
+              disabled={store.saving}
+              onSelect={() => choose(profile)}
+            />
           ))}
         </div>
       </fieldset>

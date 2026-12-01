@@ -5,7 +5,7 @@ import { DomainError } from '../../../platform/errors/domain-error';
 import { AdministeredBusinessProfiles } from '../../businesses/public';
 import { BusinessScheduleReader, ModuleSetupStatusRegistry, ModuleSetupStatusSource } from '../../business-setup/public';
 import {
-  AGENDAMIENTO_MODULE_ID, ConfigurationConflict, STEPS, initialConfiguration, validateSettings,
+  AGENDAMIENTO_MODULE_ID, ConfigurationConflict, DAYS, STEPS, initialConfiguration, validateSettings,
   type Configuration, type Settings, type SetupStep,
 } from '../domain/configuration';
 import { AgendamientoRepository } from '../domain/configuration.repository';
@@ -47,13 +47,13 @@ export class AgendamientoConfigurationService extends ModuleSetupStatusSource im
 
   async get(email: string, businessId: string) {
     const context = await this.contextOf(email, businessId);
-    const configuration = await this.repository.find(businessId) ?? initialConfiguration(context.business.category);
-    return { ...context, configuration };
+    const configuration = await this.repository.find(businessId) ?? initialConfiguration(context.category);
+    return { business: context.business, suggestedAvailability: context.suggestedAvailability, configuration };
   }
 
   async save(email: string, businessId: string, input: WriteConfiguration, complete = false) {
     const context = await this.contextOf(email, businessId);
-    const previous = await this.repository.find(businessId) ?? initialConfiguration(context.business.category);
+    const previous = await this.repository.find(businessId) ?? initialConfiguration(context.category);
     if (input.revision !== previous.revision) throw new ConfigurationConflict();
     const settings: Settings = {
       profile: input.profile,
@@ -77,16 +77,17 @@ export class AgendamientoConfigurationService extends ModuleSetupStatusSource im
       readyAt: complete ? savedCompletion ?? this.clock.now() : savedCompletion,
     };
     await this.repository.save(businessId, input.revision, configuration);
-    return { ...context, configuration };
+    return { business: context.business, suggestedAvailability: context.suggestedAvailability, configuration };
   }
 
   private async contextOf(email: string, id: string) {
     const business = await this.businesses.find(email, id);
     if (!business || !business.modules.includes(AGENDAMIENTO_MODULE_ID)) throw new BusinessUnavailable();
-    const { name, category, categoryOther, phone, supportEmail, address, timezone } = business;
-    return {
-      business: { id, name, category, categoryOther, phone, supportEmail, address, timezone },
-      schedule: await this.schedules.forModule(id, AGENDAMIENTO_MODULE_ID, timezone),
-    };
+    const { name, category, timezone } = business;
+    const { days } = await this.schedules.forModule(id, AGENDAMIENTO_MODULE_ID, timezone);
+    const suggestedAvailability = DAYS
+      .filter(day => days[day].open)
+      .map(day => ({ day, ranges: days[day].ranges }));
+    return { business: { id, name }, category, suggestedAvailability };
   }
 }

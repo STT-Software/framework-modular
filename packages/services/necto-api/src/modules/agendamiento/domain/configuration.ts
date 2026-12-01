@@ -1,7 +1,7 @@
 import { DomainError } from '../../../platform/errors/domain-error';
 
 export const AGENDAMIENTO_MODULE_ID = 'agendamiento';
-export const STEPS = ['business', 'schedule', 'profile', 'professionals', 'rules', 'operators', 'review'] as const;
+export const STEPS = ['profile', 'professionals', 'rules', 'operators', 'review'] as const;
 export const PROFILES = ['health', 'beauty', 'services', 'education', 'custom'] as const;
 export const MODALITIES = ['in_person', 'virtual'] as const;
 export const DURATIONS = [30, 45, 60, 90] as const;
@@ -73,7 +73,7 @@ export function initialConfiguration(category: string): Configuration {
   return {
     profile, professionals: [], operators: [],
     rules: { durationMinutes: 30, modality: 'in_person', reminderHours: 24, allowCancelByWhatsApp: true, allowRescheduleByWhatsApp: true },
-    currentStep: 'business', visitedSteps: [], revision: 0, readyAt: null,
+    currentStep: STEPS[0], visitedSteps: [], revision: 0, readyAt: null,
   };
 }
 

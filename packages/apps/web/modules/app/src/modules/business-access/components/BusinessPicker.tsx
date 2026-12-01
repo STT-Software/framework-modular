@@ -1,3 +1,4 @@
+import { CalenderIcon } from "@/icons";
 import { observer } from "mobx-react-lite";
 import { useId, useMemo, useState } from "react";
 import { categoryLabel, type CategoryId } from "@/modules/businesses";
@@ -233,13 +234,15 @@ export const BusinessPicker = observer(() => {
                   >
                     {group.operatorAccesses.map((access) => {
                       const isPedidos = access.modules[0] === "pedidos";
+                      const isAgendamiento = access.modules[0] === "agendamiento";
                       const isSelected = selectedKey === access.key;
                       const isDimmed = selectedKey !== null && !isSelected;
                       const status = isSelected ? choiceStatus : "idle";
 
-                      const roleBadge = isPedidos ? "Operador · Pedidos" : "Operador · Turnos";
-                      const title = isPedidos ? "Gestión de Pedidos" : "Atención y Turnos";
-                      const desc = isPedidos
+                      const moduleName = isAgendamiento ? "Agendamiento" : isPedidos ? "Pedidos" : "Turnos";
+                      const roleBadge = `Operador · ${moduleName}`;
+                      const title = isAgendamiento ? "Agendamiento" : isPedidos ? "Gestión de Pedidos" : "Atención y Turnos";
+                      const desc = isAgendamiento ? "Citas y disponibilidad de tus profesionales asignados." : isPedidos
                         ? "Confirmación, preparación y despacho de pedidos."
                         : "Control de filas, llamado de tickets y atención.";
 
@@ -250,9 +253,7 @@ export const BusinessPicker = observer(() => {
                           className="np-child-card"
                           data-dimmed={isDimmed || undefined}
                           data-status={status}
-                          aria-label={`Entrar a ${group.businessName} como ${
-                            isPedidos ? "operador de Pedidos" : "operador de Turnos"
-                          }`}
+                          aria-label={`Entrar a ${group.businessName} como operador de ${moduleName}`}
                           disabled={store.busy || choiceStatus !== "idle"}
                           onMouseEnter={() => {
                             setInstantFocus(false);
@@ -268,7 +269,7 @@ export const BusinessPicker = observer(() => {
                         >
                           <div className="np-child-top">
                             <span className="np-child-icon" aria-hidden="true">
-                              {isPedidos ? (
+                              {isAgendamiento ? <CalenderIcon /> : isPedidos ? (
                                 <svg viewBox="0 0 24 24">
                                   <path d="M5 7h14l1 14H4L5 7Zm3 0V5a4 4 0 0 1 8 0v2m-8 7 3 3 5-5" />
                                 </svg>
@@ -299,9 +300,7 @@ export const BusinessPicker = observer(() => {
                                 ? "Ingresando…"
                                 : status === "success"
                                   ? "Listo"
-                                  : isPedidos
-                                    ? "Operar Pedidos"
-                                    : "Operar Turnos"}
+                                  : `Operar ${moduleName}`}
                             </span>
 
                             <span className="np-child-arrow" aria-hidden="true">

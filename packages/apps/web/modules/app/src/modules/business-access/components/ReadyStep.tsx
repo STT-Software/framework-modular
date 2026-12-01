@@ -32,25 +32,27 @@ export const ReadyStep = observer(() => {
 
   const isOperator = access?.role === "operator";
   const operatorModule = isOperator ? access?.modules[0] : undefined;
-  const isPedidosOperator = isOperator && operatorModule === "pedidos";
+  const operatorModuleName = operatorModule === "agendamiento" ? "Agendamiento" : operatorModule === "pedidos" ? "Pedidos" : "Turnos";
   const name = isOperator
     ? access?.businessName
     : business?.name ?? access?.businessName ?? "tu negocio";
   // El administrador entra a su dashboard (que lo manda a la configuración si falta algo); el operador, directo a la primera vista
   // de su módulo que tiene permitida, sin pasar por el dashboard general.
   const target = isOperator
-    ? isPedidosOperator
-      ? `/business/app/${access?.businessId}/pedidos/dashboard`
-      : `/business/app/${access?.businessId}/turnos/${TURNOS_SECTION_OF_VIEW[access?.firstView ?? ""] ?? "dashboard"}`
+    ? operatorModule === "agendamiento"
+      ? `/business/operator/${access?.businessId}/agendamiento/${access?.firstView ?? "home"}`
+      : operatorModule === "pedidos"
+        ? `/business/app/${access?.businessId}/pedidos/dashboard`
+        : `/business/app/${access?.businessId}/turnos/${TURNOS_SECTION_OF_VIEW[access?.firstView ?? ""] ?? "dashboard"}`
     : `/business/app/${access?.businessId}`;
 
   const stageMessages = [
     "Verificando credenciales de acceso…",
     isOperator
-      ? `Cargando acceso de ${isPedidosOperator ? "Pedidos" : "Turnos"} en ${name}…`
+      ? `Cargando acceso de ${operatorModuleName} en ${name}…`
       : `Cargando configuración de ${name}…`,
     isOperator
-      ? `Sincronizando módulo de Operador (${isPedidosOperator ? "Pedidos" : "Turnos"})…`
+      ? `Sincronizando módulo de Operador (${operatorModuleName})…`
       : "Sincronizando módulos de Administrador…",
     "¡Todo listo! Ingresando a tu espacio…",
   ];
@@ -143,11 +145,7 @@ export const ReadyStep = observer(() => {
         </div>
         <div className="na-dispatch-meta">
           <span className="na-dispatch-role">
-            {isOperator
-              ? isPedidosOperator
-                ? "Perfil: Operador de Pedidos"
-                : "Perfil: Operador de Turnos"
-              : "Perfil: Administrador"}
+            {isOperator ? `Perfil: Operador de ${operatorModuleName}` : "Perfil: Administrador"}
           </span>
           <span className="na-dispatch-pct">{Math.round(progress)}%</span>
         </div>

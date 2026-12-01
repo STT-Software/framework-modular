@@ -180,40 +180,6 @@
   padding: 0 26px 0 0;
 }
 
-.oc-signout-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid var(--oc-border);
-  border-radius: 9px;
-  background: var(--oc-card);
-  color: var(--oc-muted);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all .15s;
-}
-
-.oc-signout-btn:hover {
-  color: #d92d20;
-  border-color: #fda29b;
-  background: #fef3f2;
-}
-
-.dark .oc-signout-btn:hover {
-  color: #f97066;
-  border-color: #55160c;
-  background: #3b1008;
-}
-
-.oc-signout-btn svg {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
 .oc-icon-button {
   display: inline-flex;
   align-items: center;
@@ -360,10 +326,6 @@
   background: var(--oc-danger-soft);
   color: var(--oc-danger);
   border-color: var(--oc-danger-border);
-}
-
-.oc-nav-short {
-  display: none;
 }
 
 .oc-sidebar-note {
@@ -1639,11 +1601,6 @@
     display: none;
   }
 
-  .oc-nav-short {
-    display: block;
-    font-size: 11px;
-    line-height: 1.4;
-  }
 }
 
 /* ── Pedidos Workspace & Operator Dashboard (oc-dash-*) ── */

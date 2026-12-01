@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { BrandCardDecor } from "@/components/configuration/BrandBackdrop";
+import { ConfigSignOutButton, ConfigStepNav } from "@/components/configuration/ConfigWizardControls";
 import { ConfigBusinessSwitcher } from "@/components/configuration/ConfigBusinessSwitcher";
 import { RoleShieldBadge } from "@/components/configuration/RoleShieldBadge";
 import { Button } from "@/elements/ui/button";
@@ -13,8 +14,10 @@ import { ThemeIconButton } from "@/shell";
 import { PageMeta } from "@/shell/meta";
 import "@/css/business-configuration.css";
 import "./setup.css";
+import { agendamientoOperationPath } from "./public";
 import { agendamientoApi } from "./api";
-import { BusinessPanel, ProfilePanel, ReviewPanel, RulesPanel, SchedulePanel, SetupGuide } from "./components/SetupPanels";
+import { ProfilePanel, RulesPanel, SetupGuide } from "./components/SetupPanels";
+import { ReviewPanel } from "./components/ReviewPanel";
 import { OperatorsPanel, ProfessionalsPanel } from "./components/TeamPanels";
 import { STEPS, settingsOf, type Settings, type SetupState, type Step } from "./configuration";
 
@@ -103,7 +106,7 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
               <p role="alert">{loadError}</p>
               <div className="ag-actions">
                 <Link className="ag-back" to={directory}>Volver a módulos</Link>
-                <Button onClick={reload}>Reintentar</Button>
+                <Button className="ag-primary" onClick={reload}>Reintentar</Button>
               </div>
             </>
           ) : <p role="status">Cargando configuración de Agendamiento…</p>}
@@ -113,8 +116,11 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
   }
 
   const { state, draft } = snapshot;
-  const { configuration, business, schedule } = state;
-  if (!step) return <Navigate to={`${root}/${configuration.currentStep}`} replace />;
+  const { configuration, business, suggestedAvailability } = state;
+  if (!step) {
+    const savedStep = STEPS.find(({ id }) => id === configuration.currentStep) ?? STEPS[0];
+    return <Navigate to={`${root}/${savedStep.id}`} replace />;
+  }
 
   const update = (change: (settings: Settings) => Partial<Settings>) => {
     setSnapshot((current) => current && { ...current, draft: { ...current.draft, ...change(current.draft) } });
@@ -183,21 +189,25 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
           leave(directory);
         }}><NectoLogo width={161} height={23} /></Link>
         <div className="ag-header-context">
-          <span className="ag-header-role"><RoleShieldBadge role="Administrador" /></span>
+          <RoleShieldBadge role="Administrador" />
           <span className="ag-module-label"><CalenderIcon aria-hidden="true" />Agendamiento</span>
           <ConfigBusinessSwitcher
+            className="ag-business-switcher"
             currentBusinessId={businessId}
             currentBusinessName={business.name}
             subtitle="Módulo de Agendamiento"
             businesses={businesses}
-            quickLinks={[{ id: "modules", label: "Panel de módulos", description: "Volver a los módulos de mi negocio", onSelect: () => leave(directory) }]}
+            quickLinks={[
+              { id: "modules", label: "Panel de módulos", description: "Volver a los módulos de mi negocio", onSelect: () => leave(directory) },
+              ...(configuration.readyAt ? [{ id: "agenda", label: "Abrir Agendamiento", onSelect: () => leave(agendamientoOperationPath(businessId)) }] : []),
+            ]}
             onSelect={(id) => leave(`/business/agendamiento/${id}`)}
             onSwitchSpace={() => leave("/business/access")}
             disabled={blocked || editing}
           />
           <ThemeIconButton className="config-icon-button" />
           <WorkspaceSupportDropdown triggerClassName="config-icon-button" />
-          <Button className="ag-signout" variant="outline" size="sm" disabled={busy || editing} onClick={() => void signOut()}>Cerrar sesión</Button>
+          <ConfigSignOutButton disabled={busy || editing} onClick={() => void signOut()} />
         </div>
       </header>
       <main className="ag-layout">
@@ -207,61 +217,59 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
           </button>
           <div className="ag-sidebar-title">
             <span className="ag-module-symbol"><CalenderIcon aria-hidden="true" /></span>
-            <div><strong>Agendamiento</strong><p>{business.name}</p></div>
+            <strong>Agendamiento</strong>
           </div>
-          <nav className="ag-steps" ref={stepNav} aria-label="Pasos de Agendamiento">
-            {STEPS.map((item, index) => {
-              const active = item.id === step.id;
-              const done = !active && (item.id === "review" ? Boolean(configuration.readyAt) : visited.has(item.id) && (item.id !== "professionals" || draft.professionals.length > 0));
-              return (
-                <button key={item.id} type="button" aria-current={active ? "step" : undefined} disabled={blocked || editing} className={done ? "ag-done" : undefined} onClick={() => go(item.id)}>
-                  <span aria-hidden="true">{done ? "✓" : index + 1}</span>
-                  <span>{item.title}{done && <span className="sr-only">, revisado</span>}</span>
-                </button>
-              );
+          <ConfigStepNav
+            className="ag-steps"
+            label="Pasos de Agendamiento"
+            current={step.id}
+            disabled={blocked || editing}
+            navRef={stepNav}
+            onSelect={go}
+            steps={STEPS.map((item) => {
+              const reviewed = item.id === "review" ? Boolean(configuration.readyAt) : visited.has(item.id);
+              const valid = item.id !== "professionals" || draft.professionals.length > 0;
+              const status = item.id !== step.id && reviewed ? valid ? "complete" : "invalid" : undefined;
+              return { id: item.id, label: item.title, shortLabel: item.short, status };
             })}
-          </nav>
+          />
         </aside>
         <div className="ag-stage">
           <header className="ag-stage-heading">
             <span className="ag-eyebrow">PASO {stepIndex + 1} DE {STEPS.length} · CONFIGURACIÓN DE AGENDAMIENTO</span>
-            <h1 tabIndex={-1} ref={heading}>{step.title}</h1>
+            <h1 tabIndex={-1} ref={heading}>{step.id === "review" ? "Revisar configuración de agendamiento" : step.title}</h1>
             <p>{step.description}</p>
           </header>
           <div className="config-step-workspace">
             <div className="config-form-col">
-              <div className="ag-card">
-                <BrandCardDecor />
-                <fieldset key={step.id} className="ag-content" aria-label={step.title} disabled={blocked}>
-                  {step.id === "business" && <BusinessPanel business={business} />}
-                  {step.id === "schedule" && <SchedulePanel schedule={schedule} timezone={business.timezone} />}
-                  {step.id === "profile" && <ProfilePanel profile={draft.profile} onChange={(profile) => update(() => ({ profile }))} />}
-                  {step.id === "professionals" && <ProfessionalsPanel items={draft.professionals} schedule={schedule} operators={draft.operators} slotMinutes={draft.rules.durationMinutes} onChange={(professionals) => update(() => ({ professionals }))} onEditing={setEditing} disabled={blocked} />}
-                  {step.id === "rules" && <RulesPanel rules={draft.rules} onChange={(change) => update(({ rules }) => ({ rules: { ...rules, ...change } }))} />}
-                  {step.id === "operators" && <OperatorsPanel items={draft.operators} professionals={draft.professionals} onChange={(operators) => update(() => ({ operators }))} onEditing={setEditing} disabled={blocked} />}
-                  {step.id === "review" && <ReviewPanel settings={draft} goTo={go} disabled={blocked} />}
-                </fieldset>
-                {saveError && <div role="alert" className="ag-error">
-                  <p>{saveError.message}</p>
-                  {saveError.conflict && <Button size="sm" variant="outline" onClick={reload}>Recargar datos</Button>}
-                </div>}
-                <footer className="ag-card-footer">
-                  <span>Paso {stepIndex + 1} de {STEPS.length}</span>
-                  <div className="ag-actions">
-                    {previous && <Button variant="outline" disabled={blocked || editing} onClick={() => go(previous.id)}>Atrás</Button>}
-                    <Button
-                      loading={busy}
-                      disabled={blocked || editing || (!next && !draft.professionals.length)}
-                      onClick={() => {
-                        if (next) go(next.id);
-                        else void persist("review", () => navigate(`/business/app/${businessId}`, { replace: true }), true);
-                      }}
-                    >{busy ? "Guardando…" : next ? "Siguiente" : "Guardar configuración de Agendamiento"}</Button>
-                  </div>
-                </footer>
-              </div>
+              <fieldset key={step.id} className="ag-content ag-panel-enter" aria-label={step.title} disabled={blocked}>
+                {step.id === "profile" && <ProfilePanel profile={draft.profile} onChange={(profile) => update(() => ({ profile }))} />}
+                {step.id === "professionals" && <ProfessionalsPanel items={draft.professionals} suggestedAvailability={suggestedAvailability} operators={draft.operators} slotMinutes={draft.rules.durationMinutes} onChange={(professionals) => update(() => ({ professionals }))} onEditing={setEditing} disabled={blocked} />}
+                {step.id === "rules" && <RulesPanel rules={draft.rules} onChange={(change) => update(({ rules }) => ({ rules: { ...rules, ...change } }))} />}
+                {step.id === "operators" && <OperatorsPanel items={draft.operators} professionals={draft.professionals} onChange={(operators) => update(() => ({ operators }))} onEditing={setEditing} disabled={blocked} />}
+                {step.id === "review" && <ReviewPanel settings={draft} goTo={go} disabled={blocked} />}
+              </fieldset>
+              {saveError && <div role="alert" className="ag-error">
+                <p>{saveError.message}</p>
+                {saveError.conflict && <Button size="sm" variant="outline" onClick={reload}>Recargar datos</Button>}
+              </div>}
+              <footer className="ag-card-footer">
+                <span>Paso {stepIndex + 1} de {STEPS.length}</span>
+                <div className="ag-actions">
+                  {previous && <Button variant="outline" disabled={blocked || editing} onClick={() => go(previous.id)}>Atrás</Button>}
+                  <Button
+                    className="ag-primary"
+                    loading={busy}
+                    disabled={blocked || editing || (!next && !draft.professionals.length)}
+                    onClick={() => {
+                      if (next) go(next.id);
+                      else void persist("review", () => navigate(`/business/app/${businessId}`, { replace: true }), true);
+                    }}
+                  >{busy ? "Guardando…" : next ? "Siguiente" : "Guardar configuración de Agendamiento"}</Button>
+                </div>
+              </footer>
             </div>
-            <aside className="config-guide-col"><SetupGuide key={step.id} step={step} state={state} settings={draft} /></aside>
+            <aside className="config-guide-col"><SetupGuide key={step.id} step={step} settings={draft} /></aside>
           </div>
         </div>
       </main>

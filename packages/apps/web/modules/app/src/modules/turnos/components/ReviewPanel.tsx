@@ -1,4 +1,5 @@
 import { observer } from "mobx-react-lite";
+import { ConfigFacts, ConfigStats } from "@/components/configuration/ConfigPanels";
 import { BrandCardDecor } from "@/components/configuration/BrandBackdrop";
 import { categoryLabel, type CategoryId } from "@/modules/businesses";
 import { turnosStore } from "../stores/turnos.store";
@@ -45,14 +46,7 @@ export const ReviewPanel = observer(({ onEdit }: { onEdit: (step: TurnosStep) =>
         </div>
         <span className="nt-badge">Turnos</span>
       </div>
-      <div className="nt-review-stats">
-        {stats.map(([count, label]) => (
-          <div key={label} className="nt-stat">
-            <strong>{count}</strong>
-            <span>{label}</span>
-          </div>
-        ))}
-      </div>
+      <div className="nt-review-stats"><ConfigStats items={stats} /></div>
       <div className="nt-card">
         <BrandCardDecor />
         <div className="nt-review-heading">
@@ -85,14 +79,7 @@ export const ReviewPanel = observer(({ onEdit }: { onEdit: (step: TurnosStep) =>
               Editar reglas
             </button>
           </div>
-          <dl className="nt-summary-list">
-            {summary.map(([key, value]) => (
-              <div key={key}>
-                <dt>{key}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
+          <ConfigFacts items={summary} />
         </div>
         <div className="nt-card">
           <BrandCardDecor />

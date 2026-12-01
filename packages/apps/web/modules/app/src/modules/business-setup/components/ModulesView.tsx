@@ -1,5 +1,5 @@
 import { observer } from "mobx-react-lite";
-import { hasModuleOperation, isConfigurableModule } from "../moduleNavigation";
+import { isConfigurableModule } from "../moduleNavigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/elements/ui/button";
 import { WorkspaceAnnouncementBanner } from "@/components/configuration/WorkspaceAnnouncementBanner";
@@ -290,7 +290,7 @@ export const ModulesView = observer(
                     ? "Ver configuración"
                     : "Configurar"
                   : "Ver datos del negocio";
-                const showOperationLink = ready && hasModuleOperation(mod.id);
+                const showOperationLink = ready && configurable;
 
                 return (
                   <li

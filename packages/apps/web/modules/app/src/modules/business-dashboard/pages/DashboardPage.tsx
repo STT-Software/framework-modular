@@ -1,4 +1,4 @@
-import { agendamientoSetupPath } from "@/modules/agendamiento/public";
+import { agendamientoOperationPath, agendamientoSetupPath } from "@/modules/agendamiento/public";
 import { observer } from "mobx-react-lite";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
@@ -78,7 +78,7 @@ const DashboardPage = observer(() => {
     if (module.id === "turnos") navigate(turnosPath(businessId));
     else if (module.id === "pedidos")
       navigate(`/business/app/${businessId}/pedidos/dashboard`);
-    else if (module.id === "agendamiento") navigate(agendamientoSetupPath(businessId, true));
+    else if (module.id === "agendamiento") navigate(agendamientoOperationPath(businessId));
     else setDetail(module);
   };
   const signOut = async () => {
@@ -139,7 +139,8 @@ const DashboardPage = observer(() => {
         ) : (
           <div className="nd-module-grid">
             {readyModules.map((module) => (
-              <ModuleCard key={module.id} module={module} onOpen={() => open(module)} />
+              <ModuleCard key={module.id} module={module} onOpen={() => open(module)}
+                onConfigure={module.id === "agendamiento" ? () => navigate(agendamientoSetupPath(businessId, true)) : undefined} />
             ))}
           </div>
         )}
@@ -204,12 +205,10 @@ const DashboardPage = observer(() => {
     </BusinessAppShell>
   );
 });
-function ModuleCard({ module, onOpen }: { module: DashboardModuleView; onOpen: () => void }) {
+function ModuleCard({ module, onOpen, onConfigure }: { module: DashboardModuleView; onOpen: () => void; onConfigure?: () => void }) {
   const look = moduleDescriptor(module.id);
   const indicators = module.indicators?.turnos;
-  const label = module.id === "agendamiento"
-    ? "Ver configuración"
-    : module.id === "pedidos" || module.id === "turnos" ? `Abrir ${module.name}` : "Ver detalles";
+  const label = ["pedidos", "turnos", "agendamiento"].includes(module.id) ? `Abrir ${module.name}` : "Ver detalles";
   return (
     <article className="nd-card nd-module-card">
       <div className="nd-module-card-top">
@@ -222,9 +221,10 @@ function ModuleCard({ module, onOpen }: { module: DashboardModuleView; onOpen: (
       <p>{module.description}</p>
       <div className="nd-module-card-footer">
         <small>{indicators ? `${indicators.queues.total} filas · ${indicators.operators.active} operadores` : module.configurable ? "Exclusivo de este negocio" : "Asignado a este negocio"}</small>
-        <button type="button" className="nd-text-button" onClick={onOpen}>
-          {label}
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" className="nd-text-button" onClick={onOpen}>{label}</button>
+          {onConfigure && <button type="button" className="nd-text-button" onClick={onConfigure}>Ver configuración</button>}
+        </div>
       </div>
     </article>
   );

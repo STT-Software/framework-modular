@@ -1,11 +1,11 @@
 .config-guide {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--nt-border, var(--oc-border));
+  border: 1px solid var(--config-divider, #e4e7ec);
   border-radius: 16px;
   overflow: hidden;
   margin: 0;
-  background: var(--nt-card, var(--oc-card));
+  background: var(--config-surface, #fff);
   box-shadow: 0 4px 20px rgba(16, 24, 40, 0.04);
   width: 100%;
 }
@@ -18,18 +18,18 @@
   background-color: #ffffff;
   background-image: radial-gradient(circle, #e4e7ec 1.2px, transparent 1.5px);
   background-size: 20px 20px;
-  border-bottom: 1px solid var(--nt-border, var(--oc-border));
+  border-bottom: 1px solid var(--config-divider, #e4e7ec);
   width: 100%;
 }
 .dark .config-art-stage {
-  background-color: var(--nt-card, #101828) !important;
+  background-color: var(--config-surface, #101828) !important;
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.08) 1.2px, transparent 1.5px) !important;
-  border-bottom-color: var(--nt-border, var(--oc-border)) !important;
+  border-bottom-color: var(--config-divider, #e4e7ec) !important;
 }
 .config-art-stage::before, .config-art-stage::after {
   display: none;
 }
-:is(.nt-root, .oc-root) .config-art-stage > svg {
+:is(.nt-root, .oc-root, .ag-root) .config-art-stage > svg {
   display: block;
   width: 100%;
   height: auto;
@@ -40,7 +40,7 @@
 .config-guide figcaption {
   padding: 24px 22px;
 }
-:is(.nt-root, .oc-root) .config-guide h2 {
+:is(.nt-root, .oc-root, .ag-root) .config-guide h2 {
   font-size: 18px;
   line-height: 1.35;
   letter-spacing: -.02em;
@@ -48,13 +48,13 @@
   margin: 0 0 8px;
   color: var(--necto-blue, #190088);
 }
-.dark :is(.nt-root, .oc-root) .config-guide h2 {
+.dark :is(.nt-root, .oc-root, .ag-root) .config-guide h2 {
   color: #b7adff;
 }
-:is(.nt-root, .oc-root) .config-guide p {
+:is(.nt-root, .oc-root, .ag-root) .config-guide p {
   font-size: 13px;
   line-height: 1.6;
-  color: var(--nt-muted, var(--oc-muted));
+  color: var(--config-muted, #667085);
   overflow-wrap: anywhere;
   margin: 0;
 }

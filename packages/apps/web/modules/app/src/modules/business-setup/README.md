@@ -19,7 +19,8 @@ Desde la pantalla «Ya estás en tu negocio» de `business-access` hay un botón
 3. **Tipo de negocio**: la categoría registrada, para confirmarla. «Otro / Personalizado» exige su descripción. Si el negocio tiene **Turnos**, aquí también se elige su
    **perfil de atención** (lo que sugiere sus primeras filas): el dato **pertenece a Turnos** (lo guarda el servidor allí y es el mismo que edita el primer paso de Turnos), así que
    cambiarlo desde aquí nunca borra ni duplica lo ya configurado en Turnos. Solo se envía si la persona lo cambió.
-4. **Revisión**: resume la base y guarda con «Guardar configuración base». Eso marca **solo la base**; los ajustes de cada módulo siguen pendientes.
+4. **Revisión**: resume la base y guarda con «Guardar configuración base». Tras confirmar el guardado, «Ver mis módulos» vuelve al directorio para elegir cuál configurar.
+- El directorio muestra todos los módulos asignados y permite abrir la operación de Turnos o Pedidos cuando su configuración ya está guardada, aunque queden otros pendientes.
 ## Cómo guarda y recupera
 - **Cada paso se guarda en el servidor al avanzar** (y al volver atrás si tiene cambios válidos). Cerrar sesión no pierde nada: al volver, `GET` devuelve todo y
   la página abre en el paso donde quedó (`Continuar configuración`). Recargar también recupera la sesión por la cookie (`business-access`).

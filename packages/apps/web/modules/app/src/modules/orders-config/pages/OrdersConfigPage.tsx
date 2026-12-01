@@ -92,14 +92,14 @@ export const OrdersConfigPage = observer(() => {
   };
 
   const handleNext = async () => {
-    if (store.saving) return;
+    if (!businessId || store.saving) return;
     if (stepIndex < STEPS.length - 1) {
       await goToStep(STEPS[stepIndex + 1].id);
       return;
     }
     const result = await store.completeSetup();
     if (!result.ok) return;
-    navigate(`/business/app/${businessId}/pedidos/dashboard`);
+    navigate(`/business/app/${businessId}`, { replace: true });
   };
 
   const handlePrev = async () => {
@@ -244,12 +244,14 @@ export const OrdersConfigPage = observer(() => {
                       active: true,
                       onSelect: () => undefined,
                     },
-                    {
-                      id: "operacion",
-                      label: "Operación de Pedidos",
-                      description: "Ir al espacio de trabajo del módulo",
-                      onSelect: () => navigate(`/business/app/${businessId}/pedidos/dashboard`),
-                    },
+                    ...(state.status === "ready"
+                      ? [{
+                          id: "operacion",
+                          label: "Operación de Pedidos",
+                          description: "Ir al espacio de trabajo del módulo",
+                          onSelect: () => navigate(`/business/app/${businessId}/pedidos/dashboard`),
+                        }]
+                      : []),
                   ]
                 : []
             }

@@ -148,6 +148,15 @@ y plazos SIC en Privacidad) con referencias cruzadas en línea y bloque de docum
 entre `/terminos`, `/privacidad` y `/cookies`, y el PDF local duplicado en `.gitignore`. El
 flujo de compra de suscripciones de Necto sigue pendiente.
 
+En `feature/pagina-de-ayuda`, el módulo web `src/modules/help` publica el Centro de ayuda en
+`/ayuda` (con redirección desde `/soporte`) y la página categorizada de preguntas frecuentes en
+`/ayuda/preguntas` y `/ayuda/preguntas/:categorySlug`, siguiendo el sistema visual canónico NECTO
+(`DM Sans` 36/24/16/14/12px, paleta oficial de 6 colores e ilustración original `HelpHeroArt` en
+geometría editorial plana sobre `viewBox="0 0 460 350"` con `SceneArt.tsx`), con búsqueda
+instantánea, canales directos (WhatsApp y correo `soporte@necto.co`), guías interactivas paso a
+paso (Primeros pasos, Pedidos y Turnos), 6 categorías de artículos con barra lateral y enlaces
+desde `WorkspaceSupportDropdown`.
+
 ### Lo que NO existe (no lo des por hecho)
 
 - **Operación de los seis módulos**: tras entrar, `/business/access` lleva a la configuración (administrador) o a la vista del operador. Existen la configuración base (`business-setup`), **la configuración de Turnos** (filas, reglas, operadores) y **la configuración de Pedidos** (perfil, modalidades, logística, pagos/políticas, SLA y operadores por etapa, junto con la vista de acceso del operador), pero **no** la operación en vivo (emitir ni atender turnos, llamados, pantalla de sala, recepción/tablero/seguimiento de pedidos ni estadísticas). Los demás módulos (reservas, agendamiento, referidos e inventario) siguen sin configuración propia y el backend marca su `settings.status` como `pending`. Existen los guards (`@BusinessAdminOnly`, `@RecentlyVerified`, `@RequiresBusinessModule`, `@OperatesModule`) para que cada módulo futuro proteja sus rutas.

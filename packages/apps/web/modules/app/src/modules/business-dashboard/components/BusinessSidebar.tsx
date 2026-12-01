@@ -44,9 +44,11 @@ export interface BusinessSidebarProps {
   items: SidebarItem[];
   /** Un enlace suelto sobre la navegación (en Turnos o Pedidos, vuelve a «Mi negocio»). */
   homeLink?: { to: string; label: string };
+  /** Atajo directo al selector de negocios (`/business/access`). */
+  businessesLink?: { to: string; label: string };
   /** A dónde lleva el logotipo. */
   logoTo: string;
-  /** Enlaces de la sección «Cuenta» (el administrador tiene «Configuración»). */
+  /** Enlaces de la sección inferior (el administrador tiene «Ajustes»). */
   accountItems?: SidebarItem[];
   onSignOut: () => void;
 }
@@ -153,7 +155,7 @@ export const BusinessSidebar = observer((props: BusinessSidebarProps) => (
 ));
 
 const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
-  const { businessId, businessName, businessSubtitle, navTitle, items, homeLink, logoTo, accountItems = [], onSignOut } = props;
+  const { businessId, businessName, businessSubtitle, navTitle, items, homeLink, businessesLink, logoTo, accountItems = [], onSignOut } = props;
   const { isExpanded } = useSidebarContext();
   const { pathname } = useLocation();
 
@@ -242,7 +244,11 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
     return () => document.removeEventListener("pointerdown", handleClickOutside);
   }, [flyoutModulo]);
 
-  const all = homeLink ? [{ to: homeLink.to, label: homeLink.label, icon: "building" as IconName, current: false }, ...items] : items;
+  const leadingLinks: SidebarItem[] = [
+    ...(businessesLink ? [{ to: businessesLink.to, label: businessesLink.label, icon: "building" as IconName, current: pathname === businessesLink.to }] : []),
+    ...(homeLink ? [{ to: homeLink.to, label: homeLink.label, icon: "grid" as IconName, current: false }] : []),
+  ];
+  const all = [...leadingLinks, ...items];
 
   // En modo contraído (rail)
   if (!isExpanded) {
@@ -443,6 +449,24 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
             </span>
           </Link>
 
+          {/* Atajo Negocios en Rail Mode */}
+          {businessesLink && (
+            <Link
+              to={businessesLink.to}
+              title={businessesLink.label}
+              aria-label={businessesLink.label}
+              className={`group flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 ease-out hover:scale-110 active:scale-95 cursor-pointer ${
+                pathname === businessesLink.to
+                  ? "text-brand-500 bg-brand-50 dark:bg-brand-500/15 dark:text-brand-400 scale-105"
+                  : "text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100/70 dark:hover:bg-white/5"
+              }`}
+            >
+              <span className="h-5 w-5 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
+                <NavIcon name="building" className="size-5" />
+              </span>
+            </Link>
+          )}
+
           {/* Módulo Turnos: Botón que abre el flyout submenu de Turnos */}
           {showTurnosModule && (
             <button
@@ -480,29 +504,29 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
               </span>
             </button>
           )}
-
-          {/* Configuración */}
-          {settingsItem && (
-            <Link
-              to={settingsItem.to}
-              title={settingsItem.label}
-              aria-label={settingsItem.label}
-              className={`group flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 ease-out hover:scale-110 active:scale-95 cursor-pointer ${
-                isSettingsActive
-                  ? "text-brand-500 bg-brand-50 dark:bg-brand-500/15 dark:text-brand-400 scale-105"
-                  : "text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100/70 dark:hover:bg-white/5"
-              }`}
-            >
-              <span className="h-5 w-5 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
-                <Cog6ToothIcon className="h-5 w-5" />
-              </span>
-            </Link>
-          )}
         </div>
 
-        {/* Footer: Línea separadora, Ayuda y Cerrar sesión */}
+        {/* Footer: Línea separadora, Ajustes (setup del módulo), Ayuda y Cerrar sesión */}
         <div className="border-t border-gray-200/70 dark:border-white/5 pt-2 pb-1 mt-2">
           <ul className="flex flex-col gap-1.5 items-center">
+            {settingsItem && (
+              <li>
+                <Link
+                  to={settingsItem.to}
+                  title={settingsItem.label}
+                  aria-label={settingsItem.label}
+                  className={`group flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 ease-out hover:scale-110 active:scale-95 cursor-pointer ${
+                    isSettingsActive
+                      ? "text-brand-500 bg-brand-50 dark:bg-brand-500/15 dark:text-brand-400 scale-105"
+                      : "text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100/70 dark:hover:bg-white/5"
+                  }`}
+                >
+                  <span className="h-5 w-5 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
+                    <Cog6ToothIcon className="h-5 w-5" />
+                  </span>
+                </Link>
+              </li>
+            )}
             <li>
               <Link
                 to="/ayuda"
@@ -557,18 +581,6 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
             </ul>
           </div>
         </div>
-        {accountItems.length > 0 ? (
-          <div>
-            <MenuSectionHeader title="Cuenta" collapsible isCollapsed={Boolean(collapsedSections.account)} onToggle={() => toggleSection("account")} />
-            <div className={`transition-all duration-200 ease-in-out overflow-hidden ${collapsedSections.account ? "max-h-0 opacity-0" : "max-h-96 opacity-100"}`}>
-              <ul className="flex flex-col gap-1" onClick={() => uiStore.closeMobileSidebar()}>
-                {accountItems.map((item) => (
-                  <MenuItem key={item.to} icon={<NavIcon name={item.icon} />} name={item.label} path={item.to} isActive={() => Boolean(item.current)} />
-                ))}
-              </ul>
-            </div>
-          </div>
-        ) : null}
       </div>
       <div className="mt-auto pt-6 pb-5">
         <p className="px-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
@@ -576,7 +588,20 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
           <br />
           una buena conexión.
         </p>
-        <div className="mt-4 border-t border-gray-200/70 dark:border-white/5 pt-3">
+        <div className="mt-4 border-t border-gray-200/70 dark:border-white/5 pt-3 flex flex-col gap-1">
+          {accountItems.length > 0 && (
+            <ul className="flex flex-col gap-1" onClick={() => uiStore.closeMobileSidebar()}>
+              {accountItems.map((item) => (
+                <MenuItem
+                  key={item.to}
+                  icon={<NavIcon name={item.icon} />}
+                  name={item.label}
+                  path={item.to}
+                  isActive={() => Boolean(item.current) || pathname.startsWith(item.to)}
+                />
+              ))}
+            </ul>
+          )}
           <button type="button" onClick={onSignOut} className="menu-item group text-error-700 hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10 cursor-pointer">
             <span className="menu-item-icon-size text-error-700 dark:text-error-400">
               <ArrowRightIcon className="h-5 w-5" />

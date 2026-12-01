@@ -93,6 +93,7 @@ const DashboardPage = observer(() => {
         { to: `/business/app/${businessId}`, label: "Resumen", icon: "grid", current: !modulesView },
         { to: `/business/app/${businessId}/modules`, label: "Mis módulos", icon: "grid", current: modulesView },
       ]}
+      businessesLink={{ to: "/business/access", label: "Negocios" }}
       logoTo={`/business/app/${businessId}`}
       person={{ name: personName, email: adminAccessStore.email, roleLabel: "Administrador del negocio", isAdmin: true }}
       crumbs={modulesView ? [{ label: "Mi negocio", href: `/business/app/${businessId}` }, { label: "Mis módulos" }] : [{ label: "Mi negocio" }]}

@@ -31,11 +31,13 @@ export interface BusinessAppShellProps {
   nav: NavItem[];
   /** Un enlace suelto sobre la navegación (en Turnos, el administrador vuelve a «Mi negocio»). */
   homeLink?: { to: string; label: string };
+  /** Atajo directo al selector de negocios (`/business/access`). */
+  businessesLink?: { to: string; label: string };
   logoTo: string;
   person: { name: string; email: string; roleLabel: string; isAdmin: boolean };
   /** Del inicio a la pantalla actual; la última no lleva enlace. */
   crumbs: Array<{ label: string; href?: string }>;
-  /** «Configuración» (solo el administrador) y a dónde lleva. */
+  /** «Ajustes» (solo el administrador) y a dónde lleva (setup del módulo o negocio). */
   settingsTo?: string;
   /** Lo reciente que se ve en la campana. */
   activity?: ActivityItem[];
@@ -65,7 +67,7 @@ export const BusinessAppShell = observer((props: BusinessAppShellProps) => {
     root.classList.add("nd-motion");
   }, [documentTitle]);
   useEffect(() => () => toastStore.clear(), []);
-  const accountItems: SidebarItem[] = props.settingsTo ? [{ to: props.settingsTo, label: "Configuración", icon: "settings" }] : [];
+  const accountItems: SidebarItem[] = props.settingsTo ? [{ to: props.settingsTo, label: "Ajustes", icon: "settings" }] : [];
   return (
     <>
       <PageMeta title={`Necto · ${documentTitle}`} description="Tu negocio en Necto." />
@@ -78,6 +80,7 @@ export const BusinessAppShell = observer((props: BusinessAppShellProps) => {
             navTitle={props.navTitle}
             items={props.nav}
             homeLink={props.homeLink}
+            businessesLink={props.businessesLink}
             logoTo={props.logoTo}
             accountItems={accountItems}
             onSignOut={props.onSignOut}
@@ -91,7 +94,11 @@ export const BusinessAppShell = observer((props: BusinessAppShellProps) => {
             hasActivity={(props.activity?.length ?? 0) > 0}
             onOpenActivity={() => setActivityOpen(true)}
             onSignOut={props.onSignOut}
-            accountLinks={[...(props.homeLink ? [{ to: props.homeLink.to, label: props.homeLink.label }] : []), ...accountItems.map((item) => ({ to: item.to, label: item.label }))]}
+            accountLinks={[
+              ...(props.businessesLink ? [{ to: props.businessesLink.to, label: props.businessesLink.label }] : []),
+              ...(props.homeLink ? [{ to: props.homeLink.to, label: props.homeLink.label }] : []),
+              ...accountItems.map((item) => ({ to: item.to, label: item.label })),
+            ]}
           />
         }
       >

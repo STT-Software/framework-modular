@@ -50,9 +50,11 @@ const PedidosOperationPage = observer(() => {
   return (
     <BusinessAppShell businessId={businessId} businessName={view.business.name} businessSubtitle="Módulo de Pedidos" navTitle="PEDIDOS"
       nav={nav}
+      businessesLink={{ to: "/business/access", label: "Negocios" }}
       logoTo={base + "/dashboard"}
       person={{ name: view.operator.name, email: view.operator.email, roleLabel: store.isAdmin ? "Administrador del negocio" : "Operador · Pedidos", isAdmin: store.isAdmin }}
       crumbs={[{ label: "Pedidos", href: base + "/dashboard" }, { label: title }]}
+      settingsTo={store.isAdmin ? `/business/pedidos/${businessId}/profile` : undefined}
       onSignOut={() => void signOut()} documentTitle={title}>
       {!selected ? (
         <OperationDashboard view={view} operatorCount={store.operatorCount} operators={store.operators} isAdmin={store.isAdmin}

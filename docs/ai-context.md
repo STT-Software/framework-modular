@@ -124,7 +124,22 @@ El registro pide: usuario, contraseña + confirmación, correo, tipo y número d
 En `feature/centro-legal`, el módulo web `src/modules/legal` publica Términos, Privacidad y
 Cookies en `/terminos`, `/privacidad` y `/cookies`. El registro y los pies de acceso, workspace
 y negocio enlazan al centro legal. Desde las tres rutas se puede descargar o imprimir una
-copia completa. El flujo de compra de suscripciones de Necto está pendiente.
+copia completa. En `feature/integracion-terminos` se añadieron sobre esa misma fuente única
+(`legalDocuments.ts`) el modal de lectura y aceptación de Términos en el registro
+(`TermsAcceptanceModal`, sin botón de descarga de PDF, que muestra el botón **Aceptar** al
+llegar al final del scroll y activa automáticamente el switch `LegalSwitch` en `TermsCheckbox`),
+el aviso y configurador global de cookies en una barra horizontal full-width anclada al pie con
+backdrop blur, 3 pestañas en línea (Política de cookies / Qué guardamos / Acerca de las cookies)
+y switches modernos `LegalSwitch` (`CookieConsentBanner`, `cookieConsentStore` montado en
+`App.tsx` y botón «Configurar cookies» en `/cookies`; temporalmente con
+`COOKIE_CONSENT_ALWAYS_SHOW_ON_LOAD = true` para pruebas), el rediseño accesible de alto contraste
+de `/terminos`, `/privacidad` y `/cookies` (ancho hasta `1440px`, escala `DM Sans 36/24/16/14/12px`,
+paleta oficial de 6 colores, drawer lateral de accesibilidad **WCAG 2.1** `LegalAccessibilityWidget`
+con lectura en voz alta en español, escala proporcional `100%–200%` (`A−/A+`), modos de color
+Estándar/Sepia/Alto contraste AAA, guía de lectura bajo el cursor, espaciado amplio WCAG 1.4.12,
+fuente clara para dislexia y resaltado de enlaces, e ilustraciones `LegalHeroArt` en geometría
+editorial plana `SceneArt` `460×350`) y el PDF local duplicado en `.gitignore`. El flujo de compra
+de suscripciones de Necto sigue pendiente.
 
 ### Lo que NO existe (no lo des por hecho)
 

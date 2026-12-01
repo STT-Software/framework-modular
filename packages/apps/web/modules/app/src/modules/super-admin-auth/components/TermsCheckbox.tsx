@@ -1,6 +1,5 @@
-import { Link } from "react-router";
-import { Checkbox } from "@/elements/form/checkbox";
-import { LEGAL_PATHS } from "@/modules/legal";
+import { useState } from "react";
+import { LegalSwitch, TermsAcceptanceModal } from "@/modules/legal";
 
 interface TermsCheckboxProps {
   checked: boolean;
@@ -8,35 +7,69 @@ interface TermsCheckboxProps {
   error?: string | null;
 }
 
-const linkClassName = "font-bold text-[#190088] hover:underline dark:text-[#97D6DF]";
+const triggerClassName =
+  "inline cursor-pointer border-0 bg-transparent p-0 font-bold text-[#190088] underline-offset-2 hover:underline dark:text-[#97D6DF]";
 
-/** Casilla "Acepto los términos y condiciones", con enlace a la vista de términos. */
+/**
+ * Switch de aceptación de términos en el registro:
+ * - Si aún no están aceptados, activar el switch o pulsar el texto abre el modal para leer y aceptar al final.
+ * - Al aceptar en el modal, el switch se marca automáticamente; si ya está activo, permite desmarcarlo.
+ */
 export function TermsCheckbox({ checked, onChange, error }: TermsCheckboxProps) {
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const handleSwitchChange = (next: boolean) => {
+    if (next) {
+      setModalOpen(true);
+      return;
+    }
+    onChange(false);
+  };
+
+  const handleOpenModal = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setModalOpen(true);
+  };
+
+  const handleAccept = () => {
+    onChange(true);
+    setModalOpen(false);
+  };
+
+  const handleReject = () => {
+    onChange(false);
+    setModalOpen(false);
+  };
+
   return (
     <div>
-      <div className="flex items-start gap-3">
-        <Checkbox
+      <div className="flex items-center gap-3">
+        <LegalSwitch
           id="register-terms"
-          name="acceptTerms"
+          size="sm"
           checked={checked}
-          onChange={onChange}
-          className="checked:bg-[#190088] dark:checked:bg-[#FF3F1A]"
+          onChange={handleSwitchChange}
+          ariaLabel="Acepto los términos y condiciones"
         />
-        <label
-          htmlFor="register-terms"
-          className="cursor-pointer text-[14px] font-normal leading-5 text-[#212121] dark:text-[#ECECEC]"
-        >
+        <span className="text-[14px] font-normal leading-5 text-[#212121] dark:text-[#ECECEC]">
           Acepto los{" "}
-          <Link to={LEGAL_PATHS.terms} target="_blank" rel="noopener noreferrer" className={linkClassName}>
+          <button type="button" className={triggerClassName} onClick={handleOpenModal}>
             términos y condiciones
-          </Link>
-        </label>
+          </button>
+        </span>
       </div>
       {error && (
         <p role="alert" className="mt-1.5 text-xs text-error-500">
           {error}
         </p>
       )}
+      <TermsAcceptanceModal
+        open={modalOpen}
+        onAccept={handleAccept}
+        onReject={handleReject}
+        onClose={() => setModalOpen(false)}
+      />
     </div>
   );
 }

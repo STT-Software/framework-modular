@@ -128,18 +128,25 @@ copia completa. En `feature/integracion-terminos` se añadieron sobre esa misma 
 (`legalDocuments.ts`) el modal de lectura y aceptación de Términos en el registro
 (`TermsAcceptanceModal`, sin botón de descarga de PDF, que muestra el botón **Aceptar** al
 llegar al final del scroll y activa automáticamente el switch `LegalSwitch` en `TermsCheckbox`),
-el aviso y configurador global de cookies en una barra horizontal full-width anclada al pie con
-backdrop blur, 3 pestañas en línea (Política de cookies / Qué guardamos / Acerca de las cookies)
-y switches modernos `LegalSwitch` (`CookieConsentBanner`, `cookieConsentStore` montado en
+el aviso y configurador global de cookies en una barra horizontal serena y limpia de borde a borde
+(`max-width: 1560px`) con blur de fondo, lectura directa en letra grande de alto contraste (`24px`
+título, `16px` texto/switches/botones), foco inicial y ARIA para lectores de pantalla y los 2
+switches `LegalSwitch` tamaño `md` (`CookieConsentBanner`, `cookieConsentStore` montado en
 `App.tsx` y botón «Configurar cookies» en `/cookies`; temporalmente con
-`COOKIE_CONSENT_ALWAYS_SHOW_ON_LOAD = true` para pruebas), el rediseño accesible de alto contraste
-de `/terminos`, `/privacidad` y `/cookies` (ancho hasta `1440px`, escala `DM Sans 36/24/16/14/12px`,
-paleta oficial de 6 colores, drawer lateral de accesibilidad **WCAG 2.1** `LegalAccessibilityWidget`
-con lectura en voz alta en español, escala proporcional `100%–200%` (`A−/A+`), modos de color
-Estándar/Sepia/Alto contraste AAA, guía de lectura bajo el cursor, espaciado amplio WCAG 1.4.12,
-fuente clara para dislexia y resaltado de enlaces, e ilustraciones `LegalHeroArt` en geometría
-editorial plana `SceneArt` `460×350`) y el PDF local duplicado en `.gitignore`. El flujo de compra
-de suscripciones de Necto sigue pendiente.
+`COOKIE_CONSENT_ALWAYS_SHOW_ON_LOAD = true` para pruebas), el rediseño accesible de alto contraste de `/terminos`, `/privacidad` y `/cookies` (columna editorial limpia sin bloques
+pesados, primera sección destacada en tarjeta suave, formas orgánicas NECTO en las esquinas y
+marcas de agua del isotipo N en los márgenes, escala `DM Sans 36/24/16/14/12px`, paleta oficial
+de 6 colores y panel lateral sereno de accesibilidad **WCAG 2.1** (`LegalAccessibilityWidget`,
+abierto desde un botón circular flotante en el centro derecho visible únicamente en las rutas
+legales, con lectura en voz alta en español, escala proporcional `100%–200%` (`A−/A+`), selector
+segmentado de contraste Estándar/Sepia/Alto y lista limpia de una sola columna con `LegalSwitch`
+para guía de lectura bajo el cursor, espaciado amplio WCAG 1.4.12, fuente clara y resaltado de
+enlaces)), el refuerzo de cláusulas esenciales en `legalDocuments.ts` (capacidad y representación,
+propiedad intelectual de Necto, prevención de fraude/colaboración con autoridades, indemnidad y
+relación independiente, terminación voluntaria, ley colombiana y nulidad parcial, más marco Ley 1581
+y plazos SIC en Privacidad) con referencias cruzadas en línea y bloque de documentos relacionados
+entre `/terminos`, `/privacidad` y `/cookies`, y el PDF local duplicado en `.gitignore`. El
+flujo de compra de suscripciones de Necto sigue pendiente.
 
 ### Lo que NO existe (no lo des por hecho)
 

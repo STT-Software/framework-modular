@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { ArtMark } from "@/brand/SceneArt";
 import { legalDocuments, type LegalBlock } from "../documents/legalDocuments";
+import { LEGAL_PATHS, type LegalDocumentId } from "../paths";
 import "../styles/legal-overlays.css";
 
 interface TermsAcceptanceModalProps {
@@ -12,15 +13,46 @@ interface TermsAcceptanceModalProps {
 
 const termsDocument = legalDocuments.find((doc) => doc.id === "terms") ?? legalDocuments[0];
 
+const MODAL_CROSS_REFS: Record<string, LegalDocumentId> = {
+  "política de privacidad": "privacy",
+  "política de cookies": "cookies",
+};
+
+const MODAL_RICH_PATTERN =
+  /([\w.+-]+@[\w.-]+\.[a-z]{2,}|Política de Privacidad|Política de Cookies)/gi;
+
 function ContactText({ text }: { text: string }) {
-  return text.split(/([\w.+-]+@[\w.-]+\.[a-z]{2,})/i).map((part, index) =>
-    index % 2 === 1 ? (
-      <a key={index} href={`mailto:${part}`} className="nl-mailto-link">
-        {part}
-      </a>
-    ) : (
-      part
-    ),
+  return (
+    <>
+      {text.split(MODAL_RICH_PATTERN).map((part, index) => {
+        if (!part) return null;
+
+        if (/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(part)) {
+          return (
+            <a key={index} href={`mailto:${part}`} className="nl-mailto-link">
+              {part}
+            </a>
+          );
+        }
+
+        const targetId = MODAL_CROSS_REFS[part.toLowerCase()];
+        if (targetId) {
+          return (
+            <a
+              key={index}
+              href={LEGAL_PATHS[targetId]}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nl-mailto-link"
+            >
+              {part}
+            </a>
+          );
+        }
+
+        return <Fragment key={index}>{part}</Fragment>;
+      })}
+    </>
   );
 }
 

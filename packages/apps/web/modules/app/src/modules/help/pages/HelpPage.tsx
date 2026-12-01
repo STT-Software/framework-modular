@@ -6,7 +6,7 @@ import { LEGAL_PATHS } from "@/modules/legal";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
 import { PageMeta } from "@/shell/meta";
 import { HelpHeroArt } from "../components/HelpHeroArt";
-import { HelpGuideArt } from "../components/HelpSceneArt";
+import { HelpBackdrop, HelpGuideArt } from "../components/HelpSceneArt";
 import {
   HELP_GUIDES,
   HELP_SUPPORT_EMAIL,
@@ -88,6 +88,8 @@ export default function HelpPage() {
       <a className="help-skip" href="#contenido-ayuda">
         Saltar al contenido
       </a>
+
+      <HelpBackdrop />
 
       {/* Full-Width Minimal Sticky Topbar */}
       <header className="help-topbar">

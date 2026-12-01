@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Link, NavLink, useParams, useSearchParams } from "react-router";
+import { NectoFooter } from "@/brand/NectoFooter";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { LEGAL_PATHS } from "@/modules/legal";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
@@ -423,18 +424,7 @@ export default function HelpFaqsPage() {
         </div>
       </main>
 
-      {/* Quiet Footer */}
-      <footer className="help-footer">
-        <div className="help-container help-footer-inner">
-          <span>© 2026 Necto · Centro de ayuda</span>
-          <div className="help-footer-links">
-            <Link to={HELP_PATH}>Inicio de ayuda</Link>
-            <Link to={LEGAL_PATHS.terms}>Términos</Link>
-            <Link to={LEGAL_PATHS.privacy}>Privacidad</Link>
-            <Link to={LEGAL_PATHS.cookies}>Cookies</Link>
-          </div>
-        </div>
-      </footer>
+      <NectoFooter variant="full" />
     </div>
   );
 }

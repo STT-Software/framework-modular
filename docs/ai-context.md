@@ -157,6 +157,13 @@ con búsqueda instantánea, canales directos (WhatsApp y correo `soporte@necto.c
 interactivas paso a paso con escenas explicativas (Primeros pasos, Pedidos y Turnos), 6 categorías
 de artículos con barra lateral e ilustraciones por tema, y enlaces desde `WorkspaceSupportDropdown`.
 
+En `feature/footer`, el componente compartido `src/brand/NectoFooter.tsx` (`necto-footer.css`)
+unifica el pie de página de Necto con fondo azul profundo NECTO (`#190088`) en modo claro e
+intercalación nocturna (`#0E1428`) en modo oscuro, arte vectorial monolineal propio de marca y dos
+variantes: `variant="full"` en `/terminos`, `/privacidad`, `/cookies`, `/ayuda` y
+`/ayuda/preguntas`, y `variant="compact"` en `WorkspaceLayout`, `BusinessAppShell` y
+`BusinessWorkspaceShell`.
+
 ### Lo que NO existe (no lo des por hecho)
 
 - **Operación de los seis módulos**: tras entrar, `/business/access` lleva a la configuración (administrador) o a la vista del operador. Existen la configuración base (`business-setup`), **la configuración de Turnos** (filas, reglas, operadores) y **la configuración de Pedidos** (perfil, modalidades, logística, pagos/políticas, SLA y operadores por etapa, junto con la vista de acceso del operador), pero **no** la operación en vivo (emitir ni atender turnos, llamados, pantalla de sala, recepción/tablero/seguimiento de pedidos ni estadísticas). Los demás módulos (reservas, agendamiento, referidos e inventario) siguen sin configuración propia y el backend marca su `settings.status` como `pending`. Existen los guards (`@BusinessAdminOnly`, `@RecentlyVerified`, `@RequiresBusinessModule`, `@OperatesModule`) para que cada módulo futuro proteja sus rutas.

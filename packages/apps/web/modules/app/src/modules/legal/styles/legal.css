@@ -381,12 +381,19 @@
 /* --------------------------------------------------------------------------
    2. Calm Single-Column Editorial Sheet (Serene & Effortless to Read)
    -------------------------------------------------------------------------- */
+.legal-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
 .legal-sheet {
   position: relative;
   z-index: 1;
+  flex: 1 0 auto;
   width: min(1040px, calc(100% - 96px));
   margin-inline: auto;
-  padding: clamp(48px, 7vw, 80px) 0 64px;
+  padding: clamp(48px, 7vw, 80px) 0 72px;
 }
 
 .legal-doc-head {

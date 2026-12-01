@@ -5,6 +5,7 @@ import { LEGAL_PATHS } from "@/modules/legal";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
 import { PageMeta } from "@/shell/meta";
 import { HelpHeroArt } from "../components/HelpHeroArt";
+import { HelpGuideArt } from "../components/HelpSceneArt";
 import {
   HELP_GUIDES,
   HELP_SUPPORT_EMAIL,
@@ -48,7 +49,7 @@ export default function HelpPage() {
   const guidesSectionRef = useRef<HTMLElement>(null);
 
   const [query, setQuery] = useState("");
-  const [activeGuideId, setActiveGuideId] = useState<HelpGuideTrack["id"] | null>(null);
+  const [activeGuideId, setActiveGuideId] = useState<HelpGuideTrack["id"] | null>("primeros-pasos");
 
   const activeGuide = useMemo(
     () => HELP_GUIDES.find((guide) => guide.id === activeGuideId) ?? null,
@@ -266,19 +267,24 @@ export default function HelpPage() {
                   </button>
                 </div>
 
-                <ol className="help-guide-steps">
-                  {activeGuide.steps.map((step, index) => (
-                    <li key={step.title}>
-                      <span className="help-step-num" aria-hidden="true">
-                        {index + 1}
-                      </span>
-                      <div>
-                        <h4>{step.title}</h4>
-                        <p>{step.detail}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
+                <div className="help-guide-body">
+                  <ol className="help-guide-steps">
+                    {activeGuide.steps.map((step, index) => (
+                      <li key={step.title}>
+                        <span className="help-step-num" aria-hidden="true">
+                          {index + 1}
+                        </span>
+                        <div>
+                          <h4>{step.title}</h4>
+                          <p>{step.detail}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="help-guide-visual">
+                    <HelpGuideArt guideId={activeGuide.id} />
+                  </div>
+                </div>
               </div>
             )}
           </div>

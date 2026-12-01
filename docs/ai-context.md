@@ -151,11 +151,11 @@ flujo de compra de suscripciones de Necto sigue pendiente.
 En `feature/pagina-de-ayuda`, el módulo web `src/modules/help` publica el Centro de ayuda en
 `/ayuda` (con redirección desde `/soporte`) y la página categorizada de preguntas frecuentes en
 `/ayuda/preguntas` y `/ayuda/preguntas/:categorySlug`, siguiendo el sistema visual canónico NECTO
-(`DM Sans` 36/24/16/14/12px, paleta oficial de 6 colores e ilustración original `HelpHeroArt` en
-geometría editorial plana sobre `viewBox="0 0 460 350"` con `SceneArt.tsx`), con búsqueda
-instantánea, canales directos (WhatsApp y correo `soporte@necto.co`), guías interactivas paso a
-paso (Primeros pasos, Pedidos y Turnos), 6 categorías de artículos con barra lateral y enlaces
-desde `WorkspaceSupportDropdown`.
+(`DM Sans` 36/24/16/14/12px, paleta oficial de 6 colores e ilustraciones originales `HelpHeroArt`
+y `HelpSceneArt` en geometría editorial plana sobre `viewBox="0 0 460 350"` con `SceneArt.tsx`),
+con búsqueda instantánea, canales directos (WhatsApp y correo `soporte@necto.co`), guías
+interactivas paso a paso con escenas explicativas (Primeros pasos, Pedidos y Turnos), 6 categorías
+de artículos con barra lateral e ilustraciones por tema, y enlaces desde `WorkspaceSupportDropdown`.
 
 ### Lo que NO existe (no lo des por hecho)
 

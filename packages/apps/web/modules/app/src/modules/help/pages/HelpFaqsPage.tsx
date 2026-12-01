@@ -4,6 +4,7 @@ import { NectoLogo } from "@/brand/NectoLogo";
 import { LEGAL_PATHS } from "@/modules/legal";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
 import { PageMeta } from "@/shell/meta";
+import { HelpCategoryArt, HelpKnowledgeArt } from "../components/HelpSceneArt";
 import {
   HELP_CATEGORIES,
   HELP_SUPPORT_EMAIL,
@@ -225,38 +226,47 @@ export default function HelpFaqsPage() {
 
       {/* Calm Search Banner */}
       <section className="hkb-banner" data-compact={activeCategory ? "true" : "false"}>
-        <div className="help-container hkb-banner-inner">
-          {!activeCategory && (
-            <>
-              <h1>¿Cómo podemos ayudarte?</h1>
-              <p>Explora las categorías o busca cualquier duda sobre Necto.</p>
-            </>
-          )}
-
-          <div className="help-search hkb-search" role="search">
-            <label className="help-sr-only" htmlFor={searchInputId}>
-              Buscar en preguntas frecuentes
-            </label>
-            <span className="help-search-icon" aria-hidden="true">
-              <SearchIcon />
-            </span>
-            <input
-              id={searchInputId}
-              type="search"
-              value={query}
-              onChange={(event) => handleQueryChange(event.target.value)}
-              placeholder="Busca en nuestro centro de ayuda…"
-            />
-            {trimmedQuery && (
-              <button
-                type="button"
-                className="help-search-clear"
-                onClick={() => handleQueryChange("")}
-              >
-                Limpiar
-              </button>
+        <div className={activeCategory ? "help-container hkb-banner-inner" : "help-container hkb-banner-grid"}>
+          <div className={activeCategory ? "hkb-banner-compact-wrap" : "hkb-banner-copy"}>
+            {!activeCategory && (
+              <>
+                <p className="help-hero-kicker">Preguntas frecuentes</p>
+                <h1>¿Cómo podemos ayudarte?</h1>
+                <p>Explora las categorías o busca cualquier duda sobre Necto.</p>
+              </>
             )}
+
+            <div className="help-search hkb-search" role="search">
+              <label className="help-sr-only" htmlFor={searchInputId}>
+                Buscar en preguntas frecuentes
+              </label>
+              <span className="help-search-icon" aria-hidden="true">
+                <SearchIcon />
+              </span>
+              <input
+                id={searchInputId}
+                type="search"
+                value={query}
+                onChange={(event) => handleQueryChange(event.target.value)}
+                placeholder="Busca en nuestro centro de ayuda…"
+              />
+              {trimmedQuery && (
+                <button
+                  type="button"
+                  className="help-search-clear"
+                  onClick={() => handleQueryChange("")}
+                >
+                  Limpiar
+                </button>
+              )}
+            </div>
           </div>
+
+          {!activeCategory && (
+            <div className="hkb-banner-visual">
+              <HelpKnowledgeArt />
+            </div>
+          )}
         </div>
       </section>
 
@@ -350,6 +360,17 @@ export default function HelpFaqsPage() {
               </aside>
 
               <div className="hkb-detail-content">
+                <header className="hkb-category-hero">
+                  <div className="hkb-category-hero-copy">
+                    <span className="hkb-context-pill">Categoría</span>
+                    <h1>{activeCategory.title}</h1>
+                    <p>{activeCategory.description}</p>
+                  </div>
+                  <div className="hkb-category-hero-visual">
+                    <HelpCategoryArt slug={activeCategory.slug} />
+                  </div>
+                </header>
+
                 {groupedCategoryArticles.map(({ group, items }) => (
                   <section key={group} className="hkb-group">
                     <h2 className="hkb-group-title">{group}</h2>

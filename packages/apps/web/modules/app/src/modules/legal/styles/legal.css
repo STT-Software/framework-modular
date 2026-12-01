@@ -252,8 +252,7 @@
 .legal-a11y-fab {
   position: fixed;
   right: 20px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: calc(50% - 27px);
   z-index: 80;
   width: 54px;
   height: 54px;
@@ -279,13 +278,13 @@
 }
 
 .legal-a11y-fab:hover {
-  transform: translateY(-50%) scale(1.05);
+  transform: scale(1.05);
   background: #280ca3;
   box-shadow: 0 16px 32px -10px rgba(25, 0, 136, 0.48);
 }
 
-.legal-a11y-fab:active {
-  transform: translateY(-50%) scale(0.96);
+button.legal-a11y-fab:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .legal-a11y-fab[data-active="true"] {
@@ -1241,6 +1240,7 @@
 
   .legal-a11y-fab {
     right: 12px;
+    top: calc(50% - 24px);
     width: 48px;
     height: 48px;
   }

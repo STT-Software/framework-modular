@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
-/** Aviso de que la base quedó preparada. Dice con claridad que los ajustes de cada módulo siguen pendientes. */
-export function SavedDialog({ open, hasTurnos, onClose }: { open: boolean; hasTurnos: boolean; onClose: () => void }) {
+/** Confirma el guardado de la base y devuelve al directorio de módulos. */
+export function SavedDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -21,13 +21,9 @@ export function SavedDialog({ open, hasTurnos, onClose }: { open: boolean; hasTu
       <h2 id="no-saved-title">
         La base de tu negocio está lista<span>.</span>
       </h2>
-      <p>
-        {hasTurnos
-          ? "Revisaste los datos, el tipo de negocio y sus horarios. Si Turnos todavía no está preparado, te llevamos a configurarlo; si ya lo está, entras a tu dashboard."
-          : "Revisaste los datos, el tipo de negocio y sus horarios. Los ajustes específicos de cada módulo quedan para la siguiente etapa."}
-      </p>
+      <p>Guardaste los datos, el tipo de negocio y sus horarios. En el panel puedes revisar tus módulos y elegir cuál configurar.</p>
       <button className="no-primary" type="button" onClick={onClose}>
-        Continuar <span aria-hidden="true">→</span>
+        Ver mis módulos <span aria-hidden="true">→</span>
       </button>
     </dialog>
   );

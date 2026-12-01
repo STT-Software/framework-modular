@@ -62,20 +62,19 @@ const DashboardPage = observer(() => {
       </section>
     );
   }
-  // Falta algo por configurar: la persona continúa donde quedó, no entra a un dashboard a medias.
+  // El servidor confirma si la base y todos los módulos configurables están listos.
+  const setupPath = `/business/setup/${businessId}`;
   if (state.entry === "setup") {
-    const next = state.setup.next;
-    const target = next?.step === "module" && next.moduleId === "turnos" ? `/business/turnos/${businessId}/profile` : `/business/setup/${businessId}`;
-    return <Navigate to={target} replace />;
+    return <Navigate to={setupPath} replace />;
   }
   const modulesView = section === "modules";
-  const turnos = state.modules.find((module) => module.id === "turnos");
+  const readyModules = state.modules.filter((module) => module.setup.status === "ready");
+  const turnos = readyModules.find((module) => module.id === "turnos");
   const stats = turnos?.indicators?.turnos ?? null;
   const access = adminAccessStore.accesses.find((item) => item.businessId === businessId && item.role === "admin");
   const personName = access?.personName ?? "Administrador";
-  const readyCount = state.modules.filter((module) => module.setup.status === "ready").length;
   const open = (module: DashboardModuleView) => {
-    if (module.id === "turnos") navigate(module.setup.status === "ready" ? turnosPath(businessId) : `/business/turnos/${businessId}/profile`);
+    if (module.id === "turnos") navigate(turnosPath(businessId));
     else if (module.id === "pedidos")
       navigate(`/business/app/${businessId}/pedidos/dashboard`);
     else setDetail(module);
@@ -96,7 +95,7 @@ const DashboardPage = observer(() => {
       logoTo={`/business/app/${businessId}`}
       person={{ name: personName, email: adminAccessStore.email, roleLabel: "Administrador del negocio", isAdmin: true }}
       crumbs={modulesView ? [{ label: "Mi negocio", href: `/business/app/${businessId}` }, { label: "Mis módulos" }] : [{ label: "Mi negocio" }]}
-      settingsTo={`/business/setup/${businessId}`}
+      settingsTo={setupPath}
       activity={store.activity.map((entry) => ({ text: activityText(entry.type, entry.ticket.code, entry.queue.name, entry.automatic), at: entry.at }))}
       onSignOut={() => void signOut()}
       documentTitle={modulesView ? "Mis módulos" : "Mi negocio"}
@@ -106,7 +105,7 @@ const DashboardPage = observer(() => {
         title={modulesView ? "Tus módulos, en un solo lugar." : `Qué bueno verte, ${personName.split(" ")[0]}.`}
         description={modulesView ? `Abre las herramientas que ya preparaste para ${state.business.name}.` : `Este es el pulso de ${state.business.name}. Conecta con lo que necesita tu negocio hoy.`}
         actions={
-          <button type="button" className="nd-secondary" onClick={() => navigate(`/business/setup/${businessId}`)}>
+          <button type="button" className="nd-secondary" onClick={() => navigate(setupPath)}>
             Ver configuración
           </button>
         }
@@ -115,7 +114,7 @@ const DashboardPage = observer(() => {
         {modulesView ? null : <WorkspaceAnnouncementBanner />}
         {modulesView ? null : (
           <div className="nd-stat-grid">
-            <Stat label="Módulos habilitados" value={state.modules.length} icon="grid" foot="Asignados a este negocio" />
+            <Stat label="Módulos configurados" value={readyModules.length} icon="grid" foot="Listos para este negocio" />
             {stats ? (
               <>
                 <Stat label="Personas esperando" value={stats.today.waiting} icon="users" foot="En el módulo de Turnos" />
@@ -125,36 +124,38 @@ const DashboardPage = observer(() => {
             ) : null}
           </div>
         )}
-        <SectionHeading title={`Los módulos de ${state.business.name}`} description="Un espacio propio para cada parte de tu operación." right={<Badge color="purple">{`${state.modules.length} habilitados`}</Badge>} />
-        {state.modules.length === 0 ? (
+        <SectionHeading title={`Los módulos de ${state.business.name}`} description="Un espacio propio para cada parte de tu operación." right={<Badge color="purple">{`${readyModules.length} configurados`}</Badge>} />
+        {readyModules.length === 0 ? (
           <div className="nd-card nd-empty">
             <span className="nd-module-symbol">
               <Icon name="grid" />
             </span>
-            <h2>Todavía no hay módulos asignados</h2>
-            <p>El superadministrador asigna los módulos de tu negocio.</p>
+            <h2>Todavía no hay módulos configurados</h2>
+            <p>En la configuración general puedes ver los módulos asignados a tu negocio.</p>
           </div>
         ) : (
           <div className="nd-module-grid">
-            {state.modules.map((module) => (
+            {readyModules.map((module) => (
               <ModuleCard key={module.id} module={module} onOpen={() => open(module)} />
             ))}
           </div>
         )}
         {modulesView ? null : (
           <div className="nd-hub-bottom">
-            <section className="nd-card nd-pad">
-              <CardHeading title="Lo que está pasando" description="Actividad de Turnos en esta jornada" />
-              <ActivityList
-                items={store.activity.map((entry) => ({ text: activityText(entry.type, entry.ticket.code, entry.queue.name, entry.automatic), at: entry.at }))}
-              />
-            </section>
+            {turnos && (
+              <section className="nd-card nd-pad">
+                <CardHeading title="Lo que está pasando" description="Actividad de Turnos en esta jornada" />
+                <ActivityList
+                  items={store.activity.map((entry) => ({ text: activityText(entry.type, entry.ticket.code, entry.queue.name, entry.automatic), at: entry.at }))}
+                />
+              </section>
+            )}
             <section className="nd-card nd-pad">
               <CardHeading
                 title="La identidad de tu negocio"
                 description="Información de la configuración base"
                 right={
-                  <button type="button" className="nd-text-button" onClick={() => navigate(`/business/setup/${businessId}`)}>
+                  <button type="button" className="nd-text-button" onClick={() => navigate(setupPath)}>
                     Revisar
                   </button>
                 }
@@ -191,7 +192,7 @@ const DashboardPage = observer(() => {
             <p className="nd-muted">{detail.description}</p>
             <InfoBox>
               {detail.configurable
-                ? `La configuración de ${detail.name} está ${detail.setup.status === "ready" ? "preparada" : "pendiente"}. Su espacio de trabajo todavía no está disponible: se publicará en una próxima etapa.`
+                ? `La configuración de ${detail.name} está preparada. Su espacio de trabajo todavía no está disponible: se publicará en una próxima etapa.`
                 : `El espacio de ${detail.name} todavía no está disponible. Aparece aquí porque está asignado a tu negocio, y se habilitará en una próxima etapa.`}
             </InfoBox>
           </>
@@ -202,17 +203,15 @@ const DashboardPage = observer(() => {
 });
 function ModuleCard({ module, onOpen }: { module: DashboardModuleView; onOpen: () => void }) {
   const look = moduleDescriptor(module.id);
-  const ready = module.setup.status === "ready";
   const indicators = module.indicators?.turnos;
-  const label =
-    module.id === "pedidos" ? "Abrir Pedidos" : module.id === "turnos" ? (ready ? `Abrir ${module.name}` : "Configurar") : "Ver detalles";
+  const label = module.id === "pedidos" || module.id === "turnos" ? `Abrir ${module.name}` : "Ver detalles";
   return (
     <article className="nd-card nd-module-card">
       <div className="nd-module-card-top">
         <span className={`nd-module-symbol ${look?.color ?? ""}`}>
           <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: look?.icon ?? "" }} />
         </span>
-        {module.configurable ? <Badge color={ready ? "green" : "amber"}>{ready ? "Configurado" : "Por configurar"}</Badge> : <Badge color="purple">Próximamente</Badge>}
+        <Badge color="green">Configurado</Badge>
       </div>
       <h3>{module.name}</h3>
       <p>{module.description}</p>

@@ -100,19 +100,15 @@ export const ModulesView = observer(
         : "Prepara los datos, horarios y tipo de negocio para dejar lista tu operación.";
 
     const configurableModules = orderedModules.filter((m) => isConfigurableModule(m.id));
-    const readyConfigurableCount = configurableModules.filter((m) => m.settings.status === "ready").length;
     const totalCount = orderedModules.length;
 
-    const allReady =
-      progress.baseReady || (configurableModules.length > 0 && readyConfigurableCount === configurableModules.length);
-
-    const readyPedidos = orderedModules.find((m) => m.id === "pedidos" && m.settings.status === "ready");
+    const readyModule = configurableModules.find((m) => m.settings.status === "ready");
     const firstPending = configurableModules.find((m) => m.settings.status !== "ready");
 
     const opsCtaLabel = dashboardReady
       ? "Ir al dashboard general"
-      : readyPedidos
-        ? "Abrir operación de Pedidos"
+      : readyModule
+        ? `Abrir operación de ${readyModule.name}`
         : firstPending
           ? `Configurar ${firstPending.name}`
           : primaryLabel;
@@ -122,8 +118,8 @@ export const ModulesView = observer(
         onOpenOperation();
         return;
       }
-      if (readyPedidos) {
-        onOpenOperation("pedidos");
+      if (readyModule) {
+        onOpenOperation(readyModule.id);
         return;
       }
       if (firstPending) {
@@ -258,7 +254,7 @@ export const ModulesView = observer(
               {currentSlide.id === "workspace" && (
                 <SetupHeroArt
                   businessName={profile.name}
-                  verified={allReady}
+                  verified={dashboardReady}
                   modules={orderedModules.map((mod) => ({
                     id: mod.id,
                     name: mod.name,
@@ -294,7 +290,7 @@ export const ModulesView = observer(
                     ? "Ver configuración"
                     : "Configurar"
                   : "Ver datos del negocio";
-                const showOperationLink = mod.id === "pedidos" && ready;
+                const showOperationLink = configurable && ready;
 
                 return (
                   <li
@@ -374,7 +370,7 @@ export const ModulesView = observer(
                           type="button"
                           className="sh-card-op-link"
                           disabled={saving}
-                          onClick={() => onOpenOperation("pedidos")}
+                          onClick={() => onOpenOperation(mod.id)}
                         >
                           <span>Abrir operación</span>
                           <span className="sh-arrow" aria-hidden="true">→</span>

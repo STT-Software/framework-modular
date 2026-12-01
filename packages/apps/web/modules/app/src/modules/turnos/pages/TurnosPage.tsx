@@ -171,7 +171,7 @@ const TurnosPage = observer(() => {
     }
     const result = await store.complete();
     if (result.ok) {
-      store.announce("Configuración de Turnos guardada. La atención de turnos llegará en la siguiente etapa.");
+      store.announce("Configuración de Turnos guardada.");
       setSaved(true);
     } else if (result.fix) {
       store.announce(result.message);
@@ -418,8 +418,7 @@ const TurnosPage = observer(() => {
         open={saved}
         onClose={() => {
           setSaved(false);
-          // Con la configuración preparada, el administrador entra a su dashboard (desde ahí abre Turnos).
-          if (businessId) navigate(`/business/app/${businessId}`);
+          if (businessId) navigate(`/business/app/${businessId}`, { replace: true });
         }}
       />
       <p className="nt-sr-only" role="status" aria-live="polite">

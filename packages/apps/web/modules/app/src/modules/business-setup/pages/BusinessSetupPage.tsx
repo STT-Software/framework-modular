@@ -27,6 +27,7 @@ import { Skeleton, SkeletonGroup } from "@/components/skeleton";
 type View = SetupStep | "modules";
 const isStep = (value: string | undefined): value is SetupStep => SETUP_STEPS.includes(value as SetupStep);
 const pathOf = (businessId: string, view: View) => `/business/setup/${businessId}${view === "modules" ? "" : `/${view}`}`;
+const operationPath = (businessId: string, moduleId: string) => `/business/app/${businessId}/${moduleId}/dashboard`;
 
 /**
  * La configuración inicial de un negocio, para su administrador (la sesión es la de `business-access`):
@@ -105,7 +106,7 @@ const BusinessSetupPage = observer(() => {
     }
     const result = await store.complete();
     if (result.ok) {
-      store.announce("Configuración base guardada. Los ajustes específicos de cada módulo siguen pendientes.");
+      store.announce("Configuración base guardada. Puedes revisar el estado de tus módulos.");
       setSaved(true);
     } else if (result.fix) {
       store.announce("Revisa los datos indicados.");
@@ -150,9 +151,9 @@ const BusinessSetupPage = observer(() => {
               id: `module-${m.id}`,
               name: m.name,
               path:
-                m.id === "pedidos" && m.settings.status === "ready"
-                  ? `/business/app/${businessId}/pedidos/dashboard`
-                  : `/business/${m.id}/${businessId}/${m.settings.status === "ready" ? "review" : "profile"}`,
+                m.settings.status === "ready"
+                  ? operationPath(businessId, m.id)
+                  : `/business/${m.id}/${businessId}/profile`,
               icon: (m.id === "pedidos" ? "pedidos" : "turnos") as "pedidos" | "turnos",
               readyDot: m.settings.status === "ready",
               section: "workspace" as const,
@@ -221,9 +222,9 @@ const BusinessSetupPage = observer(() => {
                           : "Configuración pendiente",
                       onSelect: () =>
                         navigate(
-                          m.id === "pedidos" && m.settings.status === "ready"
-                            ? `/business/app/${businessId}/pedidos/dashboard`
-                            : `/business/${m.id}/${businessId}/${m.settings.status === "ready" ? "review" : "profile"}`,
+                          m.settings.status === "ready"
+                            ? operationPath(businessId, m.id)
+                            : `/business/${m.id}/${businessId}/profile`,
                         ),
                     })),
                 ]
@@ -293,11 +294,7 @@ const BusinessSetupPage = observer(() => {
               }}
               onOpenOperation={(moduleId) => {
                 if (!businessId) return;
-                if (moduleId === "pedidos") {
-                  navigate(`/business/app/${businessId}/pedidos/dashboard`);
-                  return;
-                }
-                navigate(`/business/app/${businessId}`);
+                navigate(moduleId ? operationPath(businessId, moduleId) : `/business/app/${businessId}`);
               }}
             />
           )}
@@ -433,12 +430,10 @@ const BusinessSetupPage = observer(() => {
         <span>© 2026 Necto</span>
       </footer>
       <SavedDialog
-        hasTurnos={state?.turnos != null}
         open={saved}
         onClose={() => {
           setSaved(false);
-          // El dashboard decide: si todo está preparado se abre; si falta algo (por ejemplo Turnos), devuelve a ese paso.
-          if (businessId) navigate(`/business/app/${businessId}`);
+          if (businessId) navigate(pathOf(businessId, "modules"), { replace: true });
         }}
       />
       <p className="no-sr-only" role="status" aria-live="polite">

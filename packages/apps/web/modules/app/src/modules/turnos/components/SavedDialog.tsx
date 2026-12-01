@@ -14,9 +14,9 @@ export function SavedDialog({ open, onClose }: { open: boolean; onClose: () => v
       <h2 id="nt-saved-title">
         Turnos, preparado a tu manera<span>.</span>
       </h2>
-      <p>Filas, reglas y equipo quedaron guardados. Ya puedes entrar a tu dashboard y abrir Turnos para atender.</p>
+      <p>Guardaste las filas, las reglas y el equipo. Si quedan módulos pendientes, podrás elegir cuál configurar.</p>
       <button className="nt-primary" type="button" onClick={onClose}>
-        Ir a mi dashboard
+        Continuar
       </button>
     </Modal>
   );

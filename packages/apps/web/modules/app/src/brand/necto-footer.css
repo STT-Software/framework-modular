@@ -1,0 +1,369 @@
+/* ==========================================================================
+   NECTO SHARED FOOTER (Full Editorial + Compact App Shell)
+   Light mode: NECTO Deep Indigo (#190088) with crisp white ink & cyan (#97D6DF) accents.
+   Dark-night mode: Calm midnight indigo (#0E1428) intercalation with crisp cyan/white lines.
+
+   Canonical NECTO Typography (DM Sans: 300 / 400 / 700): 16px · 14px
+   Canonical NECTO Palette: #190088 · #97D6DF · #FF3F1A · #ECECEC · #FFFFFF
+   ========================================================================== */
+
+.necto-footer {
+  --nf-bg: #190088;
+  --nf-border-top: rgba(255, 255, 255, 0.08);
+  --nf-hairline: rgba(255, 255, 255, 0.14);
+  --nf-heading: #ffffff;
+  --nf-text: rgba(255, 255, 255, 0.84);
+  --nf-muted: rgba(255, 255, 255, 0.68);
+  --nf-hover: #97d6df;
+  --nf-accent: #ff3f1a;
+  --nf-art-stroke: rgba(255, 255, 255, 0.22);
+  --nf-art-stroke-strong: rgba(255, 255, 255, 0.34);
+  --nf-art-soft: rgba(255, 255, 255, 0.06);
+  --nf-art-cyan: rgba(151, 214, 223, 0.65);
+
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  font-family: "DM Sans", sans-serif;
+  background: var(--nf-bg);
+  color: var(--nf-text);
+  border-top: 1px solid var(--nf-border-top);
+  overflow: hidden;
+}
+
+/* Dark-night color intercalation: deeper serene midnight indigo */
+.dark .necto-footer {
+  --nf-bg: #0e1428;
+  --nf-border-top: rgba(151, 214, 223, 0.18);
+  --nf-hairline: rgba(151, 214, 223, 0.14);
+  --nf-text: rgba(236, 236, 236, 0.86);
+  --nf-muted: rgba(184, 194, 214, 0.78);
+  --nf-art-stroke: rgba(151, 214, 223, 0.2);
+  --nf-art-stroke-strong: rgba(151, 214, 223, 0.34);
+  --nf-art-soft: rgba(151, 214, 223, 0.05);
+  --nf-art-cyan: rgba(151, 214, 223, 0.72);
+}
+
+.necto-footer :focus-visible {
+  outline: 2.5px solid var(--nf-hover);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.nf-logo {
+  display: inline-flex;
+  align-items: center;
+}
+
+.nf-logo svg {
+  display: block;
+}
+
+.nf-logo path[fill="#190088"] {
+  fill: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   1. Full Editorial Variant (Legal & Help Pages)
+   -------------------------------------------------------------------------- */
+.necto-footer--full {
+  padding: clamp(52px, 6vw, 72px) 0 0;
+}
+
+.nf-inner {
+  width: min(1200px, calc(100% - 64px));
+  margin-inline: auto;
+}
+
+.nf-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  align-items: end;
+  gap: clamp(32px, 5vw, 64px);
+}
+
+.nf-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px 36px;
+  padding-bottom: clamp(36px, 4vw, 52px);
+}
+
+.nf-col h2 {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--nf-heading);
+}
+
+.nf-col ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.nf-col a,
+.nf-col-plain {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--nf-text);
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.nf-col a:hover {
+  color: var(--nf-hover);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.nf-col-plain {
+  color: var(--nf-muted);
+}
+
+/* Right Brand Showcase + Quiet NECTO Monoline Vector Art */
+.nf-brand-showcase {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 18px;
+}
+
+.nf-brand-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  text-align: right;
+}
+
+.nf-brand-head p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 300;
+  color: var(--nf-muted);
+}
+
+.nf-art {
+  width: 100%;
+  max-width: 400px;
+  height: auto;
+  display: block;
+}
+
+.nf-art-orbit {
+  stroke: var(--nf-art-stroke);
+  stroke-width: 1.1;
+  stroke-dasharray: 4 7;
+}
+
+.nf-art-dot {
+  stroke: var(--nf-art-cyan);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 5;
+  stroke-linecap: round;
+}
+
+.nf-art-line {
+  stroke: var(--nf-art-stroke);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nf-art-line-strong {
+  stroke: var(--nf-art-stroke-strong);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nf-art-soft {
+  fill: var(--nf-art-soft);
+  stroke: var(--nf-art-stroke);
+  stroke-width: 1;
+}
+
+.nf-art-cyan {
+  stroke: var(--nf-art-cyan);
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nf-art-cyan-dot {
+  fill: var(--nf-art-cyan);
+}
+
+.nf-art-accent {
+  fill: var(--nf-accent);
+  opacity: 0.85;
+}
+
+.nf-art-spark {
+  fill: rgba(255, 255, 255, 0.55);
+}
+
+.nf-art-spark-cyan {
+  fill: var(--nf-art-cyan);
+}
+
+/* Bottom Hairline Bar */
+.nf-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 22px 0 28px;
+  border-top: 1px solid var(--nf-hairline);
+}
+
+.nf-copy {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--nf-muted);
+}
+
+.nf-top-btn {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-family: "DM Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--nf-heading);
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.nf-top-btn:hover {
+  color: var(--nf-hover);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* --------------------------------------------------------------------------
+   2. Compact Horizontal Variant (Workspace & Business App Shells)
+   -------------------------------------------------------------------------- */
+.necto-footer--compact {
+  padding: 18px clamp(20px, 3vw, 32px);
+}
+
+.nf-compact-inner {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 28px;
+}
+
+.nf-compact-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.nf-compact-tagline {
+  padding-left: 14px;
+  border-left: 1px solid var(--nf-hairline);
+  font-size: 14px;
+  font-weight: 300;
+  color: var(--nf-muted);
+}
+
+.nf-compact-nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.nf-compact-nav a {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--nf-text);
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.nf-compact-nav a:hover {
+  color: var(--nf-hover);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.nf-compact-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.nf-compact-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--nf-hover);
+}
+
+.nf-compact-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--nf-hover);
+}
+
+/* --------------------------------------------------------------------------
+   3. Responsive & Print Rules
+   -------------------------------------------------------------------------- */
+@media (max-width: 960px) {
+  .nf-top {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .nf-columns {
+    padding-bottom: 0;
+  }
+
+  .nf-brand-showcase,
+  .nf-brand-head {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .nf-art {
+    max-width: 340px;
+  }
+}
+
+@media (max-width: 680px) {
+  .nf-inner {
+    width: calc(100% - 32px);
+  }
+
+  .nf-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 20px;
+  }
+
+  .nf-compact-tagline {
+    display: none;
+  }
+}
+
+@media print {
+  .necto-footer {
+    display: none !important;
+  }
+}

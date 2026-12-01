@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { LegalSwitch } from "./LegalSwitch";
+import "../styles/legal-overlays.css";
 
 export type LegalTextScale = 100 | 125 | 150 | 175 | 200;
 export type LegalContrastMode = "standard" | "sepia" | "high";
@@ -65,12 +67,12 @@ interface LegalAccessibilityWidgetProps {
 }
 
 /**
- * Ergonomic WCAG 2.1 / 2.2 Accessibility Drawer for the Legal Center:
- * - Spanish text-to-speech reader (play/pause/stop) via native Web Speech API.
- * - Proportional Resize Text (100% -> 200%, WCAG 1.4.4) with large A-/A+ controls.
- * - Visual reading presets: Standard NECTO, Warm Sepia (glare reduction), and clean AAA High Contrast.
- * - Interactive reading aids: horizontal cursor Reading Guide, WCAG 1.4.12 Text Spacing,
- *   unambiguous dyslexia-friendly typography, and clear link highlighting.
+ * Calm, spacious WCAG 2.1 Accessibility Drawer for the Legal Center:
+ * - Iconic mid-right floating trigger visible only on legal pages.
+ * - Proportional Resize Text (100% -> 200%, WCAG 1.4.4).
+ * - Spanish text-to-speech reader (play/pause/stop) via Web Speech API.
+ * - Serene contrast selector (Standard, Sepia, High AAA).
+ * - Single-column reading aid switches (Reading Guide, Wide Spacing, Clear Font, Highlight Links).
  */
 export function LegalAccessibilityWidget({
   prefs,
@@ -81,7 +83,9 @@ export function LegalAccessibilityWidget({
   const [open, setOpen] = useState(false);
   const [speechState, setSpeechState] = useState<"idle" | "speaking" | "paused">("idle");
   const [guideY, setGuideY] = useState<number | null>(null);
+  const fabRef = useRef<HTMLButtonElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
   const baseId = useId();
 
   const speechSupported = typeof window !== "undefined" && "speechSynthesis" in window;
@@ -104,15 +108,22 @@ export function LegalAccessibilityWidget({
     };
   }, [documentKey, speechSupported]);
 
-  // Escape closes drawer + moves focus to close button on open
+  // Escape closes drawer + moves focus between FAB and close button
   useEffect(() => {
-    if (!open) return;
-    closeBtnRef.current?.focus();
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
+    if (open) {
+      wasOpenRef.current = true;
+      closeBtnRef.current?.focus();
+      const handleKey = (event: KeyboardEvent) => {
+        if (event.key === "Escape") setOpen(false);
+      };
+      document.addEventListener("keydown", handleKey);
+      return () => document.removeEventListener("keydown", handleKey);
+    }
+
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      fabRef.current?.focus();
+    }
   }, [open]);
 
   // Cursor-following horizontal reading ruler for dyslexia / focus aid
@@ -181,22 +192,61 @@ export function LegalAccessibilityWidget({
     onChange(DEFAULT_LEGAL_A11Y);
   };
 
+  const readingAids: Array<{
+    key: "readingGuide" | "wideSpacing" | "dyslexiaFont" | "highlightLinks";
+    label: string;
+    description: string;
+    checked: boolean;
+  }> = [
+    {
+      key: "readingGuide",
+      label: "Guía de lectura",
+      description: "Resalta la línea donde está el cursor",
+      checked: prefs.readingGuide,
+    },
+    {
+      key: "wideSpacing",
+      label: "Espaciado amplio",
+      description: "Más espacio entre líneas y letras",
+      checked: prefs.wideSpacing,
+    },
+    {
+      key: "dyslexiaFont",
+      label: "Fuente clara",
+      description: "Letras más fáciles de distinguir",
+      checked: prefs.dyslexiaFont,
+    },
+    {
+      key: "highlightLinks",
+      label: "Resaltar enlaces",
+      description: "Subrayado claro en cada enlace",
+      checked: prefs.highlightLinks,
+    },
+  ];
+
   return (
     <>
       <button
+        ref={fabRef}
         type="button"
-        className="legal-reading-toggle"
+        className="legal-a11y-fab"
+        aria-label="Abrir opciones de accesibilidad"
+        title="Opciones de accesibilidad"
         aria-expanded={open}
         aria-controls={`${baseId}-drawer`}
         data-active={activeCount > 0 || speechState !== "idle" ? "true" : "false"}
+        data-hidden={open ? "true" : "false"}
         onClick={() => setOpen(true)}
       >
-        <svg className="legal-a11y-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="4.5" r="2" />
-          <path d="M5 8.5h14M12 8.5v5.5m0 0-3.5 6m3.5-6 3.5 6" />
+        <svg className="legal-a11y-fab-icon" viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="20" r="16.5" fill="none" stroke="currentColor" strokeWidth="2" />
+          <circle cx="20" cy="12" r="2.9" fill="currentColor" />
+          <path
+            d="M11.6 17.4c-.9-.2-1.6.4-1.6 1.2 0 .6.4 1.1 1 1.3l5.5 1.3v4.4l-2.6 5.9c-.3.7 0 1.6.8 1.9.7.3 1.5 0 1.8-.8l2.6-5.4h1.8l2.6 5.4c.3.7 1.1 1.1 1.8.8.7-.3 1.1-1.1.8-1.9l-2.6-5.9v-4.4l5.5-1.3c.6-.2 1-.7 1-1.3 0-.8-.7-1.4-1.6-1.2l-7.4 1.4h-1.6l-7.4-1.4Z"
+            fill="currentColor"
+          />
         </svg>
-        <span>Accesibilidad</span>
-        {activeCount > 0 && <span className="legal-a11y-count">{activeCount}</span>}
+        {activeCount > 0 && <span className="legal-a11y-fab-badge">{activeCount}</span>}
       </button>
 
       {/* Horizontal Reading Guide Band */}
@@ -208,7 +258,7 @@ export function LegalAccessibilityWidget({
         />
       )}
 
-      {/* Ergonomic Slide-Over Drawer */}
+      {/* Calm, Spacious Slide-Over Accessibility Panel */}
       {open && (
         <div className="legal-a11y-layer">
           <div className="legal-a11y-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
@@ -220,17 +270,9 @@ export function LegalAccessibilityWidget({
             aria-labelledby={`${baseId}-title`}
           >
             <header className="legal-a11y-drawer-head">
-              <div className="legal-a11y-drawer-brand">
-                <span className="legal-a11y-drawer-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <circle cx="12" cy="4.5" r="2" />
-                    <path d="M5 8.5h14M12 8.5v5.5m0 0-3.5 6m3.5-6 3.5 6" />
-                  </svg>
-                </span>
-                <div>
-                  <h2 id={`${baseId}-title`}>Accesibilidad</h2>
-                  <p>Ajustes de lectura · Estándar WCAG 2.1</p>
-                </div>
+              <div>
+                <h2 id={`${baseId}-title`}>Accesibilidad</h2>
+                <p>Ajusta la página para leer con comodidad</p>
               </div>
               <button
                 ref={closeBtnRef}
@@ -246,49 +288,13 @@ export function LegalAccessibilityWidget({
             </header>
 
             <div className="legal-a11y-drawer-body">
-              {/* 1. Audio Reader (Text-to-Speech) */}
-              {speechSupported && (
-                <section className="legal-a11y-audio-card" aria-label="Lectura en voz alta">
-                  <div className="legal-a11y-audio-copy">
-                    <h3>Escuchar documento</h3>
-                    <p>
-                      {speechState === "speaking"
-                        ? "Leyendo el documento en voz alta…"
-                        : speechState === "paused"
-                          ? "Lectura en pausa."
-                          : "Reproduce el texto legal completo en español."}
-                    </p>
-                  </div>
-                  <div className="legal-a11y-audio-actions">
-                    <button
-                      type="button"
-                      className="legal-a11y-audio-primary"
-                      onClick={handleToggleSpeech}
-                    >
-                      {speechState === "speaking"
-                        ? "Pausar"
-                        : speechState === "paused"
-                          ? "Continuar"
-                          : "Escuchar"}
-                    </button>
-                    {speechState !== "idle" && (
-                      <button
-                        type="button"
-                        className="legal-a11y-audio-stop"
-                        onClick={handleStopSpeech}
-                      >
-                        Detener
-                      </button>
-                    )}
-                  </div>
-                </section>
-              )}
-
-              {/* 2. Proportional Text Size Stepper (100% -> 200%, WCAG 1.4.4) */}
-              <section className="legal-a11y-section" aria-label="Tamaño de texto">
-                <div className="legal-a11y-section-head">
+              {/* 1. Proportional Text Size (100% -> 200%, WCAG 1.4.4) */}
+              <section className="legal-a11y-group" aria-label="Tamaño de texto">
+                <div className="legal-a11y-group-head">
                   <h3>Tamaño de texto</h3>
-                  <span className="legal-a11y-value">{prefs.scale}%</span>
+                  <span className="legal-a11y-scale-label" aria-live="polite">
+                    {prefs.scale}%
+                  </span>
                 </div>
                 <div className="legal-a11y-stepper">
                   <button
@@ -317,99 +323,106 @@ export function LegalAccessibilityWidget({
                 </div>
               </section>
 
-              {/* 3. Visual Contrast Presets */}
-              <section className="legal-a11y-section" aria-label="Contraste y fondo">
-                <div className="legal-a11y-section-head">
-                  <h3>Contraste y color</h3>
+              {/* 2. Calm Text-to-Speech Row */}
+              {speechSupported && (
+                <section className="legal-a11y-group legal-a11y-audio-row" aria-label="Lectura en voz alta">
+                  <div className="legal-a11y-row-copy">
+                    <h3>Escuchar documento</h3>
+                    <p aria-live="polite">
+                      {speechState === "speaking"
+                        ? "Leyendo en voz alta…"
+                        : speechState === "paused"
+                          ? "Lectura en pausa"
+                          : "Lectura en voz alta en español"}
+                    </p>
+                  </div>
+                  <div className="legal-a11y-audio-actions">
+                    <button
+                      type="button"
+                      className="legal-a11y-audio-btn"
+                      data-playing={speechState === "speaking" ? "true" : "false"}
+                      onClick={handleToggleSpeech}
+                    >
+                      {speechState === "speaking"
+                        ? "Pausar"
+                        : speechState === "paused"
+                          ? "Continuar"
+                          : "Escuchar"}
+                    </button>
+                    {speechState !== "idle" && (
+                      <button
+                        type="button"
+                        className="legal-a11y-audio-stop"
+                        onClick={handleStopSpeech}
+                      >
+                        Detener
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {/* 3. Contrast Segmented Control */}
+              <section className="legal-a11y-group" aria-label="Contraste y fondo">
+                <div className="legal-a11y-group-head">
+                  <h3>Contraste</h3>
                 </div>
-                <div className="legal-a11y-presets" role="group" aria-label="Modo de contraste">
+                <div className="legal-a11y-segment" role="group" aria-label="Modo de contraste">
                   <button
                     type="button"
-                    className="legal-a11y-preset"
+                    className="legal-a11y-segment-btn"
                     aria-pressed={prefs.contrast === "standard"}
                     onClick={() => update({ contrast: "standard" })}
                   >
-                    <span className="legal-swatch swatch-standard" aria-hidden="true">Aa</span>
+                    <span className="legal-dot dot-standard" aria-hidden="true" />
                     <span>Estándar</span>
                   </button>
                   <button
                     type="button"
-                    className="legal-a11y-preset"
+                    className="legal-a11y-segment-btn"
                     aria-pressed={prefs.contrast === "sepia"}
                     onClick={() => update({ contrast: "sepia" })}
                   >
-                    <span className="legal-swatch swatch-sepia" aria-hidden="true">Aa</span>
+                    <span className="legal-dot dot-sepia" aria-hidden="true" />
                     <span>Sepia</span>
                   </button>
                   <button
                     type="button"
-                    className="legal-a11y-preset"
+                    className="legal-a11y-segment-btn"
                     aria-pressed={prefs.contrast === "high"}
                     onClick={() => update({ contrast: "high" })}
                   >
-                    <span className="legal-swatch swatch-high" aria-hidden="true">Aa</span>
-                    <span>Alto AAA</span>
+                    <span className="legal-dot dot-high" aria-hidden="true" />
+                    <span>Alto</span>
                   </button>
                 </div>
               </section>
 
-              {/* 4. Interactive Reading Aid Tiles (2x2 Grid) */}
-              <section className="legal-a11y-section" aria-label="Ayudas de lectura">
-                <div className="legal-a11y-section-head">
+              {/* 4. Clean Single-Column Reading Aid Switches */}
+              <section className="legal-a11y-group" aria-label="Ayudas de lectura">
+                <div className="legal-a11y-group-head">
                   <h3>Ayudas de lectura</h3>
                 </div>
-                <div className="legal-a11y-tiles">
-                  <button
-                    type="button"
-                    className="legal-a11y-tile"
-                    aria-pressed={prefs.readingGuide}
-                    onClick={() => update({ readingGuide: !prefs.readingGuide })}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M3 9h18M3 15h18M6 12h12" />
-                    </svg>
-                    <strong>Guía de lectura</strong>
-                    <span>Resalta la línea bajo el cursor</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="legal-a11y-tile"
-                    aria-pressed={prefs.wideSpacing}
-                    onClick={() => update({ wideSpacing: !prefs.wideSpacing })}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M4 6h16M4 12h16M4 18h16M8 3l-2 3 2 3M16 15l2 3-2 3" />
-                    </svg>
-                    <strong>Espaciado amplio</strong>
-                    <span>Más aire entre líneas y letras</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="legal-a11y-tile"
-                    aria-pressed={prefs.dyslexiaFont}
-                    onClick={() => update({ dyslexiaFont: !prefs.dyslexiaFont })}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M4 19 10 5l6 14M6.5 14h7M17 13.5c0-1.5 1.1-2.5 2.5-2.5s2.5 1 2.5 2.5V19h-5v-2.5h5" />
-                    </svg>
-                    <strong>Fuente clara</strong>
-                    <span>Trazos legibles para dislexia</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="legal-a11y-tile"
-                    aria-pressed={prefs.highlightLinks}
-                    onClick={() => update({ highlightLinks: !prefs.highlightLinks })}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M10 14a4 4 0 0 1 0-5.7l2.5-2.5a4 4 0 1 1 5.7 5.7l-1.2 1.2M14 10a4 4 0 0 1 0 5.7l-2.5 2.5a4 4 0 1 1-5.7-5.7l1.2-1.2" />
-                    </svg>
-                    <strong>Resaltar enlaces</strong>
-                    <span>Subrayado claro y visible</span>
-                  </button>
+                <div className="legal-a11y-switch-list">
+                  {readingAids.map((item) => {
+                    const labelId = `${baseId}-${item.key}`;
+                    return (
+                      <div key={item.key} className="legal-a11y-switch-row">
+                        <div className="legal-a11y-row-copy">
+                          <span id={labelId} className="legal-a11y-row-title">
+                            {item.label}
+                          </span>
+                          <p>{item.description}</p>
+                        </div>
+                        <LegalSwitch
+                          checked={item.checked}
+                          size="md"
+                          ariaLabelledBy={labelId}
+                          onChange={(checked) => update({ [item.key]: checked })}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             </div>
@@ -417,7 +430,7 @@ export function LegalAccessibilityWidget({
             <footer className="legal-a11y-drawer-foot">
               <button
                 type="button"
-                className="legal-a11y-reset-full"
+                className="legal-a11y-reset"
                 disabled={activeCount === 0 && speechState === "idle"}
                 onClick={handleReset}
               >

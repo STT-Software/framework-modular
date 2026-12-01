@@ -20,6 +20,7 @@ import { WorkspaceSupportDropdown, WorkspaceSupportWidget } from "@/modules/work
 import { ModulesView } from "../components/ModulesView";
 import { SavedDialog } from "../components/SavedDialog";
 import { STEP_TITLES, Wizard } from "../components/Wizard";
+import { hasModuleConfiguration, hasModuleOperation, isConfigurableModule, moduleConfigurationPath } from "../moduleNavigation";
 import { businessSetupStore } from "../stores/businessSetup.store";
 import { SETUP_STEPS, type SetupStep } from "../types";
 import { Skeleton, SkeletonGroup } from "@/components/skeleton";
@@ -146,7 +147,7 @@ const BusinessSetupPage = observer(() => {
             section: "workspace" as const,
           },
           ...state.modules
-            .filter((m) => m.id === "pedidos" || m.id === "turnos")
+            .filter((m) => hasModuleOperation(m.id))
             .map((m) => ({
               id: `module-${m.id}`,
               name: m.name,
@@ -167,11 +168,11 @@ const BusinessSetupPage = observer(() => {
             section: "config" as const,
           },
           ...state.modules
-            .filter((m) => m.id === "pedidos" || m.id === "turnos")
+            .filter(hasModuleConfiguration)
             .map((m) => ({
               id: `config-${m.id}`,
               name: `Configurar ${m.name}`,
-              path: `/business/${m.id}/${businessId}/${m.settings.status === "ready" ? "review" : "profile"}`,
+              path: moduleConfigurationPath(businessId, m.id, m.settings.status === "ready"),
               icon: "settings" as const,
               section: "config" as const,
             })),
@@ -212,7 +213,7 @@ const BusinessSetupPage = observer(() => {
                     onSelect: () => undefined,
                   },
                   ...state.modules
-                    .filter((m) => m.id === "pedidos" || m.id === "turnos")
+                    .filter(hasModuleConfiguration)
                     .map((m) => ({
                       id: m.id,
                       label: `Módulo de ${m.name}`,
@@ -222,9 +223,9 @@ const BusinessSetupPage = observer(() => {
                           : "Configuración pendiente",
                       onSelect: () =>
                         navigate(
-                          m.settings.status === "ready"
+                          m.settings.status === "ready" && hasModuleOperation(m.id)
                             ? operationPath(businessId, m.id)
-                            : `/business/${m.id}/${businessId}/profile`,
+                            : moduleConfigurationPath(businessId, m.id, m.settings.status === "ready"),
                         ),
                     })),
                 ]
@@ -280,13 +281,8 @@ const BusinessSetupPage = observer(() => {
               onOpenStep={(step) => void go(step)}
               onConfigure={(moduleId) => {
                 const targetModule = state?.modules.find((m) => m.id === moduleId);
-                const entryStep = targetModule?.settings.status === "ready" ? "review" : "profile";
-                if (moduleId === "turnos" && businessId) {
-                  navigate(`/business/turnos/${businessId}/${entryStep}`);
-                  return;
-                }
-                if (moduleId === "pedidos" && businessId) {
-                  navigate(`/business/pedidos/${businessId}/${entryStep}`);
+                if (businessId && isConfigurableModule(moduleId)) {
+                  navigate(moduleConfigurationPath(businessId, moduleId, targetModule?.settings.status === "ready"));
                   return;
                 }
                 store.setHoursScope(moduleId as ModuleId);
@@ -341,7 +337,7 @@ const BusinessSetupPage = observer(() => {
                       onSelect: () => void go("modules"),
                     },
                     ...state.modules
-                      .filter((m) => m.id === "pedidos" || m.id === "turnos")
+                      .filter(hasModuleConfiguration)
                       .map((m) => ({
                         id: m.id,
                         label: `Módulo de ${m.name}`,
@@ -349,7 +345,7 @@ const BusinessSetupPage = observer(() => {
                           m.settings.status === "ready" ? "Configuración preparada · Ver resumen" : "Configuración pendiente",
                         onSelect: () =>
                           navigate(
-                            `/business/${m.id}/${businessId}/${m.settings.status === "ready" ? "review" : "profile"}`,
+                            moduleConfigurationPath(businessId, m.id, m.settings.status === "ready"),
                           ),
                       })),
                   ]

@@ -1,4 +1,5 @@
 import type { AppModule } from "@/app/module";
+import { agendamientoModule } from "@/modules/agendamiento/public";
 import { businessAccessModule } from "@/modules/business-access";
 import { businessDashboardModule } from "@/modules/business-dashboard";
 import { businessSetupModule } from "@/modules/business-setup";
@@ -18,6 +19,7 @@ export const modules: AppModule[] = [
   businessSetupModule,
   businessDashboardModule,
   turnosModule,
+  agendamientoModule,
   ordersConfigModule,
   legalModule,
 ];

@@ -1,4 +1,5 @@
 import { observer } from "mobx-react-lite";
+import { hasModuleOperation, isConfigurableModule } from "../moduleNavigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/elements/ui/button";
 import { WorkspaceAnnouncementBanner } from "@/components/configuration/WorkspaceAnnouncementBanner";
@@ -17,7 +18,6 @@ const RESUME_LABELS: Record<SetupStep, string> = {
 };
 
 const HERO_SLIDE_INTERVAL_MS = 5600;
-const isConfigurableModule = (moduleId: string): boolean => moduleId === "turnos" || moduleId === "pedidos";
 
 type HeroSlideId = "workspace" | "operations" | "team";
 
@@ -290,7 +290,7 @@ export const ModulesView = observer(
                     ? "Ver configuración"
                     : "Configurar"
                   : "Ver datos del negocio";
-                const showOperationLink = configurable && ready;
+                const showOperationLink = ready && hasModuleOperation(mod.id);
 
                 return (
                   <li

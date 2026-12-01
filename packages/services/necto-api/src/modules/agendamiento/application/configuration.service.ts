@@ -1,0 +1,92 @@
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
+import { Clock } from '../../../platform/time/clock';
+import { DomainError } from '../../../platform/errors/domain-error';
+import { AdministeredBusinessProfiles } from '../../businesses/public';
+import { BusinessScheduleReader, ModuleSetupStatusRegistry, ModuleSetupStatusSource } from '../../business-setup/public';
+import {
+  AGENDAMIENTO_MODULE_ID, ConfigurationConflict, STEPS, initialConfiguration, validateSettings,
+  type Configuration, type Settings, type SetupStep,
+} from '../domain/configuration';
+import { AgendamientoRepository } from '../domain/configuration.repository';
+
+class BusinessUnavailable extends DomainError {
+  readonly kind = 'not-found';
+  readonly code = 'business-not-found';
+  constructor() { super('Business not found'); }
+}
+
+interface WriteConfiguration extends Settings {
+  revision: number;
+  currentStep: SetupStep;
+}
+
+@Injectable()
+export class AgendamientoConfigurationService extends ModuleSetupStatusSource implements OnModuleInit {
+  readonly moduleId = AGENDAMIENTO_MODULE_ID;
+
+  constructor(
+    private readonly repository: AgendamientoRepository,
+    private readonly businesses: AdministeredBusinessProfiles,
+    private readonly schedules: BusinessScheduleReader,
+    private readonly registry: ModuleSetupStatusRegistry,
+    private readonly clock: Clock,
+  ) { super(); }
+
+  onModuleInit(): void {
+    this.registry.register(this);
+  }
+
+  async statusOf(businessId: string) {
+    const config = await this.repository.find(businessId);
+    return {
+      ready: config?.readyAt != null,
+      summary: { professionalCount: config?.professionals.length ?? 0, operatorCount: config?.operators.length ?? 0 },
+    };
+  }
+
+  async get(email: string, businessId: string) {
+    const context = await this.contextOf(email, businessId);
+    const configuration = await this.repository.find(businessId) ?? initialConfiguration(context.business.category);
+    return { ...context, configuration };
+  }
+
+  async save(email: string, businessId: string, input: WriteConfiguration, complete = false) {
+    const context = await this.contextOf(email, businessId);
+    const previous = await this.repository.find(businessId) ?? initialConfiguration(context.business.category);
+    if (input.revision !== previous.revision) throw new ConfigurationConflict();
+    const settings: Settings = {
+      profile: input.profile,
+      rules: { ...input.rules },
+      professionals: input.professionals.map(person => ({
+        ...person,
+        availability: person.availability.map(({ day, ranges }) => ({ day, ranges: ranges.map(range => ({ ...range })) })),
+      })),
+      operators: input.operators.map(operator => ({ ...operator })),
+    };
+    validateSettings(settings, complete);
+    const { profile, professionals, operators, rules } = previous;
+    const unchanged = isDeepStrictEqual(settings, { profile, professionals, operators, rules });
+    const currentStep = complete ? 'review' : input.currentStep;
+    const savedCompletion = unchanged ? previous.readyAt : null;
+    const configuration: Configuration = {
+      ...settings,
+      revision: input.revision + 1,
+      currentStep,
+      visitedSteps: STEPS.filter(step => step === currentStep || step === previous.currentStep || previous.visitedSteps.includes(step)),
+      readyAt: complete ? savedCompletion ?? this.clock.now() : savedCompletion,
+    };
+    await this.repository.save(businessId, input.revision, configuration);
+    return { ...context, configuration };
+  }
+
+  private async contextOf(email: string, id: string) {
+    const business = await this.businesses.find(email, id);
+    if (!business || !business.modules.includes(AGENDAMIENTO_MODULE_ID)) throw new BusinessUnavailable();
+    const { name, category, categoryOther, phone, supportEmail, address, timezone } = business;
+    return {
+      business: { id, name, category, categoryOther, phone, supportEmail, address, timezone },
+      schedule: await this.schedules.forModule(id, AGENDAMIENTO_MODULE_ID, timezone),
+    };
+  }
+}

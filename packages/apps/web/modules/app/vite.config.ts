@@ -62,6 +62,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api\/pedidos/, ""),
       },
+      // Mismo backend; prefijo propio de la configuración de Agendamiento.
+      "/api/agendamiento": {
+        target: API_URL,
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/agendamiento/, ""),
+      },
       // Mismo backend; prefijo propio del módulo business-dashboard (dashboard general del administrador).
       "/api/dashboard": {
         target: API_URL,

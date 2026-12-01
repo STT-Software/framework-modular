@@ -510,7 +510,7 @@ tipo de negocio y la revisión. **No** incluye los ajustes propios de cada módu
 }
 ```
 - `modules`: **solo** los módulos habilitados para el negocio, en el orden del catálogo (`reservas`, `turnos`, `agendamiento`, `referidos`,
-  `inventario`, `pedidos`). Puede ser `[]`. `schedule.mode` es `inherited` o `custom`; `settings.status` es `pending` hasta que el módulo informe que su configuración está preparada: hoy Turnos (`ready`, con `settings.summary { queueCount, operatorCount }`) y Pedidos (`ready`, con `settings.summary { modalityCount, operatorCount }`, registrado por IoC en `ModuleSetupStatusRegistry`) lo reportan desde el servidor.
+  `inventario`, `pedidos`). Puede ser `[]`. `schedule.mode` es `inherited` o `custom`; `settings.status` es `pending` hasta que el módulo informe que su configuración está preparada: Turnos, Pedidos y Agendamiento informan el estado mediante `ModuleSetupStatusRegistry`. Sus resúmenes incluyen, respectivamente, `queueCount`, `modalityCount` y `professionalCount`, además de `operatorCount`.
 - `turnos`: `null` si el negocio no tiene Turnos. Si lo tiene, `profile` es el perfil de atención vigente (el elegido o, si nadie eligió, el que sugiere la categoría), `suggested` el que sugiere la categoría y `profiles[]` las cinco opciones con los nombres de las filas que sugiere cada una.
 - `profile` y `category` son los datos del negocio tal como están ahora (precarga del formulario). `description` es de este módulo.
 - `logo`: `null` o `{ contentType, sizeBytes, updatedAt, url }`. **Los bytes nunca vienen en el JSON**: se piden a `url` (ver Logo).
@@ -1113,3 +1113,20 @@ pruebas automáticas de integración con base de datos. Para el correo, la verif
 5. Si necesita algo de otro módulo, importa **solo su `public.ts`**. Si dos módulos necesitan lo mismo, va a `platform/`
    (solo si es transversal y sin reglas de negocio).
 6. Documenta su contrato en este README y corre `npm run test:api`: las reglas de arquitectura fallan si algo se rompe.
+
+
+## Agendamiento · configuración administrativa
+
+Todas las rutas bajo `/agendamiento/businesses/:businessId` requieren la sesión del administrador actual de un negocio activo con Agendamiento asignado.
+
+| Método | Ruta relativa | Uso |
+| --- | --- | --- |
+| `GET` | `/` | Devuelve `{ business, schedule, configuration }` con los datos compartidos, el horario efectivo y el borrador. |
+| `PUT` | `/` | Guarda el borrador y el paso para continuar después. |
+| `POST` | `/complete` | Guarda la configuración y la marca lista para el dashboard. |
+
+Las escrituras reciben `revision`, `currentStep`, `profile`, `professionals`, `rules` y `operators`. La primera lectura sugiere valores según la categoría del negocio. Cada profesional tiene nombre, especialidad, duración de bloque y disponibilidad semanal con franjas locales `HH:mm`. Los operadores opcionales tienen correo único, profesionales asignados y permisos de navegación. La finalización exige al menos un profesional.
+
+`agendamiento_configurations` guarda un documento por negocio. Si se intenta escribir con una revisión anterior, el servicio responde `409 agendamiento-concurrent-change`. Recorrer el asistente conserva el estado listo de una configuración guardada. Si se cambian sus datos y se guarda un borrador, vuelve a quedar pendiente hasta completar la revisión.
+
+El registro de estado reporta `professionalCount` y `operatorCount` a la configuración general. Los permisos y las preferencias de WhatsApp se almacenan para la etapa de operación.

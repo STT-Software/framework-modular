@@ -479,7 +479,7 @@
 /* --------------------------------------------------------------------------
    5. Consistent Sticky Baseline Layout & Workspace Floating Shell Architecture
    -------------------------------------------------------------------------- */
-:is(.no-root, .nt-root, .oc-root):not(.is-workspace-shell) {
+:is(.no-root, .nt-root, .oc-root, .ag-root):not(.is-workspace-shell, .ag-status) {
   display: flex !important;
   flex-direction: column !important;
   min-height: 100svh !important;
@@ -496,7 +496,7 @@
   box-sizing: border-box !important;
 }
 
-.dark :is(.no-root, .nt-root, .oc-root):not(.is-workspace-shell) {
+.dark :is(.no-root, .nt-root, .oc-root, .ag-root):not(.is-workspace-shell, .ag-status) {
   background: #0c111d !important;
   color: #f2f4f7 !important;
 }
@@ -507,7 +507,7 @@
 }
 
 /* Floating rounded top navbar matching workspace BaseAppHeader */
-:is(.no-header, .nt-header, .oc-header) {
+:is(.no-header, .nt-header, .oc-header, .ag-header) {
   margin: 16px clamp(16px, 2.5vw, 40px) 0 !important;
   padding: 14px clamp(18px, 2.5vw, 36px) !important;
   border-radius: 16px !important; /* rounded-2xl */
@@ -520,14 +520,14 @@
   z-index: 30 !important;
 }
 
-.dark :is(.no-header, .nt-header, .oc-header) {
+.dark :is(.no-header, .nt-header, .oc-header, .ag-header) {
   background: #141e30 !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25) !important;
 }
 
 /* Floating rounded main panel matching workspace .necto-panel */
-:is(.no-main, .nt-layout, .oc-layout) {
+:is(.no-main, .nt-layout, .oc-layout, .ag-layout) {
   flex: 1 0 auto !important;
   margin: 16px clamp(16px, 2.5vw, 40px) 0 !important;
   padding: clamp(24px, 2.5vw, 44px) !important;
@@ -540,14 +540,14 @@
   max-width: none !important;
 }
 
-.dark :is(.no-main, .nt-layout, .oc-layout) {
+.dark :is(.no-main, .nt-layout, .oc-layout, .ag-layout) {
   background: #141e30 !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25) !important;
 }
 
 /* Bottom-right unified footer */
-:is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer) {
+:is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer, .ag-footer) {
   margin-top: auto !important;
   display: flex !important;
   align-items: center !important;
@@ -561,23 +561,23 @@
   background: transparent !important;
 }
 
-:is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer) span {
+:is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer, .ag-footer) span {
   text-align: right !important;
   margin-left: auto !important;
 }
 
-.dark :is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer) {
+.dark :is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer, .ag-footer) {
   color: #98a2b3 !important;
 }
 
 @media (max-width: 768px) {
-  :is(.no-header, .nt-header, .oc-header) {
+  :is(.no-header, .nt-header, .oc-header, .ag-header) {
     margin: 12px 12px 0 !important;
     padding: 12px 16px !important;
     border-radius: 14px !important;
   }
 
-  :is(.no-main, .nt-layout, .oc-layout) {
+  :is(.no-main, .nt-layout, .oc-layout, .ag-layout) {
     margin: 12px 12px 0 !important;
     padding: 20px 16px !important;
     border-radius: 18px !important;

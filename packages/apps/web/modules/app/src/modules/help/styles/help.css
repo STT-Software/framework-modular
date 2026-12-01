@@ -28,6 +28,7 @@
   --hp-line-strong: rgba(25, 0, 136, 0.22);
   --hp-muted: #525252;
 
+  position: relative;
   min-height: 100vh;
   font-family: "DM Sans", sans-serif;
   color: var(--hp-dark);
@@ -45,6 +46,82 @@
   --hp-line-strong: rgba(151, 214, 223, 0.3);
   --hp-dark: #ececec;
   --hp-muted: #b8c2d6;
+}
+
+/* Ambient NECTO Help Center background shapes (same calm tonality as Legal, distinct geometry) */
+.help-page::before,
+.help-page::after {
+  content: "";
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Top-left soft cyan tilted rounded-pill shape */
+.help-page::before {
+  top: -90px;
+  left: -110px;
+  width: 360px;
+  height: 240px;
+  border-radius: 72px;
+  transform: rotate(-18deg);
+  background: rgba(151, 214, 223, 0.22);
+}
+
+.dark .help-page::before {
+  background: rgba(151, 214, 223, 0.06);
+}
+
+/* Bottom-right warm cream circular halo */
+.help-page::after {
+  bottom: 40px;
+  right: -110px;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  background: rgba(239, 230, 211, 0.48);
+}
+
+.dark .help-page::after {
+  background: rgba(239, 230, 211, 0.05);
+}
+
+/* Whisper-quiet flanking geometric line-art figures */
+.help-bg-figures {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.help-bg-fig {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  color: var(--hp-indigo);
+  opacity: 0.045;
+}
+
+.dark .help-bg-fig {
+  color: var(--hp-cyan);
+  opacity: 0.065;
+}
+
+.help-bg-fig-left {
+  left: clamp(8px, 2.5vw, 48px);
+  top: 44%;
+}
+
+.help-bg-fig-right {
+  right: clamp(8px, 2.5vw, 48px);
+  top: 54%;
+}
+
+.help-page > main,
+.help-page > .hkb-banner {
+  position: relative;
+  z-index: 1;
 }
 
 .help-page :focus-visible {
@@ -231,7 +308,7 @@
    2. Calm, Spacious Hero Band + NECTO Flat Editorial Geometry Illustration
    -------------------------------------------------------------------------- */
 .help-hero {
-  background: var(--hp-hero-bg);
+  background: color-mix(in srgb, var(--hp-hero-bg) 78%, transparent);
   border-bottom: 1px solid var(--hp-line);
   padding: clamp(56px, 7vw, 88px) 0;
 }
@@ -387,7 +464,7 @@
    -------------------------------------------------------------------------- */
 .help-channels {
   padding: clamp(64px, 8vw, 96px) 0;
-  background: var(--hp-canvas);
+  background: transparent;
 }
 
 .help-channels-grid {
@@ -556,7 +633,7 @@
    -------------------------------------------------------------------------- */
 .help-guides {
   padding: clamp(64px, 8vw, 96px) 0;
-  background: var(--hp-subtle);
+  background: color-mix(in srgb, var(--hp-subtle) 76%, transparent);
   border-top: 1px solid var(--hp-line);
   border-bottom: 1px solid var(--hp-line);
 }
@@ -747,7 +824,7 @@
    5. Categorized FAQ Knowledge Base (/ayuda/preguntas & :categorySlug)
    -------------------------------------------------------------------------- */
 .hkb-banner {
-  background: var(--hp-hero-bg);
+  background: color-mix(in srgb, var(--hp-hero-bg) 78%, transparent);
   border-bottom: 1px solid var(--hp-line);
   padding: clamp(44px, 6vw, 68px) 0;
 }
@@ -819,7 +896,7 @@
 
 .hkb-main {
   padding: clamp(44px, 6vw, 72px) 0 clamp(72px, 8vw, 104px);
-  background: var(--hp-subtle);
+  background: color-mix(in srgb, var(--hp-subtle) 70%, transparent);
   min-height: 55vh;
 }
 
@@ -1278,6 +1355,12 @@
 /* --------------------------------------------------------------------------
    7. Responsive Breakpoints & Reduced Motion
    -------------------------------------------------------------------------- */
+@media (max-width: 1180px) {
+  .help-bg-figures {
+    display: none;
+  }
+}
+
 @media (max-width: 980px) {
   .help-topbar-inner {
     grid-template-columns: 1fr auto;

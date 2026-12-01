@@ -1,6 +1,61 @@
 import { ArtCheckBadge, ArtMark, ArtOrbits, ArtSpark } from "@/brand/SceneArt";
 import type { HelpCategorySlug, HelpGuideTrack } from "../data/helpContent";
 
+/**
+ * Whisper-quiet ambient geometric background for Help Center pages (/ayuda & /ayuda/preguntas).
+ * Keeps the exact calm NECTO cream/cyan/indigo tonality of the Legal Center, but with distinct
+ * geometric figures (orbital arcs, compass diamond, minimal chat outline, and 4-point sparkles).
+ */
+export function HelpBackdrop() {
+  return (
+    <div className="help-bg-figures" aria-hidden="true">
+      {/* Left margin figure: soft orbital ring + minimal rounded chat silhouette + sparkle */}
+      <svg className="help-bg-fig help-bg-fig-left" viewBox="0 0 260 260" fill="none">
+        <circle cx="130" cy="130" r="102" stroke="currentColor" strokeWidth="1.25" strokeDasharray="5 9" />
+        <rect x="66" y="74" width="118" height="86" rx="28" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M92 160 76 184l34-18" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M98 110h54M98 128h36" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        <path d="M206 54l3 7.5 7.5 3-7.5 3-3 7.5-3-7.5-7.5-3 7.5-3Z" fill="currentColor" />
+      </svg>
+
+      {/* Right margin figure: concentric tilted ellipses + geometric diamond node + sparkle */}
+      <svg className="help-bg-fig help-bg-fig-right" viewBox="0 0 260 260" fill="none">
+        <ellipse
+          cx="130"
+          cy="130"
+          rx="112"
+          ry="64"
+          transform="rotate(-28 130 130)"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeDasharray="4 8"
+        />
+        <ellipse
+          cx="130"
+          cy="130"
+          rx="84"
+          ry="48"
+          transform="rotate(24 130 130)"
+          stroke="currentColor"
+          strokeWidth="1.15"
+        />
+        <rect
+          x="102"
+          y="102"
+          width="56"
+          height="56"
+          rx="16"
+          transform="rotate(45 130 130)"
+          stroke="currentColor"
+          strokeWidth="1.4"
+        />
+        <circle cx="130" cy="130" r="10" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M52 194l2.5 6.5 6.5 2.5-6.5 2.5-2.5 6.5-2.5-6.5-6.5-2.5 6.5-2.5Z" fill="currentColor" />
+      </svg>
+    </div>
+  );
+}
+
 /*
  * Explanatory flat editorial geometry vector scenes for the Necto Help Center.
  * Shared project visual grammar (viewBox="0 0 460 350"):

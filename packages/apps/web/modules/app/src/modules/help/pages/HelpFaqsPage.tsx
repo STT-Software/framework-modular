@@ -5,7 +5,7 @@ import { NectoLogo } from "@/brand/NectoLogo";
 import { LEGAL_PATHS } from "@/modules/legal";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
 import { PageMeta } from "@/shell/meta";
-import { HelpCategoryArt, HelpKnowledgeArt } from "../components/HelpSceneArt";
+import { HelpBackdrop, HelpCategoryArt, HelpKnowledgeArt } from "../components/HelpSceneArt";
 import {
   HELP_CATEGORIES,
   HELP_SUPPORT_EMAIL,
@@ -201,6 +201,8 @@ export default function HelpFaqsPage() {
       <a className="help-skip" href="#contenido-preguntas">
         Saltar al contenido
       </a>
+
+      <HelpBackdrop />
 
       {/* Full-Width Minimal Sticky Topbar */}
       <header className="help-topbar">

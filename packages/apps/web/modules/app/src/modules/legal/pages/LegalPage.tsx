@@ -1,16 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import {
-  ArrowDownTrayIcon, DocumentTextIcon, LockClosedIcon, PrinterIcon, ShieldCheckIcon,
+  AdjustmentsHorizontalIcon, ArrowDownTrayIcon, DocumentTextIcon, LockClosedIcon, PrinterIcon, ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
 import { NectoLogo } from "@/brand/NectoLogo";
 import Button from "@/elements/ui/button/Button";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
 import { PageMeta } from "@/shell/meta";
+import {
+  LegalAccessibilityWidget,
+  loadLegalA11yPrefs,
+  saveLegalA11yPrefs,
+  type LegalAccessibilityPrefs,
+} from "../components/LegalAccessibilityWidget";
 import { LegalArticle } from "../components/LegalArticle";
 import { LegalHeroArt } from "../components/LegalHeroArt";
 import { legalDocuments } from "../documents/legalDocuments";
 import { LEGAL_PATHS, LEGAL_PDF_NAME, LEGAL_PDF_URL } from "../paths";
+import { cookieConsentStore } from "../stores/cookieConsent.store";
 import "../styles/legal.css";
 
 const documentIcons = { terms: DocumentTextIcon, privacy: LockClosedIcon, cookies: ShieldCheckIcon };
@@ -23,6 +30,27 @@ export default function LegalPage() {
   const readingBarRef = useRef<HTMLSpanElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [currentSection, setCurrentSection] = useState<string>();
+  const [a11y, setA11y] = useState<LegalAccessibilityPrefs>(() => loadLegalA11yPrefs());
+
+  const handleA11yChange = (next: LegalAccessibilityPrefs) => {
+    setA11y(next);
+    saveLegalA11yPrefs(next);
+  };
+
+  const speechText = useMemo(() => {
+    const parts: string[] = [legalDocument.title, legalDocument.summary];
+    for (const section of legalDocument.sections) {
+      parts.push(section.title);
+      for (const block of section.blocks) {
+        if (block.kind === "p") parts.push(block.text);
+        else if (block.kind === "list") parts.push(...block.items);
+        else if (block.kind === "definitions") {
+          for (const item of block.items) parts.push(`${item.term}. ${item.description}`);
+        }
+      }
+    }
+    return parts.join(". ");
+  }, [legalDocument]);
 
   useEffect(() => {
     const target = document.getElementById(hash.slice(1));
@@ -66,17 +94,32 @@ export default function LegalPage() {
   }, [legalDocument.id]);
 
   return (
-    <div className="legal-page">
+    <div
+      className="legal-page"
+      data-scale={a11y.scale}
+      data-contrast={a11y.contrast}
+      data-dyslexia={a11y.dyslexiaFont ? "true" : "false"}
+      data-spacing={a11y.wideSpacing ? "wide" : "normal"}
+      data-links={a11y.highlightLinks ? "highlight" : "normal"}
+    >
       <PageMeta title={`${legalDocument.title} · Necto`} description={legalDocument.summary} />
       <div className="legal-screen">
         <Link className="legal-skip" to="#documento-legal">Saltar al documento</Link>
         <header className="legal-topbar">
           <div className="legal-wrap legal-topbar-inner">
             <div className="legal-brand">
-              <NectoLogo width={22} height={22} variant="mark" />
+              <NectoLogo width={132} height={19} />
               <span>Centro legal</span>
             </div>
-            <ThemeIconButton className="legal-theme" />
+            <div className="legal-topbar-controls">
+              <LegalAccessibilityWidget
+                prefs={a11y}
+                onChange={handleA11yChange}
+                speechText={speechText}
+                documentKey={legalDocument.id}
+              />
+              <ThemeIconButton className="legal-theme" />
+            </div>
           </div>
           <div className="legal-reading-track" aria-hidden="true">
             <span className="legal-reading-bar" ref={readingBarRef} />
@@ -90,7 +133,9 @@ export default function LegalPage() {
               <h1 ref={titleRef} tabIndex={-1}>{legalDocument.title}</h1>
               <p className="legal-summary">{legalDocument.summary}</p>
             </div>
-            <LegalHeroArt />
+            <div className="legal-hero-stage">
+              <LegalHeroArt documentId={legalDocument.id} />
+            </div>
           </div>
 
           <nav className="legal-documents" aria-label="Documentos legales">
@@ -106,6 +151,16 @@ export default function LegalPage() {
               <p>Incluye los términos, la política de privacidad y la política de cookies.</p>
             </div>
             <div className="legal-action-buttons">
+              {legalDocument.id === "cookies" && (
+                <Button
+                  variant="outline"
+                  className="legal-print-button"
+                  startIcon={<AdjustmentsHorizontalIcon className="size-5" aria-hidden="true" />}
+                  onClick={() => cookieConsentStore.openPreferences()}
+                >
+                  Configurar cookies
+                </Button>
+              )}
               <a className="legal-download" href={LEGAL_PDF_URL} download={LEGAL_PDF_NAME}>
                 <ArrowDownTrayIcon aria-hidden="true" /> Descargar PDF
               </a>

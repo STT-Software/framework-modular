@@ -4,6 +4,7 @@ import { renderModuleRoutes } from "@/app/ModuleRoutes";
 import { RequireOnboardingCompleted } from "@/app/RequireOnboardingCompleted";
 import { RequireSuperAdmin } from "@/app/RequireSuperAdmin";
 import { modules } from "@/app/modules";
+import { CookieConsentBanner } from "@/modules/legal";
 
 /**
  * App - Clean starter application with minimal shell
@@ -76,38 +77,41 @@ import { modules } from "@/app/modules";
  */
 export default function App() {
   return (
-    <Routes>
-      {/* ════════════════════════════════════════════════════════════════════
-          RUTAS CON SHELL
-          Páginas que comparten el layout AppShell (sidebar + header)
-          ════════════════════════════════════════════════════════════════════ */}
-      <Route element={<RequireSuperAdmin />}>
-        <Route element={<AppShell />}>
-          {/* Agregar tus rutas aquí */}
+    <>
+      <Routes>
+        {/* ════════════════════════════════════════════════════════════════════
+            RUTAS CON SHELL
+            Páginas que comparten el layout AppShell (sidebar + header)
+            ════════════════════════════════════════════════════════════════════ */}
+        <Route element={<RequireSuperAdmin />}>
+          <Route element={<AppShell />}>
+            {/* Agregar tus rutas aquí */}
+          </Route>
         </Route>
-      </Route>
 
-      {/* ════════════════════════════════════════════════════════════════════
-          RUTAS STANDALONE
-          Páginas sin shell - tienen su propio layout completo
-          Ejemplo: <Route path="/login" element={<LoginPage />} />
-          ════════════════════════════════════════════════════════════════════ */}
-      {/* Rutas de los módulos (cada una dentro de su ModuleBoundary) */}
-      {renderModuleRoutes(modules.filter((module) => !module.requiresSuperAdmin))}
-      {/* Módulos sin shell que exigen sesión (por ejemplo, la bienvenida) */}
-      <Route element={<RequireSuperAdmin />}>
-        {/* "/" no tiene pantalla propia: la persona entra por su workspace */}
-        <Route path="/" element={<Navigate to="/workspace" replace />} />
-        {renderModuleRoutes(
-          modules.filter((module) => module.requiresSuperAdmin && !module.requiresOnboardingCompleted),
-        )}
-        {/* Módulos que además exigen el perfil de onboarding completo (por ejemplo, el workspace) */}
-        <Route element={<RequireOnboardingCompleted />}>
-          {renderModuleRoutes(modules.filter((module) => module.requiresOnboardingCompleted))}
+        {/* ════════════════════════════════════════════════════════════════════
+            RUTAS STANDALONE
+            Páginas sin shell - tienen su propio layout completo
+            Ejemplo: <Route path="/login" element={<LoginPage />} />
+            ════════════════════════════════════════════════════════════════════ */}
+        {/* Rutas de los módulos (cada una dentro de su ModuleBoundary) */}
+        {renderModuleRoutes(modules.filter((module) => !module.requiresSuperAdmin))}
+        {/* Módulos sin shell que exigen sesión (por ejemplo, la bienvenida) */}
+        <Route element={<RequireSuperAdmin />}>
+          {/* "/" no tiene pantalla propia: la persona entra por su workspace */}
+          <Route path="/" element={<Navigate to="/workspace" replace />} />
+          {renderModuleRoutes(
+            modules.filter((module) => module.requiresSuperAdmin && !module.requiresOnboardingCompleted),
+          )}
+          {/* Módulos que además exigen el perfil de onboarding completo (por ejemplo, el workspace) */}
+          <Route element={<RequireOnboardingCompleted />}>
+            {renderModuleRoutes(modules.filter((module) => module.requiresOnboardingCompleted))}
+          </Route>
         </Route>
-      </Route>
-      {/* Cualquier otra URL vuelve a "/", que sin sesión lleva al login y con sesión al workspace */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        {/* Cualquier otra URL vuelve a "/", que sin sesión lleva al login y con sesión al workspace */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <CookieConsentBanner />
+    </>
   );
 }

@@ -1,0 +1,925 @@
+/* ==========================================================================
+   NECTO LEGAL OVERLAYS — LARGE TERMS MODAL, SWITCHES & PROGRESSIVE COOKIE CARD
+   Canonical NECTO Typography (DM Sans: 300 / 400 / 700):
+     36px Bold · 24px Bold/Regular/Light · 16px · 14px · 12px
+   Canonical NECTO Palette:
+     #FF3F1A · #97D6DF · #ECECEC · #190088 · #212121 · #EFE6D3
+   ========================================================================== */
+
+.necto-cookie-bar,
+.necto-legal-dialog {
+  --nl-orange: #ff3f1a;
+  --nl-orange-hover: #e03412;
+  --nl-cyan: #97d6df;
+  --nl-gray: #ececec;
+  --nl-indigo: #190088;
+  --nl-indigo-hover: #280ca3;
+  --nl-dark: #212121;
+  --nl-cream: #efe6d3;
+
+  --nl-surface: #ffffff;
+  --nl-surface-subtle: #fafafa;
+  --nl-border: #ececec;
+  --nl-muted: #525252;
+  --nl-ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+  font-family: "DM Sans", sans-serif;
+  color: var(--nl-dark);
+}
+
+.dark .necto-cookie-bar,
+.dark .necto-legal-dialog {
+  --nl-surface: #131a2b;
+  --nl-surface-subtle: #0e1422;
+  --nl-border: rgba(236, 236, 236, 0.14);
+  --nl-dark: #ececec;
+  --nl-muted: #b5bdd0;
+}
+
+/* --------------------------------------------------------------------------
+   1. Accessible NECTO Toggle Switch (`LegalSwitch` — sm / md with ✓ / ✕ cues)
+   -------------------------------------------------------------------------- */
+.nl-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 3px;
+  border: 1.5px solid #212121;
+  border-radius: 999px;
+  background: #212121;
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    opacity 160ms ease;
+}
+
+.nl-switch[data-size="md"] {
+  width: 54px;
+  height: 30px;
+}
+
+.nl-switch[data-size="sm"] {
+  width: 38px;
+  height: 22px;
+  border-width: 1.25px;
+  border-color: rgba(25, 0, 136, 0.28);
+  background: #ececec;
+}
+
+.dark .nl-switch[data-size="md"] {
+  background: rgba(236, 236, 236, 0.22);
+  border-color: rgba(236, 236, 236, 0.32);
+}
+
+.dark .nl-switch[data-size="sm"] {
+  background: rgba(236, 236, 236, 0.16);
+  border-color: rgba(236, 236, 236, 0.26);
+}
+
+.nl-switch-marks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7px;
+  pointer-events: none;
+}
+
+.nl-switch-mark-on,
+.nl-switch-mark-off {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity 160ms ease;
+}
+
+.nl-switch[data-checked="true"] .nl-switch-mark-on {
+  opacity: 1;
+}
+
+.nl-switch[data-checked="true"] .nl-switch-mark-off {
+  opacity: 0;
+}
+
+.nl-switch[data-checked="false"] .nl-switch-mark-on {
+  opacity: 0;
+}
+
+.nl-switch[data-checked="false"] .nl-switch-mark-off {
+  opacity: 0.9;
+}
+
+.nl-switch-thumb {
+  position: relative;
+  z-index: 1;
+  display: block;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 2px 5px rgba(25, 0, 136, 0.2);
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.nl-switch[data-size="md"] .nl-switch-thumb {
+  width: 22px;
+  height: 22px;
+}
+
+.nl-switch[data-size="sm"] .nl-switch-thumb {
+  width: 14px;
+  height: 14px;
+}
+
+.nl-switch[data-checked="true"] {
+  background: #190088;
+  border-color: #190088;
+}
+
+.dark .nl-switch[data-checked="true"] {
+  background: #ff3f1a;
+  border-color: #ff3f1a;
+}
+
+.nl-switch[data-size="md"][data-checked="true"] .nl-switch-thumb {
+  transform: translateX(24px);
+}
+
+.nl-switch[data-size="sm"][data-checked="true"] .nl-switch-thumb {
+  transform: translateX(16px);
+}
+
+.nl-switch:focus-visible {
+  outline: 2.5px solid #97d6df;
+  outline-offset: 2px;
+}
+
+.nl-switch:disabled {
+  cursor: not-allowed;
+  background: rgba(25, 0, 136, 0.42);
+  border-color: rgba(25, 0, 136, 0.42);
+}
+
+.dark .nl-switch:disabled {
+  background: rgba(151, 214, 223, 0.36);
+  border-color: rgba(151, 214, 223, 0.45);
+}
+
+.nl-switch:disabled .nl-switch-thumb {
+  background: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   2. Large Native <dialog> Shell (Terms & Conditions Modal)
+   -------------------------------------------------------------------------- */
+.necto-legal-dialog {
+  width: min(980px, calc(100vw - 48px));
+  max-width: none;
+  max-height: min(90svh, 840px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  overflow: visible;
+}
+
+.necto-legal-dialog::backdrop {
+  background: rgba(25, 0, 136, 0.26);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.dark .necto-legal-dialog::backdrop {
+  background: rgba(7, 10, 22, 0.72);
+}
+
+.necto-legal-dialog[open] .nl-dialog-surface {
+  animation: nl-dialog-in 220ms var(--nl-ease) both;
+}
+
+.nl-dialog-surface {
+  display: flex;
+  flex-direction: column;
+  max-height: min(90svh, 840px);
+  border-radius: 24px;
+  background: var(--nl-surface);
+  border: 1.25px solid var(--nl-border);
+  box-shadow: 0 30px 72px -20px rgba(25, 0, 136, 0.26);
+  overflow: hidden;
+}
+
+.dark .nl-dialog-surface {
+  box-shadow: 0 34px 76px -18px rgba(0, 0, 0, 0.68);
+}
+
+.nl-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 28px 34px 20px;
+}
+
+.nl-dialog-title-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.nl-brand-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--nl-cream);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.nl-brand-badge-sm {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+
+.dark .nl-brand-badge {
+  background: #ffffff;
+}
+
+.nl-dialog-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--nl-indigo);
+}
+
+.dark .nl-dialog-title {
+  color: #ffffff;
+}
+
+.nl-dialog-subtitle {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--nl-muted);
+}
+
+.nl-dialog-close {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--nl-border);
+  background: transparent;
+  color: var(--nl-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.nl-dialog-close svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.nl-dialog-close:hover {
+  background: var(--nl-cream);
+  border-color: transparent;
+  color: var(--nl-indigo);
+}
+
+.dark .nl-dialog-close:hover {
+  background: rgba(151, 214, 223, 0.14);
+  color: var(--nl-cyan);
+}
+
+.nl-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 18px 34px 24px;
+  border-top: 1px solid var(--nl-border);
+  background: var(--nl-surface);
+}
+
+.nl-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+/* --------------------------------------------------------------------------
+   3. Terms Acceptance Modal — Generous Scrollable Reading Pane + Bottom Fade
+   -------------------------------------------------------------------------- */
+.nt-scroll-shell {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 34px;
+  border-radius: 16px;
+  background: var(--nl-surface-subtle);
+  border: 1px solid var(--nl-border);
+  overflow: hidden;
+}
+
+.nt-scroll-body {
+  height: min(62svh, 560px);
+  overflow-y: auto;
+  padding: 28px 34px 54px;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--nl-dark);
+  scrollbar-width: thin;
+  scrollbar-color: var(--nl-indigo) var(--nl-gray);
+}
+
+.dark .nt-scroll-body {
+  scrollbar-color: var(--nl-cyan) rgba(236, 236, 236, 0.08);
+}
+
+.nt-scroll-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.nt-scroll-body::-webkit-scrollbar-track {
+  background: var(--nl-gray);
+  border-radius: 999px;
+  margin: 12px 0;
+}
+
+.dark .nt-scroll-body::-webkit-scrollbar-track {
+  background: rgba(236, 236, 236, 0.08);
+}
+
+.nt-scroll-body::-webkit-scrollbar-thumb {
+  background: var(--nl-indigo);
+  border-radius: 999px;
+}
+
+.dark .nt-scroll-body::-webkit-scrollbar-thumb {
+  background: var(--nl-cyan);
+}
+
+.nt-scroll-fade {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 60px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--nl-surface-subtle) 88%);
+  transition: opacity 180ms ease;
+}
+
+.nt-scroll-shell[data-at-bottom="true"] .nt-scroll-fade {
+  opacity: 0;
+}
+
+.nt-intro {
+  margin: 0 0 22px;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--nl-dark);
+}
+
+.nt-section + .nt-section {
+  margin-top: 22px;
+}
+
+.nt-section h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--nl-indigo);
+}
+
+.dark .nt-section h3 {
+  color: #ffffff;
+}
+
+.nt-section p,
+.nt-section li,
+.nt-section dd {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--nl-dark);
+}
+
+.nt-section p:last-child,
+.nt-section ul:last-child,
+.nt-section dl:last-child {
+  margin-bottom: 0;
+}
+
+.nt-section ul {
+  margin: 0 0 10px;
+  padding-left: 22px;
+  list-style: disc;
+}
+
+.nt-section dt {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--nl-indigo);
+}
+
+.dark .nt-section dt {
+  color: var(--nl-cyan);
+}
+
+.nt-section dd {
+  margin-left: 0;
+}
+
+.nl-mailto-link,
+.nc-inline-link {
+  font-weight: 700;
+  color: var(--nl-indigo);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dark .nl-mailto-link,
+.dark .nc-inline-link {
+  color: var(--nl-cyan);
+}
+
+.nt-terms-footer {
+  margin-top: 18px;
+}
+
+.nt-scroll-hint {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--nl-muted);
+}
+
+.nt-scroll-hint i {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--nl-orange);
+  flex-shrink: 0;
+}
+
+.nt-scroll-hint[data-ready="true"] {
+  font-weight: 700;
+  color: var(--nl-indigo);
+}
+
+.dark .nt-scroll-hint[data-ready="true"] {
+  color: var(--nl-cyan);
+}
+
+.nt-scroll-hint[data-ready="true"] i {
+  background: var(--nl-cyan);
+}
+
+.nt-accept-btn {
+  animation: nl-accept-in 200ms var(--nl-ease) both;
+}
+
+/* --------------------------------------------------------------------------
+   4. Full-Width Bottom Cookie Bar + Blurred Backdrop (Edge-to-Edge)
+   -------------------------------------------------------------------------- */
+.necto-cookie-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.necto-cookie-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(25, 0, 136, 0.22);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  animation: nl-fade-in 200ms ease both;
+}
+
+.dark .necto-cookie-backdrop {
+  background: rgba(7, 10, 22, 0.64);
+}
+
+.necto-cookie-bar {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-height: calc(100svh - 24px);
+  overflow-y: auto;
+  padding: 28px clamp(20px, 5vw, 64px);
+  border-radius: 0;
+  background: var(--nl-surface);
+  border-top: 1.5px solid rgba(25, 0, 136, 0.16);
+  box-shadow: 0 -20px 54px -16px rgba(25, 0, 136, 0.2);
+  animation: nl-bar-in 240ms var(--nl-ease) both;
+}
+
+.dark .necto-cookie-bar {
+  border-top-color: rgba(151, 214, 223, 0.28);
+  box-shadow: 0 -22px 60px -14px rgba(0, 0, 0, 0.72);
+}
+
+.nc-bar-grid {
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 0.85fr);
+  gap: 24px 48px;
+  align-items: start;
+}
+
+.nc-bar-info {
+  min-width: 0;
+}
+
+.nc-bar-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.nc-bar-titles {
+  min-width: 0;
+}
+
+.nc-bar-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.nc-bar-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  color: var(--nl-indigo);
+}
+
+.dark .nc-bar-title {
+  color: #ffffff;
+}
+
+.nc-bar-meta {
+  margin: 3px 0 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--nl-muted);
+}
+
+.nc-test-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(151, 214, 223, 0.35);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--nl-indigo);
+}
+
+.dark .nc-test-pill {
+  background: rgba(151, 214, 223, 0.16);
+  color: var(--nl-cyan);
+}
+
+.nc-tabs {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  border-bottom: 1px solid var(--nl-border);
+}
+
+.nc-tab {
+  position: relative;
+  padding: 0 0 9px;
+  border: 0;
+  background: transparent;
+  font-family: "DM Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--nl-muted);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.nc-tab:hover {
+  color: var(--nl-indigo);
+}
+
+.dark .nc-tab:hover {
+  color: var(--nl-cyan);
+}
+
+.nc-tab[data-active="true"] {
+  font-weight: 700;
+  color: var(--nl-indigo);
+}
+
+.dark .nc-tab[data-active="true"] {
+  color: #ffffff;
+}
+
+.nc-tab[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--nl-orange);
+}
+
+.nc-tab-panel {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.56;
+  color: var(--nl-dark);
+}
+
+.nc-tab-panel p {
+  margin: 0;
+}
+
+.nc-declaration-list {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nc-declaration-list strong {
+  font-weight: 700;
+  color: var(--nl-indigo);
+}
+
+.dark .nc-declaration-list strong {
+  color: var(--nl-cyan);
+}
+
+.nc-bar-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-left: 28px;
+  border-left: 1px solid var(--nl-border);
+}
+
+.nc-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.nc-bar-settings-label {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--nl-indigo);
+}
+
+.dark .nc-bar-settings-label {
+  color: #ffffff;
+}
+
+.nc-bar-switch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+
+.nc-bar-switch-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nc-bar-switch-text {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--nl-dark);
+  white-space: nowrap;
+}
+
+.nc-bar-switch-label {
+  cursor: pointer;
+}
+
+.nc-bar-always {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--nl-muted);
+}
+
+/* --------------------------------------------------------------------------
+   5. Canonical NECTO Buttons for Terms Modal (14px Bold)
+   -------------------------------------------------------------------------- */
+.nc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font-family: "DM Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 130ms var(--nl-ease);
+}
+
+.nc-btn:active {
+  transform: scale(0.985);
+}
+
+.nc-btn-primary {
+  border: 1.25px solid var(--nl-orange);
+  background: var(--nl-orange);
+  color: #ffffff;
+}
+
+.nc-btn-primary:hover {
+  background: var(--nl-orange-hover);
+  border-color: var(--nl-orange-hover);
+}
+
+.nc-btn-secondary {
+  border: 1.25px solid var(--nl-border);
+  background: var(--nl-surface);
+  color: var(--nl-dark);
+}
+
+.nc-btn-secondary:hover {
+  border-color: var(--nl-indigo);
+  color: var(--nl-indigo);
+}
+
+.dark .nc-btn-secondary:hover {
+  border-color: var(--nl-cyan);
+  color: var(--nl-cyan);
+}
+
+/* --------------------------------------------------------------------------
+   6. Animations, Responsive & Print Protection
+   -------------------------------------------------------------------------- */
+@keyframes nl-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nl-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nl-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nl-accept-in {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 900px) {
+  .nc-bar-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .nc-bar-controls {
+    padding-left: 0;
+    padding-top: 16px;
+    border-left: 0;
+    border-top: 1px solid var(--nl-border);
+  }
+}
+
+@media (max-width: 680px) {
+  .necto-cookie-bar {
+    width: 100%;
+    padding: 20px 18px;
+  }
+
+  .nc-bar-switch-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .necto-legal-dialog {
+    width: calc(100vw - 24px);
+    max-height: 92svh;
+  }
+
+  .nl-dialog-surface {
+    max-height: 92svh;
+  }
+
+  .nl-dialog-header,
+  .nl-dialog-footer {
+    padding-inline: 18px;
+  }
+
+  .nt-scroll-shell {
+    margin-inline: 18px;
+  }
+
+  .nt-scroll-body {
+    height: min(60svh, 480px);
+    padding: 18px 18px 44px;
+  }
+
+  .nl-dialog-title {
+    font-size: 20px;
+  }
+
+  .nl-dialog-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .necto-cookie-backdrop,
+  .necto-cookie-bar,
+  .necto-legal-dialog[open] .nl-dialog-surface,
+  .nt-accept-btn {
+    animation: none !important;
+  }
+}
+
+@media print {
+  .necto-cookie-layer,
+  .necto-cookie-bar,
+  .necto-legal-dialog {
+    display: none !important;
+  }
+}

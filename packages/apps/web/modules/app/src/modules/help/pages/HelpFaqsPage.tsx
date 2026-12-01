@@ -231,8 +231,8 @@ export default function HelpFaqsPage() {
             {!activeCategory && (
               <>
                 <p className="help-hero-kicker">Preguntas frecuentes</p>
-                <h1>¿Cómo podemos ayudarte?</h1>
-                <p>Explora las categorías o busca cualquier duda sobre Necto.</p>
+                <h1>¿Qué tema quieres consultar?</h1>
+                <p>Busca con tus palabras o elige una categoría para encontrar la respuesta.</p>
               </>
             )}
 
@@ -269,21 +269,6 @@ export default function HelpFaqsPage() {
           )}
         </div>
       </section>
-
-      {/* Context Bar (Category Detail View) */}
-      {activeCategory && !trimmedQuery && (
-        <div className="hkb-context-bar">
-          <div className="help-container hkb-context-inner">
-            <Link to={HELP_FAQS_PATH} className="hkb-back-link">
-              ← Volver a categorías
-            </Link>
-            <div className="hkb-context-meta">
-              <span className="hkb-context-pill">{activeCategory.title}</span>
-              <p>{activeCategory.description}</p>
-            </div>
-          </div>
-        </div>
-      )}
 
       <main id="contenido-preguntas" className="hkb-main">
         <div className="help-container">
@@ -342,61 +327,68 @@ export default function HelpFaqsPage() {
               )}
             </section>
           ) : activeCategory ? (
-            /* Mode 2: Selected Category with Sticky Sidebar + Grouped Articles */
-            <div className="hkb-detail-layout">
-              <aside className="hkb-sidebar" aria-label="Categorías de ayuda">
-                <h2>Categorías</h2>
-                <nav className="hkb-sidebar-nav">
-                  {HELP_CATEGORIES.map((category) => (
-                    <NavLink
-                      key={category.slug}
-                      to={`${HELP_FAQS_PATH}/${category.slug}`}
-                      className="hkb-sidebar-link"
-                    >
-                      {category.title}
-                    </NavLink>
-                  ))}
-                </nav>
-              </aside>
-
-              <div className="hkb-detail-content">
-                <header className="hkb-category-hero">
-                  <div className="hkb-category-hero-copy">
-                    <span className="hkb-context-pill">Categoría</span>
-                    <h1>{activeCategory.title}</h1>
-                    <p>{activeCategory.description}</p>
-                  </div>
-                  <div className="hkb-category-hero-visual">
-                    <HelpCategoryArt slug={activeCategory.slug} />
-                  </div>
-                </header>
-
-                {groupedCategoryArticles.map(({ group, items }) => (
-                  <section key={group} className="hkb-group">
-                    <h2 className="hkb-group-title">{group}</h2>
-                    <div className="hkb-article-stack">
-                      {items.map((article) => (
-                        <ExpandableArticleCard
-                          key={article.id}
-                          article={article}
-                          open={openArticleId === article.id}
-                          onToggle={() =>
-                            setOpenArticleId((prev) => (prev === article.id ? null : article.id))
-                          }
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ))}
+            /* Mode 2: Selected Category with Sticky Sidebar + Single Serene Header + Grouped Articles */
+            <>
+              <div className="hkb-breadcrumb-row">
+                <Link to={HELP_FAQS_PATH} className="hkb-back-link">
+                  ← Ver todas las categorías
+                </Link>
               </div>
-            </div>
+
+              <div className="hkb-detail-layout">
+                <aside className="hkb-sidebar" aria-label="Categorías de ayuda">
+                  <h2>Categorías</h2>
+                  <nav className="hkb-sidebar-nav">
+                    {HELP_CATEGORIES.map((category) => (
+                      <NavLink
+                        key={category.slug}
+                        to={`${HELP_FAQS_PATH}/${category.slug}`}
+                        className="hkb-sidebar-link"
+                      >
+                        {category.title}
+                      </NavLink>
+                    ))}
+                  </nav>
+                </aside>
+
+                <div className="hkb-detail-content">
+                  <header className="hkb-category-hero">
+                    <div className="hkb-category-hero-copy">
+                      <h1>{activeCategory.title}</h1>
+                      <p>{activeCategory.description}</p>
+                    </div>
+                    <div className="hkb-category-hero-visual">
+                      <HelpCategoryArt slug={activeCategory.slug} />
+                    </div>
+                  </header>
+
+                  {groupedCategoryArticles.map(({ group, items }) => (
+                    <section key={group} className="hkb-group">
+                      <h2 className="hkb-group-title">{group}</h2>
+                      <div className="hkb-article-stack">
+                        {items.map((article) => (
+                          <ExpandableArticleCard
+                            key={article.id}
+                            article={article}
+                            open={openArticleId === article.id}
+                            onToggle={() =>
+                              setOpenArticleId((prev) => (prev === article.id ? null : article.id))
+                            }
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              </div>
+            </>
           ) : (
-            /* Mode 3: All Categories Directory (2-column serene grid) */
+            /* Mode 3: All Categories Directory (Large, Serene 2-Column Grid) */
             <section className="hkb-directory" aria-labelledby="hkb-dir-title">
               <div className="hkb-directory-head">
-                <h2 id="hkb-dir-title">Ver todas las categorías</h2>
+                <h2 id="hkb-dir-title">Todas las categorías</h2>
                 <Link to={HELP_PATH} className="help-text-link">
-                  ← Volver al inicio de ayuda
+                  ← Volver a Ayuda
                 </Link>
               </div>
 
@@ -416,13 +408,11 @@ export default function HelpFaqsPage() {
                         <CategoryMonolineIcon name={category.icon} />
                       </span>
                       <span className="hkb-category-copy">
-                        <span className="hkb-category-title-row">
-                          <strong>{category.title}</strong>
-                          <span className="hkb-category-count">
-                            {count} {count === 1 ? "artículo" : "artículos"}
-                          </span>
-                        </span>
+                        <strong>{category.title}</strong>
                         <span className="hkb-category-desc">{category.description}</span>
+                        <span className="hkb-category-count">
+                          {count} {count === 1 ? "artículo" : "artículos"} →
+                        </span>
                       </span>
                     </Link>
                   );

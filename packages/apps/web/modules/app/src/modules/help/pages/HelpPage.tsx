@@ -49,10 +49,10 @@ export default function HelpPage() {
   const guidesSectionRef = useRef<HTMLElement>(null);
 
   const [query, setQuery] = useState("");
-  const [activeGuideId, setActiveGuideId] = useState<HelpGuideTrack["id"] | null>("primeros-pasos");
+  const [activeGuideId, setActiveGuideId] = useState<HelpGuideTrack["id"]>("primeros-pasos");
 
   const activeGuide = useMemo(
-    () => HELP_GUIDES.find((guide) => guide.id === activeGuideId) ?? null,
+    () => HELP_GUIDES.find((guide) => guide.id === activeGuideId) ?? HELP_GUIDES[0],
     [activeGuideId],
   );
 
@@ -62,14 +62,8 @@ export default function HelpPage() {
       return;
     }
 
-    const targetId = hash.slice(1);
-    const target = document.getElementById(targetId);
-    if (target) {
-      target.scrollIntoView({ behavior: "smooth" });
-      if (targetId === "guias" && !activeGuideId) {
-        setActiveGuideId("primeros-pasos");
-      }
-    }
+    const target = document.getElementById(hash.slice(1));
+    target?.scrollIntoView({ behavior: "smooth" });
   }, [hash]);
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -81,10 +75,6 @@ export default function HelpPage() {
   const scrollToSection = (section: "canales" | "guias") => {
     const el = document.getElementById(section);
     el?.scrollIntoView({ behavior: "smooth" });
-  };
-
-  const handleSelectGuide = (guideId: HelpGuideTrack["id"]) => {
-    setActiveGuideId((prev) => (prev === guideId ? null : guideId));
   };
 
   return (
@@ -129,9 +119,9 @@ export default function HelpPage() {
           <div className="help-container help-hero-grid">
             <div className="help-hero-copy">
               <p className="help-hero-kicker">¿Tienes preguntas?</p>
-              <h1 id="help-hero-title">Estamos aquí para ayudarte con Necto</h1>
+              <h1 id="help-hero-title">¿Cómo podemos ayudarte hoy?</h1>
               <p className="help-hero-lead">
-                Encuentra respuestas claras organizadas por tema, recorre nuestras guías o conversa
+                Encuentra respuestas claras sobre tu negocio, accesos y módulos, o conversa
                 directamente con nuestro equipo.
               </p>
 
@@ -147,7 +137,7 @@ export default function HelpPage() {
                   type="search"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Busca por tema: negocio, OTP, pedidos, turnos…"
+                  placeholder="Busca un tema: negocio, OTP, pedidos, turnos…"
                 />
                 <button type="submit" className="help-search-submit">
                   Buscar
@@ -170,8 +160,8 @@ export default function HelpPage() {
               </div>
               <h2>Escríbenos por WhatsApp</h2>
               <p>
-                Comunícate con alguien de nuestro equipo para resolver dudas rápidas sobre tu
-                cuenta o la operación de tu negocio.
+                Habla con alguien de nuestro equipo para resolver dudas rápidas sobre tu cuenta o
+                tu negocio.
               </p>
               <div className="help-channel-actions">
                 <a
@@ -189,14 +179,14 @@ export default function HelpPage() {
               <div className="help-channel-icon help-icon-cream">
                 <GuideSparkMonolineIcon />
               </div>
-              <h2>Central de preguntas frecuentes</h2>
+              <h2>Preguntas frecuentes</h2>
               <p>
-                Explora artículos y soluciones organizados por categoría para resolver tus dudas al
-                instante, o escríbenos por correo.
+                Explora respuestas organizadas por tema para resolver tus dudas al instante, o
+                escríbenos por correo.
               </p>
               <div className="help-channel-actions">
                 <Link to={HELP_FAQS_PATH} className="help-btn help-btn-outline">
-                  Ir a preguntas frecuentes
+                  Ver preguntas frecuentes
                 </Link>
                 <a href={`mailto:${HELP_SUPPORT_EMAIL}`} className="help-text-link">
                   {HELP_SUPPORT_EMAIL}
@@ -206,68 +196,48 @@ export default function HelpPage() {
           </div>
         </section>
 
-        {/* 3. Practical Step-by-Step Guides Prepared for NECTO Modules */}
+        {/* 3. Calm Step-by-Step Guides Prepared for NECTO Modules */}
         <section id="guias" ref={guidesSectionRef} className="help-guides" aria-labelledby="help-guides-title">
           <div className="help-container">
-            <div className="help-guides-head">
-              <div className="help-guides-copy">
-                <p className="help-section-kicker">Explora</p>
-                <h2 id="help-guides-title">Guías preparadas para tu negocio</h2>
-                <p>
-                  Recorridos breves paso a paso para poner en marcha tu workspace, Pedidos y Turnos
-                  sin complicaciones.
-                </p>
-              </div>
+            <header className="help-guides-header">
+              <h2 id="help-guides-title">Guías paso a paso</h2>
+              <p>Elige un tema para ver cómo configurarlo en pocos minutos.</p>
+            </header>
 
-              <div className="help-guides-tracks" role="list">
-                {HELP_GUIDES.map((guide) => {
-                  const isActive = activeGuideId === guide.id;
-                  return (
-                    <div key={guide.id} className="help-track-card" data-active={isActive ? "true" : "false"} role="listitem">
-                      <span className="help-track-meta">
-                        {guide.badge} · {guide.duration}
-                      </span>
-                      <h3>{guide.title}</h3>
-                      <p>{guide.summary}</p>
-                      <button
-                        type="button"
-                        className={isActive ? "help-btn help-btn-indigo" : "help-btn help-btn-outline-sm"}
-                        aria-expanded={isActive}
-                        aria-controls={`guide-panel-${guide.id}`}
-                        onClick={() => handleSelectGuide(guide.id)}
-                      >
-                        {isActive ? "Ocultar guía" : "Ver guía"}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+            <div className="help-guides-tracks" role="tablist" aria-label="Guías disponibles">
+              {HELP_GUIDES.map((guide) => {
+                const isActive = activeGuide.id === guide.id;
+                return (
+                  <button
+                    key={guide.id}
+                    type="button"
+                    role="tab"
+                    id={`guide-tab-${guide.id}`}
+                    aria-selected={isActive}
+                    aria-controls={`guide-panel-${guide.id}`}
+                    className="help-track-tab"
+                    data-active={isActive ? "true" : "false"}
+                    onClick={() => setActiveGuideId(guide.id)}
+                  >
+                    <span className="help-track-top">
+                      <strong>{guide.title}</strong>
+                      <span className="help-track-duration">{guide.duration}</span>
+                    </span>
+                    <span className="help-track-desc">{guide.summary}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {activeGuide && (
-              <div
-                id={`guide-panel-${activeGuide.id}`}
-                className="help-guide-detail"
-                role="region"
-                aria-label={`Pasos de ${activeGuide.title}`}
-              >
-                <div className="help-guide-detail-head">
-                  <div>
-                    <span className="help-track-meta">
-                      {activeGuide.badge} · Lectura de {activeGuide.duration}
-                    </span>
-                    <h3>{activeGuide.title}</h3>
-                  </div>
-                  <button
-                    type="button"
-                    className="help-text-link"
-                    onClick={() => setActiveGuideId(null)}
-                  >
-                    Cerrar
-                  </button>
-                </div>
-
-                <div className="help-guide-body">
+            <div
+              id={`guide-panel-${activeGuide.id}`}
+              className="help-guide-detail"
+              role="tabpanel"
+              aria-labelledby={`guide-tab-${activeGuide.id}`}
+            >
+              <div className="help-guide-body">
+                <div className="help-guide-steps-col">
+                  <h3>{activeGuide.title}</h3>
                   <ol className="help-guide-steps">
                     {activeGuide.steps.map((step, index) => (
                       <li key={step.title}>
@@ -281,17 +251,18 @@ export default function HelpPage() {
                       </li>
                     ))}
                   </ol>
-                  <div className="help-guide-visual">
-                    <HelpGuideArt guideId={activeGuide.id} />
-                  </div>
+                </div>
+
+                <div className="help-guide-visual">
+                  <HelpGuideArt guideId={activeGuide.id} />
                 </div>
               </div>
-            )}
+            </div>
           </div>
         </section>
       </main>
 
-      {/* Quiet Footer with Cross-Links to FAQs and Legal Center */}
+      {/* Quiet Footer */}
       <footer className="help-footer">
         <div className="help-container help-footer-inner">
           <span>© 2026 Necto · Centro de ayuda</span>

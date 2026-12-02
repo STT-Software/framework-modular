@@ -2,6 +2,7 @@ import "../styles/support-widget.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from "react";
 import { useDebounce } from "@/hooks";
 import { NectoLogo } from "@/brand/NectoLogo";
+import { SUPPORT_EMAIL, SUPPORT_EMAIL_HREF, SUPPORT_WHATSAPP_URL } from "@/brand/supportChannels";
 import { cn } from "@/utils";
 import {
   SUPPORT_CATEGORIES,
@@ -15,9 +16,7 @@ import {
 export type SupportWidgetTab = "home" | "chat";
 
 const SUPPORT_WIDGET_EVENT = "necto:open-support-widget";
-const WHATSAPP_SUPPORT_URL =
-  "https://api.whatsapp.com/send?phone=573145793333&text=Hola!%20Necesito%20ayuda%20con%20Necto";
-const SUPPORT_EMAIL_HREF = "mailto:soporte@necto.co";
+const WHATSAPP_SUPPORT_URL = SUPPORT_WHATSAPP_URL;
 
 const AGENT_AVATARS = [
   "/images/support/agent-01.jpg",
@@ -287,7 +286,7 @@ export function WorkspaceSupportWidget() {
   };
 
   const handleAttachClick = () => {
-    setAttachHint("Para enviar archivos o capturas, escríbenos por WhatsApp o a soporte@necto.co.");
+    setAttachHint(`Para enviar archivos o capturas, escríbenos por WhatsApp o a ${SUPPORT_EMAIL}.`);
     window.clearTimeout(attachHintTimerRef.current);
     attachHintTimerRef.current = window.setTimeout(() => {
       setAttachHint(null);

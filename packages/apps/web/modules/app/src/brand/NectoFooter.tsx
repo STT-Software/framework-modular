@@ -1,12 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { NectoLogo } from "./NectoLogo";
+import { SUPPORT_EMAIL, SUPPORT_EMAIL_HREF, SUPPORT_WHATSAPP_URL } from "./supportChannels";
 import "./necto-footer.css";
-
-const FOOTER_WHATSAPP_URL =
-  "https://api.whatsapp.com/send?phone=573145793333&text=Hola!%20Necesito%20ayuda%20con%20Necto";
-
-const FOOTER_SUPPORT_EMAIL = "soporte@necto.co";
 
 export interface NectoFooterProps {
   /** "full": editorial footer for public/help/legal pages. "compact": sleek horizontal bar for app shells. */
@@ -152,12 +148,12 @@ export function NectoFooter({
               <h2>Contacto</h2>
               <ul>
                 <li>
-                  <a href={FOOTER_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+                  <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
                     WhatsApp de soporte
                   </a>
                 </li>
                 <li>
-                  <a href={`mailto:${FOOTER_SUPPORT_EMAIL}`}>{FOOTER_SUPPORT_EMAIL}</a>
+                  <a href={SUPPORT_EMAIL_HREF}>{SUPPORT_EMAIL}</a>
                 </li>
                 <li className="nf-col-plain">Colombia</li>
               </ul>

@@ -1,7 +1,25 @@
-export const HELP_WHATSAPP_URL =
-  "https://api.whatsapp.com/send?phone=573145793333&text=Hola!%20Necesito%20ayuda%20con%20Necto";
+import {
+  SUPPORT_EMAIL,
+  SUPPORT_EMAIL_HREF,
+  SUPPORT_EMAIL_SLA,
+  SUPPORT_HOURS_LABEL,
+  SUPPORT_WHATSAPP_SLA,
+  SUPPORT_WHATSAPP_URL,
+} from "@/brand/supportChannels";
+import {
+  markdownBlocksToPlainText,
+  parseMarkdownDocument,
+  type MarkdownBlockNode,
+} from "../markdown/markdownParser";
 
-export const HELP_SUPPORT_EMAIL = "soporte@necto.co";
+export {
+  SUPPORT_EMAIL,
+  SUPPORT_EMAIL_HREF,
+  SUPPORT_EMAIL_SLA,
+  SUPPORT_HOURS_LABEL,
+  SUPPORT_WHATSAPP_SLA,
+  SUPPORT_WHATSAPP_URL,
+};
 
 export type HelpCategorySlug =
   | "gestion-de-cuenta"
@@ -19,23 +37,28 @@ export type HelpCategoryIconName =
   | "queues"
   | "legal";
 
-export interface HelpFaqArticle {
-  id: string;
-  categorySlug: HelpCategorySlug;
-  group: string;
-  question: string;
-  excerpt: string;
-  answer: string;
-  keywords: readonly string[];
-  linkTo?: { label: string; to: string };
-}
-
 export interface HelpCategoryInfo {
   slug: HelpCategorySlug;
   title: string;
   description: string;
   icon: HelpCategoryIconName;
   tint: "cream" | "cyan";
+}
+
+export interface HelpFaqArticle {
+  id: string;
+  categorySlug: HelpCategorySlug;
+  group: string;
+  order: number;
+  question: string;
+  excerpt: string;
+  readTime: string;
+  updatedAt: string;
+  keywords: readonly string[];
+  relatedIds: readonly string[];
+  markdown: string;
+  blocks: readonly MarkdownBlockNode[];
+  plainText: string;
 }
 
 export interface HelpGuideStep {
@@ -49,6 +72,8 @@ export interface HelpGuideTrack {
   badge: string;
   summary: string;
   duration: string;
+  categorySlug: HelpCategorySlug;
+  deepLinkLabel: string;
   steps: readonly HelpGuideStep[];
 }
 
@@ -97,203 +122,82 @@ export const HELP_CATEGORIES: readonly HelpCategoryInfo[] = [
   },
 ];
 
-export const HELP_ARTICLES: readonly HelpFaqArticle[] = [
-  // 1. Gestión de cuenta
-  {
-    id: "register-account",
-    categorySlug: "gestion-de-cuenta",
-    group: "Registro y perfil",
-    question: "¿Qué datos necesito para crear mi cuenta en Necto?",
-    excerpt: "Usuario, correo electrónico válido, contraseña y documento de identidad o tributario.",
-    answer:
-      "Para registrarte en Necto necesitas definir tu usuario, contraseña con confirmación, correo electrónico válido, tipo y número de documento (CC, CE, PA o NIT) y aceptar los Términos y Condiciones. Una vez creada la cuenta podrás completar tu perfil inicial e ingresar al workspace.",
-    keywords: ["registro", "crear", "cuenta", "documento", "cc", "nit", "contrasena"],
-  },
-  {
-    id: "account-security",
-    categorySlug: "gestion-de-cuenta",
-    group: "Seguridad y sesión",
-    question: "¿Qué hago si sospecho un acceso no autorizado en mi cuenta?",
-    excerpt: "Cierra sesión de inmediato y contáctanos para proteger o desactivar el acceso.",
-    answer:
-      "Si detectas actividad inusual en tu cuenta, cambia tu contraseña de inmediato y comunícate con nuestro equipo por WhatsApp o al correo soporte@necto.co para revisar y desactivar cualquier acceso no autorizado. Recuerda no compartir tus credenciales personales con otras personas.",
-    keywords: ["seguridad", "acceso", "no autorizado", "contrasena", "sesion", "fraude"],
-  },
-  {
-    id: "close-account",
-    categorySlug: "gestion-de-cuenta",
-    group: "Seguridad y sesión",
-    question: "¿Cómo solicito la cancelación o cierre de mi cuenta?",
-    excerpt: "Puedes pedir el cierre desde los canales de soporte de Necto en cualquier momento.",
-    answer:
-      "Puedes solicitar la cancelación de tu cuenta en cualquier momento escribiendo a soporte@necto.co o desde nuestros canales de ayuda. Al cerrar la cuenta se desactiva el acceso y tus datos se eliminan o anonimizan según nuestra Política de Privacidad, salvo los registros exigidos por ley.",
-    keywords: ["cerrar", "cancelar", "eliminar", "cuenta", "baja"],
-    linkTo: { label: "Ver Política de Privacidad", to: "/privacidad" },
-  },
+const VALID_CATEGORY_SLUGS = new Set<string>(HELP_CATEGORIES.map((c) => c.slug));
 
-  // 2. Negocios y espacios
-  {
-    id: "create-business",
-    categorySlug: "negocios-y-espacios",
-    group: "Creación y configuración",
-    question: "¿Cómo creo y configuro un nuevo negocio?",
-    excerpt: "Usa el asistente de 3 pasos: Identidad, Módulos y Jefe de negocio.",
-    answer:
-      "Desde el workspace haz clic en Crear negocio para abrir el asistente guiado de 3 pasos: Identidad (datos fiscales, contacto, categoría, moneda y zona horaria), Módulos activos y Jefe de negocio. Al guardar, el espacio queda listo de inmediato en tu directorio.",
-    keywords: ["crear", "nuevo", "negocio", "asistente", "identidad", "moneda", "workspace"],
-  },
-  {
-    id: "edit-business",
-    categorySlug: "negocios-y-espacios",
-    group: "Creación y configuración",
-    question: "¿Cómo edito los datos o módulos de un negocio existente?",
-    excerpt: "Actualiza identidad, moneda, módulos habilitados o administrador desde la ficha.",
-    answer:
-      "Abre la ficha completa del negocio y selecciona Editar configuración, o utiliza el selector superior de negocios. El asistente conserva el identificador del negocio y te permite modificar datos generales, activar o desactivar módulos y actualizar al administrador.",
-    keywords: ["editar", "modificar", "configuracion", "modulos", "selector", "negocio"],
-  },
-  {
-    id: "pause-resume-business",
-    categorySlug: "negocios-y-espacios",
-    group: "Estado y reportes",
-    question: "¿Qué sucede cuando pauso o reanudo un negocio?",
-    excerpt: "El acceso del administrador se bloquea temporalmente sin perder configuraciones.",
-    answer:
-      "Al pausar un negocio desde su ficha completa, la sesión de su administrador queda bloqueada de forma temporal conservando toda la configuración y módulos. Cuando vuelves a reanudarlo, el acceso se restablece al instante en el directorio y el selector.",
-    keywords: ["pausar", "reanudar", "suspender", "bloquear", "estado", "activo"],
-  },
-  {
-    id: "export-csv",
-    categorySlug: "negocios-y-espacios",
-    group: "Estado y reportes",
-    question: "¿Cómo exporto el listado de mis negocios a CSV?",
-    excerpt: "Descarga un archivo CSV respetando la búsqueda y filtros activos.",
-    answer:
-      "En el encabezado del directorio haz clic en Exportar CSV. El archivo se genera directamente desde el servidor respetando el texto buscado y los filtros de industria o estado que tengas aplicados en ese momento.",
-    keywords: ["exportar", "csv", "excel", "descargar", "reporte", "listado"],
-  },
+// Load all Markdown articles statically via Vite glob import (works identically in build, dev & Vitest)
+const RAW_MARKDOWN_ARTICLES = import.meta.glob<string>("../content/articles/*.md", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 
-  // 3. Accesos OTP y equipo
-  {
-    id: "otp-admin-access",
-    categorySlug: "accesos-y-equipo",
-    group: "Administradores y OTP",
-    question: "¿Cómo funciona el ingreso con código OTP para administradores?",
-    excerpt: "Acceso seguro por correo electrónico sin necesidad de recordar contraseñas.",
-    answer:
-      "Al asignar un administrador con su nombre y correo electrónico, Necto envía una invitación con un código OTP de un solo uso para ingresar sin contraseña. Si luego cambias el correo del administrador al editar el negocio, la persona anterior pierde el acceso y la nueva recibe su invitación.",
-    keywords: ["otp", "administrador", "jefe", "invitacion", "correo", "contrasena", "login"],
-  },
-  {
-    id: "resend-otp",
-    categorySlug: "accesos-y-equipo",
-    group: "Administradores y OTP",
-    question: "¿Cómo reenvío una invitación si el código no llegó?",
-    excerpt: "Consulta el estado del envío en la pestaña Equipo y reenvía tras 60 segundos.",
-    answer:
-      "Abre la ficha completa del negocio y entra a la pestaña Equipo. Allí puedes verificar el estado del envío y pulsar Reenviar invitación respetando el tiempo de espera de 60 segundos entre solicitudes. Verifica también la carpeta de correo no deseado.",
-    keywords: ["reenviar", "invitacion", "codigo", "correo", "no llega", "espera"],
-  },
-  {
-    id: "temporary-code",
-    categorySlug: "accesos-y-equipo",
-    group: "Códigos temporales",
-    question: "¿Cómo genero un código temporal manual de 10 minutos?",
-    excerpt: "Emite un acceso provisional de un solo uso desde la pestaña Equipo.",
-    answer:
-      "Dentro de la ficha completa del negocio, ve a la pestaña Equipo y selecciona Generar código temporal. El código tiene una vigencia de 10 minutos, se muestra una sola vez con el botón Copiar código y reemplaza cualquier código temporal anterior.",
-    keywords: ["temporal", "10", "minutos", "manual", "provisional", "copiar", "codigo"],
-  },
+function readStringField(
+  fm: Record<string, string | string[]>,
+  key: string,
+  fallback = "",
+): string {
+  const value = fm[key];
+  return typeof value === "string" ? value : fallback;
+}
 
-  // 4. Módulo de Pedidos
-  {
-    id: "orders-setup-overview",
-    categorySlug: "modulo-pedidos",
-    group: "Configuración inicial",
-    question: "¿Qué pasos incluye la configuración del módulo de Pedidos?",
-    excerpt: "Perfil, modalidades de entrega, logística, pagos, políticas, SLA y operadores.",
-    answer:
-      "Desde Ajustes de Pedidos configuras el perfil operativo del negocio, las modalidades habilitadas (domicilio, retiro o consumo en punto), la logística y cobertura, los medios de pago y políticas, los tiempos objetivo (SLA) y los operadores asignados a cada etapa.",
-    keywords: ["pedidos", "configurar", "perfil", "modalidades", "logistica", "pagos", "sla"],
-  },
-  {
-    id: "orders-shortcuts",
-    categorySlug: "modulo-pedidos",
-    group: "Navegación operativa",
-    question: "¿Cómo cambio de negocio o vuelvo a los ajustes desde Pedidos?",
-    excerpt: "Usa los atajos Negocios y Ajustes disponibles en la barra lateral.",
-    answer:
-      "En la barra lateral del espacio operativo de Pedidos cuentas con el atajo Negocios para regresar al selector de espacios y, si tienes rol de administrador, el atajo Ajustes en la parte inferior para volver directamente a la configuración de Pedidos.",
-    keywords: ["atajo", "barra lateral", "negocios", "ajustes", "cambiar", "pedidos"],
-  },
-  {
-    id: "orders-operators",
-    categorySlug: "modulo-pedidos",
-    group: "Equipo operativo",
-    question: "¿Cómo autorizo operadores por etapa en Pedidos?",
-    excerpt: "Asigna permisos específicos para recepción, preparación o despacho.",
-    answer:
-      "En la sección de operadores dentro de Ajustes de Pedidos puedes vincular a cada miembro de tu equipo a la etapa correspondiente. Así cada operador accede únicamente a su vista de trabajo asignada.",
-    keywords: ["operadores", "etapa", "equipo", "permisos", "despacho", "pedidos"],
-  },
+function readListField(fm: Record<string, string | string[]>, key: string): string[] {
+  const value = fm[key];
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    return value.split(",").map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+}
 
-  // 5. Módulo de Turnos
-  {
-    id: "turnos-queues",
-    categorySlug: "modulo-turnos",
-    group: "Filas y reglas",
-    question: "¿Cómo creo filas y reglas de atención en Turnos?",
-    excerpt: "Define prefijos, prioridades y horarios desde Ajustes de Turnos.",
-    answer:
-      "Ingresa a Ajustes de Turnos para crear cada fila de atención con su nombre, prefijo y reglas de prioridad (por ejemplo atención preferencial o límites diarios). Puedes ajustar el esquema cuando tu operación lo necesite.",
-    keywords: ["turnos", "filas", "reglas", "prioridad", "horarios", "ajustes"],
-  },
-  {
-    id: "turnos-operators",
-    categorySlug: "modulo-turnos",
-    group: "Operadores y navegación",
-    question: "¿Cómo asigno operadores y accedo a los ajustes en Turnos?",
-    excerpt: "Vincula operadores por fila y navega con los atajos Negocios y Ajustes.",
-    answer:
-      "Desde la configuración de Turnos asignas los operadores habilitados para cada fila. Durante la operación puedes usar los atajos Negocios y Ajustes en la barra lateral para cambiar de negocio o volver a la configuración de Turnos.",
-    keywords: ["operadores", "turnos", "barra lateral", "ajustes", "negocios"],
-  },
+function buildArticlesFromMarkdown(): HelpFaqArticle[] {
+  const articles: HelpFaqArticle[] = [];
 
-  // 6. Legal y privacidad
-  {
-    id: "legal-documents",
-    categorySlug: "legal-y-privacidad",
-    group: "Documentos y PDF",
-    question: "¿Dónde consulto o descargo los Términos, Privacidad y Cookies?",
-    excerpt: "Accede al Centro legal para leer en línea, imprimir o descargar en formato PDF A4.",
-    answer:
-      "Todos los documentos oficiales están publicados en el Centro legal (/terminos, /privacidad y /cookies). Desde cualquiera de esas rutas puedes cambiar entre documentos, usar las opciones de accesibilidad o descargar una copia completa en PDF.",
-    keywords: ["terminos", "privacidad", "cookies", "pdf", "descargar", "imprimir", "legal"],
-    linkTo: { label: "Ir a Términos y Condiciones", to: "/terminos" },
-  },
-  {
-    id: "data-rights",
-    categorySlug: "legal-y-privacidad",
-    group: "Protección de datos (Ley 1581)",
-    question: "¿Cómo ejerzo mis derechos sobre mis datos personales?",
-    excerpt: "Conoce, actualiza, rectifica o suprime tus datos según la Ley 1581 de 2012.",
-    answer:
-      "Puedes solicitar acceso, actualización, rectificación o supresión de tus datos desde la configuración de tu perfil o escribiéndonos por los canales de ayuda. Conforme a la Ley 1581 de 2012, atendemos consultas en hasta 10 días hábiles y reclamos en hasta 15 días hábiles.",
-    keywords: ["ley 1581", "habeas data", "derechos", "sic", "datos personales", "privacidad"],
-    linkTo: { label: "Leer Política de Privacidad", to: "/privacidad" },
-  },
-  {
-    id: "cookie-preferences",
-    categorySlug: "legal-y-privacidad",
-    group: "Cookies",
-    question: "¿Qué cookies usa Necto y cómo puedo cambiarlas?",
-    excerpt: "Solo usamos cookies esenciales y preferencias opcionales, sin publicidad ni rastreo.",
-    answer:
-      "Necto únicamente utiliza cookies esenciales para mantener tu sesión y, de forma opcional, cookies de preferencias para recordar tu tema visual. No instalamos publicidad ni analítica de terceros. Puedes modificar tu elección en cualquier momento desde el botón Configurar cookies en /cookies.",
-    keywords: ["cookies", "preferencias", "esenciales", "configurar", "rastreo"],
-    linkTo: { label: "Configurar en Política de Cookies", to: "/cookies" },
-  },
-];
+  for (const [filePath, raw] of Object.entries(RAW_MARKDOWN_ARTICLES)) {
+    const parsed = parseMarkdownDocument(raw);
+    const fm = parsed.frontmatter;
+    const category = readStringField(fm, "category");
+
+    if (!VALID_CATEGORY_SLUGS.has(category)) {
+      throw new Error(`Invalid help article category "${category}" in ${filePath}`);
+    }
+
+    const id = readStringField(fm, "id");
+    const question = readStringField(fm, "title");
+    const excerpt = readStringField(fm, "excerpt");
+    const group = readStringField(fm, "group", "General");
+    const orderRaw = Number(readStringField(fm, "order", "99"));
+
+    if (!id || !question) {
+      throw new Error(`Missing required frontmatter (id/title) in ${filePath}`);
+    }
+
+    articles.push({
+      id,
+      categorySlug: category as HelpCategorySlug,
+      group,
+      order: Number.isFinite(orderRaw) ? orderRaw : 99,
+      question,
+      excerpt,
+      readTime: readStringField(fm, "readTime", "2 min"),
+      updatedAt: readStringField(fm, "updatedAt", "2026-09-14"),
+      keywords: readListField(fm, "keywords"),
+      relatedIds: readListField(fm, "related"),
+      markdown: parsed.body,
+      blocks: parsed.blocks,
+      plainText: markdownBlocksToPlainText(parsed.blocks),
+    });
+  }
+
+  const categoryOrder = new Map(HELP_CATEGORIES.map((c, index) => [c.slug, index]));
+  return articles.sort((a, b) => {
+    const catDiff = (categoryOrder.get(a.categorySlug) ?? 99) - (categoryOrder.get(b.categorySlug) ?? 99);
+    if (catDiff !== 0) return catDiff;
+    if (a.order !== b.order) return a.order - b.order;
+    return a.question.localeCompare(b.question, "es");
+  });
+}
+
+export const HELP_ARTICLES: readonly HelpFaqArticle[] = buildArticlesFromMarkdown();
 
 export const HELP_GUIDES: readonly HelpGuideTrack[] = [
   {
@@ -302,6 +206,8 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
     badge: "Base",
     summary: "Crea tu negocio, define identidad y asigna al administrador con acceso OTP.",
     duration: "3 min",
+    categorySlug: "negocios-y-espacios",
+    deepLinkLabel: "Ver artículos sobre Negocios",
     steps: [
       {
         title: "Crea tu negocio desde el workspace",
@@ -331,6 +237,8 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
     badge: "Operación",
     summary: "Configura catálogo, modalidades de entrega, pagos, SLA y equipo operativo.",
     duration: "4 min",
+    categorySlug: "modulo-pedidos",
+    deepLinkLabel: "Ver artículos sobre Pedidos",
     steps: [
       {
         title: "Define el perfil y las modalidades",
@@ -360,6 +268,8 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
     badge: "Atención",
     summary: "Estructura filas, reglas de llamado y operadores para ordenar la atención en sala.",
     duration: "3 min",
+    categorySlug: "modulo-turnos",
+    deepLinkLabel: "Ver artículos sobre Turnos",
     steps: [
       {
         title: "Crea tus filas de atención",
@@ -393,8 +303,19 @@ export function getHelpCategoryBySlug(slug: string | undefined): HelpCategoryInf
   return HELP_CATEGORIES.find((cat) => cat.slug === slug);
 }
 
+export function getHelpArticleById(id: string | undefined): HelpFaqArticle | undefined {
+  if (!id) return undefined;
+  return HELP_ARTICLES.find((article) => article.id === id);
+}
+
 export function getArticlesByCategory(slug: HelpCategorySlug): HelpFaqArticle[] {
   return HELP_ARTICLES.filter((article) => article.categorySlug === slug);
+}
+
+export function getRelatedArticles(article: HelpFaqArticle): HelpFaqArticle[] {
+  return article.relatedIds
+    .map((id) => getHelpArticleById(id))
+    .filter((item): item is HelpFaqArticle => Boolean(item));
 }
 
 export function groupArticlesBySection(
@@ -419,28 +340,73 @@ export function searchHelpArticles(
   const normalizedQuery = normalizeText(query);
   const tokens = normalizedQuery.split(/[^a-z0-9]+/).filter((token) => token.length >= 2);
 
-  return HELP_ARTICLES.filter((article) => {
-    if (categorySlug && article.categorySlug !== categorySlug) {
-      return false;
-    }
+  const candidates = HELP_ARTICLES.filter((article) =>
+    categorySlug ? article.categorySlug === categorySlug : true,
+  );
 
-    if (!normalizedQuery) {
-      return true;
-    }
+  if (!normalizedQuery) {
+    return candidates;
+  }
 
+  const scored: Array<{ article: HelpFaqArticle; score: number }> = [];
+
+  for (const article of candidates) {
     const categoryTitle = getHelpCategoryBySlug(article.categorySlug)?.title ?? "";
+    const titleNorm = normalizeText(article.question);
+    const excerptNorm = normalizeText(article.excerpt);
+    const keywordsNorm = normalizeText(article.keywords.join(" "));
+    const bodyNorm = normalizeText(`${article.plainText} ${article.group} ${categoryTitle}`);
+    const fullHaystack = `${titleNorm} ${excerptNorm} ${keywordsNorm} ${bodyNorm}`;
+
+    const matches =
+      fullHaystack.includes(normalizedQuery) ||
+      (tokens.length > 0 && tokens.every((token) => fullHaystack.includes(token)));
+
+    if (!matches) continue;
+
+    let score = 1;
+    if (titleNorm.includes(normalizedQuery)) score += 10;
+    if (keywordsNorm.includes(normalizedQuery)) score += 6;
+    if (excerptNorm.includes(normalizedQuery)) score += 4;
+    for (const token of tokens) {
+      if (titleNorm.includes(token)) score += 3;
+      if (keywordsNorm.includes(token)) score += 2;
+      if (excerptNorm.includes(token)) score += 1;
+    }
+
+    scored.push({ article, score });
+  }
+
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.article);
+}
+
+export function searchHelpGuides(query: string): HelpGuideTrack[] {
+  const normalizedQuery = normalizeText(query);
+  if (!normalizedQuery) return [];
+  const tokens = normalizedQuery.split(/[^a-z0-9]+/).filter((token) => token.length >= 2);
+
+  return HELP_GUIDES.filter((guide) => {
     const haystack = normalizeText(
-      `${article.question} ${article.excerpt} ${article.answer} ${article.group} ${categoryTitle} ${article.keywords.join(" ")}`,
+      `${guide.title} ${guide.badge} ${guide.summary} ${guide.steps.map((s) => `${s.title} ${s.detail}`).join(" ")}`,
     );
 
-    if (haystack.includes(normalizedQuery)) {
-      return true;
-    }
-
-    if (tokens.length > 0) {
-      return tokens.every((token) => haystack.includes(token));
-    }
-
+    if (haystack.includes(normalizedQuery)) return true;
+    if (tokens.length > 0) return tokens.every((token) => haystack.includes(token));
     return false;
   });
+}
+
+export interface HelpSearchResults {
+  articles: HelpFaqArticle[];
+  guides: HelpGuideTrack[];
+  totalCount: number;
+}
+
+/** Searches across both Markdown articles and step-by-step guides simultaneously. */
+export function searchHelpCatalog(query: string): HelpSearchResults {
+  const articles = searchHelpArticles(query);
+  const guides = searchHelpGuides(query);
+  return { articles, guides, totalCount: articles.length + guides.length };
 }

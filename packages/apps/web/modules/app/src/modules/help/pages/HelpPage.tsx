@@ -1,4 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { NectoFooter } from "@/brand/NectoFooter";
 import { NectoLogo } from "@/brand/NectoLogo";
@@ -6,55 +14,50 @@ import { LEGAL_PATHS } from "@/modules/legal";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
 import { PageMeta } from "@/shell/meta";
 import { HelpHeroArt } from "../components/HelpHeroArt";
+import {
+  BookMonolineIcon,
+  SearchMonolineIcon,
+  WhatsAppMonolineIcon,
+} from "../components/HelpIcons";
 import { HelpBackdrop, HelpGuideArt } from "../components/HelpSceneArt";
 import {
   HELP_GUIDES,
-  HELP_SUPPORT_EMAIL,
-  HELP_WHATSAPP_URL,
+  SUPPORT_EMAIL,
+  SUPPORT_EMAIL_HREF,
+  SUPPORT_EMAIL_SLA,
+  SUPPORT_HOURS_LABEL,
+  SUPPORT_WHATSAPP_SLA,
+  SUPPORT_WHATSAPP_URL,
+  getHelpCategoryBySlug,
+  searchHelpCatalog,
   type HelpGuideTrack,
 } from "../data/helpContent";
 import { HELP_FAQS_PATH } from "../paths";
 import "../styles/help.css";
 
-function WhatsAppMonolineIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M20.5 11.7a8.5 8.5 0 0 1-12.5 7.5L4 20.5l1.3-3.9a8.5 8.5 0 1 1 15.2-4.9Z" />
-      <path d="M9.6 9.2c.2-.4.5-.5.8-.4l1 .4c.3.1.4.4.3.7l-.4.9c.6 1 1.4 1.8 2.4 2.4l.9-.4c.3-.1.6 0 .7.3l.4 1c.1.3 0 .6-.4.8-.9.5-2.1.4-3.4-.3a9.2 9.2 0 0 1-3-3c-.7-1.3-.8-2.5-.3-3.4Z" />
-    </svg>
-  );
-}
-
-function GuideSparkMonolineIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4.5 6.5h6a2.5 2.5 0 0 1 2.5 2.5v10a2 2 0 0 0-2-2h-6.5V6.5Z" />
-      <path d="M19.5 6.5h-6A2.5 2.5 0 0 0 11 9v10a2 2 0 0 1 2-2h6.5V6.5Z" />
-    </svg>
-  );
-}
-
-function SearchMonolineIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="m16 16 4 4" />
-    </svg>
-  );
-}
+const GUIDE_IDS = new Set<HelpGuideTrack["id"]>(HELP_GUIDES.map((g) => g.id));
 
 export default function HelpPage() {
   const { hash } = useLocation();
   const navigate = useNavigate();
   const searchInputId = useId();
-  const guidesSectionRef = useRef<HTMLElement>(null);
+  const autocompleteId = useId();
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const [query, setQuery] = useState("");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [activeGuideId, setActiveGuideId] = useState<HelpGuideTrack["id"]>("primeros-pasos");
 
   const activeGuide = useMemo(
     () => HELP_GUIDES.find((guide) => guide.id === activeGuideId) ?? HELP_GUIDES[0],
     [activeGuideId],
+  );
+
+  const trimmedQuery = query.trim();
+  const liveResults = useMemo(
+    () => (trimmedQuery.length > 0 ? searchHelpCatalog(trimmedQuery) : null),
+    [trimmedQuery],
   );
 
   useEffect(() => {
@@ -63,26 +66,75 @@ export default function HelpPage() {
       return;
     }
 
-    const target = document.getElementById(hash.slice(1));
-    target?.scrollIntoView({ behavior: "smooth" });
+    const cleanHash = hash.slice(1);
+    if (cleanHash.startsWith("guias-")) {
+      const requestedGuideId = cleanHash.slice("guias-".length) as HelpGuideTrack["id"];
+      if (GUIDE_IDS.has(requestedGuideId)) {
+        setActiveGuideId(requestedGuideId);
+      }
+      document.getElementById("guias")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+
+    document.getElementById(cleanHash)?.scrollIntoView({ behavior: "smooth" });
   }, [hash]);
+
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!searchWrapRef.current?.contains(event.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [dropdownOpen]);
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const clean = query.trim();
-    navigate(clean ? `${HELP_FAQS_PATH}?q=${encodeURIComponent(clean)}` : HELP_FAQS_PATH);
+    setDropdownOpen(false);
+    navigate(trimmedQuery ? `${HELP_FAQS_PATH}?q=${encodeURIComponent(trimmedQuery)}` : HELP_FAQS_PATH);
   };
 
   const scrollToSection = (section: "canales" | "guias") => {
-    const el = document.getElementById(section);
-    el?.scrollIntoView({ behavior: "smooth" });
+    document.getElementById(section)?.scrollIntoView({ behavior: "smooth" });
   };
+
+  const handleSelectGuideFromSearch = (guideId: HelpGuideTrack["id"]) => {
+    setActiveGuideId(guideId);
+    setDropdownOpen(false);
+    document.getElementById("guias")?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    let nextIndex: number | null = null;
+
+    if (event.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % HELP_GUIDES.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + HELP_GUIDES.length) % HELP_GUIDES.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = HELP_GUIDES.length - 1;
+    }
+
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextGuide = HELP_GUIDES[nextIndex];
+    if (nextGuide) {
+      setActiveGuideId(nextGuide.id);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  };
+
+  const showAutocomplete = dropdownOpen && trimmedQuery.length > 0 && liveResults !== null;
 
   return (
     <div className="help-page" id="inicio">
       <PageMeta
         title="Centro de ayuda · Necto"
-        description="Canales de soporte, guías paso a paso y preguntas frecuentes por categoría para operar tu negocio en Necto."
+        description="Canales de soporte, guías paso a paso y artículos de ayuda por categoría para operar tu negocio en Necto."
       />
 
       <a className="help-skip" href="#contenido-ayuda">
@@ -117,7 +169,7 @@ export default function HelpPage() {
       </header>
 
       <main id="contenido-ayuda">
-        {/* 1. Calm Hero Band with Original NECTO Flat Editorial Vector Art */}
+        {/* 1. Calm Hero Band with Live Search Autocomplete + NECTO Vector Console */}
         <section className="help-hero" aria-labelledby="help-hero-title">
           <div className="help-container help-hero-grid">
             <div className="help-hero-copy">
@@ -128,24 +180,128 @@ export default function HelpPage() {
                 directamente con nuestro equipo.
               </p>
 
-              <form className="help-search" role="search" onSubmit={handleSearchSubmit}>
-                <label className="help-sr-only" htmlFor={searchInputId}>
-                  Buscar en el centro de ayuda
-                </label>
-                <span className="help-search-icon" aria-hidden="true">
-                  <SearchMonolineIcon />
-                </span>
-                <input
-                  id={searchInputId}
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Busca un tema: negocio, OTP, pedidos, turnos…"
-                />
-                <button type="submit" className="help-search-submit">
-                  Buscar
-                </button>
-              </form>
+              <div className="help-search-wrap" ref={searchWrapRef}>
+                <form className="help-search" role="search" onSubmit={handleSearchSubmit}>
+                  <label className="help-sr-only" htmlFor={searchInputId}>
+                    Buscar en el centro de ayuda
+                  </label>
+                  <span className="help-search-icon" aria-hidden="true">
+                    <SearchMonolineIcon />
+                  </span>
+                  <input
+                    id={searchInputId}
+                    type="search"
+                    value={query}
+                    autoComplete="off"
+                    aria-expanded={showAutocomplete}
+                    aria-controls={showAutocomplete ? autocompleteId : undefined}
+                    onFocus={() => setDropdownOpen(true)}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      setDropdownOpen(true);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        setDropdownOpen(false);
+                      }
+                    }}
+                    placeholder="Busca un tema: negocio, OTP, pedidos, turnos…"
+                  />
+                  <button type="submit" className="help-search-submit">
+                    Buscar
+                  </button>
+                </form>
+
+                {showAutocomplete && (
+                  <div
+                    id={autocompleteId}
+                    className="help-autocomplete"
+                    role="region"
+                    aria-label="Sugerencias de búsqueda"
+                  >
+                    {liveResults.totalCount === 0 ? (
+                      <div className="help-autocomplete-empty">
+                        <p>No encontramos coincidencias para «{trimmedQuery}».</p>
+                        <div className="help-autocomplete-empty-links">
+                          <Link to={HELP_FAQS_PATH} onClick={() => setDropdownOpen(false)}>
+                            Explorar categorías
+                          </Link>
+                          <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+                            Escribir por WhatsApp
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {liveResults.articles.length > 0 && (
+                          <div className="help-autocomplete-group">
+                            <span className="help-autocomplete-label">Artículos</span>
+                            <ul className="help-autocomplete-list">
+                              {liveResults.articles.slice(0, 4).map((article) => {
+                                const cat = getHelpCategoryBySlug(article.categorySlug);
+                                return (
+                                  <li key={article.id}>
+                                    <Link
+                                      to={`${HELP_FAQS_PATH}/${article.categorySlug}#${article.id}`}
+                                      className="help-autocomplete-item"
+                                      onClick={() => setDropdownOpen(false)}
+                                    >
+                                      <strong>{article.question}</strong>
+                                      <span>
+                                        {cat ? cat.title : article.group} · {article.readTime}
+                                      </span>
+                                    </Link>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        )}
+
+                        {liveResults.guides.length > 0 && (
+                          <div className="help-autocomplete-group">
+                            <span className="help-autocomplete-label">Guías paso a paso</span>
+                            <ul className="help-autocomplete-list">
+                              {liveResults.guides.map((guide) => (
+                                <li key={guide.id}>
+                                  <button
+                                    type="button"
+                                    className="help-autocomplete-item"
+                                    onClick={() => handleSelectGuideFromSearch(guide.id)}
+                                  >
+                                    <strong>{guide.title}</strong>
+                                    <span>
+                                      Guía rápida · {guide.duration} · {guide.steps.length} pasos
+                                    </span>
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        <div className="help-autocomplete-footer">
+                          <Link
+                            to={`${HELP_FAQS_PATH}?q=${encodeURIComponent(trimmedQuery)}`}
+                            onClick={() => setDropdownOpen(false)}
+                          >
+                            Ver todos los resultados ({liveResults.totalCount}) →
+                          </Link>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="help-quick-topics" aria-label="Temas frecuentes">
+                <span>Temas frecuentes:</span>
+                <Link to={`${HELP_FAQS_PATH}/negocios-y-espacios`}>Negocios</Link>
+                <Link to={`${HELP_FAQS_PATH}/accesos-y-equipo`}>Accesos OTP</Link>
+                <Link to={`${HELP_FAQS_PATH}/modulo-pedidos`}>Pedidos</Link>
+                <Link to={`${HELP_FAQS_PATH}/modulo-turnos`}>Turnos</Link>
+                <Link to={`${HELP_FAQS_PATH}/legal-y-privacidad`}>Legal</Link>
+              </div>
             </div>
 
             <div className="help-hero-visual">
@@ -154,7 +310,7 @@ export default function HelpPage() {
           </div>
         </section>
 
-        {/* 2. Two Serene Primary Support Channels */}
+        {/* 2. Two Serene Primary Support Channels with Real Hours & SLA */}
         <section id="canales" className="help-channels" aria-label="Canales de atención">
           <div className="help-container help-channels-grid">
             <article className="help-channel">
@@ -166,9 +322,19 @@ export default function HelpPage() {
                 Habla con alguien de nuestro equipo para resolver dudas rápidas sobre tu cuenta o
                 tu negocio.
               </p>
+              <dl className="help-channel-meta">
+                <div>
+                  <dt>Horario</dt>
+                  <dd>{SUPPORT_HOURS_LABEL}</dd>
+                </div>
+                <div>
+                  <dt>Respuesta</dt>
+                  <dd>{SUPPORT_WHATSAPP_SLA}</dd>
+                </div>
+              </dl>
               <div className="help-channel-actions">
                 <a
-                  href={HELP_WHATSAPP_URL}
+                  href={SUPPORT_WHATSAPP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="help-btn help-btn-primary"
@@ -180,27 +346,37 @@ export default function HelpPage() {
 
             <article className="help-channel">
               <div className="help-channel-icon help-icon-cream">
-                <GuideSparkMonolineIcon />
+                <BookMonolineIcon />
               </div>
               <h2>Preguntas frecuentes</h2>
               <p>
-                Explora respuestas organizadas por tema para resolver tus dudas al instante, o
+                Explora artículos detallados por categoría para resolver tus dudas al instante, o
                 escríbenos por correo.
               </p>
+              <dl className="help-channel-meta">
+                <div>
+                  <dt>Base de ayuda</dt>
+                  <dd>Disponible 24/7 en cualquier dispositivo</dd>
+                </div>
+                <div>
+                  <dt>Correo</dt>
+                  <dd>{SUPPORT_EMAIL_SLA}</dd>
+                </div>
+              </dl>
               <div className="help-channel-actions">
                 <Link to={HELP_FAQS_PATH} className="help-btn help-btn-outline">
                   Ver preguntas frecuentes
                 </Link>
-                <a href={`mailto:${HELP_SUPPORT_EMAIL}`} className="help-text-link">
-                  {HELP_SUPPORT_EMAIL}
+                <a href={SUPPORT_EMAIL_HREF} className="help-text-link">
+                  {SUPPORT_EMAIL}
                 </a>
               </div>
             </article>
           </div>
         </section>
 
-        {/* 3. Calm Step-by-Step Guides Prepared for NECTO Modules */}
-        <section id="guias" ref={guidesSectionRef} className="help-guides" aria-labelledby="help-guides-title">
+        {/* 3. Calm Step-by-Step Guides with Full WAI-ARIA Keyboard Navigation */}
+        <section id="guias" className="help-guides" aria-labelledby="help-guides-title">
           <div className="help-container">
             <header className="help-guides-header">
               <h2 id="help-guides-title">Guías paso a paso</h2>
@@ -208,19 +384,24 @@ export default function HelpPage() {
             </header>
 
             <div className="help-guides-tracks" role="tablist" aria-label="Guías disponibles">
-              {HELP_GUIDES.map((guide) => {
+              {HELP_GUIDES.map((guide, index) => {
                 const isActive = activeGuide.id === guide.id;
                 return (
                   <button
                     key={guide.id}
+                    ref={(el) => {
+                      tabRefs.current[index] = el;
+                    }}
                     type="button"
                     role="tab"
                     id={`guide-tab-${guide.id}`}
+                    tabIndex={isActive ? 0 : -1}
                     aria-selected={isActive}
                     aria-controls={`guide-panel-${guide.id}`}
                     className="help-track-tab"
                     data-active={isActive ? "true" : "false"}
                     onClick={() => setActiveGuideId(guide.id)}
+                    onKeyDown={(event) => handleTabKeyDown(event, index)}
                   >
                     <span className="help-track-top">
                       <strong>{guide.title}</strong>
@@ -254,6 +435,14 @@ export default function HelpPage() {
                       </li>
                     ))}
                   </ol>
+                  <div className="help-guide-footer">
+                    <Link
+                      to={`${HELP_FAQS_PATH}/${activeGuide.categorySlug}`}
+                      className="help-guide-more-link"
+                    >
+                      {activeGuide.deepLinkLabel} →
+                    </Link>
+                  </div>
                 </div>
 
                 <div className="help-guide-visual">

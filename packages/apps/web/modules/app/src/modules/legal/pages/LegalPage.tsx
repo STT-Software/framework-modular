@@ -129,6 +129,9 @@ export default function LegalPage() {
             </nav>
 
             <div className="legal-topbar-controls">
+              <Link to="/ayuda" className="legal-help-link">
+                Centro de ayuda
+              </Link>
               <ThemeIconButton className="legal-theme" />
             </div>
           </div>

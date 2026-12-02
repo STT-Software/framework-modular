@@ -1,0 +1,251 @@
+.ago-root, .ago-form {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.ago-root > .nd-page-heading, .ago-root > .nd-stat-grid {
+  margin-bottom: 0;
+}
+
+.ago-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.ago-split, .ago-stack {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  align-items: start;
+}
+
+.ago-split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+
+.ago-root .ago-stat-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+
+.ago-hero {
+  --ago-hero-ink: #190088;
+  --ago-hero-accent: #4d2ccb;
+  --ago-hero-muted: #eee9ff;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(170px, 22vw, 320px);
+  align-items: center;
+  position: relative;
+  gap: 18px;
+  min-height: 220px;
+  padding: clamp(20px, 3vw, 36px);
+  overflow: hidden;
+  color: #fff;
+  background: radial-gradient(ellipse at 95% 30%, var(--ago-hero-accent), transparent 70%), var(--ago-hero-ink);
+}
+
+.ago-hero-operator {
+  --ago-hero-ink: #13394a;
+  --ago-hero-accent: #286b69;
+  --ago-hero-muted: #d6eeef;
+}
+
+.ago-hero .nd-page-heading { position: relative; z-index: 1; display: block; margin: 0; }
+.ago-hero .nd-page-heading h1 { margin: 6px 0; font-size: clamp(30px, 3.4vw, 42px); font-weight: 650; line-height: 1.1; letter-spacing: -.04em; overflow-wrap: anywhere; color: inherit; }
+.ago-hero .nd-eyebrow, .ago-hero .nd-page-heading p { color: var(--ago-hero-muted); }
+.ago-hero .nd-eyebrow { display: flex; align-items: center; gap: 7px; }
+.ago-hero .nd-eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #ff6548; flex-shrink: 0; }
+.ago-hero .nd-page-heading p { max-width: 54ch; }
+.ago-hero .nd-page-actions { margin-top: 18px; flex-wrap: wrap; }
+.ago-hero .nd-page-actions:empty { display: none; }
+.ago-hero .nd-primary { color: var(--ago-hero-ink); background: #fff; }
+.ago-hero .nd-primary:hover { background: var(--ago-hero-muted); }
+.ago-hero .nd-secondary, .ago-hero .ago-hero-secondary { color: #fff; background: #ffffff14; border-color: #ffffff66; }
+.ago-hero .nd-secondary:hover, .ago-hero .ago-hero-secondary:hover { background: #ffffff2b; }
+.ago-hero-art { position: relative; display: grid; place-items: center; min-height: 140px; }
+.ago-hero-art::before {
+  position: absolute;
+  content: "";
+  width: min(96%, 230px);
+  aspect-ratio: 1.85;
+  border: 1px dashed var(--ago-hero-muted);
+  border-radius: 50%;
+  transform: rotate(-20deg);
+  opacity: .7;
+}
+
+.ago-hero-calendar, .ago-hero-check { position: relative; display: grid; place-items: center; box-shadow: 0 12px 28px #10083522; }
+.ago-hero-calendar { width: 96px; height: 100px; border-radius: 21px; transform: rotate(-13deg); color: var(--ago-hero-ink); background: var(--ago-hero-muted); border: 1px solid #ffffff66; }
+.ago-hero-calendar svg { width: 52px; height: 52px; }
+.ago-hero-check { position: absolute; left: calc(50% + 26px); bottom: 18px; width: 40px; height: 40px; border-radius: 50%; color: #124650; background: #72e2df; }
+.ago-hero-check svg { width: 23px; height: 23px; }
+
+.ago-panel {
+  padding: clamp(16px, 2.1vw, 26px);
+  min-width: 0;
+}
+
+.ago-form {
+  max-width: 900px;
+  min-inline-size: 0;
+}
+
+.nd-root.ago-access {
+  max-width: 760px;
+  min-height: 0;
+  display: block;
+  background: transparent;
+  margin: 48px auto;
+  padding: 20px;
+}
+
+.ago-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 178px), 1fr));
+  gap: 14px;
+  align-items: end;
+}
+
+.ago-filters .nd-field, .ago-form .nd-field {
+  margin: 0;
+  min-width: 0;
+}
+
+.ago-actions, .ago-badges {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ago-form-actions { justify-content: space-between; margin-top: 12px; }
+.ago-panel > .nd-card-heading { flex-wrap: wrap; }
+.ago-form .nd-muted { font-size: 13px; }
+
+.ago-row-head, .ago-person {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.ago-person { justify-content: flex-start; }
+.ago-person > div { flex: 1; min-width: 0; }
+
+.ago-avatar {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--nd-lavender);
+  color: var(--nd-purple);
+  font-weight: 700;
+}
+
+.ago-appointment {
+  display: grid;
+  grid-template-columns: minmax(52px, auto) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--nd-border);
+}
+
+.ago-rows li:last-child > .ago-appointment { border-bottom: 0; }
+.ago-rows a:hover { background: var(--nd-soft); }
+
+.ago-appointment strong, .ago-appointment small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.ago-appointment small, .ago-breakdown small {
+  color: var(--nd-muted);
+  font-size: 12px;
+}
+
+.ago-time strong { color: var(--nd-purple); }
+.ago-row-state { text-align: right; }
+
+.ago-breakdown { display: grid; gap: 14px; }
+.ago-breakdown meter {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 7px;
+  margin-block: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--nd-border);
+}
+.ago-breakdown meter::-webkit-meter-bar {
+  background: var(--nd-border);
+  border: 0;
+  border-radius: 999px;
+}
+.ago-breakdown meter::-webkit-meter-optimum-value { background: var(--nd-purple); }
+.ago-breakdown meter::-moz-meter-bar { background: var(--nd-purple); }
+.ago-breakdown + .ago-badges { margin-top: 12px; }
+
+.ago-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ago-calendar button {
+  min-height: clamp(44px, 6vw, 90px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-radius: 9px;
+  padding: 9px;
+  border: 1px solid var(--nd-border);
+  font-size: 13px;
+}
+
+.ago-calendar button:hover, .ago-calendar button[aria-pressed="true"] {
+  background: var(--nd-lavender);
+  border-color: var(--nd-purple);
+  color: var(--nd-purple);
+}
+
+.ago-weekday {
+  text-align: center;
+  padding-bottom: 7px;
+  color: var(--nd-muted);
+  font-size: 12px;
+}
+
+.ago-facts { display: grid; gap: 10px; overflow-wrap: anywhere; }
+.ago-facts > div { display: flex; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--nd-border); padding-bottom: 8px; }
+.ago-facts dt { color: var(--nd-muted); }
+.ago-facts dd { text-align: right; min-width: 0; }
+.ago-notes { white-space: pre-wrap; }
+
+.ago-inline-error { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--nd-red); }
+
+@media (max-width: 1020px) {
+  .ago-split { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 600px) {
+  .ago-root .ago-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ago-hero { grid-template-columns: minmax(0, 1fr); min-height: auto; }
+  .ago-hero-art { position: absolute; top: 3px; right: -36px; width: 180px; opacity: .16; pointer-events: none; }
+  .ago-calendar button { padding: 5px; flex-direction: column; }
+  .ago-calendar .nd-badge { font-size: 10px; padding-inline: 3px; }
+  .ago-appointment { grid-template-columns: auto minmax(0, 1fr); }
+  .ago-row-state { grid-column: 2; text-align: left; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ago-breakdown meter { animation: ago-meter-enter .35s ease both; transform-origin: left; }
+  @keyframes ago-meter-enter { from { opacity: 0; transform: scaleX(.96); } to { opacity: 1; transform: scaleX(1); } }
+}
+
+.ago-day-slots { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--nd-border); }
+.ago-day-slots .nd-secondary { min-height: 34px; padding: 6px 12px; }

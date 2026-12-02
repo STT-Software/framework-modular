@@ -1,4 +1,5 @@
 import "@/modules/workspace/styles/workspace.css";
+import { CalenderIcon } from "@/icons";
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
@@ -125,7 +126,7 @@ export interface BusinessWorkspaceNavItem {
   id: string;
   name: string;
   path: string;
-  icon: "home" | "pedidos" | "turnos" | "settings" | "switch" | "orders" | "incidents" | "carriers" | "catalog" | "analytics";
+  icon: "home" | "pedidos" | "turnos" | "agendamiento" | "settings" | "switch" | "orders" | "incidents" | "carriers" | "catalog" | "analytics";
   active?: boolean;
   badgeCount?: number | null;
   readyDot?: boolean;
@@ -167,6 +168,8 @@ function renderNavIcon(kind: BusinessWorkspaceNavItem["icon"], className = "size
       return <HomeGridIcon className={className} />;
     case "pedidos":
       return <OrdersBagIcon className={className} />;
+    case "agendamiento":
+      return <CalenderIcon className={className} />;
     case "turnos":
       return <TurnosQueueIcon className={className} />;
     case "settings":

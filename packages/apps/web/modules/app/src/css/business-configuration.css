@@ -5,6 +5,7 @@
    - Business Setup  (/business/setup)
    - Turnos          (/business/turnos)
    - Pedidos         (/business/pedidos)
+   - Agendamiento    (/business/agendamiento)
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -19,7 +20,7 @@
   --necto-cream: #EFE6D3;
 }
 
-:is(.na-root, .no-root, .nt-root, .oc-root) {
+:is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) {
   font-family: 'DM Sans', sans-serif !important;
   color: var(--necto-dark) !important;
   background-color: #ffffff !important;
@@ -70,10 +71,13 @@
   --config-action-hover: #e03413;
   --config-selected: #f0edff;
   --config-divider: #ECECEC;
+  --config-surface: #ffffff;
+  --config-muted: #667085;
+  --config-icon-surface: #f0edff;
 }
 
 /* Dark mode overrides */
-.dark :is(.na-root, .no-root, .nt-root, .oc-root) {
+.dark :is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) {
   background-color: #0c111d !important;
   color: #f2f4f7 !important;
   border-color: #1d2939;
@@ -105,6 +109,9 @@
   --config-action: #FF3F1A;
   --config-action-hover: #ff6648;
   --config-divider: #1d2939;
+  --config-surface: #101828;
+  --config-muted: #98a2b3;
+  --config-icon-surface: #292542;
 }
 
 /* --------------------------------------------------------------------------
@@ -114,11 +121,12 @@
    -------------------------------------------------------------------------- */
 
 /* 36px — Bold (Primary Stage Headings & Hero Titles) */
-:is(.na-root, .no-root, .nt-root, .oc-root) :is(.na-main h1,
+:is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.na-main h1,
   .no-welcome h1,
   .no-stage-heading h1,
   .nt-stage-heading h1,
-  .oc-stage-heading h1) {
+  .oc-stage-heading h1,
+  .ag-stage-heading h1) {
   font-size: 36px !important;
   font-weight: 700 !important;
   line-height: 1.2 !important;
@@ -127,16 +135,17 @@
   margin: 10px 0 16px !important;
 }
 
-.dark :is(.na-root, .no-root, .nt-root, .oc-root) :is(.na-main h1,
+.dark :is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.na-main h1,
   .no-welcome h1,
   .no-stage-heading h1,
   .nt-stage-heading h1,
-  .oc-stage-heading h1) {
+  .oc-stage-heading h1,
+  .ag-stage-heading h1) {
   color: #f2f4f7 !important;
 }
 
 /* 24px — Bold (Section Headings & Card Main Titles) */
-:is(.na-root, .no-root, .nt-root, .oc-root) :is(.no-section-heading h2,
+:is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.no-section-heading h2,
   .no-card-header h2,
   .nt-section-heading h2,
   .oc-section-heading h2,
@@ -151,7 +160,7 @@
   color: #190088 !important;
 }
 
-.dark :is(.na-root, .no-root, .nt-root, .oc-root) :is(.no-section-heading h2,
+.dark :is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.no-section-heading h2,
   .no-card-header h2,
   .nt-section-heading h2,
   .oc-section-heading h2,
@@ -163,48 +172,54 @@
 }
 
 /* 16px — Bold (Card Headings & Primary Entity Titles) */
-:is(.na-root, .no-root, .nt-root, .oc-root) :is(.no-module-card h3,
+:is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.no-module-card h3,
   .na-choice-header strong,
   .no-empty-modules h3,
   .nt-queue-name strong,
   .nt-operator-name strong,
   .oc-select-card strong,
   .nt-sidebar-title strong,
-  .oc-sidebar-title strong) {
+  .oc-sidebar-title strong,
+  .ag-sidebar-title strong,
+  .ag-team-name) {
   font-size: 16px !important;
   font-weight: 700 !important;
   line-height: 1.4 !important;
   color: #190088 !important;
 }
 
-.dark :is(.na-root, .no-root, .nt-root, .oc-root) :is(.no-module-card h3,
+.dark :is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.no-module-card h3,
   .na-choice-header strong,
   .no-empty-modules h3,
   .nt-queue-name strong,
   .nt-operator-name strong,
   .oc-select-card strong,
   .nt-sidebar-title strong,
-  .oc-sidebar-title strong) {
+  .oc-sidebar-title strong,
+  .ag-sidebar-title strong,
+  .ag-team-name) {
   color: #f2f4f7 !important;
 }
 
 /* 16px — Regular (Lead Subtitles & Prominent Descriptions) */
-:is(.na-root, .no-root, .nt-root, .oc-root) :is(.no-welcome-copy>p,
+:is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.no-welcome-copy>p,
   .na-description,
   .no-stage-heading>p,
   .nt-stage-heading>p,
-  .oc-stage-heading>p) {
+  .oc-stage-heading>p,
+  .ag-stage-heading>p) {
   font-size: 16px !important;
   font-weight: 400 !important;
   line-height: 1.6 !important;
   color: #212121 !important;
 }
 
-.dark :is(.na-root, .no-root, .nt-root, .oc-root) :is(.no-welcome-copy>p,
+.dark :is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.no-welcome-copy>p,
   .na-description,
   .no-stage-heading>p,
   .nt-stage-heading>p,
-  .oc-stage-heading>p) {
+  .oc-stage-heading>p,
+  .ag-stage-heading>p) {
   color: #98a2b3 !important;
 }
 
@@ -221,7 +236,10 @@
   .no-field textarea,
   .nt-dialog-body,
   .nt-step-nav button strong,
-  .oc-step-nav button strong) {
+  .oc-step-nav button strong),
+.ag-steps button strong,
+.ag-root .ag-stage-heading > p,
+.ag-root .config-guide p {
   font-size: 14px !important;
   font-weight: 400 !important;
   line-height: 1.6 !important;
@@ -240,29 +258,35 @@
   .no-field textarea,
   .nt-dialog-body,
   .nt-step-nav button strong,
-  .oc-step-nav button strong) {
+  .oc-step-nav button strong),
+.dark .ag-steps button strong,
+.dark .ag-root .ag-stage-heading > p,
+.dark .ag-root .config-guide p {
   color: #98a2b3 !important;
 }
 
 /* 14px — Bold (Buttons & Action Triggers) */
-:is(.na-root, .no-root, .nt-root, .oc-root) :is(.no-primary,
+:is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.no-primary,
   .na-primary,
   .nt-primary,
   .oc-primary,
+  .ag-primary,
   .no-module-card-footer button,
   .no-step-nav button[aria-current="step"] strong,
   .nt-step-nav button[aria-current="step"] strong,
-  .oc-step-nav button[aria-current="step"] strong) {
+  .oc-step-nav button[aria-current="step"] strong,
+  .ag-steps button[aria-current="step"] strong) {
   font-size: 14px !important;
   font-weight: 700 !important;
   line-height: 1.4 !important;
 }
 
 /* 12px — Bold (Eyebrows, Badges, Chips) */
-:is(.na-root, .no-root, .nt-root, .oc-root) :is(.na-eyebrow,
+:is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.na-eyebrow,
   .no-eyebrow,
   .nt-eyebrow,
   .oc-eyebrow,
+  .ag-eyebrow,
   .na-role-badge,
   .no-module-assigned,
   .nt-badge,
@@ -273,10 +297,11 @@
   color: #190088 !important;
 }
 
-.dark :is(.na-root, .no-root, .nt-root, .oc-root) :is(.na-eyebrow,
+.dark :is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.na-eyebrow,
   .no-eyebrow,
   .nt-eyebrow,
   .oc-eyebrow,
+  .ag-eyebrow,
   .na-role-badge,
   .no-module-assigned,
   .nt-badge,
@@ -285,7 +310,7 @@
 }
 
 /* 12px — Regular / Light (Hints, Small Notes, Footers, Sub-meta) */
-:is(.na-root, .no-root, .nt-root, .oc-root) :is(.no-module-card-footer>span,
+:is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.no-module-card-footer>span,
   .no-welcome-meta>span,
   .no-footer,
   .nt-footer,
@@ -304,7 +329,7 @@
   color: #667085 !important;
 }
 
-.dark :is(.na-root, .no-root, .nt-root, .oc-root) :is(.no-module-card-footer>span,
+.dark :is(.na-root, .no-root, .nt-root, .oc-root, .ag-root) :is(.no-module-card-footer>span,
   .no-welcome-meta>span,
   .no-footer,
   .nt-footer,
@@ -333,7 +358,7 @@
 }
 
 /* Primary Action Buttons */
-:is(.no-root, .nt-root, .oc-root, .na-root) :is(.no-primary, .na-primary, .nt-primary, .oc-primary) {
+:is(.no-root, .nt-root, .oc-root, .na-root, .ag-root) :is(.no-primary, .na-primary, .nt-primary, .oc-primary, .ag-primary) {
   background: #FF3F1A !important;
   color: #ffffff !important;
   border: 1px solid transparent !important;
@@ -343,12 +368,12 @@
   transition: background 0.15s ease, transform 0.15s ease !important;
 }
 
-:is(.no-root, .nt-root, .oc-root, .na-root) :is(.no-primary, .na-primary, .nt-primary, .oc-primary):not(:disabled):hover {
+:is(.no-root, .nt-root, .oc-root, .na-root, .ag-root) :is(.no-primary, .na-primary, .nt-primary, .oc-primary, .ag-primary):not(:disabled):hover {
   background: #e03413 !important;
 }
 
 /* Secondary & Back Navigation Buttons */
-:is(.nt-back, .oc-back, .no-back) {
+:is(.nt-back, .oc-back, .no-back, .ag-back) {
   display: inline-flex !important;
   align-items: center;
   gap: 8px;
@@ -364,25 +389,25 @@
   transition: all 0.15s ease;
 }
 
-:is(.nt-back, .oc-back, .no-back):hover {
+:is(.nt-back, .oc-back, .no-back, .ag-back):hover {
   border-color: #FF3F1A !important;
   color: #FF3F1A !important;
   background: #fff3ed !important;
 }
 
-.dark :is(.nt-back, .oc-back, .no-back) {
+.dark :is(.nt-back, .oc-back, .no-back, .ag-back) {
   color: #b7adff !important;
   background: #101828 !important;
   border-color: #1d2939 !important;
 }
 
 /* Step Navigation Indicators */
-:is(.no-root, .nt-root, .oc-root) :is(.no-step-nav, .nt-step-nav, .oc-step-nav) button[aria-current="step"] {
-  background: #f0edff !important;
+:is(.no-root, .nt-root, .oc-root, .ag-root) :is(.no-step-nav, .config-step-nav) button[aria-current="step"] {
+  background: var(--config-icon-surface) !important;
   border-radius: 10px !important;
 }
 
-:is(.no-root, .nt-root, .oc-root) :is(.no-step-nav, .nt-step-nav, .oc-step-nav) button[aria-current="step"]>span {
+:is(.no-root, .nt-root, .oc-root, .ag-root) :is(.no-step-nav, .config-step-nav) button[aria-current="step"]>span {
   background: #190088 !important;
   color: #ffffff !important;
   border-color: transparent !important;
@@ -391,26 +416,28 @@
 }
 
 /* Borders and Dividers Harmonization */
-:is(.no-root, .nt-root, .oc-root, .na-root) :is(.no-card,
+:is(.no-root, .nt-root, .oc-root, .na-root, .ag-root) :is(.no-card,
   .nt-card,
   .oc-card,
+  .ag-card,
+  .ag-team-card,
   .no-module-card,
   .na-business-card,
   .na-business-choice,
-  .nt-profile-card,
   .nt-queue-card,
   .nt-operator-card,
   .oc-select-card) {
   border-color: #ECECEC !important;
 }
 
-.dark :is(.no-root, .nt-root, .oc-root, .na-root) :is(.no-card,
+.dark :is(.no-root, .nt-root, .oc-root, .na-root, .ag-root) :is(.no-card,
   .nt-card,
   .oc-card,
+  .ag-card,
+  .ag-team-card,
   .no-module-card,
   .na-business-card,
   .na-business-choice,
-  .nt-profile-card,
   .nt-queue-card,
   .nt-operator-card,
   .oc-select-card) {
@@ -432,11 +459,11 @@
 
 /* Responsive adjustments */
 @media (max-width: 640px) {
-  :is(.no-signout-btn, .nt-signout-btn, .oc-signout-btn, .na-signout-btn) {
+  :is(.no-signout-btn, .config-signout, .na-signout-btn) {
     padding: 0 10px !important;
   }
 
-  :is(.no-signout-label, .nt-signout-label, .oc-signout-label, .na-signout-label) {
+  :is(.no-signout-label, .config-signout > span, .na-signout-label) {
     display: none !important;
   }
 }
@@ -479,7 +506,7 @@
 /* --------------------------------------------------------------------------
    5. Consistent Sticky Baseline Layout & Workspace Floating Shell Architecture
    -------------------------------------------------------------------------- */
-:is(.no-root, .nt-root, .oc-root):not(.is-workspace-shell) {
+:is(.no-root, .nt-root, .oc-root, .ag-root):not(.is-workspace-shell, .ag-status) {
   display: flex !important;
   flex-direction: column !important;
   min-height: 100svh !important;
@@ -496,7 +523,7 @@
   box-sizing: border-box !important;
 }
 
-.dark :is(.no-root, .nt-root, .oc-root):not(.is-workspace-shell) {
+.dark :is(.no-root, .nt-root, .oc-root, .ag-root):not(.is-workspace-shell, .ag-status) {
   background: #0c111d !important;
   color: #f2f4f7 !important;
 }
@@ -507,7 +534,7 @@
 }
 
 /* Floating rounded top navbar matching workspace BaseAppHeader */
-:is(.no-header, .nt-header, .oc-header) {
+:is(.no-header, .nt-header, .oc-header, .ag-header) {
   margin: 16px clamp(16px, 2.5vw, 40px) 0 !important;
   padding: 14px clamp(18px, 2.5vw, 36px) !important;
   border-radius: 16px !important; /* rounded-2xl */
@@ -520,14 +547,14 @@
   z-index: 30 !important;
 }
 
-.dark :is(.no-header, .nt-header, .oc-header) {
+.dark :is(.no-header, .nt-header, .oc-header, .ag-header) {
   background: #141e30 !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25) !important;
 }
 
 /* Floating rounded main panel matching workspace .necto-panel */
-:is(.no-main, .nt-layout, .oc-layout) {
+:is(.no-main, .nt-layout, .oc-layout, .ag-layout) {
   flex: 1 0 auto !important;
   margin: 16px clamp(16px, 2.5vw, 40px) 0 !important;
   padding: clamp(24px, 2.5vw, 44px) !important;
@@ -540,14 +567,14 @@
   max-width: none !important;
 }
 
-.dark :is(.no-main, .nt-layout, .oc-layout) {
+.dark :is(.no-main, .nt-layout, .oc-layout, .ag-layout) {
   background: #141e30 !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25) !important;
 }
 
 /* Bottom-right unified footer */
-:is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer) {
+:is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer, .ag-footer) {
   margin-top: auto !important;
   display: flex !important;
   align-items: center !important;
@@ -561,23 +588,23 @@
   background: transparent !important;
 }
 
-:is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer) span {
+:is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer, .ag-footer) span {
   text-align: right !important;
   margin-left: auto !important;
 }
 
-.dark :is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer) {
+.dark :is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer, .ag-footer) {
   color: #98a2b3 !important;
 }
 
 @media (max-width: 768px) {
-  :is(.no-header, .nt-header, .oc-header) {
+  :is(.no-header, .nt-header, .oc-header, .ag-header) {
     margin: 12px 12px 0 !important;
     padding: 12px 16px !important;
     border-radius: 14px !important;
   }
 
-  :is(.no-main, .nt-layout, .oc-layout) {
+  :is(.no-main, .nt-layout, .oc-layout, .ag-layout) {
     margin: 12px 12px 0 !important;
     padding: 20px 16px !important;
     border-radius: 18px !important;
@@ -891,3 +918,140 @@
 
 
 
+
+/* Shared controls for functional module wizards */
+:is(.nt-root, .oc-root, .ag-root) .config-signout {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--config-divider);
+  border-radius: 9px;
+  background: var(--config-surface);
+  color: var(--config-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.config-signout:not(:disabled):hover {
+  color: #d92d20;
+  border-color: #fda29b;
+  background: #fef3f2;
+}
+
+.dark .config-signout:not(:disabled):hover {
+  color: #f97066;
+  border-color: #55160c;
+  background: #3b1008;
+}
+
+.config-signout svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.config-nav-short {
+  display: none;
+}
+
+.config-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.config-profile-card {
+  min-width: 0;
+  position: relative;
+  display: block;
+  cursor: pointer;
+  border: 1px solid var(--config-divider);
+  border-radius: 16px;
+  padding: 24px;
+  background: var(--config-surface);
+}
+
+.config-profile-card:has(input:checked) {
+  border-color: var(--config-action);
+  background: var(--config-icon-surface);
+}
+
+.config-profile-card:has(input:focus-visible) {
+  outline: 3px solid var(--config-accent);
+  outline-offset: 3px;
+}
+
+.config-profile-icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--config-icon-surface);
+  color: var(--config-accent);
+  margin-bottom: 18px;
+}
+
+.config-profile-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.config-profile-card strong {
+  display: block;
+  color: var(--config-accent);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.config-profile-description {
+  display: block;
+  color: var(--config-muted);
+  font-size: 14px;
+  line-height: 1.6;
+  margin-top: 6px;
+}
+
+.config-profile-indicator {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 22px;
+  right: 22px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--config-divider);
+  border-radius: 50%;
+  color: transparent;
+  font-size: 12px;
+}
+
+.config-profile-card:has(input:checked) .config-profile-indicator {
+  border-color: transparent;
+  background: var(--config-action);
+  color: #fff;
+}
+
+@media (max-width: 520px) {
+  .config-step-nav .config-nav-short {
+    display: block;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .config-profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .config-profile-card {
+    padding: 20px;
+  }
+
+  .config-profile-icon {
+    margin-bottom: 14px;
+  }
+}

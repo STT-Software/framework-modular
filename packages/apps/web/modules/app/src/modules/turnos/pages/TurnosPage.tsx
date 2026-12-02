@@ -10,6 +10,7 @@ import { useDashboardReady } from "@/modules/business-dashboard";
 import { ThemeIconButton } from "@/shell";
 import { PageMeta } from "@/shell/meta";
 import { RoleShieldBadge } from "@/components/configuration/RoleShieldBadge";
+import { ConfigSignOutButton, ConfigStepNav } from "@/components/configuration/ConfigWizardControls";
 import { ConfigBusinessSwitcher } from "@/components/configuration/ConfigBusinessSwitcher";
 import { BrandCardDecor } from "@/components/configuration/BrandBackdrop";
 import { WorkspaceSupportDropdown, WorkspaceSupportWidget } from "@/modules/workspace";
@@ -199,7 +200,6 @@ const TurnosPage = observer(() => {
   const withTurnos = adminAccessStore.businesses.filter((business) => business.modules.includes("turnos"));
   const index = TURNOS_STEPS.indexOf(view);
   const copy = COPY[view];
-  const visited = new Set(state?.progress.visitedSteps ?? []);
   const title = isOperator ? "Necto · Acceso de operador" : ready ? `Necto · ${copy.document}` : "Necto · Turnos";
 
   return (
@@ -257,25 +257,7 @@ const TurnosPage = observer(() => {
           )}
           <ThemeIconButton className="nt-icon-button" />
           <WorkspaceSupportDropdown triggerClassName="config-icon-button" />
-          <button
-            type="button"
-            className="nt-signout-btn"
-            title="Cerrar sesión"
-            aria-label="Cerrar sesión"
-            disabled={signingOut}
-            onClick={() => void signOut()}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="nt-signout-label">Cerrar sesión</span>
-          </button>
+          <ConfigSignOutButton disabled={signingOut} onClick={() => void signOut()} />
         </div>
       </header>
 
@@ -310,22 +292,19 @@ const TurnosPage = observer(() => {
                 <p>{state?.business.name ?? ""}</p>
               </div>
             </div>
-            <nav className="nt-step-nav" aria-label="Pasos de Turnos">
-              {TURNOS_STEPS.map((id, i) => {
-                const done = ready && i < index && (visited.has(id) || i < index);
-                return (
-                  <button key={id} type="button" className={done ? "is-complete" : undefined} aria-current={i === index ? "step" : undefined} aria-label={`Paso ${i + 1}: ${COPY[id].nav}`} disabled={!ready || store.saving} onClick={() => void go(id)}>
-                    <span>{done ? "✓" : String(i + 1)}</span>
-                    <div>
-                      <strong>{COPY[id].nav}</strong>
-                      <span className="nt-nav-short" aria-hidden="true">
-                        {COPY[id].short}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </nav>
+            <ConfigStepNav
+              className="nt-step-nav"
+              label="Pasos de Turnos"
+              current={view}
+              disabled={!ready || store.saving}
+              onSelect={(id) => void go(id)}
+              steps={TURNOS_STEPS.map((id, i) => ({
+                id,
+                label: COPY[id].nav,
+                shortLabel: COPY[id].short,
+                status: ready && i < index ? "complete" : undefined,
+              }))}
+            />
           </aside>
           <div className="nt-stage">
             {store.status === "blocked" ? (

@@ -35,7 +35,7 @@ export const ReturnStep = observer(() => {
           {(store.email[0] ?? "A").toUpperCase()}
         </span>
         <div>
-          <strong>Administrador de negocio</strong>
+          <strong>Cuenta de negocio</strong>
           <span>{store.email}</span>
         </div>
         <svg className="na-session-check" viewBox="0 0 24 24" aria-label="Sesión vigente">

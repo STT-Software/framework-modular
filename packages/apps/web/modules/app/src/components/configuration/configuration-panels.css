@@ -1,0 +1,163 @@
+.config-panel {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  border: 1px solid var(--config-divider);
+  border-radius: 18px;
+  background: var(--config-surface);
+  padding: 28px;
+}
+
+.config-panel > .card-brand-decor {
+  z-index: -1;
+}
+
+.config-panel-heading,
+.config-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.config-panel-heading {
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.config-panel-heading h2 {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.config-panel-heading p {
+  margin-top: 4px;
+  color: var(--config-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.config-identity-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.config-identity h2 {
+  margin-top: 4px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+}
+
+.config-panel-eyebrow,
+.config-panel-badge {
+  color: var(--config-accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.config-panel-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--config-icon-surface);
+  line-height: 1.4;
+}
+
+.config-identity-action {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.config-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.config-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding: 18px 22px;
+  border: 1px solid var(--config-divider);
+  border-radius: 13px;
+  background: var(--config-surface);
+}
+
+.config-stats dd {
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.config-stats dt,
+.config-facts dt {
+  color: var(--config-muted);
+  font-size: 13px;
+}
+
+.config-facts {
+  display: grid;
+  gap: 13px;
+}
+
+.config-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.config-facts dd {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .config-panel {
+    padding: 20px;
+  }
+
+  .config-identity {
+    flex-wrap: wrap;
+  }
+
+  .config-identity h2 {
+    font-size: 20px;
+  }
+
+  .config-identity-action {
+    display: flex;
+    align-items: center;
+    width: 100%;
+  }
+
+  .config-stats {
+    gap: 8px;
+  }
+
+  .config-stats > div {
+    padding: 12px 9px;
+  }
+
+  .config-stats dd {
+    font-size: 22px;
+  }
+
+  .config-stats dt {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+}

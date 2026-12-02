@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { BrandCardDecor } from "@/components/configuration/BrandBackdrop";
+import { ConfigSignOutButton, ConfigStepNav } from "@/components/configuration/ConfigWizardControls";
 import { ConfigBusinessSwitcher } from "@/components/configuration/ConfigBusinessSwitcher";
 import { RoleShieldBadge } from "@/components/configuration/RoleShieldBadge";
 import { Button } from "@/elements/ui/button";
@@ -261,25 +262,7 @@ export const OrdersConfigPage = observer(() => {
           />
           <ThemeIconButton className="oc-icon-button" />
           <WorkspaceSupportDropdown triggerClassName="config-icon-button" />
-          <button
-            type="button"
-            className="oc-signout-btn"
-            title="Cerrar sesión"
-            aria-label="Cerrar sesión"
-            disabled={signingOut}
-            onClick={() => void signOut()}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="oc-signout-label">Cerrar sesión</span>
-          </button>
+          <ConfigSignOutButton disabled={signingOut} onClick={() => void signOut()} />
         </div>
       </header>
 
@@ -328,39 +311,23 @@ export const OrdersConfigPage = observer(() => {
               <p>{business?.name ?? ""}</p>
             </div>
           </div>
-          <nav className="oc-step-nav" aria-label="Pasos de Pedidos">
-            {STEPS.map((s, idx) => {
-              const isVisited = visited.has(progressStep(s.id));
-              const isCurrent = currentStep === s.id;
-              const isReview = s.id === "review";
-              const stepIssues = isReview ? allIssues : allIssues.filter(issue => issuePanel(issue) === s.id);
-              const isInvalid = isVisited && !isCurrent && stepIssues.length > 0;
-              const done = isReview
-                ? !isCurrent && state.status === "ready" && allIssues.length === 0
-                : isVisited && !isCurrent && stepIssues.length === 0;
-              const navClass = isInvalid ? "is-invalid" : done ? "is-complete" : undefined;
-
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={navClass}
-                  aria-current={isCurrent ? "step" : undefined}
-                  aria-label={`Paso ${idx + 1}: ${s.nav}`}
-                  disabled={store.saving}
-                  onClick={() => void goToStep(s.id)}
-                >
-                  <span>{isInvalid ? "!" : done ? "✓" : String(idx + 1)}</span>
-                  <div>
-                    <strong>{s.nav}</strong>
-                    <span className="oc-nav-short" aria-hidden="true">
-                      {s.short}
-                    </span>
-                  </div>
-                </button>
-              );
+          <ConfigStepNav
+            className="oc-step-nav"
+            label="Pasos de Pedidos"
+            current={currentStep}
+            disabled={store.saving}
+            onSelect={(id) => void goToStep(id)}
+            steps={STEPS.map((step) => {
+              const isReview = step.id === "review";
+              const isVisited = visited.has(progressStep(step.id));
+              const hasIssues = isReview
+                ? allIssues.length > 0
+                : allIssues.some((issue) => issuePanel(issue) === step.id);
+              const done = !hasIssues && (isReview ? state.status === "ready" : isVisited);
+              const status = currentStep === step.id ? undefined : isVisited && hasIssues ? "invalid" : done ? "complete" : undefined;
+              return { id: step.id, label: step.nav, shortLabel: step.short, status };
             })}
-          </nav>
+          />
         </aside>
 
         {/* STAGE */}

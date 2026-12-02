@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AgendamientoModule } from './modules/agendamiento/public';
 import { AuthModule } from './modules/auth/public';
 import { BusinessAccessModule } from './modules/business-access/public';
 import { BusinessDashboardModule } from './modules/business-dashboard/public';
@@ -34,6 +35,7 @@ import { RateLimitModule } from './platform/security/rate-limit.module';
     BusinessDashboardModule,
     TurnosModule,
     PedidosModule,
+    AgendamientoModule,
   ],
 })
 export class AppModule {}

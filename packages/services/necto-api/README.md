@@ -510,7 +510,7 @@ tipo de negocio y la revisión. **No** incluye los ajustes propios de cada módu
 }
 ```
 - `modules`: **solo** los módulos habilitados para el negocio, en el orden del catálogo (`reservas`, `turnos`, `agendamiento`, `referidos`,
-  `inventario`, `pedidos`). Puede ser `[]`. `schedule.mode` es `inherited` o `custom`; `settings.status` es `pending` hasta que el módulo informe que su configuración está preparada: hoy Turnos (`ready`, con `settings.summary { queueCount, operatorCount }`) y Pedidos (`ready`, con `settings.summary { modalityCount, operatorCount }`, registrado por IoC en `ModuleSetupStatusRegistry`) lo reportan desde el servidor.
+  `inventario`, `pedidos`). Puede ser `[]`. `schedule.mode` es `inherited` o `custom`; `settings.status` es `pending` hasta que el módulo informe que su configuración está preparada: Turnos, Pedidos y Agendamiento informan el estado mediante `ModuleSetupStatusRegistry`. Sus resúmenes incluyen, respectivamente, `queueCount`, `modalityCount` y `professionalCount`, además de `operatorCount`.
 - `turnos`: `null` si el negocio no tiene Turnos. Si lo tiene, `profile` es el perfil de atención vigente (el elegido o, si nadie eligió, el que sugiere la categoría), `suggested` el que sugiere la categoría y `profiles[]` las cinco opciones con los nombres de las filas que sugiere cada una.
 - `profile` y `category` son los datos del negocio tal como están ahora (precarga del formulario). `description` es de este módulo.
 - `logo`: `null` o `{ contentType, sizeBytes, updatedAt, url }`. **Los bytes nunca vienen en el JSON**: se piden a `url` (ver Logo).
@@ -872,8 +872,9 @@ El **dashboard general** del administrador. No tiene datos propios: lee la confi
 }
 ```
 - **`entry`**: `dashboard` cuando la base está preparada **y** todo módulo asignado que ya se puede configurar tiene su configuración preparada; `setup` mientras falte algo, y `setup.next` dice qué sigue: `{ step: "base" }` o `{ step: "module", moduleId }`.
-- **Solo lo asignado.** `modules` trae únicamente los módulos del negocio. Un módulo asignado que **todavía no tiene configuración** (Reservas, Agendamiento, Referidos, Inventario) aparece con `configurable: false`, `operational: false` y `indicators: null`, y **no** impide entrar al dashboard.
+- **Solo lo asignado.** `modules` trae únicamente los módulos del negocio. Un módulo asignado que **todavía no tiene configuración** (Reservas, Referidos, Inventario) aparece con `configurable: false`, `operational: false` y `indicators: null`, y **no** impide entrar al dashboard.
   Pedidos tiene configuración (cuenta para `entry`) pero aún no operación (`operational: false`, `indicators: null`).
+  Agendamiento tiene configuración y operación (`operational: true`) con indicadores dentro de su propio dashboard.
 - **Indicadores reales.** `indicators.turnos` solo existe si Turnos está asignado y su configuración está preparada; se calculan de los turnos y respuestas del día del negocio y de los últimos 30 días (satisfacción). `null` donde no hay datos: nunca se inventa una métrica.
 ## Módulo pedidos
 La **configuración** de Pedidos de un negocio en 7 pasos: perfil operativo, modalidades de entrega, despacho y logística, pagos y políticas, tiempos y alertas (SLA), operadores por etapa y revisión final. **Todavía no** recibe ni gestiona pedidos operativos, tableros de preparación ni métricas de entrega.
@@ -1113,3 +1114,44 @@ pruebas automáticas de integración con base de datos. Para el correo, la verif
 5. Si necesita algo de otro módulo, importa **solo su `public.ts`**. Si dos módulos necesitan lo mismo, va a `platform/`
    (solo si es transversal y sin reglas de negocio).
 6. Documenta su contrato en este README y corre `npm run test:api`: las reglas de arquitectura fallan si algo se rompe.
+
+
+## Agendamiento · configuración administrativa
+
+Las rutas de configuración bajo `/agendamiento/businesses/:businessId` requieren la sesión del administrador actual de un negocio activo con Agendamiento asignado.
+
+| Método | Ruta relativa | Uso |
+| --- | --- | --- |
+| `GET` | `/` | Devuelve `{ business, suggestedAvailability, configuration }` con la identidad del negocio, los bloques sugeridos para nuevos profesionales y el borrador. |
+| `PUT` | `/` | Guarda el borrador y el paso para continuar después. |
+| `POST` | `/complete` | Guarda la configuración y la marca lista para el dashboard. |
+
+Las escrituras reciben `revision`, `currentStep`, `profile`, `professionals`, `rules` y `operators`. Los pasos válidos son `profile`, `professionals`, `rules`, `operators` y `review`. La primera lectura sugiere el perfil según la categoría y los bloques iniciales según el horario efectivo. Los borradores que quedaron en los pasos anteriores `business` o `schedule` se retoman en `profile`. Cada profesional tiene nombre, especialidad, duración de bloque y disponibilidad semanal con franjas locales `HH:mm`. Los operadores opcionales tienen correo único, profesionales asignados y permisos de navegación. La finalización exige al menos un profesional.
+
+`agendamiento_configurations` guarda un documento por negocio. Si se intenta escribir con una revisión anterior, el servicio responde `409 agendamiento-concurrent-change`. Después de publicar por primera vez, los guardados conservan el estado listo, aplican los cambios y requieren al menos un profesional. El servidor responde `409 agenda-open-appointments` si retirar un profesional o cambiar su horario deja una cita vigente sin una franja válida.
+
+El registro de estado reporta `professionalCount` y `operatorCount` a la configuración general. Los permisos de operador requieren una vista operativa, con compatibilidad para las asignaciones anteriores de Chats. La configuración guarda las preferencias de WhatsApp para su integración.
+
+## Agendamiento · operación
+
+Las rutas tienen prefijo `/agendamiento/businesses/:businessId/operation/:role` y aceptan `admin` u `operator`. Cada petición requiere una configuración completada en un negocio activo con el módulo asignado. El operador debe estar activo, tener al menos un profesional asignado y disponer de alguna vista operativa. El acceso por código publica esas vistas mediante `MemberAccessRegistry`. Cada consulta y escritura de un operador se limita a sus profesionales. Equipo es exclusivo del administrador.
+
+| Método | Ruta relativa | Uso |
+| --- | --- | --- |
+| `GET` | `/` | Identidad del negocio, rol, vistas, profesionales, fecha y hora locales, y duración y modalidad sugeridas. |
+| `GET` | `/home` | Inicio del rol con indicadores y citas del día o próximas. |
+| `GET` | `/appointments` | Citas de la agenda o del calendario. Acepta `view=agenda\|calendar`, `from`, `to` y `professionalId` opcional. |
+| `GET` | `/analytics` | Totales, series por día y agregados por estado, profesional y recurrencia. Acepta `from`, `to` y `professionalId` opcional. |
+| `GET` | `/availability` | Horario semanal de los profesionales visibles y revisión de la configuración (`{ revision, professionals }`). |
+| `PATCH` | `/availability/:professionalId` | Guarda el bloque y el horario semanal con `{ revision, slotMinutes, availability }`. Devuelve `{ revision, professional }`. |
+| `GET` | `/team` | Equipo completo del administrador. |
+| `GET` | `/slots` | Franjas libres para `professionalId`, `date` y `durationMinutes`. Para reprogramar, `appointmentId` excluye esa cita del cálculo. |
+| `POST` | `/appointments` | Crea una cita pendiente con `requestId` UUID, profesional, cliente, servicio, fecha, hora, duración, modalidad y notas opcionales. |
+| `GET` | `/appointments/:id` | Detalle de una cita accesible. |
+| `PATCH` | `/appointments/:id/status`, `/appointments/:id/reschedule` | Actualiza el estado o la franja usando la revisión vigente. |
+
+Las consultas de rango aceptan hasta 63 fechas inclusivas en formato `YYYY-MM-DD`. Las horas `HH:mm` se interpretan en la zona del negocio. El inicio de la cita se alinea con el bloque del profesional y la duración debe caber en una franja de su horario. MongoDB usa un índice único parcial de minutos reservados en `agendamiento_appointments`. Un cruce devuelve `409 appointment-overlap` y una revisión incorrecta devuelve `409 stale-appointment`. Una cita pendiente puede confirmarse, cancelarse o marcarse ausente. Una confirmada puede completarse, cancelarse o marcarse ausente. Las citas pendientes o confirmadas se pueden reprogramar. Cancelar o marcar ausente libera la franja.
+
+El operador con permiso de crear puede abrir el detalle de sus propias citas de profesionales asignados. Agenda y calendario dan acceso al detalle de todas las citas de sus profesionales. Inicio permite abrir el detalle de las citas de la jornada. Analítica cuenta los clientes y su recurrencia a partir de citas completadas.
+
+El administrador y los operadores con permiso de disponibilidad pueden editar el horario desde la operación. El módulo conserva su estado listo. Un cambio que dejaría una cita vigente fuera del horario devuelve `409 agenda-open-appointments`. Si cambió la revisión de la configuración, devuelve `409 agendamiento-concurrent-change`. El proceso de `necto-api` coordina los cambios de horario, permisos y citas por negocio. El índice único de MongoDB protege las franjas frente a cruces de reservas.

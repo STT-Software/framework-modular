@@ -75,9 +75,11 @@ describe('where the administrator goes after choosing the business', () => {
 
 describe('the general dashboard', () => {
   it('shows only the modules assigned, with their real state, and the real indicators of Turnos when it is ready', async () => {
-    const { dashboard, turnos } = service(overview([module('turnos', { settings: { status: 'ready', summary: { queueCount: 2, operatorCount: 3 } } }), module('reservas', { configurable: false, ...notReady })]));
+    const { dashboard, turnos } = service(overview([module('turnos', { settings: { status: 'ready', summary: { queueCount: 2, operatorCount: 3 } } }), module('agendamiento'), module('reservas', { configurable: false, ...notReady })]));
     const result = await dashboard.get(BOSS, 'a'.repeat(24));
-    assert.deepEqual(result.modules.map((item) => [item.id, item.operational, item.configurable, item.indicators !== null]), [['turnos', true, true, true], ['reservas', false, false, false]]);
+    assert.deepEqual(result.modules.map((item) => [item.id, item.operational, item.configurable, item.indicators !== null]), [
+      ['turnos', true, true, true], ['agendamiento', true, true, false], ['reservas', false, false, false],
+    ]);
     assert.deepEqual(result.modules[0].indicators, { turnos: summary });
     assert.equal(turnos.calls, 1, 'Turnos is asked once, and only because it is ready');
     assert.equal(result.entry, 'dashboard');

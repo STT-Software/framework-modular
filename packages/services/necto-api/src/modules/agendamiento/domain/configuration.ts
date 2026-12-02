@@ -7,11 +7,13 @@ export const MODALITIES = ['in_person', 'virtual'] as const;
 export const DURATIONS = [30, 45, 60, 90] as const;
 export const REMINDER_HOURS = [2, 12, 24, 48] as const;
 export const PERMISSIONS = ['home', 'agenda', 'calendar', 'create', 'chats', 'analytics', 'availability'] as const;
+export const OPERATION_VIEWS = PERMISSIONS.filter(view => view !== 'chats');
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 export type SetupStep = typeof STEPS[number];
 export type Profile = typeof PROFILES[number];
 export type Permission = typeof PERMISSIONS[number];
+export type OperationView = typeof OPERATION_VIEWS[number];
 export type Day = typeof DAYS[number];
 
 export interface Workday {
@@ -77,9 +79,9 @@ export function initialConfiguration(category: string): Configuration {
   };
 }
 
-export function validateSettings(settings: Settings, complete: boolean): void {
+export function validateSettings(settings: Settings, requireProfessionals: boolean, previousOperators: readonly Operator[] = []): void {
   const fields: Record<string, string[]> = {};
-  if (complete && !settings.professionals.length) fields.professionals = ['Add at least one professional.'];
+  if (requireProfessionals && !settings.professionals.length) fields.professionals = ['Add at least one professional.'];
   const professionals = new Set<string>();
   settings.professionals.forEach((professional, index) => {
     const field = `professionals.${index}`;
@@ -108,6 +110,12 @@ export function validateSettings(settings: Settings, complete: boolean): void {
     if (emails.has(email)) fields[`${field}.email`] = ['Operator email must be unique.'];
     emails.add(email);
     if (operator.professionalIds.some(id => !professionals.has(id))) fields[`${field}.professionalIds`] = ['Select existing professionals.'];
+    if (!operator.permissions.some(permission => permission !== 'chats')) {
+      const previous = previousOperators.find(item => item.id === operator.id && item.email === email);
+      const preservesLegacyAccess = operator.permissions.includes('chats') &&
+        previous?.permissions.length === 1 && previous.permissions[0] === 'chats';
+      if (!preservesLegacyAccess) fields[`${field}.permissions`] = ['Select at least one available operation view.'];
+    }
   });
   if (Object.keys(fields).length) throw new ConfigurationError(fields);
 }

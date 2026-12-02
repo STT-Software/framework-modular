@@ -29,7 +29,18 @@ class WorkdayDto implements Workday {
   @Type(() => RangeDto)
   ranges: RangeDto[];
 }
-class ProfessionalDto implements Professional {
+export class ProfessionalScheduleDto implements Pick<Professional, 'slotMinutes' | 'availability'> {
+  @IsIn(DURATIONS)
+  slotMinutes: Professional['slotMinutes'];
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(7)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => WorkdayDto)
+  availability: WorkdayDto[];
+}
+class ProfessionalDto extends ProfessionalScheduleDto implements Professional {
   @IsUUID('4')
   id: string;
   @Transform(text)
@@ -42,15 +53,6 @@ class ProfessionalDto implements Professional {
   @IsNotEmpty()
   @MaxLength(100)
   specialty: string;
-  @IsIn(DURATIONS)
-  slotMinutes: Professional['slotMinutes'];
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(7)
-  @IsObject({ each: true })
-  @ValidateNested({ each: true })
-  @Type(() => WorkdayDto)
-  availability: WorkdayDto[];
 }
 class OperatorDto implements Operator {
   @IsUUID('4')

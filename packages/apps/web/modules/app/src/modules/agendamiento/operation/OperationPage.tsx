@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { Skeleton } from "@/components/skeleton";
 import { Button } from "@/elements/ui/button";
 import { AccessError, adminAccessStore } from "@/modules/business-access/public";
-import { BusinessAppShell, Empty, type NavItem } from "@/modules/business-dashboard/public";
+import { BusinessAppShell, Empty, toastStore, type NavItem } from "@/modules/business-dashboard/public";
 import { PageMeta } from "@/shell/meta";
 import { AgendaApiError } from "../api";
 import { agendamientoSetupPath } from "../public";
@@ -33,9 +33,11 @@ function Operation({ businessId, role, section, appointmentId }: {
   businessId: string; role: Role; section: string | undefined; appointmentId: string | undefined;
 }) {
   const navigate = useNavigate();
+  const { search } = useLocation();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState<{ message: string; setupRequired: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const signingOut = useRef(false);
   const api = useMemo(() => operationApi(businessId, role), [businessId, role]);
   const path: PageContext["path"] = (view, id) => `/business/${role === "admin" ? "app" : "operator"}/${businessId}/agendamiento/${view}${id ? "/" + encodeURIComponent(id) : ""}`;
   useEffect(() => {
@@ -59,7 +61,7 @@ function Operation({ businessId, role, section, appointmentId }: {
   }, [api, attempt, navigate]);
 
   if (!workspace) return (
-    <main className="ago-access">
+    <main className="nd-root ago-access">
       <PageMeta title="Necto · Agendamiento" />
       {error ? <Empty title="Agendamiento" text={error.message} action={<div className="ago-actions">
         <Button variant="outline" onClick={() => { setError(null); setAttempt(previous => previous + 1); }}>Reintentar</Button>
@@ -73,12 +75,23 @@ function Operation({ businessId, role, section, appointmentId }: {
   const allowed = role === "admin" ? [...workspace.views, "team" as const] : workspace.views;
   const first = allowed[0];
   if (!section) return <Navigate to={path(first)} replace />;
-  const detail = section === "detail" && Boolean(appointmentId) && allowed.some(view => view === "agenda" || view === "calendar" || view === "home");
+  const detail = section === "detail" && Boolean(appointmentId) && allowed.some(view => view === "agenda" || view === "calendar" || view === "home" || view === "create");
   const current = allowed.find(view => view === section);
   if (!current && !detail) return <Navigate to={path(first)} replace />;
   const context: PageContext = { api, workspace, role, path };
   const nav = allowed.map(view => ({ ...views[view], to: path(view), current: section === view || (detail && view === "agenda") }));
   const title = current ? views[current].label : "Detalle de cita";
+  const signOut = async () => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    try {
+      await adminAccessStore.leave("Sesión cerrada.");
+      if (adminAccessStore.error) toastStore.announce(adminAccessStore.error);
+      else navigate("/business/access", { replace: true });
+    } finally {
+      signingOut.current = false;
+    }
+  };
 
   return (
     <BusinessAppShell
@@ -94,9 +107,9 @@ function Operation({ businessId, role, section, appointmentId }: {
       crumbs={[{ label: "Agendamiento", href: path(first) }, { label: title }]}
       settingsTo={role === "admin" ? agendamientoSetupPath(businessId, true) : undefined}
       documentTitle={`Agendamiento · ${title}`}
-      onSignOut={() => void adminAccessStore.leave("Sesión cerrada.").then(() => navigate("/business/access", { replace: true }))}
+      onSignOut={() => void signOut()}
     >
-      <div className="ago-root nd-content-enter" key={section + (appointmentId ?? "")}>
+      <div className="ago-root nd-content-enter" key={section + (appointmentId ?? "") + search}>
         {current === "home" && <Home context={context} />}
         {current === "agenda" && <Agenda context={context} />}
         {current === "calendar" && <Calendar context={context} />}

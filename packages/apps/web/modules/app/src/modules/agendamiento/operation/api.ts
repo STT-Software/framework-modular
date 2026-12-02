@@ -15,6 +15,7 @@ export function operationApi(businessId: string, role: Role): AgendaApi {
     list: (view, filter) => call("/appointments" + query({ ...filter, view })),
     insights: (filter: DateFilter) => call("/analytics" + query({ ...filter })),
     availability: () => call("/availability"),
+    updateAvailability: (professionalId, revision, hours) => call("/availability/" + encodeURIComponent(professionalId), "PATCH", { ...hours, revision }),
     team: () => call("/team"),
     slots: (professionalId, date, durationMinutes, appointmentId) => call("/slots" + query({ professionalId, date, durationMinutes, appointmentId })),
     create: (booking, requestId) => call("/appointments", "POST", { ...booking, requestId }),

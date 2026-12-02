@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseEnumPipe, ParseUUIDPipe, Patch, Post
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { BusinessAdminOnly, type AdminRequest } from '../../business-access/public';
 import { AgendamientoOperationService } from '../application/operation.service';
-import { AgendaQueryDto, AppointmentDto, AvailabilityQueryDto, DateFilterDto, RescheduleDto, StatusDto } from './operation.dto';
+import { AgendaQueryDto, AppointmentDto, AvailabilityDto, AvailabilityQueryDto, DateFilterDto, RescheduleDto, StatusDto } from './operation.dto';
 
 const roles = { admin: 'admin', operator: 'operator' } as const;
 
@@ -34,6 +34,17 @@ export class AgendamientoOperationController {
   @Get('availability')
   availability(@Req() request: AdminRequest, @Param('role', new ParseEnumPipe(roles)) role: keyof typeof roles) {
     return this.operation.availability(this.actor(request, role));
+  }
+
+  @Patch('availability/:professionalId')
+  updateAvailability(
+    @Req() request: AdminRequest,
+    @Param('role', new ParseEnumPipe(roles)) role: keyof typeof roles,
+    @Param('professionalId', new ParseUUIDPipe({ version: '4' })) professionalId: string,
+    @Body() body: AvailabilityDto,
+  ) {
+    const { revision, ...schedule } = body;
+    return this.operation.updateAvailability(this.actor(request, role), professionalId, revision, schedule);
   }
 
   @Get('team')

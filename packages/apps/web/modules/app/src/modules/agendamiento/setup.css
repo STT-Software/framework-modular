@@ -245,6 +245,11 @@
   gap: 20px;
 }
 
+.ag-rule-summary > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .ag-chip {
   display: inline-flex;
   align-items: center;
@@ -263,16 +268,14 @@
 
 .ag-team-toolbar,
 .ag-team-toolbar > div,
-.ag-team-actions,
-.ag-row {
+.ag-team-actions {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
 
-.ag-team-toolbar,
-.ag-row {
+.ag-team-toolbar {
   justify-content: space-between;
 }
 
@@ -288,8 +291,7 @@
 }
 
 .ag-team-card,
-.ag-team-note,
-.ag-availability {
+.ag-team-note {
   border: 1px solid var(--ag-border);
   border-radius: 14px;
   background: var(--ag-surface);
@@ -311,6 +313,11 @@
 
 .ag-team-card .ag-chip-list {
   margin-top: 8px;
+}
+
+.ag-team-card .ag-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .ag-team-avatar {
@@ -419,6 +426,8 @@
   max-height: calc(100dvh - 40px);
   margin: auto;
   overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 130px;
   border: 1px solid var(--ag-border);
   border-radius: 22px;
   background: var(--ag-surface);
@@ -465,6 +474,10 @@
   background: var(--ag-surface);
 }
 
+.ag-dialog-footer .ag-error {
+  margin-bottom: 12px;
+}
+
 .ag-rules {
   display: grid;
   gap: 24px;
@@ -490,8 +503,7 @@
   padding-right: 10px;
 }
 
-.ag-fields,
-.ag-range {
+.ag-fields {
   display: grid;
   align-items: center;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -511,21 +523,6 @@
   font-size: 14px;
 }
 
-.ag-availability legend {
-  padding: 0 6px;
-}
-
-.ag-availability-day {
-  padding-top: 10px;
-  margin-top: 10px;
-  border-top: 1px solid var(--ag-border);
-}
-
-.ag-range {
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-  gap: 6px;
-}
-
 .ag-fields.ag-operator-fields {
   grid-template-columns: 1fr;
 }
@@ -534,6 +531,11 @@
   margin-bottom: 8px;
   font-size: 14px;
   font-weight: 600;
+}
+
+.ag-permissions-note {
+  margin-bottom: 12px;
+  font-size: 14px;
 }
 
 .ag-choice-list {
@@ -700,6 +702,10 @@
 .ag-root .ag-text-button {
   color: var(--ag-accent);
   font-weight: 600;
+}
+
+.ag-logo[aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 .ag-root button:disabled {

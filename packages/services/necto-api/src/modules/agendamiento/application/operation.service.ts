@@ -2,12 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { BusinessAccessChecks, type AccessRole } from '../../business-access/public';
 import { BusinessDirectory } from '../../businesses/public';
 import { Clock } from '../../../platform/time/clock';
-import { AgendaError, addDays, dateValue, daysBetween, localTime, isPast, overlaps, slotStarts, transitions, type Appointment, type AppointmentDraft, type AppointmentStatus, type BookingTime } from '../domain/appointment';
+import { AgendaError, OPEN_STATUSES, RELEASED_STATUSES, addDays, dateValue, daysBetween, localTime, isPast, overlaps, slotStarts, transitions, type Appointment, type AppointmentDraft, type AppointmentStatus, type BookingTime } from '../domain/appointment';
 import { AppointmentRepository } from '../domain/appointment.repository';
-import { AGENDAMIENTO_MODULE_ID, type Configuration, type Professional, type Rules } from '../domain/configuration';
+import { AGENDAMIENTO_MODULE_ID, ConfigurationConflict, OPERATION_VIEWS, validateSettings, type Configuration, type OperationView, type Professional, type Rules } from '../domain/configuration';
 import { AgendamientoRepository } from '../domain/configuration.repository';
 import { summarize } from '../domain/insights';
-import { OPERATION_VIEWS, type OperationView } from './operator-access.source';
+import { AgendamientoWrites } from './agendamiento-writes';
+import { assertProfessionalSchedules } from './professional-schedules';
 
 interface Actor {
   email: string;
@@ -27,6 +28,7 @@ interface Scope {
 }
 
 type DateFilter = { from: string; to: string; professionalId?: string };
+type ProfessionalSchedule = Pick<Professional, 'slotMinutes' | 'availability'>;
 
 function appointmentView({ businessId, createdBy, ...appointment }: Appointment) {
   return appointment;
@@ -40,6 +42,10 @@ function notFound() {
   return new AgendaError('not-found', 'appointment-not-found', 'Appointment not found');
 }
 
+function requireRevision(appointment: Appointment, revision: number) {
+  if (appointment.revision !== revision) throw new AgendaError('conflict', 'stale-appointment', 'Reload this appointment');
+}
+
 @Injectable()
 export class AgendamientoOperationService {
   constructor(
@@ -48,6 +54,7 @@ export class AgendamientoOperationService {
     private readonly businesses: BusinessDirectory,
     private readonly access: BusinessAccessChecks,
     private readonly clock: Clock,
+    private readonly writes: AgendamientoWrites,
   ) {}
 
   async workspace(actor: Actor) {
@@ -62,7 +69,7 @@ export class AgendamientoOperationService {
     const admin = actor.role === 'admin';
     const dayRows = await this.rows(scope, today, today);
     const upcomingRows = admin ? await this.rows(scope, today, addDays(today, 7)) : dayRows;
-    const upcoming = upcomingRows.filter(row => ['pending', 'confirmed'].includes(row.status) && !isPast(row, scope.now));
+    const upcoming = upcomingRows.filter(row => OPEN_STATUSES.includes(row.status) && !isPast(row, scope.now));
     const historical = admin ? await this.rows(scope, addDays(today, -6), today) : [];
     const stats = admin ? summarize(historical, scope.professionals, addDays(today, -6), today) : null;
     const completed = historical.filter(row => row.status === 'no_show' || row.status === 'completed');
@@ -97,7 +104,22 @@ export class AgendamientoOperationService {
 
   async availability(actor: Actor) {
     const scope = await this.scope(actor, 'availability');
-    return scope.professionals;
+    return { revision: scope.settings.revision, professionals: scope.professionals };
+  }
+
+  async updateAvailability(actor: Actor, professionalId: string, revision: number, schedule: ProfessionalSchedule) {
+    return this.writes.run(actor.businessId, async () => {
+      const scope = await this.scope(actor, 'availability');
+      const current = this.professional(scope, professionalId);
+      if (scope.settings.revision !== revision) throw new ConfigurationConflict();
+      const professional = { ...current, ...schedule };
+      const professionals = scope.settings.professionals.map(person => person.id === professionalId ? professional : person);
+      const configuration = { ...scope.settings, professionals, revision: revision + 1 };
+      validateSettings(configuration, true, scope.settings.operators);
+      await assertProfessionalSchedules(this.appointments, actor.businessId, scope.now, scope.settings.professionals, professionals);
+      await this.configurations.save(actor.businessId, revision, configuration);
+      return { revision: configuration.revision, professional };
+    });
   }
 
   async team(actor: Actor) {
@@ -110,22 +132,27 @@ export class AgendamientoOperationService {
     const scope = await this.scope(actor, 'create');
     const professional = this.professional(scope, professionalId);
     dateValue(date);
-    if (appointmentId && (await this.findVisible(scope, appointmentId)).professionalId !== professionalId) throw notFound();
+    if (appointmentId) {
+      const appointment = await this.findVisible(scope, appointmentId);
+      if (appointment.professionalId !== professionalId || !OPEN_STATUSES.includes(appointment.status)) throw notFound();
+    }
     const occupied = await this.appointments.list(actor.businessId, date, date, [professionalId]);
     return slotStarts(professional, date, durationMinutes).map(time => ({
       time,
-      available: !isPast({ date, time }, scope.now) && !occupied.some(row => row.id !== appointmentId && row.status !== 'cancelled' && overlaps(row, { date, time, durationMinutes })),
+      available: !isPast({ date, time }, scope.now) && !occupied.some(row => row.id !== appointmentId && !RELEASED_STATUSES.includes(row.status) && overlaps(row, { date, time, durationMinutes })),
     }));
   }
 
   async create(actor: Actor, id: string, input: AppointmentDraft) {
-    const scope = await this.scope(actor, 'create');
-    this.validateBooking(scope, input.professionalId, input);
-    const appointment = await this.appointments.insert({
-      ...input, id,
-      businessId: actor.businessId, createdBy: actor.email, status: 'pending', revision: 1,
+    return this.writes.run(actor.businessId, async () => {
+      const scope = await this.scope(actor, 'create');
+      this.validateBooking(scope, input.professionalId, input);
+      const appointment = await this.appointments.insert({
+        ...input, id,
+        businessId: actor.businessId, createdBy: actor.email, status: 'pending', revision: 1,
+      });
+      return appointmentView(appointment);
     });
-    return appointmentView(appointment);
   }
 
   async detail(actor: Actor, id: string) {
@@ -134,27 +161,33 @@ export class AgendamientoOperationService {
     return {
       appointment: appointmentView(appointment),
       allowedStatuses: this.allowedStatuses(appointment, scope.now),
-      canReschedule: scope.views.includes('create') && (appointment.status === 'pending' || appointment.status === 'confirmed'),
+      canReschedule: scope.views.includes('create') && OPEN_STATUSES.includes(appointment.status),
     };
   }
 
   async changeStatus(actor: Actor, id: string, revision: number, status: AppointmentStatus) {
-    const scope = await this.scope(actor);
-    const appointment = await this.findVisible(scope, id);
-    if (!this.allowedStatuses(appointment, scope.now).includes(status)) {
-      throw new AgendaError('conflict', 'invalid-status-transition', 'This status cannot be applied to the appointment');
-    }
-    return appointmentView(await this.appointments.replace({ ...appointment, status, revision: revision + 1 }, revision));
+    return this.writes.run(actor.businessId, async () => {
+      const scope = await this.scope(actor);
+      const appointment = await this.findVisible(scope, id);
+      requireRevision(appointment, revision);
+      if (!this.allowedStatuses(appointment, scope.now).includes(status)) {
+        throw new AgendaError('conflict', 'invalid-status-transition', 'This status cannot be applied to the appointment');
+      }
+      return appointmentView(await this.appointments.replace({ ...appointment, status, revision: revision + 1 }, revision));
+    });
   }
 
   async reschedule(actor: Actor, id: string, revision: number, slot: BookingTime) {
-    const scope = await this.scope(actor, 'create');
-    const appointment = await this.findVisible(scope, id);
-    if (appointment.status !== 'pending' && appointment.status !== 'confirmed') {
-      throw new AgendaError('conflict', 'invalid-status-transition', 'This appointment cannot be moved');
-    }
-    this.validateBooking(scope, appointment.professionalId, slot);
-    return appointmentView(await this.appointments.replace({ ...appointment, ...slot, revision: revision + 1 }, revision));
+    return this.writes.run(actor.businessId, async () => {
+      const scope = await this.scope(actor, 'create');
+      const appointment = await this.findVisible(scope, id);
+      requireRevision(appointment, revision);
+      if (!OPEN_STATUSES.includes(appointment.status)) {
+        throw new AgendaError('conflict', 'invalid-status-transition', 'This appointment cannot be moved');
+      }
+      this.validateBooking(scope, appointment.professionalId, slot);
+      return appointmentView(await this.appointments.replace({ ...appointment, ...slot, revision: revision + 1 }, revision));
+    });
   }
 
   private validateRange({ from, to }: DateFilter) {
@@ -191,7 +224,8 @@ export class AgendamientoOperationService {
     if (scope.actor.role === 'admin') return appointment;
     const visible = scope.professionals.some(professional => professional.id === appointment.professionalId);
     const allowed = scope.views.includes('agenda') || scope.views.includes('calendar') ||
-      (scope.views.includes('home') && appointment.date === scope.now.date);
+      (scope.views.includes('home') && appointment.date === scope.now.date) ||
+      (scope.views.includes('create') && appointment.createdBy === scope.actor.email);
     if (!visible || !allowed) throw notFound();
     return appointment;
   }

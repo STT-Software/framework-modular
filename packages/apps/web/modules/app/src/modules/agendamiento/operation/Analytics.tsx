@@ -1,9 +1,16 @@
 import { useState } from "react";
-import { Badge, CardHeading, LineChart, PageHeading, Stat } from "@/modules/business-dashboard/public";
+import { Button } from "@/elements/ui/button";
+import { downloadBlob } from "@/modules/businesses";
+import { Badge, CardHeading, Field, LineChart, PageHeading, Stat } from "@/modules/business-dashboard/public";
 import { STATUS_LABELS, type DateFilter, type Insights, type PageContext } from "./model";
-import { ProfessionalFilter, ResourceView, shiftDate, useResource } from "./shared";
+import { isDate, ProfessionalFilter, ResourceView, shiftDate, useResource } from "./shared";
 
 const chartDate = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", timeZone: "UTC" });
+
+export function exportTrend(stats: Insights, filename: string) {
+  const rows = ["Fecha,Citas", ...stats.trend.map(row => `${row.date},${row.count}`)];
+  downloadBlob(new Blob(["\uFEFF", rows.join("\r\n")], { type: "text/csv;charset=utf-8" }), filename + ".csv");
+}
 
 export function Occupancy({ data, title = "Ocupación por profesional" }: { data: Insights["occupancy"]; title?: string }) {
   return <section className="nd-card ago-panel">
@@ -44,25 +51,32 @@ export function Breakdown({ data }: { data: Insights }) {
 export default function Analytics({ context }: { context: PageContext }) {
   const { now, professionals } = context.workspace;
   const [filter, setFilter] = useState<DateFilter>({ from: shiftDate(now.date, -29), to: now.date });
-  const query = filter.from && filter.to ? JSON.stringify(filter) : null;
+  const ready = isDate(filter.from) && isDate(filter.to);
+  const valid = ready && filter.from <= filter.to && filter.from >= shiftDate(filter.to, -62);
+  const query = valid ? JSON.stringify(filter) : null;
   const data = useResource(query, () => context.api.insights(filter));
   return <>
-    <PageHeading eyebrow="AGENDAMIENTO" title="Analítica" description={context.role === "admin" ? "Actividad del módulo en el periodo seleccionado." : "Actividad de los profesionales que tienes asignados."} />
+    <PageHeading eyebrow="AGENDAMIENTO" title="Analítica" description={context.role === "admin" ? "Actividad del módulo en el periodo seleccionado." : "Actividad de los profesionales que tienes asignados."}
+      actions={<Button variant="outline" disabled={!data.data} onClick={() => { if (data.data) exportTrend(data.data, `citas-${filter.from}-${filter.to}`); }}>Exportar citas por día (CSV)</Button>} />
     <div className="nd-card ago-panel ago-filters">
       <ProfessionalFilter professionals={professionals} value={filter.professionalId ?? ""} onChange={professionalId => setFilter({ ...filter, professionalId: professionalId || undefined })} />
-      <label className="nd-field" htmlFor="ago-from"><span>Desde</span><input id="ago-from" type="date" value={filter.from} onChange={e => setFilter({ ...filter, from: e.target.value })} /></label>
-      <label className="nd-field" htmlFor="ago-to"><span>Hasta</span><input id="ago-to" type="date" value={filter.to} onChange={e => setFilter({ ...filter, to: e.target.value })} /></label>
+      <Field id="ago-from" label="Desde"><input id="ago-from" type="date" value={filter.from} onChange={e => setFilter({ ...filter, from: e.target.value })} /></Field>
+      <Field id="ago-to" label="Hasta"><input id="ago-to" type="date" value={filter.to} onChange={e => setFilter({ ...filter, to: e.target.value })} /></Field>
     </div>
+    {!valid && <p role="status" className="nd-muted">{ready ? "Selecciona un periodo de hasta 63 días, en orden." : "Selecciona las fechas de inicio y fin del periodo."}</p>}
     <ResourceView resource={data}>{insights => <>
       <div className="nd-stat-grid ago-stat-grid">
         <Stat label="Citas" value={insights.total} icon="calendar" foot="En el periodo" />
-        <Stat label="Clientes" value={insights.clients} icon="users" foot="Con citas vigentes o atendidas" />
-        <Stat label="Clientes que regresaron" value={insights.returning} icon="refresh" foot="Con más de una cita" />
+        <Stat label="Completadas" value={insights.statuses.find(row => row.status === "completed")?.count ?? 0} icon="check" foot="Atención efectiva" />
+        <Stat label="Clientes" value={insights.clients} icon="users" foot="Con citas completadas" />
+        <Stat label="Clientes recurrentes" value={insights.returning} icon="refresh" foot="Con dos o más citas completadas" />
       </div>
-      <div className="ago-grid">
+      <div className="ago-split">
         <Trend data={insights.trend} />
-        <Breakdown data={insights} />
-        <Occupancy data={insights.occupancy} />
+        <div className="ago-stack">
+          <Breakdown data={insights} />
+          <Occupancy data={insights.occupancy} />
+        </div>
       </div>
     </>}</ResourceView>
   </>;

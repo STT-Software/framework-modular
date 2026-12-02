@@ -71,12 +71,17 @@ export interface DateFilter {
   to: string;
   professionalId?: string;
 }
+export interface Availability {
+  revision: number;
+  professionals: Professional[];
+}
 export interface AgendaApi {
   workspace: () => Promise<Workspace>;
   home: () => Promise<Home>;
   list: (view: "agenda" | "calendar", filter: DateFilter) => Promise<Appointment[]>;
   insights: (filter: DateFilter) => Promise<Insights>;
-  availability: () => Promise<Professional[]>;
+  availability: () => Promise<Availability>;
+  updateAvailability: (professionalId: string, revision: number, hours: Pick<Professional, "slotMinutes" | "availability">) => Promise<{ revision: number; professional: Professional }>;
   team: () => Promise<Operator[]>;
   slots: (professionalId: string, date: string, durationMinutes: number, appointmentId?: string) => Promise<Array<{ time: string; available: boolean }>>;
   create: (booking: Booking, requestId: string) => Promise<Appointment>;

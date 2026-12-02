@@ -2,7 +2,6 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
-import { BrandCardDecor } from "@/components/configuration/BrandBackdrop";
 import { ConfigSignOutButton, ConfigStepNav } from "@/components/configuration/ConfigWizardControls";
 import { ConfigBusinessSwitcher } from "@/components/configuration/ConfigBusinessSwitcher";
 import { RoleShieldBadge } from "@/components/configuration/RoleShieldBadge";
@@ -15,16 +14,21 @@ import { PageMeta } from "@/shell/meta";
 import "@/css/business-configuration.css";
 import "./setup.css";
 import { agendamientoOperationPath } from "./public";
-import { agendamientoApi } from "./api";
+import { AgendaApiError, agendamientoApi } from "./api";
 import { ProfilePanel, RulesPanel, SetupGuide } from "./components/SetupPanels";
 import { ReviewPanel } from "./components/ReviewPanel";
 import { OperatorsPanel, ProfessionalsPanel } from "./components/TeamPanels";
 import { STEPS, settingsOf, type Settings, type SetupState, type Step } from "./configuration";
 
 function messageFor(error: unknown) {
+  if (error instanceof AgendaApiError) {
+    if (error.code === "agendamiento-concurrent-change") return "La configuración cambió en otra pestaña o sesión. Recarga los datos antes de seguir.";
+    if (error.code === "agenda-open-appointments") return "Hay citas abiertas que quedarían sin horario o sin profesional. Reprográmalas, complétalas o cancélalas antes de guardar este cambio.";
+    if (error.fields.professionals) return "Conserva al menos un profesional con disponibilidad para ofrecer citas.";
+    if (Object.keys(error.fields).some((field) => field.endsWith(".permissions"))) return "Selecciona al menos una sección operativa para cada operador nuevo o editado.";
+  }
   if (error instanceof AccessError) {
     if (error.kind === "forbidden" || error.kind === "not-found") return "Este negocio no está disponible para tu cuenta o no tiene Agendamiento asignado.";
-    if (error.status === 409) return "La configuración cambió en otra pestaña o sesión. Recarga los datos antes de seguir.";
     if (error.status === 400) return "Revisa los datos de los profesionales, las reglas y los operadores antes de guardar.";
     if (error.kind === "timeout" || error.kind === "network") return "Revisa tu conexión e inténtalo de nuevo.";
   }
@@ -38,7 +42,9 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
   const [snapshot, setSnapshot] = useState<{ state: SetupState; draft: Settings } | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loadError, setLoadError] = useState("");
-  const [saveError, setSaveError] = useState<{ message: string; conflict: boolean } | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [saveError, setSaveError] = useState<{ message: string; conflict: boolean; canUndo: boolean } | null>(null);
+  const [signOutError, setSignOutError] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const saving = useRef(false);
@@ -52,20 +58,20 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
     async function load() {
       try {
         if (!await adminAccessStore.ensureSession()) {
-          if (request.active) navigate("/business/access", { replace: true });
+          if (request.active) setSessionExpired(true);
           return;
         }
         const state = await agendamientoApi.get(businessId);
         if (request.active) setSnapshot({ state, draft: settingsOf(state.configuration) });
       } catch (error) {
         if (!request.active) return;
-        if (error instanceof AccessError && error.kind === "session-expired") navigate("/business/access", { replace: true });
+        if (error instanceof AccessError && error.kind === "session-expired") setSessionExpired(true);
         else setLoadError(messageFor(error));
       }
     }
     void load();
     return () => { request.active = false; };
-  }, [businessId, loadAttempt, navigate]);
+  }, [businessId, loadAttempt]);
 
   const step = STEPS.find(({ id }) => id === stepParam);
   const stepId = step?.id;
@@ -94,6 +100,8 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
     setLoadError("");
     setLoadAttempt((value) => value + 1);
   };
+
+  if (sessionExpired) return <Navigate to="/business/access" replace />;
 
   if (!snapshot) {
     return (
@@ -146,7 +154,14 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
     } catch (error) {
       if (!request?.active) return;
       if (error instanceof AccessError && error.kind === "session-expired") navigate("/business/access", { replace: true });
-      else setSaveError({ message: messageFor(error), conflict: error instanceof AccessError && error.status === 409 });
+      else {
+        const problem = error instanceof AgendaApiError ? error : null;
+        setSaveError({
+          message: messageFor(error),
+          conflict: problem?.code === "agendamiento-concurrent-change",
+          canUndo: problem?.code === "agenda-open-appointments" || Boolean(problem?.fields.professionals),
+        });
+      }
     } finally {
       saving.current = false;
       if (request?.active) setBusy(false);
@@ -164,9 +179,11 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
     if (saving.current || editing) return;
     saving.current = true;
     setBusy(true);
+    setSignOutError("");
     try {
       await adminAccessStore.leave("Sesión cerrada. Verifica tu correo para volver a entrar.");
-      navigate("/business/access", { replace: true });
+      if (adminAccessStore.error) setSignOutError(adminAccessStore.error);
+      else navigate("/business/access", { replace: true });
     } finally {
       saving.current = false;
       setBusy(false);
@@ -183,7 +200,11 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
     <section className="ag-root" aria-label="Configuración de Agendamiento">
       <PageMeta title={`Necto · Agendamiento · ${step.title}`} />
       <header className="ag-header">
-        <Link to={directory} className="ag-logo" aria-label="Necto, mis módulos" onClick={(event) => {
+        <Link to={directory} className="ag-logo" aria-label="Necto, mis módulos" aria-disabled={blocked || editing} onClick={(event) => {
+          if (blocked || editing) {
+            event.preventDefault();
+            return;
+          }
           if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();
           leave(directory);
@@ -235,6 +256,7 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
           />
         </aside>
         <div className="ag-stage">
+          {signOutError && <p className="ag-error" role="alert">{signOutError}</p>}
           <header className="ag-stage-heading">
             <span className="ag-eyebrow">PASO {stepIndex + 1} DE {STEPS.length} · CONFIGURACIÓN DE AGENDAMIENTO</span>
             <h1 tabIndex={-1} ref={heading}>{step.id === "review" ? "Revisar configuración de agendamiento" : step.title}</h1>
@@ -252,6 +274,10 @@ const SetupWizard = observer(({ businessId, stepParam }: { businessId: string; s
               {saveError && <div role="alert" className="ag-error">
                 <p>{saveError.message}</p>
                 {saveError.conflict && <Button size="sm" variant="outline" onClick={reload}>Recargar datos</Button>}
+                {saveError.canUndo && <Button size="sm" variant="outline" onClick={() => {
+                  setSnapshot({ state, draft: settingsOf(configuration) });
+                  setSaveError(null);
+                }}>Descartar cambios de este paso</Button>}
               </div>}
               <footer className="ag-card-footer">
                 <span>Paso {stepIndex + 1} de {STEPS.length}</span>

@@ -1,10 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { MemberAccessRegistry, MemberAccessSource, type MemberAssignment } from '../../business-access/public';
-import { AGENDAMIENTO_MODULE_ID, PERMISSIONS, type Permission } from '../domain/configuration';
+import { AGENDAMIENTO_MODULE_ID, OPERATION_VIEWS } from '../domain/configuration';
 import { AgendamientoRepository } from '../domain/configuration.repository';
-
-export const OPERATION_VIEWS = PERMISSIONS.filter(view => view !== 'chats');
-export type OperationView = Exclude<Permission, 'chats'>;
 
 @Injectable()
 export class AgendamientoOperatorAccessSource extends MemberAccessSource implements OnModuleInit {

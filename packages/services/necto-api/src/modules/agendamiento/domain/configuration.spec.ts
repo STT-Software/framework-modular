@@ -34,4 +34,20 @@ describe('Agendamiento configuration rules', () => {
         && Boolean(error.fields['professionals.0.availability.0.ranges'])
         && Boolean(error.fields['operators.0.professionalIds']));
   });
+
+  it('requires a reachable operation view for new operators and preserves existing chat-only operators', () => {
+    const draft = initialConfiguration('health-wellness');
+    const operator = {
+      id: 'operator', name: 'Sam', email: 'sam@example.test', professionalIds: [professional.id],
+      permissions: ['chats' as const], active: true,
+    };
+    const settings = { ...draft, professionals: [professional], operators: [operator] };
+    assert.throws(() => validateSettings(settings, true), (error: unknown) =>
+      error instanceof ConfigurationError && Boolean(error.fields['operators.0.permissions']));
+    assert.doesNotThrow(() => validateSettings(settings, true, [operator]));
+    assert.throws(() => validateSettings(settings, true, [{ ...operator, email: 'other@example.test' }]));
+    assert.doesNotThrow(() => validateSettings({
+      ...settings, operators: [{ ...operator, permissions: ['create'] }],
+    }, true));
+  });
 });

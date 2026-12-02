@@ -6,6 +6,7 @@ import { BusinessAccessModule } from '../business-access/public';
 import { BusinessSetupModule } from '../business-setup/public';
 import { BusinessesModule } from '../businesses/public';
 import { AgendamientoOperationController } from './api/operation.controller';
+import { AgendamientoWrites } from './application/agendamiento-writes';
 import { AgendamientoOperationService } from './application/operation.service';
 import { AgendamientoOperatorAccessSource } from './application/operator-access.source';
 import { AppointmentRepository } from './domain/appointment.repository';
@@ -29,6 +30,7 @@ import {
   providers: [
     { provide: AgendamientoRepository, useClass: MongoAgendamientoRepository },
     { provide: AppointmentRepository, useClass: MongoAppointmentRepository },
+    AgendamientoWrites,
     AgendamientoConfigurationService,
     AgendamientoOperationService,
     AgendamientoOperatorAccessSource,

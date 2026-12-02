@@ -10,7 +10,24 @@ import { STATUS_LABELS, type Appointment, type PageContext, type Status } from "
 
 const dateFormatter = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeZone: "UTC" });
 export const dateLabel = (date: string) => dateFormatter.format(new Date(date + "T00:00:00Z"));
-export const shiftDate = (date: string, offset: number) => new Date(Date.parse(date + "T00:00:00Z") + offset * 86_400_000).toISOString().slice(0, 10);
+export function shiftDate(date: string, offset: number): string {
+  const shifted = new Date(Date.parse(date + "T00:00:00Z") + offset * 86_400_000);
+  if (shifted.getUTCFullYear() < 1) return "0001-01-01";
+  if (shifted.getUTCFullYear() > 9999) return "9999-12-31";
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function isDate(value: string): boolean {
+  const time = Date.parse(value + "T00:00:00Z");
+  return value >= "0001-01-01" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+export function bookingPath(context: PageContext, date: string, professional = "", time = ""): string {
+  const query = new URLSearchParams({ date });
+  if (professional) query.set("professional", professional);
+  if (time) query.set("time", time);
+  return context.path("create") + "?" + query.toString();
+}
 
 export function errorMessage(error: unknown): string {
   if (error instanceof AgendaApiError) {
@@ -21,8 +38,10 @@ export function errorMessage(error: unknown): string {
       case "appointment-not-found": return "La cita no está disponible en tu agenda.";
       case "appointment-overlap": return "Esa franja ya está ocupada. Elige otra hora.";
       case "agenda-invalid-slot": return "Elige una franja futura que esté dentro del horario del profesional.";
+      case "agenda-open-appointments": return "Reprograma o cancela las citas abiertas antes de cambiar este horario.";
+      case "agendamiento-concurrent-change": return "El horario cambió mientras lo editabas. Actualiza los horarios antes de seguir.";
       case "agenda-date-range": return "Selecciona un periodo de hasta 63 días, en orden.";
-      case "stale-appointment": return "La cita cambió. Actualiza la vista antes de continuar.";
+      case "stale-appointment": return "La cita cambió. Actualiza sus datos antes de continuar.";
       case "invalid-status-transition": return "La cita ya no admite ese cambio de estado.";
       default:
         if (error.status === 400) return "Revisa los campos y la fecha seleccionada.";
@@ -31,6 +50,10 @@ export function errorMessage(error: unknown): string {
   }
   if (error instanceof AccessError && error.kind === "session-expired") return "Vuelve a ingresar para continuar.";
   return "No pudimos completar la solicitud. Inténtalo de nuevo.";
+}
+
+export function isSlotConflict(error: unknown): boolean {
+  return error instanceof AgendaApiError && (error.code === "appointment-overlap" || error.code === "agenda-invalid-slot");
 }
 
 type Resource<T> = { data: T | null; loading: boolean; error: string | null; reload: () => void };
@@ -73,7 +96,7 @@ export function ProfessionalFilter({ professionals, value, onChange }: { profess
   </Field>;
 }
 
-export function AppointmentRows({ rows, context, showDate = true, link = true }: { rows: Appointment[]; context: PageContext; showDate?: boolean; link?: boolean }) {
+export function AppointmentRows({ rows, context, showDate = true }: { rows: Appointment[]; context: PageContext; showDate?: boolean }) {
   if (!rows.length) return <Empty title="Sin citas" text="No hay citas en esta vista." inline />;
   return <ul className="ago-rows">
     {rows.map(row => {
@@ -83,7 +106,7 @@ export function AppointmentRows({ rows, context, showDate = true, link = true }:
         <span className="ago-row-state"><AppointmentBadge status={row.status} /><small>{MODALITIES[row.modality]}</small></span>
       </>;
       return <li key={row.id}>
-        {link ? <Link className="ago-appointment" to={context.path("detail", row.id)}>{line}</Link> : <div className="ago-appointment">{line}</div>}
+        <Link className="ago-appointment" to={context.path("detail", row.id)}>{line}</Link>
       </li>;
     })}
   </ul>;

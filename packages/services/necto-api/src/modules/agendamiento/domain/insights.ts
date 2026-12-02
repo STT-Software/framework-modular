@@ -1,9 +1,8 @@
-import { STATUSES, addDays, minute, workingRanges, type Appointment } from './appointment';
+import { RELEASED_STATUSES, STATUSES, addDays, daysBetween, minute, workingRanges, type Appointment } from './appointment';
 import type { Professional } from './configuration';
 
 export function summarize(appointments: Appointment[], professionals: Professional[], from: string, to: string) {
-  const dates: string[] = [];
-  for (let date = from; date <= to; date = addDays(date, 1)) dates.push(date);
+  const dates = Array.from({ length: daysBetween(from, to) + 1 }, (_, offset) => addDays(from, offset));
   const statuses = STATUSES.map(status => ({ status, count: appointments.filter(row => row.status === status).length }));
   const trend = dates.map(date => ({ date, count: 0 }));
   const counts = new Map(trend.map(row => [row.date, row]));
@@ -13,11 +12,15 @@ export function summarize(appointments: Appointment[], professionals: Profession
   let inPerson = 0;
   for (const appointment of appointments) {
     counts.get(appointment.date)!.count++;
-    if (appointment.status === 'cancelled') continue;
-    const phone = appointment.clientPhone.replace(/^\+/, '');
-    clients.set(phone, (clients.get(phone) ?? 0) + 1);
-    if (appointment.modality === 'virtual') virtual++;
-    else inPerson++;
+    if (appointment.status === 'completed') {
+      const phone = appointment.clientPhone.replace(/^\+/, '');
+      clients.set(phone, (clients.get(phone) ?? 0) + 1);
+    }
+    if (appointment.status !== 'cancelled') {
+      if (appointment.modality === 'virtual') virtual++;
+      else inPerson++;
+    }
+    if (RELEASED_STATUSES.includes(appointment.status)) continue;
     minutesByProfessional.set(appointment.professionalId, (minutesByProfessional.get(appointment.professionalId) ?? 0) + appointment.durationMinutes);
   }
   return {

@@ -55,23 +55,27 @@ export function ReviewPanel({ settings, goTo, disabled }: {
       </ConfigPanel>
       <div className="ag-review-columns">
         <ConfigPanel>
-          <ConfigPanelHeading title="Reglas generales" action={editAction("Editar reglas", "rules")} />
-          <ConfigFacts items={summary} />
+          <ConfigPanelHeading title="Reglas" action={editAction("Editar reglas", "rules")} />
+          <ConfigFacts items={summary} className="ag-rule-summary" />
         </ConfigPanel>
         <ConfigPanel>
-          <ConfigPanelHeading title="Equipo de Agendamiento" action={editAction("Editar equipo", "operators")} />
+          <ConfigPanelHeading title="Equipo" action={editAction("Editar equipo", "operators")} />
           {operators.length ? (
             <ul className="ag-review-rows">
-              {operators.map(({ id, name, active, professionalIds, permissions }) => (
-                <li key={id}>
-                  <span className="ag-team-avatar" aria-hidden="true">{initialsOf(name)}</span>
-                  <div>
-                    <strong>{name}</strong>
-                    <p>{active ? "Activo" : "Inactivo"} · {professionals.filter((person) => professionalIds.includes(person.id)).map((person) => person.name).join(", ")}</p>
-                    <p>{permissions.map((permission) => PERMISSIONS[permission]).join(", ")}</p>
-                  </div>
-                </li>
-              ))}
+              {operators.map(({ id, name, active, professionalIds, permissions }) => {
+                const views = permissions.filter((permission) => permission !== "chats");
+                const status = !active ? "Inactivo" : views.length ? "Activo" : "Sin acceso";
+                return (
+                  <li key={id}>
+                    <span className="ag-team-avatar" aria-hidden="true">{initialsOf(name)}</span>
+                    <div>
+                      <strong>{name}</strong>
+                      <p>{status} · {professionals.filter((person) => professionalIds.includes(person.id)).map((person) => person.name).join(", ")}</p>
+                      <p>{views.map((permission) => PERMISSIONS[permission]).join(", ") || "Sin secciones operativas"}</p>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           ) : <p className="ag-muted">Sin operadores por ahora. Puedes agregarlos después.</p>}
         </ConfigPanel>

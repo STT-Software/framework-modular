@@ -6,15 +6,17 @@ import { CloseIcon, GroupIcon, InfoIcon, PencilIcon, PlusIcon, TrashBinIcon } fr
 import { ConfigPanel } from "@/components/configuration/ConfigPanels";
 import { ConfigModal } from "@/components/configuration/ConfigModal";
 import { Button } from "@/elements/ui/button";
-import { DAYS, DURATIONS, PERMISSIONS, WEEK, type Day, type Operator, type Professional, type Range } from "../configuration";
+import { DAYS, OPERATION_PERMISSIONS, PERMISSIONS, type Operator, type Professional } from "../configuration";
+import { normalizeProfessionalHours, ProfessionalHoursFields } from "./ProfessionalHoursFields";
 
 const TEAM_LIMIT = 50;
 
-function TeamEditor({ title, description, children, error, onSave, onCancel }: {
+function TeamEditor({ title, description, children, error, onClearError, onSave, onCancel }: {
   title: string;
   description: string;
   children: ReactNode;
   error: string;
+  onClearError: () => void;
   onSave: () => void;
   onCancel: () => void;
 }) {
@@ -25,7 +27,7 @@ function TeamEditor({ title, description, children, error, onSave, onCancel }: {
   };
   return (
     <ConfigModal open labelledBy={titleId} onClose={onCancel}>
-      <form className="ag-editor" onSubmit={submit}>
+      <form className="ag-editor" onSubmit={submit} onChange={() => { if (error) onClearError(); }}>
         <header className="ag-dialog-header">
           <div>
             <span className="config-panel-eyebrow">EQUIPO DE AGENDAMIENTO</span>
@@ -38,11 +40,13 @@ function TeamEditor({ title, description, children, error, onSave, onCancel }: {
         </header>
         <div className="ag-dialog-body">
           {children}
-          {error && <p role="alert" className="ag-error">{error}</p>}
         </div>
-        <footer className="ag-dialog-footer ag-actions">
-          <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
-          <Button type="submit" className="ag-primary">Aplicar cambios</Button>
+        <footer className="ag-dialog-footer">
+          {error && <p role="alert" className="ag-error">{error}</p>}
+          <div className="ag-actions">
+            <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
+            <Button type="submit" className="ag-primary">Aplicar cambios</Button>
+          </div>
         </footer>
       </form>
     </ConfigModal>
@@ -53,10 +57,6 @@ function ProfessionalEditor({ title, value, onSave, onCancel }: { title: string;
   const [person, setPerson] = useState(value);
   const [error, setError] = useState("");
 
-  const changeDay = (day: Day, ranges: Range[]) => {
-    const others = person.availability.filter((entry) => entry.day !== day);
-    setPerson({ ...person, availability: ranges.length ? [...others, { day, ranges }] : others });
-  };
   const save = () => {
     const name = person.name.trim();
     const specialty = person.specialty.trim();
@@ -64,60 +64,21 @@ function ProfessionalEditor({ title, value, onSave, onCancel }: { title: string;
       setError("Completa el nombre, la especialidad y al menos un horario de atención.");
       return;
     }
-    const availability = person.availability.map(({ day, ranges }) => ({
-      day,
-      ranges: [...ranges].sort((first, second) => first.start.localeCompare(second.start)),
-    })).sort((first, second) => WEEK.indexOf(first.day) - WEEK.indexOf(second.day));
-    if (availability.some(({ ranges }) => ranges.some(({ start, end }, index) =>
-      !start || !end || start >= end || (index > 0 && start < ranges[index - 1].end),
-    ))) {
+    const hours = normalizeProfessionalHours(person);
+    if (!hours) {
       setError("Revisa los bloques. La hora de cierre debe ser posterior a la de inicio y los bloques de un día no pueden cruzarse.");
       return;
     }
-    onSave({ ...person, name, specialty, availability });
+    onSave({ ...person, ...hours, name, specialty });
   };
 
   return (
-    <TeamEditor title={title} description="Define sus servicios y los horarios en los que puede recibir citas." error={error} onSave={save} onCancel={onCancel}>
+    <TeamEditor title={title} description="Define sus servicios y los horarios en los que puede recibir citas." error={error} onClearError={() => setError("")} onSave={save} onCancel={onCancel}>
       <div className="ag-fields">
         <div><Label htmlFor="ag-prof-name">Nombre</Label><Input id="ag-prof-name" value={person.name} maxLength={100} onChange={({ target }) => setPerson({ ...person, name: target.value })} /></div>
         <div><Label htmlFor="ag-prof-specialty">Especialidad o servicio</Label><Input id="ag-prof-specialty" value={person.specialty} maxLength={100} onChange={({ target }) => setPerson({ ...person, specialty: target.value })} /></div>
       </div>
-      <div>
-        <Label htmlFor="ag-slot">Duración del bloque</Label>
-        <select className="ag-input" id="ag-slot" value={person.slotMinutes} onChange={({ target }) => setPerson({ ...person, slotMinutes: Number(target.value) as Professional["slotMinutes"] })}>
-          {DURATIONS.map((minutes) => <option key={minutes} value={minutes}>{minutes} min</option>)}
-        </select>
-      </div>
-      <fieldset className="ag-availability">
-        <legend>Disponibilidad semanal</legend>
-        <p className="ag-muted">Agrega varios bloques en un día para dejar espacio entre ellos, por ejemplo para el almuerzo.</p>
-        {WEEK.map((day) => {
-          const ranges = person.availability.find((entry) => entry.day === day)?.ranges ?? [];
-          return (
-            <div key={day} className="ag-availability-day">
-              <div className="ag-row">
-                <strong>{DAYS[day]}</strong>
-                <Button type="button" size="sm" variant="ghost" disabled={ranges.length >= 6} onClick={() => changeDay(day, [...ranges, ranges.length ? { start: "", end: "" } : { start: "08:00", end: "17:00" }])}>Añadir bloque<span className="sr-only"> del {DAYS[day].toLowerCase()}</span></Button>
-              </div>
-              {ranges.length === 0 && <p className="ag-muted">Sin atención</p>}
-              {ranges.map((range, index) => (
-                <div className="ag-range" key={index}>
-                  <label>
-                    <span className="sr-only">{DAYS[day]} · Inicio del bloque {index + 1}</span>
-                    <input type="time" className="ag-input" value={range.start} required onChange={({ target }) => changeDay(day, ranges.map((item, i) => i === index ? { ...item, start: target.value } : item))} />
-                  </label>
-                  <label>
-                    <span className="sr-only">{DAYS[day]} · Fin del bloque {index + 1}</span>
-                    <input type="time" className="ag-input" value={range.end} required onChange={({ target }) => changeDay(day, ranges.map((item, i) => i === index ? { ...item, end: target.value } : item))} />
-                  </label>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => changeDay(day, ranges.filter((_, i) => i !== index))}>Quitar<span className="sr-only"> bloque {index + 1} del {DAYS[day].toLowerCase()}</span></Button>
-                </div>
-              ))}
-            </div>
-          );
-        })}
-      </fieldset>
+      <ProfessionalHoursFields value={person} onChange={(hours) => setPerson({ ...person, ...hours })} />
     </TeamEditor>
   );
 }
@@ -130,7 +91,10 @@ function OperatorEditor({ title, value, professionals, operators, onSave, onCanc
   onSave: (value: Operator) => void;
   onCancel: () => void;
 }) {
-  const [operator, setOperator] = useState(value);
+  const [operator, setOperator] = useState(() => ({
+    ...value,
+    permissions: value.permissions.filter((permission) => permission !== "chats"),
+  }));
   const [error, setError] = useState("");
   const save = () => {
     const name = operator.name.trim();
@@ -144,13 +108,13 @@ function OperatorEditor({ title, value, professionals, operators, onSave, onCanc
       return;
     }
     if (!operator.professionalIds.length || !operator.permissions.length) {
-      setError("Selecciona al menos un profesional y un permiso.");
+      setError("Selecciona al menos un profesional y una sección operativa.");
       return;
     }
     onSave({ ...operator, name, email });
   };
   return (
-    <TeamEditor title={title} description="Selecciona los profesionales y los permisos de este operador." error={error} onSave={save} onCancel={onCancel}>
+    <TeamEditor title={title} description="Selecciona los profesionales y los permisos de este operador." error={error} onClearError={() => setError("")} onSave={save} onCancel={onCancel}>
       <div className="ag-fields ag-operator-fields">
         <div><Label htmlFor="ag-op-name">Nombre</Label><Input id="ag-op-name" value={operator.name} maxLength={100} onChange={({ target }) => setOperator({ ...operator, name: target.value })} /></div>
         <div><Label htmlFor="ag-op-email">Correo electrónico</Label><Input type="email" id="ag-op-email" value={operator.email} maxLength={254} onChange={({ target }) => setOperator({ ...operator, email: target.value })} /></div>
@@ -168,8 +132,11 @@ function OperatorEditor({ title, value, professionals, operators, onSave, onCanc
       </fieldset>
       <fieldset className="ag-choices">
         <legend>Permisos de navegación</legend>
+        {value.permissions.includes("chats") && (
+          <p className="ag-muted ag-permissions-note">Chats aún no está disponible. Selecciona las secciones que usará este operador.</p>
+        )}
         <div className="ag-choice-list ag-permission-list">
-          {(Object.keys(PERMISSIONS) as Operator["permissions"]).map((permission) => (
+          {OPERATION_PERMISSIONS.map((permission) => (
             <label key={permission}>
               <input type="checkbox" checked={operator.permissions.includes(permission)} onChange={({ target }) => setOperator({ ...operator, permissions: target.checked ? [...operator.permissions, permission] : operator.permissions.filter((item) => item !== permission) })} />
               {PERMISSIONS[permission]}
@@ -196,7 +163,6 @@ function TeamToolbar({ count, singular, plural, addLabel, disabled, onAdd }: {
   return (
     <div className="ag-team-toolbar">
       <div>
-        <span className="config-panel-badge">Solo Agendamiento</span>
         <span className="ag-muted">{count} {count === 1 ? singular : plural}</span>
       </div>
       <Button type="button" className="ag-primary" startIcon={<PlusIcon aria-hidden="true" />} disabled={disabled} onClick={onAdd}>{addLabel}</Button>
@@ -288,9 +254,13 @@ export function ProfessionalsPanel({ items, onChange, onEditing, disabled, sugge
                     <span className="ag-chip">{person.slotMinutes} min por bloque</span>
                   </div>
                   <p className="ag-muted">{person.specialty}</p>
-                  <div className="ag-chip-list">
-                    {person.availability.map(({ day }) => <span key={day} className="ag-chip">{DAYS[day]}</span>)}
-                  </div>
+                  <ul className="ag-chip-list" aria-label={`Disponibilidad de ${person.name}`}>
+                    {person.availability.map(({ day, ranges }) => (
+                      <li key={day} className="ag-chip">
+                        {DAYS[day]} {ranges.map(({ start, end }) => `${start}–${end}`).join(" · ")}
+                      </li>
+                    ))}
+                  </ul>
                   {assigned && <p className="ag-muted">Quita las asignaciones de este profesional antes de eliminarlo.</p>}
                 </div>
                 <TeamActions
@@ -329,28 +299,32 @@ export function OperatorsPanel({ items, onChange, onEditing, disabled, professio
       )}
       {items.length > 0 && (
         <ul className="ag-list">
-          {items.map((operator) => (
-            <li key={operator.id} className="ag-team-card">
-              <span className="ag-team-avatar" aria-hidden="true">{initialsOf(operator.name)}</span>
-              <div>
-                <div className="ag-team-heading">
-                  <strong className="ag-team-name">{operator.name}</strong>
-                  <span className="ag-chip">{operator.active ? "Activo" : "Inactivo"}</span>
+          {items.map((operator) => {
+            const views = operator.permissions.filter((permission) => permission !== "chats");
+            const status = !operator.active ? "Inactivo" : views.length ? "Activo" : "Sin acceso";
+            return (
+              <li key={operator.id} className="ag-team-card">
+                <span className="ag-team-avatar" aria-hidden="true">{initialsOf(operator.name)}</span>
+                <div>
+                  <div className="ag-team-heading">
+                    <strong className="ag-team-name">{operator.name}</strong>
+                    <span className="ag-chip">{status}</span>
+                  </div>
+                  <p className="ag-muted">{operator.email}</p>
+                  <div className="ag-chip-list">
+                    {professionals.filter(({ id }) => operator.professionalIds.includes(id)).map(({ id, name }) => <span key={id} className="ag-chip ag-assignment">{name}</span>)}
+                  </div>
+                  <p className="ag-team-permissions">{views.map((permission) => PERMISSIONS[permission]).join(" · ") || "Sin secciones operativas"}</p>
                 </div>
-                <p className="ag-muted">{operator.email}</p>
-                <div className="ag-chip-list">
-                  {professionals.filter(({ id }) => operator.professionalIds.includes(id)).map(({ id, name }) => <span key={id} className="ag-chip ag-assignment">{name}</span>)}
-                </div>
-                <p className="ag-team-permissions">{operator.permissions.map((permission) => PERMISSIONS[permission]).join(" · ")}</p>
-              </div>
-              <TeamActions
-                name={operator.name}
-                disabled={Boolean(editing) || disabled}
-                onEdit={() => edit(operator)}
-                onDelete={() => onChange(items.filter(({ id }) => id !== operator.id))}
-              />
-            </li>
-          ))}
+                <TeamActions
+                  name={operator.name}
+                  disabled={Boolean(editing) || disabled}
+                  onEdit={() => edit(operator)}
+                  onDelete={() => onChange(items.filter(({ id }) => id !== operator.id))}
+                />
+              </li>
+            );
+          })}
         </ul>
       )}
       <aside className="ag-team-note">

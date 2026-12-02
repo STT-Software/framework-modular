@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Model, SchemaTypes } from 'mongoose';
-import { AgendaError, minute, type Appointment } from '../domain/appointment';
+import { AgendaError, OPEN_STATUSES, RELEASED_STATUSES, minute, type Appointment } from '../domain/appointment';
 import { AppointmentRepository } from '../domain/appointment.repository';
 
 type AppointmentDetails = Omit<Appointment, 'id' | 'businessId' | 'professionalId' | 'date' | 'revision'>;
@@ -33,7 +33,7 @@ AppointmentSchema.index(
 
 function toRecord({ id, businessId, professionalId, date, revision, ...details }: Appointment): AppointmentRecord {
   const start = minute(details.time);
-  const reservedMinutes = details.status === 'cancelled'
+  const reservedMinutes = RELEASED_STATUSES.includes(details.status)
     ? []
     : Array.from({ length: details.durationMinutes }, (_, offset) => start + offset);
   return { _id: id, businessId, professionalId, date, revision, details, reservedMinutes };
@@ -55,11 +55,22 @@ export class MongoAppointmentRepository implements AppointmentRepository, OnModu
 
   async onModuleInit(): Promise<void> {
     await this.model.init();
+    await this.model.updateMany(
+      { 'details.status': 'no_show', 'reservedMinutes.0': { $exists: true } },
+      { $set: { reservedMinutes: [] } },
+    ).exec();
   }
 
   async list(businessId: string, from: string, to: string, professionalIds?: readonly string[]): Promise<Appointment[]> {
     const query = { businessId, date: { $gte: from, $lte: to }, ...(professionalIds && { professionalId: { $in: professionalIds } }) };
     const rows = await this.model.find(query).sort({ date: 1, 'details.time': 1, _id: 1 }).lean().exec();
+    return rows.map(toAppointment);
+  }
+
+  async listOpenFrom(businessId: string, from: string, professionalIds: readonly string[]): Promise<Appointment[]> {
+    const rows = await this.model.find({
+      businessId, date: { $gte: from }, professionalId: { $in: professionalIds }, 'details.status': { $in: OPEN_STATUSES },
+    }).lean().exec();
     return rows.map(toAppointment);
   }
 

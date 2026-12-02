@@ -56,6 +56,7 @@ export function RulesPanel({ rules, onChange }: { rules: Rules; onChange: (chang
       </fieldset>
       <fieldset className="ag-rule-group">
         <legend>Preferencias de WhatsApp</legend>
+        <p className="ag-muted ag-permissions-note">Estas preferencias se guardan para cuando se habiliten los recordatorios y las solicitudes por WhatsApp.</p>
         <label className="ag-toggle">
           <span>Permitir cancelar citas</span>
           <input type="checkbox" role="switch" checked={rules.allowCancelByWhatsApp} onChange={({ target }) => onChange({ allowCancelByWhatsApp: target.checked })} />
@@ -103,7 +104,7 @@ export function SetupGuide({ step, settings }: { step: (typeof STEPS)[number]; s
       ]} />;
       break;
     default:
-      scene = <BoardArt label="AGENDAMIENTO" title={step.id === "review" ? "Resumen de configuración" : "Perfil de atención"} icon={step.icon} items={[
+      scene = <BoardArt label="AGENDAMIENTO" title={step.id === "review" ? "Resumen del módulo" : "Perfil de atención"} icon={step.icon} items={[
         { label: "Perfil", value: PROFILES[settings.profile].label, icon: "store" },
         { label: "Profesionales", value: String(professionals.length), icon: "time" },
         { label: "Operadores", value: String(operators.length), icon: "key" },

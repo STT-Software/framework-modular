@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-11-27**, con la referencia local de `integration` en `217c8af` y la rama `feature/espacio-de-trabajo-negocio` (rediseño de la portada del espacio de trabajo en `business-setup`). Si algo de aquí contradice el código, manda el código: verifica con `git log`, `git status` y leyendo los archivos. Y **actualízalo** cuando cambie el estado del proyecto (ver la última sección).
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-02**, con `origin/integration` en `8a33c68` y la rama `feature/agendamiento-config`. Si algo de aquí contradice el código, manda el código: verifica con `git log`, `git status` y leyendo los archivos. Y **actualízalo** cuando cambie el estado del proyecto (ver la última sección).
 
 ## Índice
 
@@ -176,6 +176,11 @@ inválidas, navegación completa por teclado WAI-ARIA en las pestañas de guías
 amplio (`1520px`) con formas geométricas oficiales NECTO visibles de fondo, atajo simétrico
 «Centro de ayuda» en la barra superior de `LegalPage` e ilustraciones vectoriales diferenciadas
 (`HelpHeroArt.tsx`, `HelpSceneArt.tsx`, `HelpIcons.tsx`).
+
+En `feature/agendamiento-config`, la configuración y la operación se verificaron en Chromium con
+`necto-api`, MongoDB y códigos OTP recibidos en Mailpit. El recorrido abarcó la publicación del
+módulo, los permisos del operador, el guardado y los cambios de estado de citas, el rechazo de cruces
+y la revocación de acceso. La comparación visual usó `necto-agendamiento.html` en escritorio y móvil.
 
 ### Lo que NO existe (no lo des por hecho)
 
@@ -521,7 +526,7 @@ Son **solo para consultar**. No se versionan en este repo.
 
 | Ubicación | Qué es | Cómo usarla |
 |-----------|--------|-------------|
-| `/workspaces/framework-modular/referencias html/` | Diseños HTML de referencia. Hoy: `necto-superlogin.html` (login + registro), `necto-negocios-configuracion.html` (configuración inicial del negocio), `necto-onboardingBienvenida.html` (animación de bienvenida), `necto-telefono.html` y `necto-origen` (este último **sin extensión**; los dos son el mismo documento con otra vista inicial: pasos de teléfono y origen). Está en `.gitignore`: solo existe en la máquina de quien la tiene. | Fuente de verdad del **diseño** del login/registro. Para ver su CSS propio, extráelo del `<style>` (trae fuentes en base64 que conviene saltarse). Ábrelo en el navegador para comparar. |
+| `/workspaces/framework-modular/referencias html/` | Diseños HTML de referencia. Incluye `necto-agendamiento.html` (configuración y operación de administrador y operador), `necto-superlogin.html` (login y registro), `necto-negocios-configuracion.html` (configuración inicial del negocio), `necto-onboardingBienvenida.html` (animación de bienvenida), `necto-telefono.html` y `necto-origen` (este último sin extensión). Está en `.gitignore`. | Ábrelos en el navegador para comparar el diseño. Los datos y las integraciones simuladas del HTML de Agendamiento son material de referencia. |
 | `/workspaces/Repo-prueba` | Repo de la persona: **Turnos** y **Agendamiento**. Remoto `STT-Software/STT-Necto-Turnos-Agendamiento`, rama `master`. Backend Express + Bun + DynamoDB con el SDK de WebIAI; frontend React con stores *mock* (localStorage). Tiene también un SuperAdmin/negocios/OTP *mock* y el backend de Referidos ya portado (`ReferidosDAO`) con su dominio de frontend, **sin pantallas de referidos**. | Referencia de **qué hacen** Turnos y Agendamiento. Docs útiles en `docs/`: `flujo-modulo-turnos.md`, `flujo-modulo-agendamiento.md`, `flujo-superadmin.md`, `correr-local.md`, `arquitectura-infraestructura.md`. **Su arquitectura es distinta** (WebIAI/DynamoDB); no la copies, tradúcela a la de este repo. |
 | `/workspaces/_necto_referidos_src` | Clon superficial (`--depth 1`) y **solo lectura** de `STT-Software/necto_reservas_y_referidos` (rama `main`), repo del compañero: **Reservas** y **Referidos**. Backend: Lambda única con DynamoDB y JWT de Cognito. | Documentación de producto en `Docs/`: `Modulo-Referidos.md`, `Modulo-Reservas.md`, `Producto-Necto-MVP.md`. Referidos: backend en `packages/services/core/src/referrals/`, frontend en `packages/web/app/src/{domain,pages}/referrals/`. **No lo modifiques.** |
 
@@ -589,6 +594,7 @@ Contrato completo en el README del servicio (módulo `pedidos`). Resumen:
 - Los cinco pasos son perfil de atención, profesionales, reglas de citas, operadores y revisión. Los borradores que quedaron en los antiguos pasos de datos u horario del negocio se retoman en Perfil. El contenido usa tarjetas independientes y filas con avatares y acciones para profesionales y operadores. La revisión muestra el perfil de Agendamiento y usa los mismos contadores y listas de datos que Turnos mediante `ConfigPanels`. Los formularios del equipo reutilizan el diálogo nativo `ConfigModal`.
 - Los pasos propios guardan el perfil de atención, el equipo profesional con sus bloques semanales, las reglas de citas y los operadores opcionales con permisos y profesionales asignados. Avanzar o volver por los controles del asistente guarda el borrador y el paso. El primer guardado final requiere al menos un profesional.
 - `GET` y `PUT /agendamiento/businesses/:id` leen y guardan la configuración. `POST …/complete` la marca lista. Las rutas requieren la sesión del administrador vigente y Agendamiento habilitado en ese negocio. MongoDB guarda un documento por negocio con revisión optimista. El módulo publica el estado y los conteos mediante `ModuleSetupStatusRegistry`.
+- El primer guardado final publica el módulo. Los guardados posteriores aplican los cambios y conservan el acceso operativo. La configuración publicada mantiene al menos un profesional. Los operadores nuevos requieren una vista habilitada. Las asignaciones guardadas anteriormente con permiso de Chats se pueden conservar al editar otros datos del módulo, aunque Chats por sí solo no concede acceso.
 - El guardado final usa la entrada normal del dashboard. Si la base u otro módulo configurable sigue pendiente, la entrada envía al directorio. El dashboard y el directorio abren la operación cuando Agendamiento está listo. Desde ahí el administrador también puede volver a su configuración.
 - Vite reenvía `/api/agendamiento` al backend. Para producción se puede configurar `VITE_AGENDAMIENTO_API_URL` siguiendo la misma convención de los otros módulos.
 
@@ -597,6 +603,7 @@ Contrato completo en el README del servicio (módulo `pedidos`). Resumen:
 - El administrador entra desde el dashboard de su negocio o desde Mis módulos (`/business/app/:id/agendamiento/:section?`). El operador entra con el acceso compartido por código hacia su primera vista autorizada (`/business/operator/:id/agendamiento/:section?`).
 - Las vistas usan el marco compartido del dashboard, Elements y los estilos TailAdmin del proyecto. Incluyen inicio, agenda semanal, calendario de mes y día, creación, detalle, disponibilidad y analítica. El administrador ve también el equipo y puede abrir su configuración. El operador ve únicamente sus vistas habilitadas y sus profesionales asignados.
 - La API bajo `/agendamiento/businesses/:id/operation/:role` valida el acceso y el estado de la configuración en cada petición. Las citas se guardan en `agendamiento_appointments`. El índice único de minutos ocupados evita cruces, incluso con escrituras simultáneas. Las citas se confirman, completan, cancelan, marcan como ausentes o reprograman según su estado. La agenda y la analítica usan las fechas locales del negocio.
+- El operador con permiso de crear citas puede abrir el detalle de las que creó para sus profesionales. Cancelar o marcar ausente libera la franja. La disponibilidad se puede editar con el permiso correspondiente. Si quedaron citas vigentes fuera del horario propuesto, el servidor rechaza el cambio hasta moverlas o cancelarlas. Las escrituras de citas y horarios del mismo negocio se coordinan dentro del proceso de `necto-api`.
 
 ### Módulo business-setup (configuración inicial del negocio)
 Contrato completo en el README del servicio. Rutas del administrador (token de administrador; el negocio de la URL se verifica en cada petición con `@AdministersBusiness()`; ajeno, inexistente, pausado o con jefe reemplazado = `404`; token de superadmin = `403`):
@@ -705,7 +712,7 @@ Contrato completo en el README del servicio. Rutas del administrador (token de a
 
 **Diferidas a propósito (no las trabajes sin que lo pidan)**
 - Que el SuperAdmin solo exista tras comprar la suscripción de Necto. **Hoy el registro es público.**
-- Cualquier módulo de negocio (Turnos, Agendamiento, Reservas, Referidos).
+- Integración de chats, recordatorios y solicitudes de clientes por WhatsApp en Agendamiento, y programa de fidelización.
 
 **Abiertas / sin responder**
 - **Operación de Turnos**: ¿Un operador con varias filas puede atender varios turnos a la vez (hoy uno)? ¿Hay que llamar al siguiente también al cancelar o marcar ausente en filas automáticas? ¿Qué proveedor de WhatsApp se usará para las encuestas (hoy no hay: queda `not-configured`)? ¿El canal en vivo debe soportar varias instancias del backend (hoy vive en memoria)? ¿Los turnos que quedan abiertos de un día anterior deben cerrarse solos?

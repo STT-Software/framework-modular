@@ -8,7 +8,7 @@ const errorKinds: Record<number, AccessErrorKind> = {
 };
 
 export class AgendaApiError extends AccessError {
-  constructor(status: number, readonly code: string) {
+  constructor(status: number, readonly code: string, readonly fields: Record<string, string[]> = {}) {
     super(errorKinds[status] ?? "server", status, code);
   }
 }
@@ -29,8 +29,8 @@ export async function agendaRequest<T>(businessId: string, suffix = "", method: 
       throw new AccessError(error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "network", null, "Agendamiento unavailable");
     }
     if (!response.ok) {
-      const problem = await response.json().catch(() => null) as { code?: string } | null;
-      throw new AgendaApiError(response.status, problem?.code ?? "");
+      const problem = await response.json().catch(() => null) as { code?: string; fields?: Record<string, string[]> } | null;
+      throw new AgendaApiError(response.status, problem?.code ?? "", problem?.fields);
     }
     return response.json() as Promise<T>;
   });

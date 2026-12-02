@@ -28,6 +28,8 @@ export const PERMISSIONS = {
   analytics: "Estadísticas",
   availability: "Disponibilidad",
 } as const;
+export const OPERATION_PERMISSIONS = Object.keys(PERMISSIONS)
+  .filter((key): key is Exclude<keyof typeof PERMISSIONS, "chats"> => key !== "chats");
 
 export type Day = keyof typeof DAYS;
 export const WEEK = Object.keys(DAYS) as Day[];

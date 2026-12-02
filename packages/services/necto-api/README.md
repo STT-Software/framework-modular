@@ -1128,9 +1128,9 @@ Las rutas de configuración bajo `/agendamiento/businesses/:businessId` requiere
 
 Las escrituras reciben `revision`, `currentStep`, `profile`, `professionals`, `rules` y `operators`. Los pasos válidos son `profile`, `professionals`, `rules`, `operators` y `review`. La primera lectura sugiere el perfil según la categoría y los bloques iniciales según el horario efectivo. Los borradores que quedaron en los pasos anteriores `business` o `schedule` se retoman en `profile`. Cada profesional tiene nombre, especialidad, duración de bloque y disponibilidad semanal con franjas locales `HH:mm`. Los operadores opcionales tienen correo único, profesionales asignados y permisos de navegación. La finalización exige al menos un profesional.
 
-`agendamiento_configurations` guarda un documento por negocio. Si se intenta escribir con una revisión anterior, el servicio responde `409 agendamiento-concurrent-change`. Recorrer el asistente conserva el estado listo de una configuración guardada. Si se cambian sus datos y se guarda un borrador, vuelve a quedar pendiente hasta completar la revisión.
+`agendamiento_configurations` guarda un documento por negocio. Si se intenta escribir con una revisión anterior, el servicio responde `409 agendamiento-concurrent-change`. Después de publicar por primera vez, los guardados conservan el estado listo, aplican los cambios y requieren al menos un profesional. El servidor responde `409 agenda-open-appointments` si retirar un profesional o cambiar su horario deja una cita vigente sin una franja válida.
 
-El registro de estado reporta `professionalCount` y `operatorCount` a la configuración general. La operación aplica los permisos del operador. La configuración guarda las preferencias de WhatsApp para su integración.
+El registro de estado reporta `professionalCount` y `operatorCount` a la configuración general. Los permisos de operador requieren una vista operativa, con compatibilidad para las asignaciones anteriores de Chats. La configuración guarda las preferencias de WhatsApp para su integración.
 
 ## Agendamiento · operación
 
@@ -1142,10 +1142,16 @@ Las rutas tienen prefijo `/agendamiento/businesses/:businessId/operation/:role` 
 | `GET` | `/home` | Inicio del rol con indicadores y citas del día o próximas. |
 | `GET` | `/appointments` | Citas de la agenda o del calendario. Acepta `view=agenda\|calendar`, `from`, `to` y `professionalId` opcional. |
 | `GET` | `/analytics` | Totales, series por día y agregados por estado, profesional y recurrencia. Acepta `from`, `to` y `professionalId` opcional. |
-| `GET` | `/availability`, `/team` | Horario semanal de los profesionales visibles o equipo completo del administrador, respectivamente. |
+| `GET` | `/availability` | Horario semanal de los profesionales visibles y revisión de la configuración (`{ revision, professionals }`). |
+| `PATCH` | `/availability/:professionalId` | Guarda el bloque y el horario semanal con `{ revision, slotMinutes, availability }`. Devuelve `{ revision, professional }`. |
+| `GET` | `/team` | Equipo completo del administrador. |
 | `GET` | `/slots` | Franjas libres para `professionalId`, `date` y `durationMinutes`. Para reprogramar, `appointmentId` excluye esa cita del cálculo. |
 | `POST` | `/appointments` | Crea una cita pendiente con `requestId` UUID, profesional, cliente, servicio, fecha, hora, duración, modalidad y notas opcionales. |
 | `GET` | `/appointments/:id` | Detalle de una cita accesible. |
 | `PATCH` | `/appointments/:id/status`, `/appointments/:id/reschedule` | Actualiza el estado o la franja usando la revisión vigente. |
 
-Las consultas de rango aceptan hasta 63 fechas inclusivas en formato `YYYY-MM-DD`. Las horas `HH:mm` se interpretan en la zona del negocio. El inicio de la cita se alinea con el bloque del profesional y la duración debe caber en una franja de su horario. MongoDB usa un índice único parcial de minutos reservados en `agendamiento_appointments`. Un cruce devuelve `409 appointment-overlap` y una revisión anterior devuelve `409 stale-appointment`. Una cita pendiente puede confirmarse, cancelarse o marcarse ausente. Una confirmada puede completarse, cancelarse o marcarse ausente. Las citas pendientes o confirmadas se pueden reprogramar. Cancelar libera la franja.
+Las consultas de rango aceptan hasta 63 fechas inclusivas en formato `YYYY-MM-DD`. Las horas `HH:mm` se interpretan en la zona del negocio. El inicio de la cita se alinea con el bloque del profesional y la duración debe caber en una franja de su horario. MongoDB usa un índice único parcial de minutos reservados en `agendamiento_appointments`. Un cruce devuelve `409 appointment-overlap` y una revisión incorrecta devuelve `409 stale-appointment`. Una cita pendiente puede confirmarse, cancelarse o marcarse ausente. Una confirmada puede completarse, cancelarse o marcarse ausente. Las citas pendientes o confirmadas se pueden reprogramar. Cancelar o marcar ausente libera la franja.
+
+El operador con permiso de crear puede abrir el detalle de sus propias citas de profesionales asignados. Agenda y calendario dan acceso al detalle de todas las citas de sus profesionales. Inicio permite abrir el detalle de las citas de la jornada. Analítica cuenta los clientes y su recurrencia a partir de citas completadas.
+
+El administrador y los operadores con permiso de disponibilidad pueden editar el horario desde la operación. El módulo conserva su estado listo. Un cambio que dejaría una cita vigente fuera del horario devuelve `409 agenda-open-appointments`. Si cambió la revisión de la configuración, devuelve `409 agendamiento-concurrent-change`. El proceso de `necto-api` coordina los cambios de horario, permisos y citas por negocio. El índice único de MongoDB protege las franjas frente a cruces de reservas.

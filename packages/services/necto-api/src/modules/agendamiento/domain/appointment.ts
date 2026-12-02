@@ -3,6 +3,8 @@ import { DAYS, type Professional, type Rules } from './configuration';
 
 export const STATUSES = ['pending', 'confirmed', 'completed', 'cancelled', 'no_show'] as const;
 export type AppointmentStatus = typeof STATUSES[number];
+export const OPEN_STATUSES: readonly AppointmentStatus[] = ['pending', 'confirmed'];
+export const RELEASED_STATUSES: readonly AppointmentStatus[] = ['cancelled', 'no_show'];
 
 export interface AppointmentDraft {
   professionalId: string;

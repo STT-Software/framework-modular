@@ -1,0 +1,79 @@
+.ag-hours {
+  --ag-hours-border: var(--ag-border, var(--nd-border, #e4e7ec));
+  --ag-hours-text: var(--ag-text, var(--nd-text, #212121));
+  --ag-hours-surface: var(--ag-surface, var(--nd-surface, #fff));
+  --ag-hours-muted: var(--ag-muted, var(--nd-muted, #667085));
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.ag-hours :is(select, input) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid var(--ag-hours-border);
+  border-radius: 8px;
+  background: var(--ag-hours-surface);
+  color: var(--ag-hours-text);
+  font-size: 14px;
+}
+
+.ag-hours-week {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--ag-hours-border);
+  border-radius: 14px;
+  background: var(--ag-hours-surface);
+}
+
+.ag-hours-week legend {
+  padding-inline: 6px;
+}
+
+.ag-hours-day-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ag-hours-week p,
+.ag-hours-range label {
+  color: var(--ag-hours-muted);
+  font-size: 14px;
+}
+
+.ag-hours-day {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ag-hours-border);
+}
+
+.ag-hours-range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ag-hours-range button {
+  min-height: 44px;
+}
+
+@media (max-width: 440px) {
+  .ag-hours-range {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ag-hours-range button {
+    grid-column: 2;
+    justify-self: end;
+    min-height: 36px;
+  }
+}

@@ -1,14 +1,17 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { isDeepStrictEqual } from 'node:util';
 import { Clock } from '../../../platform/time/clock';
 import { DomainError } from '../../../platform/errors/domain-error';
 import { AdministeredBusinessProfiles } from '../../businesses/public';
 import { BusinessScheduleReader, ModuleSetupStatusRegistry, ModuleSetupStatusSource } from '../../business-setup/public';
+import { localTime } from '../domain/appointment';
+import { AppointmentRepository } from '../domain/appointment.repository';
 import {
   AGENDAMIENTO_MODULE_ID, ConfigurationConflict, DAYS, STEPS, initialConfiguration, validateSettings,
   type Configuration, type Settings, type SetupStep,
 } from '../domain/configuration';
 import { AgendamientoRepository } from '../domain/configuration.repository';
+import { AgendamientoWrites } from './agendamiento-writes';
+import { assertProfessionalSchedules } from './professional-schedules';
 
 class BusinessUnavailable extends DomainError {
   readonly kind = 'not-found';
@@ -31,6 +34,8 @@ export class AgendamientoConfigurationService extends ModuleSetupStatusSource im
     private readonly schedules: BusinessScheduleReader,
     private readonly registry: ModuleSetupStatusRegistry,
     private readonly clock: Clock,
+    private readonly appointments: AppointmentRepository,
+    private readonly writes: AgendamientoWrites,
   ) { super(); }
 
   onModuleInit(): void {
@@ -52,6 +57,10 @@ export class AgendamientoConfigurationService extends ModuleSetupStatusSource im
   }
 
   async save(email: string, businessId: string, input: WriteConfiguration, complete = false) {
+    return this.writes.run(businessId, () => this.saveConfiguration(email, businessId, input, complete));
+  }
+
+  private async saveConfiguration(email: string, businessId: string, input: WriteConfiguration, complete: boolean) {
     const context = await this.contextOf(email, businessId);
     const previous = await this.repository.find(businessId) ?? initialConfiguration(context.category);
     if (input.revision !== previous.revision) throw new ConfigurationConflict();
@@ -64,17 +73,16 @@ export class AgendamientoConfigurationService extends ModuleSetupStatusSource im
       })),
       operators: input.operators.map(operator => ({ ...operator })),
     };
-    validateSettings(settings, complete);
-    const { profile, professionals, operators, rules } = previous;
-    const unchanged = isDeepStrictEqual(settings, { profile, professionals, operators, rules });
+    validateSettings(settings, complete || previous.readyAt != null, previous.operators);
+    const now = this.clock.now();
+    await assertProfessionalSchedules(this.appointments, businessId, localTime(now, context.timezone), previous.professionals, settings.professionals);
     const currentStep = complete ? 'review' : input.currentStep;
-    const savedCompletion = unchanged ? previous.readyAt : null;
     const configuration: Configuration = {
       ...settings,
       revision: input.revision + 1,
       currentStep,
       visitedSteps: STEPS.filter(step => step === currentStep || step === previous.currentStep || previous.visitedSteps.includes(step)),
-      readyAt: complete ? savedCompletion ?? this.clock.now() : savedCompletion,
+      readyAt: previous.readyAt ?? (complete ? now : null),
     };
     await this.repository.save(businessId, input.revision, configuration);
     return { business: context.business, suggestedAvailability: context.suggestedAvailability, configuration };
@@ -88,6 +96,6 @@ export class AgendamientoConfigurationService extends ModuleSetupStatusSource im
     const suggestedAvailability = DAYS
       .filter(day => days[day].open)
       .map(day => ({ day, ranges: days[day].ranges }));
-    return { business: { id, name }, category, suggestedAvailability };
+    return { business: { id, name }, category, timezone, suggestedAvailability };
   }
 }

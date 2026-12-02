@@ -1,104 +1,41 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { Link, NavLink, useParams, useSearchParams } from "react-router";
+import { Link, NavLink, useLocation, useParams, useSearchParams } from "react-router";
+import { NectoFooter } from "@/brand/NectoFooter";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { LEGAL_PATHS } from "@/modules/legal";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
 import { PageMeta } from "@/shell/meta";
-import { HelpCategoryArt, HelpKnowledgeArt } from "../components/HelpSceneArt";
+import {
+  BookMonolineIcon,
+  CategoryMonolineIcon,
+  CheckMonolineIcon,
+  ChevronMonolineIcon,
+  LinkCopyMonolineIcon,
+  SearchMonolineIcon,
+} from "../components/HelpIcons";
+import { HelpBackdrop, HelpCategoryArt, HelpKnowledgeArt } from "../components/HelpSceneArt";
+import { MarkdownRenderer } from "../components/MarkdownRenderer";
 import {
   HELP_CATEGORIES,
-  HELP_SUPPORT_EMAIL,
-  HELP_WHATSAPP_URL,
+  SUPPORT_EMAIL,
+  SUPPORT_EMAIL_HREF,
+  SUPPORT_WHATSAPP_URL,
   getArticlesByCategory,
+  getHelpArticleById,
   getHelpCategoryBySlug,
+  getRelatedArticles,
   groupArticlesBySection,
-  searchHelpArticles,
-  type HelpCategoryIconName,
+  searchHelpCatalog,
   type HelpFaqArticle,
 } from "../data/helpContent";
 import { HELP_FAQS_PATH, HELP_PATH } from "../paths";
 import "../styles/help.css";
 
-function CategoryMonolineIcon({ name }: { name: HelpCategoryIconName }) {
-  switch (name) {
-    case "account":
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="12" cy="8.5" r="3.5" />
-          <path d="M5.5 19.5c.8-3.2 3.3-5 6.5-5s5.7 1.8 6.5 5" />
-        </svg>
-      );
-    case "business":
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 20h16M6 20V7.5L12 4l6 3.5V20M9.5 11.5h1m3 0h1m-5 3.5h1m3 0h1" />
-        </svg>
-      );
-    case "access":
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <rect x="5" y="11" width="14" height="9" rx="2.5" />
-          <path d="M8.5 11V8a3.5 3.5 0 1 1 7 0v3M12 14.5v2" />
-        </svg>
-      );
-    case "orders":
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4.5 8.5 12 4.5l7.5 4v7L12 19.5l-7.5-4v-7Z" />
-          <path d="M4.5 8.5 12 12.5l7.5-4M12 12.5v7" />
-        </svg>
-      );
-    case "queues":
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="7.5" />
-          <path d="M12 8v4l2.8 1.8" />
-        </svg>
-      );
-    case "legal":
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M7 4.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V6A1.5 1.5 0 0 1 7.5 4.5Z" />
-          <path d="M14 4.5V9h4M9.5 13h5M9.5 16h3.5" />
-        </svg>
-      );
-  }
-}
+type ArticleFeedback = "yes" | "no";
 
-function ArticleBookIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4.5 6.5h6a2.5 2.5 0 0 1 2.5 2.5v10a2 2 0 0 0-2-2h-6.5V6.5Z" />
-      <path d="M19.5 6.5h-6A2.5 2.5 0 0 0 11 9v10a2 2 0 0 1 2-2h6.5V6.5Z" />
-    </svg>
-  );
-}
-
-function SearchIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="m16 16 4 4" />
-    </svg>
-  );
-}
-
-function ChevronIcon({ open }: { open: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="help-chevron"
-      data-open={open ? "true" : "false"}
-    >
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  );
+function buildArticleShareUrl(article: HelpFaqArticle): string {
+  const basePath = `${import.meta.env.BASE_URL.replace(/\/$/, "")}${HELP_FAQS_PATH}/${article.categorySlug}#${article.id}`;
+  return `${window.location.origin}${basePath}`;
 }
 
 function ExpandableArticleCard({
@@ -106,14 +43,54 @@ function ExpandableArticleCard({
   open,
   onToggle,
   categoryBadge,
+  feedback,
+  onFeedback,
 }: {
   article: HelpFaqArticle;
   open: boolean;
   onToggle: () => void;
   categoryBadge?: string;
+  feedback?: ArticleFeedback;
+  onFeedback: (vote: ArticleFeedback) => void;
 }) {
+  const [copied, setCopied] = useState(false);
+
+  const relatedArticles = useMemo(
+    () => (open ? getRelatedArticles(article) : []),
+    [open, article],
+  );
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const handleCopyLink = async () => {
+    const shareUrl = buildArticleShareUrl(article);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        const input = document.createElement("input");
+        input.value = shareUrl;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand("copy");
+        document.body.removeChild(input);
+      }
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
   return (
-    <article className="hkb-article-card" data-open={open ? "true" : "false"}>
+    <article
+      id={`article-${article.id}`}
+      className="hkb-article-card"
+      data-open={open ? "true" : "false"}
+    >
       <button
         type="button"
         className="hkb-article-trigger"
@@ -122,23 +99,78 @@ function ExpandableArticleCard({
         onClick={onToggle}
       >
         <span className="hkb-article-icon" aria-hidden="true">
-          <ArticleBookIcon />
+          <BookMonolineIcon />
         </span>
         <span className="hkb-article-head">
           {categoryBadge && <span className="hkb-article-badge">{categoryBadge}</span>}
           <span className="hkb-article-question">{article.question}</span>
           {!open && <span className="hkb-article-excerpt">{article.excerpt}</span>}
         </span>
-        <ChevronIcon open={open} />
+        <ChevronMonolineIcon open={open} />
       </button>
 
       {open && (
         <div id={`hkb-answer-${article.id}`} className="hkb-article-body">
-          <p>{article.answer}</p>
-          {article.linkTo && (
-            <Link to={article.linkTo.to} className="hkb-article-link">
-              {article.linkTo.label} →
-            </Link>
+          <div className="hkb-article-meta-bar">
+            <span className="hkb-article-readtime">Lectura de {article.readTime}</span>
+            <button type="button" className="hkb-copy-btn" onClick={handleCopyLink}>
+              {copied ? <CheckMonolineIcon /> : <LinkCopyMonolineIcon />}
+              <span>{copied ? "Enlace copiado" : "Copiar enlace"}</span>
+            </button>
+          </div>
+
+          <MarkdownRenderer blocks={article.blocks} />
+
+          <div className="hkb-feedback-bar" role="region" aria-label="Valoración del artículo">
+            {!feedback ? (
+              <>
+                <span className="hkb-feedback-prompt">¿Te sirvió este artículo?</span>
+                <div className="hkb-feedback-actions">
+                  <button
+                    type="button"
+                    className="hkb-feedback-btn"
+                    onClick={() => onFeedback("yes")}
+                  >
+                    Sí
+                  </button>
+                  <button
+                    type="button"
+                    className="hkb-feedback-btn"
+                    onClick={() => onFeedback("no")}
+                  >
+                    No
+                  </button>
+                </div>
+              </>
+            ) : feedback === "yes" ? (
+              <p className="hkb-feedback-thanks">
+                Gracias por tu respuesta. Nos alegra que te haya servido.
+              </p>
+            ) : (
+              <p className="hkb-feedback-thanks">
+                Lamentamos no haber resuelto tu duda. Escríbenos por{" "}
+                <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+                  WhatsApp
+                </a>{" "}
+                o a <a href={SUPPORT_EMAIL_HREF}>{SUPPORT_EMAIL}</a> para ayudarte directamente.
+              </p>
+            )}
+          </div>
+
+          {relatedArticles.length > 0 && (
+            <aside className="hkb-related-box" aria-label="Artículos relacionados">
+              <span className="hkb-related-title">Artículos relacionados</span>
+              <ul className="hkb-related-list">
+                {relatedArticles.map((related) => (
+                  <li key={related.id}>
+                    <Link to={`${HELP_FAQS_PATH}/${related.categorySlug}#${related.id}`}>
+                      <span>{related.question}</span>
+                      <span aria-hidden="true">→</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </aside>
           )}
         </div>
       )}
@@ -148,27 +180,43 @@ function ExpandableArticleCard({
 
 export default function HelpFaqsPage() {
   const { categorySlug } = useParams<{ categorySlug?: string }>();
+  const { hash, pathname, search } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const searchInputId = useId();
 
   const initialQuery = searchParams.get("q") ?? "";
   const [query, setQuery] = useState(initialQuery);
   const [openArticleId, setOpenArticleId] = useState<string | null>(null);
+  const [feedbackByArticle, setFeedbackByArticle] = useState<Record<string, ArticleFeedback>>({});
 
   useEffect(() => {
     setQuery(searchParams.get("q") ?? "");
   }, [searchParams]);
 
+  // Deep-linking: open and scroll smoothly to #article-id when present in the URL hash
   useEffect(() => {
+    const hashId = hash.replace(/^#/, "");
+    if (hashId && getHelpArticleById(hashId)) {
+      setOpenArticleId(hashId);
+      const frame = window.requestAnimationFrame(() => {
+        document.getElementById(`article-${hashId}`)?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+
     window.scrollTo({ top: 0, behavior: "instant" });
     setOpenArticleId(null);
-  }, [categorySlug]);
+  }, [categorySlug, hash]);
 
   const activeCategory = useMemo(() => getHelpCategoryBySlug(categorySlug), [categorySlug]);
+  const isInvalidCategory = Boolean(categorySlug && !activeCategory);
   const trimmedQuery = query.trim();
 
   const searchResults = useMemo(
-    () => (trimmedQuery ? searchHelpArticles(trimmedQuery) : []),
+    () => (trimmedQuery ? searchHelpCatalog(trimmedQuery) : null),
     [trimmedQuery],
   );
 
@@ -186,6 +234,18 @@ export default function HelpFaqsPage() {
     }
   };
 
+  const handleToggleArticle = (articleId: string) => {
+    const nextId = openArticleId === articleId ? null : articleId;
+    setOpenArticleId(nextId);
+
+    const baseUrl = `${pathname}${search}`;
+    window.history.replaceState(null, "", nextId ? `${baseUrl}#${nextId}` : baseUrl);
+  };
+
+  const handleArticleFeedback = (articleId: string, vote: ArticleFeedback) => {
+    setFeedbackByArticle((prev) => ({ ...prev, [articleId]: vote }));
+  };
+
   const pageTitle = activeCategory
     ? `${activeCategory.title} · Preguntas frecuentes · Necto`
     : "Preguntas frecuentes · Centro de ayuda Necto";
@@ -194,12 +254,14 @@ export default function HelpFaqsPage() {
     <div className="help-page" id="inicio">
       <PageMeta
         title={pageTitle}
-        description="Explora preguntas frecuentes y guías de Necto organizadas por categoría."
+        description="Explora artículos y preguntas frecuentes de Necto organizadas por categoría."
       />
 
       <a className="help-skip" href="#contenido-preguntas">
         Saltar al contenido
       </a>
+
+      <HelpBackdrop />
 
       {/* Full-Width Minimal Sticky Topbar */}
       <header className="help-topbar">
@@ -231,8 +293,8 @@ export default function HelpFaqsPage() {
             {!activeCategory && (
               <>
                 <p className="help-hero-kicker">Preguntas frecuentes</p>
-                <h1>¿Cómo podemos ayudarte?</h1>
-                <p>Explora las categorías o busca cualquier duda sobre Necto.</p>
+                <h1>¿Qué tema quieres consultar?</h1>
+                <p>Busca con tus palabras o elige una categoría para encontrar la respuesta.</p>
               </>
             )}
 
@@ -241,7 +303,7 @@ export default function HelpFaqsPage() {
                 Buscar en preguntas frecuentes
               </label>
               <span className="help-search-icon" aria-hidden="true">
-                <SearchIcon />
+                <SearchMonolineIcon />
               </span>
               <input
                 id={searchInputId}
@@ -270,31 +332,16 @@ export default function HelpFaqsPage() {
         </div>
       </section>
 
-      {/* Context Bar (Category Detail View) */}
-      {activeCategory && !trimmedQuery && (
-        <div className="hkb-context-bar">
-          <div className="help-container hkb-context-inner">
-            <Link to={HELP_FAQS_PATH} className="hkb-back-link">
-              ← Volver a categorías
-            </Link>
-            <div className="hkb-context-meta">
-              <span className="hkb-context-pill">{activeCategory.title}</span>
-              <p>{activeCategory.description}</p>
-            </div>
-          </div>
-        </div>
-      )}
-
       <main id="contenido-preguntas" className="hkb-main">
         <div className="help-container">
-          {/* Mode 1: Instant Search Results */}
-          {trimmedQuery ? (
+          {/* Mode 1: Unified Instant Search Results (Markdown Articles + Guides) */}
+          {trimmedQuery && searchResults ? (
             <section className="hkb-results" aria-label="Resultados de búsqueda">
               <div className="hkb-results-head">
                 <h2>
-                  {searchResults.length === 1
+                  {searchResults.totalCount === 1
                     ? "1 resultado encontrado"
-                    : `${searchResults.length} resultados encontrados`}
+                    : `${searchResults.totalCount} resultados encontrados`}
                 </h2>
                 <button
                   type="button"
@@ -305,31 +352,57 @@ export default function HelpFaqsPage() {
                 </button>
               </div>
 
-              {searchResults.length > 0 ? (
-                <div className="hkb-article-stack">
-                  {searchResults.map((article) => {
-                    const cat = getHelpCategoryBySlug(article.categorySlug);
-                    return (
-                      <ExpandableArticleCard
-                        key={article.id}
-                        article={article}
-                        open={openArticleId === article.id}
-                        categoryBadge={cat ? `${cat.title} · ${article.group}` : article.group}
-                        onToggle={() =>
-                          setOpenArticleId((prev) => (prev === article.id ? null : article.id))
-                        }
-                      />
-                    );
-                  })}
+              {searchResults.totalCount > 0 ? (
+                <div className="hkb-results-groups">
+                  {searchResults.articles.length > 0 && (
+                    <div className="hkb-article-stack">
+                      {searchResults.articles.map((article) => {
+                        const cat = getHelpCategoryBySlug(article.categorySlug);
+                        return (
+                          <ExpandableArticleCard
+                            key={article.id}
+                            article={article}
+                            open={openArticleId === article.id}
+                            categoryBadge={cat ? `${cat.title} · ${article.group}` : article.group}
+                            feedback={feedbackByArticle[article.id]}
+                            onToggle={() => handleToggleArticle(article.id)}
+                            onFeedback={(vote) => handleArticleFeedback(article.id, vote)}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {searchResults.guides.length > 0 && (
+                    <div className="hkb-search-guides">
+                      <h3 className="hkb-group-title">Guías paso a paso relacionadas</h3>
+                      <div className="hkb-search-guides-grid">
+                        {searchResults.guides.map((guide) => (
+                          <Link
+                            key={guide.id}
+                            to={`${HELP_PATH}#guias-${guide.id}`}
+                            className="hkb-guide-result-card"
+                          >
+                            <span className="hkb-guide-result-top">
+                              <strong>{guide.title}</strong>
+                              <span>{guide.duration}</span>
+                            </span>
+                            <span className="hkb-guide-result-desc">{guide.summary}</span>
+                            <span className="hkb-guide-result-cta">Abrir guía paso a paso →</span>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="help-faq-empty">
                   <p>
                     No encontramos artículos para «{trimmedQuery}». Puedes escribirnos por{" "}
-                    <a href={HELP_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+                    <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
                       WhatsApp
                     </a>{" "}
-                    o a <a href={`mailto:${HELP_SUPPORT_EMAIL}`}>{HELP_SUPPORT_EMAIL}</a>.
+                    o a <a href={SUPPORT_EMAIL_HREF}>{SUPPORT_EMAIL}</a>.
                   </p>
                   <button
                     type="button"
@@ -342,61 +415,83 @@ export default function HelpFaqsPage() {
               )}
             </section>
           ) : activeCategory ? (
-            /* Mode 2: Selected Category with Sticky Sidebar + Grouped Articles */
-            <div className="hkb-detail-layout">
-              <aside className="hkb-sidebar" aria-label="Categorías de ayuda">
-                <h2>Categorías</h2>
-                <nav className="hkb-sidebar-nav">
-                  {HELP_CATEGORIES.map((category) => (
-                    <NavLink
-                      key={category.slug}
-                      to={`${HELP_FAQS_PATH}/${category.slug}`}
-                      className="hkb-sidebar-link"
-                    >
-                      {category.title}
-                    </NavLink>
-                  ))}
-                </nav>
-              </aside>
-
-              <div className="hkb-detail-content">
-                <header className="hkb-category-hero">
-                  <div className="hkb-category-hero-copy">
-                    <span className="hkb-context-pill">Categoría</span>
-                    <h1>{activeCategory.title}</h1>
-                    <p>{activeCategory.description}</p>
-                  </div>
-                  <div className="hkb-category-hero-visual">
-                    <HelpCategoryArt slug={activeCategory.slug} />
-                  </div>
-                </header>
-
-                {groupedCategoryArticles.map(({ group, items }) => (
-                  <section key={group} className="hkb-group">
-                    <h2 className="hkb-group-title">{group}</h2>
-                    <div className="hkb-article-stack">
-                      {items.map((article) => (
-                        <ExpandableArticleCard
-                          key={article.id}
-                          article={article}
-                          open={openArticleId === article.id}
-                          onToggle={() =>
-                            setOpenArticleId((prev) => (prev === article.id ? null : article.id))
-                          }
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ))}
+            /* Mode 2: Selected Category with Sticky Sidebar + Single Serene Header + Markdown Articles */
+            <>
+              <div className="hkb-breadcrumb-row">
+                <Link to={HELP_FAQS_PATH} className="hkb-back-link">
+                  ← Ver todas las categorías
+                </Link>
               </div>
-            </div>
+
+              <div className="hkb-detail-layout">
+                <aside className="hkb-sidebar" aria-label="Categorías de ayuda">
+                  <h2>Categorías</h2>
+                  <nav className="hkb-sidebar-nav">
+                    {HELP_CATEGORIES.map((category) => (
+                      <NavLink
+                        key={category.slug}
+                        to={`${HELP_FAQS_PATH}/${category.slug}`}
+                        className="hkb-sidebar-link"
+                      >
+                        {category.title}
+                      </NavLink>
+                    ))}
+                  </nav>
+                </aside>
+
+                <div className="hkb-detail-content">
+                  <header className="hkb-category-hero">
+                    <div className="hkb-category-hero-copy">
+                      <h1>{activeCategory.title}</h1>
+                      <p>{activeCategory.description}</p>
+                    </div>
+                    <div className="hkb-category-hero-visual">
+                      <HelpCategoryArt slug={activeCategory.slug} />
+                    </div>
+                  </header>
+
+                  {groupedCategoryArticles.map(({ group, items }) => (
+                    <section key={group} className="hkb-group">
+                      <h2 className="hkb-group-title">{group}</h2>
+                      <div className="hkb-article-stack">
+                        {items.map((article) => (
+                          <ExpandableArticleCard
+                            key={article.id}
+                            article={article}
+                            open={openArticleId === article.id}
+                            feedback={feedbackByArticle[article.id]}
+                            onToggle={() => handleToggleArticle(article.id)}
+                            onFeedback={(vote) => handleArticleFeedback(article.id, vote)}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              </div>
+            </>
           ) : (
-            /* Mode 3: All Categories Directory (2-column serene grid) */
+            /* Mode 3: All Categories Directory (+ Clean Notice when URL slug is unknown) */
             <section className="hkb-directory" aria-labelledby="hkb-dir-title">
+              {isInvalidCategory && (
+                <div className="hkb-invalid-notice" role="status">
+                  <div>
+                    <strong>No encontramos la categoría «{categorySlug}»</strong>
+                    <p>
+                      Puede que el enlace haya cambiado o esté mal escrito. Elige una de las
+                      categorías disponibles abajo o busca directamente arriba.
+                    </p>
+                  </div>
+                  <Link to={HELP_FAQS_PATH} className="help-btn help-btn-outline-sm">
+                    Ir al directorio
+                  </Link>
+                </div>
+              )}
+
               <div className="hkb-directory-head">
-                <h2 id="hkb-dir-title">Ver todas las categorías</h2>
+                <h2 id="hkb-dir-title">Todas las categorías</h2>
                 <Link to={HELP_PATH} className="help-text-link">
-                  ← Volver al inicio de ayuda
+                  ← Volver a Ayuda
                 </Link>
               </div>
 
@@ -416,13 +511,11 @@ export default function HelpFaqsPage() {
                         <CategoryMonolineIcon name={category.icon} />
                       </span>
                       <span className="hkb-category-copy">
-                        <span className="hkb-category-title-row">
-                          <strong>{category.title}</strong>
-                          <span className="hkb-category-count">
-                            {count} {count === 1 ? "artículo" : "artículos"}
-                          </span>
-                        </span>
+                        <strong>{category.title}</strong>
                         <span className="hkb-category-desc">{category.description}</span>
+                        <span className="hkb-category-count">
+                          {count} {count === 1 ? "artículo" : "artículos"} →
+                        </span>
                       </span>
                     </Link>
                   );
@@ -433,18 +526,7 @@ export default function HelpFaqsPage() {
         </div>
       </main>
 
-      {/* Quiet Footer */}
-      <footer className="help-footer">
-        <div className="help-container help-footer-inner">
-          <span>© 2026 Necto · Centro de ayuda</span>
-          <div className="help-footer-links">
-            <Link to={HELP_PATH}>Inicio de ayuda</Link>
-            <Link to={LEGAL_PATHS.terms}>Términos</Link>
-            <Link to={LEGAL_PATHS.privacy}>Privacidad</Link>
-            <Link to={LEGAL_PATHS.cookies}>Cookies</Link>
-          </div>
-        </div>
-      </footer>
+      <NectoFooter variant="full" />
     </div>
   );
 }

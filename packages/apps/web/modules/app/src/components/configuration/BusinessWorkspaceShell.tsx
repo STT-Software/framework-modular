@@ -3,6 +3,7 @@ import { CalenderIcon } from "@/icons";
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { NectoFooter } from "@/brand/NectoFooter";
 import { NectoLogo } from "@/brand/NectoLogo";
 import {
   ConfigBusinessSwitcher,
@@ -321,10 +322,7 @@ export const BusinessWorkspaceShell = observer(
           {children}
         </div>
 
-        <footer className="ws-page-footer mt-auto">
-          <span>© 2026 Necto</span>
-          <span>Conecta. Comparte. Crece.</span>
-        </footer>
+        <NectoFooter variant="compact" className="mt-auto" />
 
         <WorkspaceSupportWidget />
       </BaseAppShell>

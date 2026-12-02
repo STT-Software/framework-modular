@@ -5,6 +5,7 @@ import {
   ArrowDownTrayIcon,
   PrinterIcon,
 } from "@heroicons/react/24/outline";
+import { NectoFooter } from "@/brand/NectoFooter";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { ArtMark } from "@/brand/SceneArt";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
@@ -128,6 +129,9 @@ export default function LegalPage() {
             </nav>
 
             <div className="legal-topbar-controls">
+              <Link to="/ayuda" className="legal-help-link">
+                Centro de ayuda
+              </Link>
               <ThemeIconButton className="legal-theme" />
             </div>
           </div>
@@ -197,12 +201,9 @@ export default function LegalPage() {
                 ))}
             </div>
           </nav>
-
-          <footer className="legal-footer">
-            <span>© 2026 Necto · Centro legal</span>
-            <Link to={pathname}>Volver arriba ↑</Link>
-          </footer>
         </main>
+
+        <NectoFooter variant="full" />
       </div>
 
       <div className="legal-print">

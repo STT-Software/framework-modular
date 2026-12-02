@@ -244,16 +244,44 @@
   justify-self: end;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
+}
+
+.legal-help-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-line);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--lg-indigo);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.legal-help-link:hover {
+  background: var(--lg-subtle);
+  border-color: var(--lg-line-strong);
+}
+
+.dark .legal-help-link {
+  color: var(--lg-cyan);
+}
+
+.dark .legal-help-link:hover {
+  background: rgba(151, 214, 223, 0.12);
+  border-color: rgba(151, 214, 223, 0.34);
 }
 
 /* Floating Mid-Right Circular Accessibility Button (Legal Pages Only) */
 .legal-a11y-fab {
   position: fixed;
   right: 20px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: calc(50% - 27px);
   z-index: 80;
   width: 54px;
   height: 54px;
@@ -279,13 +307,13 @@
 }
 
 .legal-a11y-fab:hover {
-  transform: translateY(-50%) scale(1.05);
+  transform: scale(1.05);
   background: #280ca3;
   box-shadow: 0 16px 32px -10px rgba(25, 0, 136, 0.48);
 }
 
-.legal-a11y-fab:active {
-  transform: translateY(-50%) scale(0.96);
+button.legal-a11y-fab:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .legal-a11y-fab[data-active="true"] {
@@ -381,12 +409,19 @@
 /* --------------------------------------------------------------------------
    2. Calm Single-Column Editorial Sheet (Serene & Effortless to Read)
    -------------------------------------------------------------------------- */
+.legal-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
 .legal-sheet {
   position: relative;
   z-index: 1;
+  flex: 1 0 auto;
   width: min(1040px, calc(100% - 96px));
   margin-inline: auto;
-  padding: clamp(48px, 7vw, 80px) 0 64px;
+  padding: clamp(48px, 7vw, 80px) 0 72px;
 }
 
 .legal-doc-head {
@@ -1241,6 +1276,7 @@
 
   .legal-a11y-fab {
     right: 12px;
+    top: calc(50% - 24px);
     width: 48px;
     height: 48px;
   }

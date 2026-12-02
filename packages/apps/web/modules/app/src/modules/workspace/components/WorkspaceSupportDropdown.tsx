@@ -1,15 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
+import { SUPPORT_WHATSAPP_URL, resolveAppUrl } from "@/brand/supportChannels";
 import { HELP_PATH } from "@/modules/help";
 import { ShellDropdown } from "@/shell";
 import { cn } from "@/utils";
 import "../styles/workspace.css";
 import { TutorialArt } from "./workspaceArt";
 import { openSupportWidget } from "./WorkspaceSupportWidget";
-
-const WHATSAPP_SUPPORT_URL =
-  "https://api.whatsapp.com/send?phone=573145793333&text=Hola!%20Necesito%20ayuda%20con%20Necto";
 
 function QuestionMarkCircleIcon({ className = "size-5 stroke-[1.8]" }: { className?: string }) {
   return (
@@ -146,17 +144,17 @@ export function WorkspaceSupportDropdown({
 
   const handleContactSupport = () => {
     closeDropdown();
-    window.open(WHATSAPP_SUPPORT_URL, "_blank", "noopener,noreferrer");
+    window.open(SUPPORT_WHATSAPP_URL, "_blank", "noopener,noreferrer");
   };
 
   const handleOpenHelpCenter = () => {
     closeDropdown();
-    window.open(HELP_PATH, "_blank", "noopener,noreferrer");
+    window.open(resolveAppUrl(HELP_PATH), "_blank", "noopener,noreferrer");
   };
 
   const handleOpenGuides = () => {
     closeDropdown();
-    window.open(`${HELP_PATH}#guias`, "_blank", "noopener,noreferrer");
+    window.open(resolveAppUrl(`${HELP_PATH}#guias`), "_blank", "noopener,noreferrer");
   };
 
   const handleOpenLiveChat = () => {

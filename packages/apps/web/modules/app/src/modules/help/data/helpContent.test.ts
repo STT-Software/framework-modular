@@ -4,19 +4,37 @@ import {
   HELP_CATEGORIES,
   HELP_GUIDES,
   getArticlesByCategory,
+  getHelpArticleById,
   getHelpCategoryBySlug,
+  getRelatedArticles,
   groupArticlesBySection,
   searchHelpArticles,
+  searchHelpCatalog,
 } from "./helpContent";
 
-describe("helpContent · categorized FAQ directory and guides", () => {
-  it("provides non-empty articles for every help category", () => {
+describe("helpContent · Markdown articles, catalog search and guides", () => {
+  it("loads and parses all 12 Markdown articles across the 6 categories", () => {
     expect(HELP_CATEGORIES).toHaveLength(6);
+    expect(HELP_ARTICLES).toHaveLength(12);
+
     for (const category of HELP_CATEGORIES) {
       const items = getArticlesByCategory(category.slug);
       expect(items.length).toBeGreaterThanOrEqual(2);
       const groups = groupArticlesBySection(items);
       expect(groups.length).toBeGreaterThanOrEqual(1);
+    }
+
+    for (const article of HELP_ARTICLES) {
+      expect(article.blocks.length).toBeGreaterThan(0);
+      expect(article.plainText.length).toBeGreaterThan(20);
+      expect(article.readTime.length).toBeGreaterThan(0);
+      expect(getHelpArticleById(article.id)).toBe(article);
+
+      // Every declared relatedId must point to an existing Markdown article
+      for (const relatedId of article.relatedIds) {
+        expect(getHelpArticleById(relatedId)).toBeDefined();
+      }
+      expect(getRelatedArticles(article)).toHaveLength(article.relatedIds.length);
     }
   });
 
@@ -25,18 +43,26 @@ describe("helpContent · categorized FAQ directory and guides", () => {
     expect(getHelpCategoryBySlug("inexistente")).toBeUndefined();
 
     const otpResults = searchHelpArticles("codigo temporal", "accesos-y-equipo");
-    expect(otpResults).toHaveLength(1);
-    expect(otpResults[0]?.id).toBe("temporary-code");
+    expect(otpResults.length).toBeGreaterThanOrEqual(1);
+    expect(otpResults[0]?.id).toBe("accesos-codigo-temporal");
 
     const legalResults = searchHelpArticles("ley 1581");
-    expect(legalResults.some((item) => item.id === "data-rights")).toBe(true);
+    expect(legalResults.some((item) => item.id === "legal-documentos-y-datos")).toBe(true);
     expect(searchHelpArticles("")).toHaveLength(HELP_ARTICLES.length);
   });
 
-  it("provides complete step-by-step NECTO guides for all three tracks", () => {
+  it("searches across both Markdown articles and step-by-step guides simultaneously", () => {
+    const catalog = searchHelpCatalog("turnos");
+    expect(catalog.articles.length).toBeGreaterThanOrEqual(2);
+    expect(catalog.guides.some((guide) => guide.id === "turnos")).toBe(true);
+    expect(catalog.totalCount).toBe(catalog.articles.length + catalog.guides.length);
+  });
+
+  it("provides complete step-by-step NECTO guides with category deep links", () => {
     expect(HELP_GUIDES.map((g) => g.id)).toEqual(["primeros-pasos", "pedidos", "turnos"]);
     for (const guide of HELP_GUIDES) {
       expect(guide.steps.length).toBeGreaterThanOrEqual(3);
+      expect(getHelpCategoryBySlug(guide.categorySlug)).toBeDefined();
     }
   });
 });

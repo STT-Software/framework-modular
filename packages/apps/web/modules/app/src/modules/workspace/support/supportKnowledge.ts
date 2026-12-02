@@ -1,3 +1,5 @@
+import { SUPPORT_EMAIL } from "@/brand/supportChannels";
+
 export const SUPPORT_CATEGORIES = ["Negocios", "Accesos OTP", "Módulos"] as const;
 
 export type SupportCategory = (typeof SUPPORT_CATEGORIES)[number];
@@ -17,7 +19,7 @@ export interface SupportQuickTopic {
 }
 
 export const SUPPORT_FALLBACK_REPLY =
-  "No encontré una respuesta exacta en nuestra guía rápida para esa consulta. Puedes escribirnos directamente por WhatsApp o enviar un correo a soporte@necto.co y el equipo de soporte de Necto te ayudará enseguida.";
+  `No encontré una respuesta exacta en nuestra guía rápida para esa consulta. Puedes escribirnos directamente por WhatsApp o enviar un correo a ${SUPPORT_EMAIL} y el equipo de soporte de Necto te ayudará enseguida.`;
 
 export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
   {

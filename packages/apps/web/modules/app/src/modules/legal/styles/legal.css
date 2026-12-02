@@ -244,8 +244,37 @@
   justify-self: end;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
+}
+
+.legal-help-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-line);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--lg-indigo);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.legal-help-link:hover {
+  background: var(--lg-subtle);
+  border-color: var(--lg-line-strong);
+}
+
+.dark .legal-help-link {
+  color: var(--lg-cyan);
+}
+
+.dark .legal-help-link:hover {
+  background: rgba(151, 214, 223, 0.12);
+  border-color: rgba(151, 214, 223, 0.34);
 }
 
 /* Floating Mid-Right Circular Accessibility Button (Legal Pages Only) */
@@ -380,12 +409,19 @@ button.legal-a11y-fab:active:not(:disabled) {
 /* --------------------------------------------------------------------------
    2. Calm Single-Column Editorial Sheet (Serene & Effortless to Read)
    -------------------------------------------------------------------------- */
+.legal-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
 .legal-sheet {
   position: relative;
   z-index: 1;
+  flex: 1 0 auto;
   width: min(1040px, calc(100% - 96px));
   margin-inline: auto;
-  padding: clamp(48px, 7vw, 80px) 0 64px;
+  padding: clamp(48px, 7vw, 80px) 0 72px;
 }
 
 .legal-doc-head {

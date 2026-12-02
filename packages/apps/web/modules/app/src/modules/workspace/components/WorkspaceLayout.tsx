@@ -2,8 +2,8 @@ import "../styles/workspace.css";
 import { observer } from "mobx-react-lite";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { NectoFooter } from "@/brand/NectoFooter";
 import { BusinessDetailDialog, businessesStore, type Business } from "@/modules/businesses";
-import { LegalCenterLink } from "@/modules/legal";
 import { BaseAppShell } from "@/shell";
 import { cn } from "@/utils";
 import { editBusinessPath } from "../paths";
@@ -72,11 +72,7 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
           {children}
         </div>
 
-        <footer className="ws-page-footer mt-auto flex-wrap">
-          <span>© 2026 Necto</span>
-          <LegalCenterLink />
-          <span>Conecta. Comparte. Crece.</span>
-        </footer>
+        <NectoFooter variant="compact" className="mt-auto" />
 
         <p className="ws-sr-only" role="status" aria-live="polite">
           {liveAnnouncement}

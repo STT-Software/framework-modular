@@ -6,39 +6,35 @@ técnicas que trae el scaffolding de WebIAI Elements.
 
 ## La idea en una frase
 
-**Al abrir el repo, las carpetas deben decir qué hace la aplicación, no con qué
-está hecha.** Se ve `super-admin-auth`, `appointments`, `referrals`; no se ve
-`controllers`, `services`, `components`.
-
-Y cada módulo es **independiente por código**: tiene su carpeta, sus rutas y sus
-datos, y no depende de los demás. El backend es **un solo servicio** (un proceso, un
-puerto, una base de datos) que reúne esos módulos; el frontend es una sola app con un
-módulo por cada uno.
+Las carpetas de primer nivel nombran capacidades como `super-admin-auth`, `turnos`
+y `agendamiento`. Dentro de su carpeta, cada módulo es propietario de sus rutas,
+reglas y datos. El backend reúne esas capacidades en **un solo servicio** con una
+base de datos. La web reúne los módulos de negocio y las áreas de interfaz en una aplicación.
 
 ## Dónde estamos hoy
 
 | Parte | Estado |
 |-------|--------|
-| Backend | Alineado: un **monolito modular**, `packages/services/necto-api`. Una sola aplicación (un proceso, un puerto, una conexión a MongoDB) con `platform/` (infraestructura transversal) y `modules/` (un módulo por capacidad: `auth`, `onboarding`, `businesses`, `business-access`, `business-setup`, `business-dashboard`, `turnos` y `pedidos`), cada uno con sus capas y su puerta pública. |
-| Frontend | Alineado para siete módulos: `src/modules/super-admin-auth/` (login y registro), `src/modules/onboarding/` (bienvenida y pasos de perfil), `src/modules/workspace/` (el marco y las rutas del workspace), `src/modules/businesses/` (negocios: store, asistente, tarjetas y ficha; sin rutas propias, el workspace los monta), `src/modules/business-access/` (acceso con código por correo de administradores y operadores), `src/modules/business-setup/` (configuración inicial del negocio por su administrador; importa de `business-access` y `businesses` por su `index.ts`) y `src/modules/turnos/` (configuración de Turnos y vista del operador; importa de `business-access` y `businesses` por su `index.ts`). Lo común sin reglas de negocio, como el logotipo (`src/brand/`), vive en la base común. `src/app/` registra los módulos (`modules.ts`) y renderiza sus rutas con carga diferida y `ModuleBoundary`. El resto del scaffolding de WebIAI Elements sigue organizado por tipo técnico (`pages/`, `elements/`, `shell/`...) y hace de base común. |
+| Backend | `packages/services/necto-api` contiene la infraestructura en `platform/` y nueve módulos en `modules/`: `auth`, `onboarding`, `businesses`, `business-access`, `business-setup`, `business-dashboard`, `turnos`, `pedidos` y `agendamiento`. |
+| Frontend | `src/modules/` reúne el acceso y onboarding del SuperAdmin, workspace y negocios, acceso de negocio, configuración base, dashboard, Turnos, Pedidos (`orders-config`), Agendamiento, Legal y Ayuda. `businesses` se monta desde `workspace`. `src/app/modules.ts` registra las definiciones con rutas y `ModuleRoutes` las renderiza con `ModuleBoundary`. |
 
 ## Principios
 
 1. **El nombre dice el dominio.** Las carpetas del primer nivel nombran
-   capacidades del negocio (`appointments`, `auth`, `onboarding`), no tecnologías.
+   capacidades del negocio como `agendamiento`, `auth` y `onboarding`.
 2. **Un módulo es dueño de todo lo suyo.** Su código, sus datos, su configuración
    y sus pruebas viven dentro de su carpeta.
 3. **Los módulos son independientes por defecto.** Lo normal es que un módulo no
    importe a otro; si necesitan hablar, usan un contrato explícito (HTTP o
    eventos). Si en un caso concreto hace falta importar de otro módulo, **se
    permite**, con dos condiciones:
-   - Se importa solo a través de su puerta pública (`index.ts` en el frontend),
+   - Se importa a través de la puerta pública del módulo (`public.ts` en el backend,
+     `index.ts` o `public.ts` en el frontend),
      nunca a archivos internos.
    - Se anota en el README del módulo como dependencia.
 
-   No hay una regla automática que lo impida: lo cuida la revisión del PR.
-   Tenlo presente: cada import crea acoplamiento, y si el módulo importado falla
-   o cambia, el que lo importa también se ve afectado.
+   La suite de arquitectura verifica los límites del backend. En el frontend se
+   revisan en el PR.
 4. **Lo compartido es mínimo y sin reglas de negocio.** Solo utilidades y piezas
    de interfaz genéricas.
 5. **Un fallo se contiene en su módulo.** En el frontend, el `ErrorBoundary` aísla
@@ -55,12 +51,12 @@ flowchart LR
     SH["Shell: router, menú, layout"]
     SH --> F1[super-admin-auth]
     SH --> F2[onboarding]
-    SH --> F3[appointments]
+    SH --> F3[agendamiento]
   end
   subgraph Back["Backend: un servicio NestJS, módulos independientes"]
     M1["módulo auth"]
     M2["módulo onboarding"]
-    M3["módulo appointments"]
+    M3["módulo agendamiento"]
   end
   F1 -- HTTP --> M1
   F2 -- HTTP --> M2
@@ -68,8 +64,7 @@ flowchart LR
   Back --> D[("BD super_admin_auth")]
 ```
 
-`appointments` es un ejemplo de módulo futuro. Las líneas son las
-conexiones normales; un import entre módulos es la excepción (principio 3).
+Las flechas HTTP conectan cada cliente web con su módulo de `necto-api`.
 
 ## Backend
 
@@ -108,13 +103,15 @@ packages/services/necto-api/           ← el backend (el nombre es el de la apl
         │   └── infrastructure/        ← esquemas de Mongo y repositorios
         ├── onboarding/ ...            ← misma forma
         ├── businesses/ ...            ← negocios, jefe vigente y módulos habilitados
-        ├── business-access/ ...       ← acceso de administradores por OTP, sesiones y permisos (depende de businesses/public)
+        ├── business-access/ ...       ← OTP, sesiones y permisos de administradores y operadores
         ├── business-setup/ ...        ← configuración inicial del negocio por su administrador (depende de businesses/public, business-access/public y turnos/public)
-        ├── business-dashboard/ ...    ← dashboard general del administrador, sin datos propios (depende de business-access/public, business-setup/public y turnos/public)
-        └── turnos/ ...                ← configuración y operación de Turnos: filas, reglas, operadores y permisos, turnos, tablero, encuestas y tiempo real (depende de businesses/public y business-access/public)
+        ├── business-dashboard/ ...    ← entrada y dashboard general del administrador
+        ├── turnos/ ...                ← configuración, atención, tablero, encuestas y eventos en vivo
+        ├── pedidos/ ...               ← configuración y acceso del equipo de Pedidos
+        └── agendamiento/ ...          ← configuración, disponibilidad y operación de citas
 
 infra/                                 ← infraestructura de desarrollo compartida
-├── docker-compose.yml                 ← MongoDB
+├── docker-compose.yml                 ← MongoDB y Mailpit
 └── mongo-init/                        ← crea la base y el usuario del backend
 ```
 
@@ -125,10 +122,7 @@ hace un módulo por cada clase `Service`.
 ### Reglas del backend
 
 - **Un solo backend.** Los módulos no tienen servidor, puerto, secreto JWT, credenciales ni despliegue propios.
-- **Puerta pública por módulo.** `modules/<módulo>/public.ts` expone solo lo que otros módulos necesitan (hoy, el módulo de
-  Nest para registrarlo). Otro módulo o la aplicación importan **únicamente** `public.ts`; nunca los repositorios, esquemas,
-  controladores ni implementaciones privadas. Independencia no significa "ningún módulo importa nada de otro": significa
-  que las dependencias son explícitas, acotadas y apuntan a contratos públicos.
+- **Puerta pública por módulo.** `modules/<módulo>/public.ts` expone el módulo de Nest y los contratos compartidos que consumen la aplicación y otros módulos. Los repositorios, esquemas y controladores son internos.
 - **Sin ciclos.** Si dos módulos se necesitan mutuamente, se revisan las responsabilidades o se coordina el flujo desde un
   tercero. La comunicación interna es en memoria (inyección de dependencias, casos de uso exportados); no hay HTTP entre
   módulos ni infraestructura distribuida.
@@ -149,17 +143,18 @@ Estas reglas las comprueba `src/architecture.spec.ts` (parte de `npm run test:ap
 
 ### Autenticación y autorización
 
-Tres responsabilidades separadas:
+La plataforma autentica el JWT. Los módulos aplican sus permisos sobre la identidad autenticada.
 
 | Responsabilidad | Dónde | Detalle |
 |-----------------|-------|---------|
 | Identidad y sesión | `platform/security` | `AuthenticationGuard` verifica el token (HS256) y deja la identidad (`{ userId, role }`) en la petición. No decide sobre roles. |
 | Autorización por rol | `platform/security` | `SuperAdminGuard` solo comprueba el rol `superadmin` de una identidad ya autenticada (`403` si es otro). Se usa con `@SuperAdminOnly()`. |
+| Sesión y permisos del negocio | `modules/business-access` | Comprueba la sesión OTP vigente y resuelve permisos por negocio, módulo y rol. Expone `@AdministersBusiness()`, `@RequiresBusinessModule()` y `@OperatesModule()`. Los módulos operativos aplican sus permisos por vista, fila o profesional. |
 | Reglas de negocio | cada módulo | Qué rol recibe quien inicia sesión (`auth`), quién puede usar cada capacidad, unicidad del teléfono (`onboarding`)... |
 
-El secreto JWT vive solo en `platform/security`. Los módulos reciben la identidad con `@CurrentUser()` y no validan el token
-por su cuenta; `auth` pide un token con `TokenService.issue(...)`. Si algún día una parte se separa en su propio servicio,
-convendría pasar a firma asimétrica (RS256 o EdDSA) para que solo el login tenga la clave privada.
+El secreto JWT vive en `platform/security`. `auth` usa `TokenService.issue(...)` y las rutas del
+SuperAdmin reciben la identidad con `@CurrentUser()`. Las rutas de negocio usan la sesión que
+`business-access` resuelve al verificar el token y consultar el servidor.
 
 ## Frontend
 
@@ -182,17 +177,13 @@ packages/apps/web/modules/app/src/
     │   ├── api/                   ← cliente HTTP de SUS rutas del backend
     │   ├── hooks/
     │   └── stores/
-    └── appointments/ ...
+    └── agendamiento/              ← configuración y operación, con public.ts
 ```
 
 ### Reglas del frontend
 
-- **Un módulo importa de sí mismo y de la base común.** Si necesita importar de
-  otro módulo, solo por su `index.ts` y anotándolo en su README (principio 3).
-- **`index.ts` es la única puerta.** Exporta la definición del módulo (rutas,
-  entradas del menú). La app y los demás módulos lo usan solo por ahí.
-- **La app compone, no implementa.** `app/` recorre los módulos registrados y
-  arma rutas y menú; no contiene lógica de ningún módulo.
+- **Los módulos se comunican por sus exportaciones públicas.** Usa el `index.ts` o `public.ts` del módulo y anota la dependencia en su README.
+- **La app compone las rutas.** `app/modules.ts` registra las definiciones `AppModule`. Los menús, permisos de navegación y layouts propios viven en cada módulo o en el shell compartido.
 - **Cliente propio por módulo.** Cada módulo habla con el backend con su propia
   URL base (`VITE_<MODULE>_API_URL`, por ejemplo `VITE_SUPER_ADMIN_AUTH_API_URL` y
   `VITE_ONBOARDING_API_URL`; hoy apuntan al mismo backend), con timeout y estados de
@@ -203,12 +194,11 @@ packages/apps/web/modules/app/src/
   siguen operativos.
 
 ```tsx
-// modules/super-admin-auth/index.ts: what the module offers to the app
-export const superAdminAuthModule = {
-  id: "super-admin-auth",
+// modules/agendamiento/public.ts (fragmento)
+export const agendamientoModule: AppModule = {
+  id: "agendamiento",
   routes: [
-    { path: "/super/login", component: lazy(() => import("./pages/LoginPage")) },
-    { path: "/super/register", component: lazy(() => import("./pages/RegisterPage")) },
+    { path: "/business/agendamiento/:businessId/:step?", component: lazy(() => import("./AgendamientoSetupPage")) },
   ],
 };
 ```
@@ -238,9 +228,7 @@ export const superAdminAuthModule = {
   compilación en un módulo detiene el build de toda la app. Separar el frontend
   en aplicaciones desplegables por módulo (micro-frontends) es posible más
   adelante, y esta estructura ya lo permite, pero hoy no se justifica.
-- **Los imports entre módulos reducen el aislamiento.** Cada uno que se permita
-  es una dependencia donde un fallo puede propagarse. En el backend no se permiten
-  (usa un módulo común); en el frontend se permiten por la puerta pública.
+- **Los imports entre módulos crean dependencias.** Usa las puertas públicas y conserva la dirección de dependencias para evitar ciclos.
 - **Un punto de entrada común** (gateway o balanceador) pasa a ser un punto
   único de fallo si no se replica. Hoy no existe: el frontend llama al backend
   directamente.
@@ -253,40 +241,31 @@ export const superAdminAuthModule = {
    una responsabilidad real (`api`, `application`, `domain`, `infrastructure`).
 2. Registrarlo en `app.module.ts` importándolo desde `./modules/<módulo>/public`.
 3. Rutas bajo un prefijo propio (`/<módulo>/...`) y colecciones propias en la misma base.
-4. Para proteger rutas, importar `SecurityModule` y usar `@SuperAdminOnly()`; tomar la identidad con `@CurrentUser()`.
+4. Para rutas del SuperAdmin, usar `@SuperAdminOnly()` y `@CurrentUser()`. Para rutas de negocio, usa los contratos de `business-access/public` y verifica el alcance que exija la operación.
 5. Si necesita algo de otro módulo, importar **solo su `public.ts`**. Lo transversal sin reglas de negocio va a `platform/`.
 6. Documentar su contrato HTTP en el README del backend y correr `npm run test:api`.
 
 **Frontend**
 
-1. Crear `src/modules/<module>/` con `index.ts`, `pages/`, `api/` y lo que haga
-   falta.
-2. Exportar la definición del módulo (rutas y entrada de menú) desde `index.ts`.
-3. Registrarlo en `src/app/` (una línea).
+1. Crear `src/modules/<módulo>/` y definir su puerta pública.
+2. Exportar la definición `AppModule` y declarar sus rutas con carga diferida.
+3. Registrarlo en `src/app/modules.ts`. Si consume la API, actualizar `vite.config.ts` y el `.env.example` web.
+4. Documentar rutas, dependencias y permisos en el README del módulo.
 
 ## Decisiones tomadas
 
 - **Idioma:** todo el código y los nombres, en inglés.
-- **Límites entre módulos del backend:** se comprueban con pruebas (`src/architecture.spec.ts`), no con un linter.
-  Un módulo solo importa a otro por su `public.ts`. En el frontend, los imports entre módulos se permiten por su
-  `index.ts` y declarados en el README.
-
 - **Jefe dentro del documento del negocio:** MongoDB de desarrollo es standalone (sin transacciones), así que un único
   guardado atómico es lo que asegura "exactamente un jefe vigente". El historial de jefes queda en el mismo documento.
 - **Estado del correo sin "entregado":** un proveedor que acepta un mensaje no prueba que llegó; solo se registran
   `sending`, `accepted` y `failed`.
 
-## Pendiente
+## Contratos entre módulos
 
-- **Firma asimétrica del JWT**, solo si alguna parte se separa en su propio servicio.
-- **Pruebas de integración con MongoDB** (índices únicos y carreras de escritura): hoy se verifican a mano levantando el backend.
-- **Contratos públicos entre módulos:** el primer consumidor real es `business-access`, que usa `businesses/public`
-  (`BusinessDirectory`, `BusinessModuleAccess` y el evento `BossAssigned`). El sentido es único: `businesses` no importa
-  a `business-access`; le avisa por el bus de eventos (`platform/events`) y así no hay ciclo. `business-access` exporta a su vez decoradores
-  (`@BusinessAdminOnly`, `@RecentlyVerified`, `@RequiresBusinessModule`, `@AdministersBusiness`) para que los módulos funcionales futuros protejan sus rutas.
-  `business-setup` es el segundo consumidor: usa `business-access/public` (quién es el administrador de qué negocio) y `businesses/public`
-  (`AdministeredBusinessProfiles`: leer y corregir los datos del negocio **en el documento del dueño**, sin copia y sin poder tocar módulos,
-  jefe, estado, moneda ni zona horaria). Ningún módulo importa a `business-setup`; si uno futuro necesita saber si la base está lista, se publica su contrato en `business-setup/public.ts`.
-- **Un módulo que asigna personas a un negocio** (hoy `turnos` y `pedidos`, con sus operadores) se da a conocer a `business-access` sin que este lo importe: implementa `MemberAccessSource` y se registra al arrancar en `MemberAccessRegistry` (ambos exportados por `business-access/public.ts`). `business-access` pregunta en cada decisión, no copia nada, y solo acepta la asignación si el negocio está activo y el módulo habilitado; así la identidad sigue siendo solo el correo y una persona puede tener varios roles. `business-setup` depende de `turnos/public` (`TurnosBaseSetup`: el perfil de atención y el estado de Turnos) y `turnos` de `business-access/public` y `businesses/public`; los sentidos opuestos no existen.
-- **Errores de dominio de validación:** `DomainError` admite `kind: 'invalid'` (`400`) con `fields` por ruta (`schedule.mon.ranges.0.end`), para reglas
-  que no caben en un DTO (horarios). El cuerpo conserva la forma de un error de DTO.
+- `business-access` consulta `businesses/public` para validar negocio, jefe y módulos habilitados. `businesses` publica `BossAssigned` por el bus de eventos para avisar cambios de jefe.
+- Turnos, Pedidos y Agendamiento registran sus fuentes en `MemberAccessRegistry`. `business-access` resuelve las asignaciones actuales por correo y solo concede acceso si el negocio está activo y el módulo habilitado.
+- `business-setup` usa `AdministeredBusinessProfiles` para leer y actualizar el documento del negocio y `TurnosBaseSetup` para el perfil de atención de Turnos. Pedidos y Agendamiento consultan el horario efectivo con `BusinessScheduleReader` y publican su estado en `ModuleSetupStatusRegistry`.
+- `business-dashboard` combina `BusinessSetupOverview` con los indicadores publicados por Turnos. Identifica Agendamiento como módulo operativo y usa el estado devuelto por la configuración base.
+- `DomainError` admite `kind: 'invalid'` (`400`) con `fields` por ruta para validaciones de dominio como `schedule.mon.ranges.0.end`.
+
+Las pruebas de arquitectura corren con `npm run test:api`. Las pruebas de integración con MongoDB se habilitan mediante `NECTO_TEST_MONGODB_URI`. El [runbook](ai-context.md#8-levantar-y-verificar-todo-runbook) describe cómo ejecutarlas.

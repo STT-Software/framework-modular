@@ -95,7 +95,7 @@ export const HELP_CATEGORIES: readonly HelpCategoryInfo[] = [
   {
     slug: "accesos-y-equipo",
     title: "Accesos OTP y equipo",
-    description: "Invita administradores sin contraseña y genera códigos temporales de 10 minutos.",
+    description: "Ingresa como administrador u operador con un código. Consulta cómo compartir un código temporal.",
     icon: "access",
     tint: "cream",
   },
@@ -109,7 +109,7 @@ export const HELP_CATEGORIES: readonly HelpCategoryInfo[] = [
   {
     slug: "modulo-turnos",
     title: "Módulo de Turnos",
-    description: "Crea filas de atención, reglas de prioridad y asigna operadores en sala.",
+    description: "Crea filas de atención, define sus reglas y asigna operadores en sala.",
     icon: "queues",
     tint: "cream",
   },
@@ -217,12 +217,12 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
       {
         title: "Activa solo los módulos que usas",
         detail:
-          "Selecciona los módulos habilitados para esa sede o marca (por ejemplo Pedidos o Turnos). Puedes ajustarlos después en cualquier momento.",
+          "Selecciona los módulos para esa sede o marca, como Agendamiento, Pedidos o Turnos. Puedes ajustarlos después desde la ficha del negocio.",
       },
       {
         title: "Invita al administrador sin contraseñas",
         detail:
-          "Registra el nombre y correo del administrador. Necto envía un código OTP de un solo uso para que ingrese de forma segura.",
+          "Registra el nombre y correo del administrador. Necto solicita el envío de una invitación. La persona entra desde Acceso a negocios usando su correo y un código.",
       },
       {
         title: "Cambia de negocio o pausa cuando lo necesites",
@@ -235,7 +235,7 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
     id: "pedidos",
     title: "Módulo de Pedidos",
     badge: "Operación",
-    summary: "Configura catálogo, modalidades de entrega, pagos, SLA y equipo operativo.",
+    summary: "Configura las modalidades de entrega, la confirmación, los pagos, los tiempos y el equipo operativo.",
     duration: "4 min",
     categorySlug: "modulo-pedidos",
     deepLinkLabel: "Ver artículos sobre Pedidos",
@@ -243,22 +243,22 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
       {
         title: "Define el perfil y las modalidades",
         detail:
-          "Desde Ajustes de Pedidos establece si atiendes domicilio, retiro en tienda o consumo en punto, junto con horarios y cobertura.",
+          "Desde Mis módulos abre la configuración de Pedidos. Elige el perfil del negocio y habilita domicilio, retiro o consumo en el punto.",
       },
       {
-        title: "Organiza tu catálogo y precios",
+        title: "Elige cómo confirmar los pedidos",
         detail:
-          "Carga tus productos por categoría, ajusta disponibilidad y publica cambios para mantener sincronizada tu operación.",
+          "En Confirmación de pedidos elige cómo se confirma una orden antes de pasar a preparación.",
       },
       {
         title: "Configura logística, pagos y tiempos (SLA)",
         detail:
-          "Establece los medios de pago aceptados, reglas de despacho y tiempos objetivo de preparación para alertar demoras a tiempo.",
+          "Define las tarifas y los tiempos objetivo en Envíos y tiempos. En Pagos y políticas elige los medios de pago y las reglas de cancelación.",
       },
       {
         title: "Asigna operadores por etapa",
         detail:
-          "Autoriza a los integrantes de tu equipo según la etapa que atienden para que cada persona vea exactamente su flujo de trabajo.",
+          "Asigna confirmación, preparación o despacho según lo que atiende cada persona. Comprueba el resumen y guarda la configuración desde Revisión.",
       },
     ],
   },
@@ -274,17 +274,17 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
       {
         title: "Crea tus filas de atención",
         detail:
-          "Desde Ajustes de Turnos define cada fila (caja, asesoría, entregas o atención preferencial) con su prefijo e identificación clara.",
+          "Abre Turnos desde Mis módulos. Revisa las filas propuestas o crea una con nombre, modo de atención y tiempo promedio.",
       },
       {
-        title: "Establece reglas de prioridad y horario",
+        title: "Define la numeración, la espera y la capacidad",
         detail:
-          "Configura límites diarios, prioridad para atención preferencial y comportamiento fuera del horario laboral.",
+          "En Reglas de turnos ajusta el prefijo, el reinicio diario, el tiempo para señalar urgencia y los umbrales de fila ocupada y llena.",
       },
       {
-        title: "Asigna operadores a los módulos de atención",
+        title: "Asigna operadores a las filas",
         detail:
-          "Vincula cada operador a las filas que puede atender para que acceda directamente desde su vista operativa.",
+          "Agrega al operador con el correo que usará para entrar y vincúlalo a las filas que puede atender. Guarda la configuración desde Revisión.",
       },
     ],
   },

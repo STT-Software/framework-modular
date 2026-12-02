@@ -6,7 +6,7 @@ order: 2
 title: ¿Cómo asigno operadores y navego rápido desde Pedidos?
 excerpt: Autoriza roles por etapa y usa los atajos Negocios y Ajustes en la barra lateral.
 readTime: 2 min
-updatedAt: 2026-09-14
+updatedAt: 2026-12-02
 keywords: [operadores, etapa, equipo, permisos, atajo, barra lateral, negocios, ajustes, cambiar, pedidos]
 related: [pedidos-configuracion-inicial, turnos-operadores-y-sala]
 ---
@@ -15,11 +15,14 @@ El módulo de Pedidos permite repartir el trabajo entre tu equipo sin exponer co
 
 ## Operadores por etapa
 
-1. Abre **Ajustes** de Pedidos y entra a la sección de **Operadores**.
-2. Registra a cada integrante del equipo y vincúlalo con la etapa que atiende (recepción, preparación o despacho).
-3. Cada operador ingresará directamente a su vista operativa asignada.
+1. En el asistente de Pedidos, abre **Operadores**. Si ya estás en el espacio operativo, entra al asistente desde **Ajustes**.
+2. Registra el nombre y correo de cada integrante y elige una o más etapas entre **Confirmación**, **Preparación** y **Despacho**.
+3. El operador entra por el [acceso con código](/ayuda/preguntas/accesos-y-equipo#accesos-otp-administradores) y abre el espacio de Pedidos. Sus etapas se usan para controlar el avance de los pedidos.
 
 ## Atajos en la barra lateral
 
-- **Negocios:** te devuelve al selector de negocios para cambiar de sede o espacio rápidamente.
-- **Ajustes (solo administradores):** aparece en la parte inferior de la barra lateral y te lleva directo al setup de Pedidos sin pasos intermedios.
+- **Negocios** vuelve al acceso de negocios para que elijas otro espacio.
+- **Ajustes** abre la configuración de Pedidos y aparece solo para administradores.
+
+> [!NOTE]
+> La configuración y el equipo se guardan para el negocio. El catálogo y los registros operativos de Pedidos se guardan en el navegador donde trabajas.

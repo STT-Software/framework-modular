@@ -16,16 +16,15 @@ Contexto de la organización en [`docs/arquitectura.md`](../../../docs/arquitect
 Requiere Node >= 22 y Docker. Los comandos se corren desde la **raíz del repo**.
 
 ```bash
-# 1. Infraestructura (MongoDB)
+# 1. Infraestructura (MongoDB y Mailpit)
 cp infra/.env.example infra/.env     # y completa las dos contraseñas
 npm run db:up
 
 # 2. Backend
 cd packages/services/necto-api
-cp .env.example .env                 # y completa MONGODB_URI y JWT_SECRET
+cp .env.example .env                 # completa MONGODB_URI, JWT_SECRET y OTP_SECRET
 npm install
 cd ../../..
-npm run dev:api                      # http://localhost:8080
 ```
 
 Para generar los secretos:
@@ -33,14 +32,18 @@ Para generar los secretos:
 ```bash
 openssl rand -hex 16     # cada contraseña de infra/.env
 openssl rand -hex 48     # JWT_SECRET (mínimo 32 caracteres)
+openssl rand -hex 48     # OTP_SECRET (mínimo 32 caracteres, distinto de JWT_SECRET)
 ```
 
 La contraseña en `MONGODB_URI` debe ser la misma que `SUPER_ADMIN_AUTH_DB_PASSWORD` en `infra/.env` (el usuario y la
 base de MongoDB conservan su nombre histórico `super_admin_auth`: renombrar la aplicación no obliga a migrar datos).
 
+Configura el SMTP local en el `.env` del backend para recibir los códigos de registro y de acceso. [Configurar Mailpit](#configurar-y-probar-el-correo)
+Desde la raíz del repo, inicia el servicio con `npm run dev:api` y comprueba `curl --fail http://localhost:8080/health`.
+
 | Comando (desde la raíz) | Qué hace |
 |-------------------------|----------|
-| `npm run db:up` / `npm run db:down` | Levanta / detiene MongoDB. Los datos se conservan en el volumen. |
+| `npm run db:up` / `npm run db:down` | Levanta o detiene MongoDB y Mailpit. Los datos de MongoDB se conservan en el volumen. |
 | `npm run dev:api` | Backend con recarga automática. |
 | `npm run build:api` | Compila. Luego `npm start` dentro de la carpeta del backend. |
 | `npm run test:api` | Pruebas: servicios de los módulos, DTOs, seguridad, reglas de arquitectura y el script de migración del teléfono. |
@@ -58,9 +61,9 @@ Para borrar también los datos y volver a crear las bases y usuarios:
 | `PORT` | No | Puerto del servicio. Por defecto `8080`. |
 | `CORS_ORIGIN` | No | Origen del frontend. Por defecto `http://localhost:6020`. |
 | `OTP_SECRET` | Sí | Secreto para firmar los códigos de acceso (HMAC). Mínimo 32 caracteres y **distinto** de `JWT_SECRET`. |
-| `PUBLIC_APP_URL` | No | Dirección pública del frontend; el correo enlaza a `<PUBLIC_APP_URL>/business/access?business=<id>`. Por defecto `http://localhost:6020`. |
-| `OTP_*` | No | Vigencia, intentos y límites de los códigos (TTL 10 min, 5 intentos por código, 60 s entre códigos, 10 intentos por persona+negocio y 30 por IP cada 15 min, 5 envíos por persona+negocio y 20 por IP cada hora). Lista completa y comentada en `.env.example`. |
-| `MAIL_SMTP_HOST`, `MAIL_SMTP_PORT`, `MAIL_SMTP_SECURE`, `MAIL_SMTP_REQUIRE_TLS`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASS`, `MAIL_FROM` | No | Proveedor SMTP. **Sin `MAIL_SMTP_HOST` no se puede enviar ningún correo**: el negocio se crea igual y la invitación queda `failed` con `not-configured`. |
+| `PUBLIC_APP_URL` | No | Dirección pública del frontend. Los correos de acceso y de registro enlazan a `/business/access` y `/super/register`, respectivamente. Por defecto `http://localhost:6020`. |
+| `OTP_*` | No | Política predeterminada de acceso por correo: vigencia de 10 min, 5 intentos por código y 60 s entre códigos. Límites de 10 intentos por correo y 30 por IP cada 15 min, y 5 envíos por correo y 20 por IP cada hora. Lista completa en `.env.example`. |
+| `MAIL_SMTP_HOST`, `MAIL_SMTP_PORT`, `MAIL_SMTP_SECURE`, `MAIL_SMTP_REQUIRE_TLS`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASS`, `MAIL_FROM` | Condicional | SMTP es opcional. Al configurarlo se requiere `MAIL_FROM` y, si se define `MAIL_SMTP_USER`, también `MAIL_SMTP_PASS`. |
 
 Si falta una variable obligatoria o el secreto es débil, el servicio no arranca.
 
@@ -85,20 +88,20 @@ Si falta una variable obligatoria o el secreto es débil, el servicio no arranca
 | `GET` | `/businesses/:businessId/invitation` | Estado de la invitación al jefe. |
 | `POST` | `/businesses/:businessId/invitation/resend` | Envía un código nuevo al jefe vigente. |
 | `POST` | `/businesses/:businessId/invitation/temporary-code` | Genera un **código temporal** para copiar y entregar al jefe (no se envía por correo). Solo el dueño. |
-| `POST` | `/business-access/otp/request` | Pide un código por correo `{ email }`. `202` si el correo es jefe de un negocio activo; `404 email-not-assigned` si no (primero lo debe invitar el superadmin). |
-| `POST` | `/business-access/otp/verify` | Canjea el código `{ email, code, remember? }`: abre la sesión (cookie `HttpOnly`) y devuelve el token y los negocios autorizados. |
+| `POST` | `/business-access/otp/request` | Pide un código por correo `{ email }`. `202` si el correo tiene un acceso de administrador u operador vigente. `404 email-not-assigned` si carece de accesos. |
+| `POST` | `/business-access/otp/verify` | Canjea el código `{ email, code, remember? }`. Abre la sesión con cookie `HttpOnly` y devuelve el token y los accesos autorizados. |
 | `GET` | `/business-access/session` | ¿Hay una sesión vigente en este navegador? (cookie). |
-| `POST` | `/business-access/session/refresh` | Continúa con esa sesión sin otro código: token nuevo y negocios autorizados ahora. |
+| `POST` | `/business-access/session/refresh` | Continúa con esa sesión sin otro código. Devuelve un token nuevo y los accesos vigentes. |
 | `DELETE` | `/business-access/session` | Cierra la sesión y olvida el dispositivo (revoca en el servidor y borra la cookie). |
 | `POST` | `/business-access/session/reverify/request` y `/reverify` | Confirma el correo con un código nuevo estando dentro (acciones sensibles). |
 | `POST` | `/business-access/session/revoke-others` | "Cerrar las demás sesiones". Exige una verificación reciente. |
+| `GET` | `/business-access/accesses` | Accesos vigentes de administrador y operador. |
 | `GET` | `/business-access/businesses` y `/:businessId` | Solo los negocios que la persona administra ahora (token de administrador). |
 | `GET` | `/business-access/businesses/:businessId/modules/:moduleId` | ¿Puede abrir ese módulo? `403 module-not-enabled` si el negocio no lo tiene. |
 | `GET` | `/health` | Estado del servicio. |
 
-Los módulos y sus rutas: `auth` (`/auth/super/...`), `onboarding` (`/onboarding/...`), `businesses` (`/businesses/...`) y
-`business-access` (`/business-access/...` y la invitación en `/businesses/:id/invitation`). El contrato de cada uno
-está en su sección de abajo.
+Los contratos de configuración y operación de `business-setup`, `business-dashboard`, Turnos, Pedidos y Agendamiento
+aparecen en sus secciones. [Tabla de módulos y prefijos](#módulos)
 
 Los errores de validación (`400`) traen `message` (lista de textos) y `fields` (`{ "boss.email": ["..."] }`, con la ruta
 del campo) para que el formulario marque cada campo.
@@ -125,7 +128,7 @@ del campo) para que el formulario marque cada campo.
 - `username` y `email` son únicos. El documento es único **junto con su tipo**: el mismo número puede existir con otro tipo (por ejemplo, una CC y un pasaporte). Si ya existe uno, responde `409`.
 - Cualquier campo que no esté en la lista se rechaza con `400`.
 
-Respuesta `201`: `{ "id", "username", "email" }`.
+Respuesta `202` con `registrationId`, `email`, `expiresAt` y `resendAvailableAt`. La cuenta se crea al confirmar el código.
 
 ### Login
 
@@ -172,8 +175,10 @@ Errores con `code` estable (cuerpo `{ message, error, statusCode, code }`):
 
 ### Límite de intentos
 
-`register`, `register/resend` y `login` aceptan 5 peticiones por minuto por IP y `register/verify` 10; después responden `429`.
-`PUT /onboarding/profile/phone` acepta 10 por minuto por IP. El resto de rutas, 100 por minuto.
+El límite general es de 100 peticiones por minuto por IP. `GET /health` queda exento. En `/auth/super`, `register`,
+`register/resend` y `login` admiten 5 por minuto, y `register/verify` admite 10. El guardado del teléfono admite 10 y
+la carga del logo admite 20. En `/business-access`, las peticiones y verificaciones de OTP y reverificación admiten 10
+y la renovación de sesión admite 30. La encuesta pública de Turnos admite 30 lecturas y 10 envíos. Superar el límite devuelve `429`.
 
 ## Módulo onboarding
 
@@ -203,8 +208,8 @@ Las cuatro rutas responden con la misma forma:
 
 `PUT /onboarding/profile/intro-seen` (sin cuerpo)
 
-- El frontend lo llama **al terminar el primer acto** de la intro de `/welcome` (no al empezarla), o al pulsar
-  «Empezar» en el póster de movimiento reducido. Responde el perfil, ya con `introSeen: true`.
+- El frontend lo llama al iniciar la intro de `/welcome`. Con movimiento reducido la registra y continúa al paso que
+  corresponda. La respuesta contiene el perfil con `introSeen: true`.
 - Es idempotente: llamarlo de nuevo no cambia nada y se conserva la primera fecha.
 
 ### Teléfono
@@ -336,7 +341,7 @@ Datos: colección `businesses`, índices `{ ownerId, idempotencyKey }` (único),
 
 ## Módulo business-access
 
-Acceso de los **administradores de negocio** (el jefe asignado de cada negocio) y de los **operadores** de un módulo (`turnos` y `pedidos`),
+Acceso de los **administradores de negocio** (el jefe asignado de cada negocio) y de los **operadores** de Turnos, Pedidos y Agendamiento,
 **sin contraseña**: el correo asignado y un código de 6 dígitos enviado a ese correo. **Es el mismo login para los dos roles**: la
 identidad es el correo, y una misma persona puede administrar varios negocios y ser operadora de otros; entra una vez y elige.
 
@@ -357,11 +362,13 @@ identidad es el correo, y una misma persona puede administrar varios negocios y 
    `admin { email, remember }`, `accesses[]` (todo lo que la persona puede abrir, en cualquier rol) y `businesses[]` (solo los que
    **administra**, por compatibilidad con las pantallas anteriores a los roles), y pone la cookie de sesión.
    Cada elemento de `accesses`: `{ key, businessId, businessName, category, categoryOther, role: "admin" | "operator", modules, personName, views, firstView, operable }`
-   (`views` y `firstView` solo para un operador: las vistas de su módulo que puede usar, en orden, y la primera, donde debe aterrizar; `operable: false` mientras es un operador `pending` que aún no inició sesión), donde `key` es `<businessId>:admin` para administradores y `<businessId>:operator:<moduleId>` para operadores (un correo puede operar distintos módulos del mismo negocio y aparecen como accesos independientes).
+   `views` enumera las vistas autorizadas en orden y `firstView` apunta a la primera. Valen `null` si el módulo no informa vistas o si el acceso es de administrador.
+   `operable: false` identifica un acceso pendiente de activación, como el operador de Turnos que aún no inició sesión por código.
+   `key` es `<businessId>:admin` para administradores y `<businessId>:operator:<moduleId>` para operadores. Cada módulo operado aparece como acceso independiente.
    Para un administrador, `modules` son los módulos habilitados del negocio; para un operador, **solo** el módulo al que está asignado.
-3. Con un solo acceso el cliente entra directo; con varios muestra el selector de **negocio y rol** (un correo puede ser jefe y operador
-   del mismo negocio: son dos elementos). Un administrador entra a su dashboard (`GET /dashboard/businesses/:businessId`, que dice si va al `dashboard` o debe continuar la configuración); un operador va **directo a la primera vista permitida de su módulo** (`firstView`), sin pasar por el dashboard general
-   (`GET /turnos/businesses/:businessId/operator` o `GET /pedidos/businesses/:businessId/operator`). `GET /business-access/accesses` devuelve la misma lista con la sesión abierta.
+3. Con un solo acceso el cliente entra directo. Con varios muestra el selector de **negocio y rol**. El administrador entra por el
+   dashboard (`GET /dashboard/businesses/:businessId`), que indica si debe terminar la configuración. El operador abre su módulo.
+   Turnos y Agendamiento usan `firstView`. Pedidos abre su inicio operativo. `GET /business-access/accesses` vuelve a consultar la lista vigente.
 
 **Conocer el correo nunca basta**: sin un código válido no se crea ninguna sesión, y `GET /session` sin la cookie responde `401`.
 
@@ -369,20 +376,20 @@ identidad es el correo, y una misma persona puede administrar varios negocios y 
 
 - Seis dígitos con `crypto.randomInt`, vigencia de **10 minutos**, **un solo uso** (el gasto es atómico: si llegan dos verificaciones
   simultáneas, solo una gana), **máximo 5 intentos por código** y **60 s** entre códigos del mismo correo.
-- Solo se guarda su **HMAC-SHA256** (clave `OTP_SECRET`) atado al código, al correo y al propósito, comparado en tiempo constante. El
-  código no aparece en respuestas ni en registros.
+- Solo se guarda su **HMAC-SHA256** (clave `OTP_SECRET`) atado al código, al correo y al propósito, comparado en tiempo constante.
+  El código se entrega por correo o, para el propósito `manual`, se devuelve una vez al dueño del negocio.
 - Un código pertenece a un **correo**, no a un negocio. Cuáles negocios abre se decide **al usarlo**, con las asignaciones vigentes en ese
   momento. La invitación enviada al asignar un jefe es un código de acceso más (y además registra el estado de entrega del negocio).
-- Propósitos: `invitation`, `login` y `reverify`. Los de acceso (`invitation`/`login`) no sirven para reverificar y al revés. Pedir un
-  código nuevo invalida el anterior de su familia.
+- Propósitos de inicio de sesión: `invitation`, `login` y `manual`. La reverificación usa `reverify` con su propia familia de códigos.
+  Un código nuevo invalida el anterior de su familia.
 - La **verificación** sigue sin filtrar información: código errado, vencido, usado, bloqueado o de un correo sin negocio dan todos
   `401 Invalid or expired code`. Las otras respuestas visibles son `429` con `Retry-After` y, al **pedir** el código, `404 email-not-assigned`.
 - **Límites** (MongoDB, ventana fija; cada solicitud cuenta aunque se rechace): por correo y por IP, para intentos (10 y 30 por 15 min) y
   para envíos (5 y 20 por hora). Pedir códigos nuevos no reinicia los intentos. Además, `@Throttle` por ruta.
 
-### Código temporal del superadmin (provisional)
+### Código temporal del superadmin
 
-Mientras el envío real de correo no esté listo, el **dueño** del negocio puede generar un código para el jefe y entregárselo por otro medio:
+El **dueño** del negocio puede generar un código para el jefe y entregárselo por otro medio.
 `POST /businesses/:businessId/invitation/temporary-code` → `201 { code, bossEmail, expiresAt }` con `Cache-Control: no-store`.
 
 - Es un código de acceso normal del correo del jefe (propósito `manual`): 10 minutos, un solo uso, 5 intentos. **No se envía por correo**
@@ -457,20 +464,17 @@ decidir si algo es válido). `businesses` suma el índice `{ boss.email, status 
 
 ### Configurar y probar el correo
 
-1. Sin configurar nada: todo funciona, pero cada invitación queda `failed: not-configured` (se ve en la ficha).
-2. **Prueba local** con Mailpit, un servidor de correo de desarrollo que ya viene en `infra/docker-compose.yml` (`npm run db:up` lo
-   levanta junto con MongoDB). En el `.env` del backend: `MAIL_SMTP_HOST=127.0.0.1`, `MAIL_SMTP_PORT=1025`,
-   `MAIL_SMTP_REQUIRE_TLS=false` y `MAIL_FROM="Necto (local) <no-reply@necto.local>"`; reinicia el backend. Los mensajes se ven en
-   `http://127.0.0.1:8025`. Que Mailpit los acepte solo prueba que *nuestro* envío funciona, no que un correo llegue a un buzón real.
-3. **Envío real** (pendiente): hacen falta un proveedor SMTP con sus credenciales (`MAIL_SMTP_*`), un remitente `MAIL_FROM`
-   de un dominio verificado (SPF/DKIM) y un buzón de prueba donde confirmar la recepción. Hasta confirmar la recepción en
-   un buzón real, no debe afirmarse que el correo "llegó".
+1. Sin SMTP, la ficha del negocio muestra las invitaciones como `failed: not-configured`. El registro del superadmin y el acceso por correo necesitan recibir su código.
+2. **Prueba local.** `npm run db:up` inicia Mailpit junto con MongoDB. Define `MAIL_SMTP_HOST=127.0.0.1`,
+   `MAIL_SMTP_PORT=1025`, `MAIL_SMTP_SECURE=false`, `MAIL_SMTP_REQUIRE_TLS=false` y
+   `MAIL_FROM="Necto (local) <no-reply@necto.local>"` en el `.env` del backend y reinícialo. Consulta los mensajes en `http://127.0.0.1:8025`.
+3. **Envío a buzones reales.** Configura el proveedor SMTP con `MAIL_SMTP_*` y un remitente `MAIL_FROM` de un dominio verificado (SPF/DKIM).
+   Valida la recepción en un buzón de prueba. `accepted` indica que el proveedor aceptó el mensaje.
 
 ## Módulo business-setup
 Configuración inicial (base) de un negocio, hecha por **su administrador** (el jefe asignado que entra con OTP). Referencia visual:
-`referencias html/necto-negocios-configuracion.html`. Cubre los cuatro pasos de la base: módulos asignados, datos del negocio, horarios,
-tipo de negocio y la revisión. **No** incluye los ajustes propios de cada módulo (filas, operadores, profesionales, reglas...): siguen
-`pending`.
+`referencias html/necto-negocios-configuracion.html`. El directorio muestra los módulos asignados y su estado. Los cuatro pasos
+de la base guardan datos, horarios, tipo de negocio y revisión. Los ajustes propios se guardan en el módulo correspondiente.
 
 - **Autorización.** Todas las rutas cuelgan de `/business-setup/businesses/:businessId` y llevan `@AdministersBusiness()`
   (`business-access`): token de administrador, sesión de servidor vigente y, **en cada petición**, que esa persona sea hoy el jefe
@@ -478,7 +482,7 @@ tipo de negocio y la revisión. **No** incluye los ajustes propios de cada módu
   superadmin `403`; negocio ajeno, inexistente, pausado, id mal formado o jefe reemplazado, **el mismo `404`**. Un módulo no asignado
   responde `403` con `code: "module-not-enabled"`.
 - **Un solo negocio como fuente.** Nombre, razón social, NIT, teléfono, correo, dirección, sitio web, categoría, moneda, zona
-  horaria y módulos se **leen y escriben en el documento del negocio** (colección `businesses`) a través del contrato público
+  horaria y módulos se leen del documento del negocio (colección `businesses`). La configuración base guarda sus cambios de contacto y categoría mediante
   `AdministeredBusinessProfiles`; no hay copia. Lo que escribe el administrador lo ve el superadministrador en la ficha. La escritura
   comprueba en la misma operación que sigue siendo el jefe del negocio activo, y sube su `version` (si el dueño estaba editando una
   copia vieja, recibe `409` en vez de pisar el cambio). El administrador **no puede** cambiar módulos, jefe, estado, moneda ni zona
@@ -504,7 +508,10 @@ tipo de negocio y la revisión. **No** incluye los ajustes propios de cada módu
   "schedule": {
     "timezone": "America/Bogota",
     "base": { "days": { "mon": { "open": true, "ranges": [{ "start": "08:00", "end": "18:00" }] }, "tue": {}, "…": "los 7 días" }, "saved": false, "openNow": true },
-    "modules": { "reservas": { "inherit": true, "days": {}, "ownDays": null, "openNow": true } }
+    "modules": {
+      "reservas": { "inherit": true, "days": {}, "ownDays": null, "openNow": true },
+      "turnos": { "inherit": true, "days": {}, "ownDays": null, "openNow": true }
+    }
   },
   "progress": { "currentStep": null, "visitedSteps": [], "baseReady": false, "baseReadyAt": null }
 }
@@ -549,7 +556,7 @@ cambiarlo desde aquí nunca borra ni duplica lo ya configurado en Turnos (ver «
 perfil queda como estaba. Un perfil desconocido o enviado a un negocio sin Turnos responde `400` con `fields.turnosProfile`, y no cambia nada.
 
 **Logo.** `PUT /logo` es `multipart/form-data` con **un** campo de archivo llamado `logo` (nada más). PNG, JPG o WebP de **hasta 1 MB**
-(`1 048 576` bytes; más pesa `413`). El tipo se decide por los **bytes** del archivo (firma PNG/JPEG), no por la extensión ni por el
+(`1 048 576` bytes; un archivo mayor devuelve `413`). El tipo se decide por los **bytes** del archivo (firma PNG, JPEG o WebP), no por la extensión ni por el
 `Content-Type` que declare el navegador: SVG, GIF, texto o un archivo renombrado dan `400` (`code: "invalid-logo"`, `fields.logo`). Un tipo
 declarado que contradice el contenido también da `400`. `GET /logo` devuelve la imagen con su `Content-Type`, `X-Content-Type-Options: nosniff`
 y `Cache-Control: no-store`; **necesita el `Authorization`**, así que el front la descarga con `fetch` y la muestra con un `blob:` URL (una
@@ -594,7 +601,7 @@ uno lo dice el propio módulo en `modules[].settings.status`.
 | Horarios, pestañas Negocio / módulo, «Heredar» | `PUT /schedule`, `PUT /schedule/modules/:id` |
 | Tipo (`negocio-tipo`), «Otra» | `PUT /category` (`Otra` → `other` + `categoryOther`) |
 | «Perfil de atención de Turnos» (`no-turnos-profile`) | `turnos.profile` / `turnos.profiles` del estado; se guarda con `PUT /category { …, turnosProfile }` |
-| Tarjeta de Turnos: «Configurar» / «Revisar configuración» | `modules[].settings.status` (`pending` / `ready`); lleva a `/business/turnos/:id/profile` |
+| Tarjeta de Turnos, Pedidos o Agendamiento | `modules[].settings.status` (`pending` / `ready`) indica si puede entrar a la operación o debe abrir primero el asistente del módulo. |
 | Siguiente / Atrás entre pasos | `PUT /progress` |
 | «Guardar configuración base» | `POST /complete` |
 Las claves del HTML (`legal`, `tax`, `email`, `about`, categorías en español) se traducen a las del contrato en el cliente del módulo.
@@ -612,7 +619,7 @@ Colección propia: `turnos_configurations` (un documento por negocio, índices `
   base; el negocio de la URL, el rol, los módulos y las filas nunca se toman de lo que envía la página. Sin token `401`; token de
   superadmin `403`; negocio ajeno, inexistente, pausado o mal formado, o ser operador (que no jefe) en una ruta de administrador, **el mismo
   `404`**; Turnos no habilitado en el negocio, `403` con `code: "module-not-enabled"`.
-- **Un documento, una escritura.** Filas y operadores viven **dentro** del documento del negocio (MongoDB local no tiene transacciones):
+- **Un documento, una escritura.** Filas y operadores viven en el mismo documento de `turnos_configurations` para cada negocio:
   cualquier cambio que toque a la vez filas y operadores (eliminar una fila y reasignar a quien se quedaría sin ninguna) es **una sola
   escritura condicionada a la `version` leída**; si alguien escribió en medio, el cambio se recalcula sobre lo que escribió (hasta 5
   intentos) y, si no se logra, `409 concurrent-change`. Un negocio nunca muestra un operador sin fila.
@@ -746,8 +753,7 @@ Las claves del HTML (`average`, `queueIds`, `urgent`, `busy`, `full`, `prefixMod
 ## Operación de Turnos (módulo `turnos`)
 Emitir, buscar, llamar y atender turnos; el tablero del administrador (métricas, equipo, actividad, reporte CSV), la pantalla de sala, las encuestas
 de satisfacción y las actualizaciones en tiempo real. Sigue siendo el **mismo módulo** `turnos` (la configuración y la operación comparten filas, reglas y
-operadores), con tres colecciones nuevas: `turnos_tickets` (los turnos), `turnos_counters` (la numeración) y `turnos_surveys` (invitaciones y respuestas).
-No incluye Reservas, Agendamiento, Referidos, Inventario ni Pedidos.
+operadores). La operación usa `turnos_tickets` (los turnos), `turnos_counters` (la numeración) y `turnos_surveys` (invitaciones y respuestas).
 ### Quién puede qué (se valida en CADA petición y en cada conexión en vivo)
 | Rol | Rutas | Qué puede |
 |-----|-------|-----------|
@@ -793,8 +799,8 @@ Estados: `waiting` → `attending` → `completed`; `cancelled` (desde esperando
   (`fields["answers.<id>"]`, `code: "invalid-ticket"`). `201` con el turno nuevo; con el mismo `clientRequestId` (8 a 64 caracteres) devuelve `200` con `created: false` y **el mismo turno**: un doble clic no crea dos.
 - **Llamar.** `POST /operation/tickets/:id/call` y `POST /operation/queues/:id/call-next` (vista `my-turns`). En una fila **manual** se elige a quién llamar; en una **automática** solo el siguiente por orden de llegada (`409 not-next-in-line`).
   Un operador atiende **un turno a la vez**: llamar otro mientras tiene uno responde `409 operator-busy` (lo garantiza un índice único parcial en la base, no solo el código). Fila vacía: `409 queue-empty`.
-- **Completar** (`POST /operation/tickets/:id/complete`). En una fila **automática**, al completar se llama **al siguiente por orden de llegada**, con una sola escritura atómica; la respuesta lo trae en `next`.
-  Si la persona no llegó: `no-show`; también `cancel` con `{ reason? }`. No se llama al siguiente automáticamente al cancelar o marcar ausente: solo al completar.
+- **Completar** (`POST /operation/tickets/:id/complete`). Tras guardar el estado completado en una fila **automática**, una segunda escritura atómica intenta llamar
+  al siguiente por orden de llegada. `next` trae ese turno si se pudo llamar, o `null` si no hubo llamada. Cancelar con `{ reason? }` o marcar `no-show` solo cambia el estado del turno actual.
 - **Atómico e idempotente.** Cada cambio de estado es **una escritura condicionada al estado esperado**. Repetir lo que ya está hecho responde `200` con `applied: false` y no cambia nada ni llama a otro turno; que otro operador ya lo tomó, `409 ticket-already-taken`;
   un estado que no admite el cambio, `409 invalid-ticket-state`. Dos operadores llamando al mismo turno a la vez: solo uno lo logra. Seis «completar» simultáneos: uno se aplica.
 - **Pausar una fila** (`POST …/queues/:id/pause` y `…/resume`; administrador, o un operador con la vista `queues` en sus filas): no entran turnos nuevos, los existentes se conservan y se pueden atender. Es un interruptor operativo: **no** invalida «configuración preparada».
@@ -809,7 +815,7 @@ Todo se **cuenta de los turnos reales**; si no hay datos, `0` y `null` (nunca un
 | `GET /operation/activity` · `GET /insights/activity?limit=` | operador (`home`) · administrador | Lo último que pasó a los turnos, el más reciente primero (máx. 100). |
 | `GET /operation/queues` · `GET /insights/queues` | operador (`queues`) · administrador | Estado de cada fila. |
 | `GET /insights/tickets.csv` | administrador | Reporte con los mismos filtros (hoy si no se da rango). `text/csv; charset=utf-8` con BOM, `Content-Disposition: attachment`, `X-Report-Rows` y `X-Report-Truncated` (máx. 20 000 filas). Un texto que empieza por `=`, `+`, `-` o `@` lleva un apóstrofo delante para que la hoja de cálculo no lo ejecute como fórmula. Columnas: `code,queue,status,day,created_at,called_at,finished_at,wait_minutes,service_minutes,operator,customer_name,customer_phone,customer_email,note,cancel_reason,answers`. |
-| `GET` · `PUT /insights/room-screen` | administrador | Ajustes de la pantalla de sala `{ enabled, queueIds\|null, customerName: full\|first-name\|hidden, playSound, recentCalls 1..10, message }` y las últimas llamadas que mostraría (con el nombre ya recortado según el ajuste). Solo la configuración: la pantalla en sí es otra etapa. Quitar una fila de la selección o eliminarla la saca; una selección vacía vuelve a «todas». |
+| `GET` · `PUT /insights/room-screen` | administrador | Ajustes de la pantalla de sala `{ enabled, queueIds\|null, customerName: full\|first-name\|hidden, playSound, recentCalls 1..10, message }` y últimos llamados para la vista previa del administrador. `customerName` controla qué nombre se muestra. Quitar una fila de la selección o eliminarla la saca. Una selección vacía vuelve a «todas». |
 ### Encuestas de satisfacción
 - **Ajustes** (`GET`/`PUT /insights/surveys/config`, administrador): `{ enabled, channels: { email, whatsapp }, question, allowComment, thanksMessage?, validHours 1..720, queueIds|null }`. Empiezan **apagadas**.
 - **Invitación.** Al **completar** un turno de una fila con encuesta, se crea **una** invitación (una por turno, aunque se complete dos veces) con un enlace privado `…/turnos/survey/<token>` (el token son 256 bits al azar y en la base solo se guarda su hash). Se envía por el **correo que la plataforma ya tiene** (`MailTransport`).
@@ -850,7 +856,7 @@ En desarrollo el dev server de Vite redirige `/api/turnos` y `/api/dashboard` al
 | Turnos · Encuestas | `GET /operation/surveys/summary`, `GET /operation/surveys/responses` |
 | Tablero del administrador | `GET /insights/overview`, `/team`, `/activity`, `/queues`, `/tickets`, `/tickets.csv` |
 | Pantalla de sala (ajustes) / Encuestas (ajustes) | `GET`/`PUT /insights/room-screen`, `GET`/`PUT /insights/surveys/config` |
-| Página pública de la encuesta | `GET`/`POST /turnos/surveys/:token` (la ruta del enlace del correo es `/turnos/survey/<token>` en la app web) |
+| Encuesta pública | `GET`/`POST /turnos/surveys/:token`. El correo apunta a `/turnos/survey/<token>`. La aplicación web aún no registra la pantalla pública para ese enlace. |
 ### Errores de la operación
 `400` `invalid-ticket`, `invalid-filter`, `invalid-answer`, `invalid-room-screen`, `invalid-survey` (con `fields`) · `403` `view-not-allowed`, `operator-not-operable`, `administrator-required` ·
 `404` fila, turno o encuesta que no es tuyo o no existe · `409` `queue-paused`, `operator-busy`, `queue-empty`, `not-next-in-line`, `ticket-already-taken`, `invalid-ticket-state`, `queue-has-open-turns`, `survey-closed`, `numbering-busy`.
@@ -873,11 +879,11 @@ El **dashboard general** del administrador. No tiene datos propios: lee la confi
 ```
 - **`entry`**: `dashboard` cuando la base está preparada **y** todo módulo asignado que ya se puede configurar tiene su configuración preparada; `setup` mientras falte algo, y `setup.next` dice qué sigue: `{ step: "base" }` o `{ step: "module", moduleId }`.
 - **Solo lo asignado.** `modules` trae únicamente los módulos del negocio. Un módulo asignado que **todavía no tiene configuración** (Reservas, Referidos, Inventario) aparece con `configurable: false`, `operational: false` y `indicators: null`, y **no** impide entrar al dashboard.
-  Pedidos tiene configuración (cuenta para `entry`) pero aún no operación (`operational: false`, `indicators: null`).
-  Agendamiento tiene configuración y operación (`operational: true`) con indicadores dentro de su propio dashboard.
+  Pedidos cuenta para `entry` por su configuración. La API todavía no persiste pedidos operativos (`operational: false`, `indicators: null`).
+  Agendamiento tiene configuración y operación (`operational: true`). Sus indicadores se consultan en su propia API de operación.
 - **Indicadores reales.** `indicators.turnos` solo existe si Turnos está asignado y su configuración está preparada; se calculan de los turnos y respuestas del día del negocio y de los últimos 30 días (satisfacción). `null` donde no hay datos: nunca se inventa una métrica.
 ## Módulo pedidos
-La **configuración** de Pedidos de un negocio en 7 pasos: perfil operativo, modalidades de entrega, despacho y logística, pagos y políticas, tiempos y alertas (SLA), operadores por etapa y revisión final. **Todavía no** recibe ni gestiona pedidos operativos, tableros de preparación ni métricas de entrega.
+La API guarda la **configuración** de Pedidos en siete pasos: perfil operativo, modalidades de entrega, despacho y logística, pagos y políticas, tiempos y alertas (SLA), operadores por etapa y revisión final. La operación de Pedidos en la app web sigue como vista previa en memoria. La persistencia de pedidos, tableros de preparación y métricas de entrega queda pendiente.
 Colección propia: `pedidos_configurations` (un documento por negocio, índices `{ businessId }` único y `{ operators.email }`).
 
 - **Dos roles, dos controladores.** La configuración (`/pedidos/businesses/:businessId/…`) pertenece al **administrador** del negocio (`@RequiresBusinessModule('pedidos')`: jefe vigente de un negocio activo con Pedidos habilitado). La vista del operador (`/pedidos/businesses/:businessId/operator`) pertenece al **operador** (`@OperatesModule('pedidos')`). Cada petición valida sesión, negocio y rol contra la base; sin token `401`, token de superadmin `403`, negocio ajeno/inexistente/pausado o rol incorrecto `404`, módulo no habilitado `403` con `code: "module-not-enabled"`.
@@ -924,9 +930,13 @@ Colección propia: `pedidos_configurations` (un documento por negocio, índices 
     "outOfHoursMessage": "Hola, nuestro horario de atención ha finalizado. Te responderemos a primera hora."
   },
   "operators": [{ "id": "…", "name": "Camila Ruiz", "email": "camila@example.com", "phone": "+573001234567", "stages": ["confirmation", "preparation", "dispatch"], "createdAt": "…" }],
+  "candidateOperators": [{ "name": "Lucía Gómez", "email": "lucia@example.com", "phone": null, "sources": ["turnos"] }],
   "progress": { "currentStep": "profile", "visitedSteps": ["profile"], "ready": false, "readyAt": null, "touched": false }
 }
 ```
+
+`candidateOperators` reúne al administrador y los miembros informados por otros módulos mediante `MemberAccessRegistry`.
+Cada correo aparece una sola vez y `sources` indica de dónde viene. Una candidatura se convierte en asignación al guardar el operador.
 
 ### Rutas de la configuración (tras `/pedidos/businesses/:businessId`)
 | Método | Ruta | Qué hace |
@@ -975,7 +985,7 @@ El operador se identifica únicamente por el **correo de la sesión**; nunca se 
 
 ```
 src/
-├── main.ts                      Arranque: validación global de cuerpos y CORS
+├── main.ts                      Arranque: validación global, CORS y compresión HTTP
 ├── app.module.ts                Registra la plataforma y los módulos de negocio (una línea por módulo)
 ├── platform/                    Infraestructura transversal, sin reglas de negocio
 │   ├── config/                  Lee y valida el entorno (.env) al arrancar
@@ -983,7 +993,9 @@ src/
 │   ├── security/                Tokens, autenticación, autorización por rol y límite de peticiones
 │   ├── errors/                  Errores de dominio -> respuestas HTTP (y errores de campo)
 │   ├── events/                  Bus de eventos en memoria entre módulos
+│   ├── http/                    Cabeceras y utilidades HTTP compartidas
 │   ├── mail/                    Transporte de correo (SMTP con nodemailer, o "no configurado")
+│   ├── otp/                     Generación de códigos por correo y HMAC
 │   ├── time/                    Reloj inyectable (pruebas con tiempo fijo)
 │   ├── text/                    Normalización compartida (correos, textos opcionales)
 │   └── observability/           GET /health
@@ -1003,11 +1015,12 @@ src/
     │   ├── domain/              Perfil, orígenes permitidos, normalización del teléfono, errores y el puerto del repositorio
     │   └── infrastructure/      Esquemas de Mongo y repositorio de `onboarding_profiles` y `onboarding_intro_views`
     ├── businesses/              Negocios, jefe vigente y módulos habilitados (colección `businesses`)
-    ├── business-access/         Acceso de administradores por OTP, sesiones y permisos (`access_challenges`, `access_rate_limits`, `admin_sessions`)
+    ├── business-access/         Acceso de administradores y operadores por OTP (`access_challenges`, `access_rate_limits`, `admin_sessions`)
     ├── business-setup/          Configuración inicial del negocio por su administrador (`business_setups`)
     ├── business-dashboard/      Dashboard general del administrador: módulos asignados, su estado real y los indicadores de los que ya operan (sin datos propios)
     ├── turnos/                  Configuración y operación de Turnos: perfil, filas, reglas, operadores y permisos, turnos, tablero, encuestas y tiempo real (`turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys`)
-    └── pedidos/                 Configuración de Pedidos: perfil, modalidades, despacho, pagos, SLA y operadores (`pedidos_configurations`)
+    ├── pedidos/                 Configuración de Pedidos: perfil, modalidades, despacho, pagos, SLA y operadores (`pedidos_configurations`)
+    └── agendamiento/            Profesionales, reglas, operadores, citas, disponibilidad y analítica (`agendamiento_configurations`, `agendamiento_appointments`)
 ```
 
 Dentro de un módulo, las capas dependen en una sola dirección: `api` y `infrastructure` -> `application` y `domain`;
@@ -1021,11 +1034,12 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 | `auth` | Registro (con código por correo) y login del superadmin; emite la sesión | Colecciones `super_admins` y `pending_registrations` | `/auth/super/*` |
 | `onboarding` | Teléfono (único entre usuarios), dónde conoció Necto el usuario y si ya vio la intro | Colecciones `onboarding_profiles` y `onboarding_intro_views` | `/onboarding/profile/*` |
 | `businesses` | Negocios, jefe vigente, catálogo y habilitación de módulos | Colección `businesses` | `/businesses/*` |
-| `business-access` | Invitación por correo, acceso de administradores con OTP, sesiones y permisos por negocio/módulo | `access_challenges`, `access_rate_limits`, `admin_sessions` | `/business-access/*`, `/businesses/:id/invitation*` |
+| `business-access` | Invitación por correo, acceso de administradores y operadores con OTP, sesiones y permisos por negocio/módulo | `access_challenges`, `access_rate_limits`, `admin_sessions` | `/business-access/*`, `/businesses/:id/invitation*` |
 | `business-setup` | Configuración inicial del negocio por su administrador: datos, logo, horarios (propios o heredados), tipo y progreso | `business_setups` | `/business-setup/businesses/:businessId/*` |
 | `business-dashboard` | Dashboard general: módulos asignados, su estado y sus indicadores reales | (ninguno) | `/dashboard/businesses/:businessId` |
 | `turnos` | Configuración y operación de Turnos: perfil, filas con campos adicionales, reglas, operadores con vistas y estado; emitir/llamar/atender turnos, tablero, equipo, reporte CSV, pantalla de sala, encuestas y eventos en vivo | `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys` | `/turnos/businesses/:businessId/{operation,insights,…}`, `/turnos/surveys/:token` |
 | `pedidos` | Configuración de Pedidos: perfil operativo, modalidades, logística, pagos/políticas, SLA y operadores (con login compartido y estado en `business-setup`) | `pedidos_configurations` | `/pedidos/businesses/:businessId/*` |
+| `agendamiento` | Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*` |
 
 - **Puertas públicas.** `modules/<módulo>/public.ts` es lo único que otro código puede importar de un módulo. Hoy exporta
   el módulo de Nest (para que `app.module.ts` lo registre) y, si otro módulo lo necesita, contratos: `businesses` exporta
@@ -1033,9 +1047,8 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 - **Dependencias permitidas.** Un módulo puede depender de `platform/` y, a través de `public.ts`, de otros módulos. Hoy
   `auth` y `onboarding` solo dependen de `platform/`, y `business-access` depende de `businesses` (nunca al revés: `businesses`
   publica `BossAssigned` en el bus de eventos y `business-access` lo escucha). `platform/` no depende de ningún módulo.
-- **Datos.** Hay un único propietario por colección. Los dos módulos comparten la conexión y la base (`super_admin_auth`),
-  pero no leen ni escriben las colecciones del otro. El perfil de onboarding apunta al usuario por su id (el de la sesión),
-  sin consultar `super_admins`.
+- **Datos.** Los módulos comparten la conexión y la base (`super_admin_auth`). Cada colección tiene un único propietario y
+  los demás módulos acceden a sus datos mediante contratos públicos. El perfil de onboarding usa el id de usuario de la sesión.
 - **Sin comunicación por HTTP entre módulos**: si colaboran, es en memoria, con inyección de dependencias y contratos públicos.
 
 ## Seguridad: identidad, autorización y reglas de negocio
@@ -1055,7 +1068,7 @@ Son tres cosas distintas y viven en lugares distintos:
 
 ## Pruebas
 
-`npm run test:api` (runner nativo de Node con `tsx`; no hace falta MongoDB):
+`npm run test:api` ejecuta las pruebas con el runner nativo de Node y `tsx`. La suite base funciona sin MongoDB.
 
 - **Casos de uso** de `auth` y `onboarding` con repositorios en memoria y reloj fijo (registro, duplicados, login,
   teléfono normalizado y único entre usuarios, orden de los pasos, paso 2 opcional, texto de «Otro», intro vista, fecha de
@@ -1072,9 +1085,8 @@ Son tres cosas distintas y viven en lugares distintos:
 - **`business-setup`:** permisos (otro administrador, negocio inexistente, pausado o con jefe reemplazado, módulo no asignado, nada se escribe), aislamiento
   entre negocios (incluido un mismo jefe con dos), datos del negocio escritos en el **mismo** negocio del dueño, tipo «Otra», validación de horarios con la ruta de
   cada error, herencia y excepciones de módulos, persistencia al cerrar y volver a abrir sesión, logo (firma real, 1 MB, tipo declarado), progreso y «base preparada»
-  (se invalida con cualquier cambio, no con el paso), DTOs y los guards declarados en los controladores. Con `NECTO_TEST_MONGODB_URI` apuntando a la base de desarrollo,
-  `mongo-business-setup.repository.spec.ts` también prueba el repositorio contra MongoDB real (usa ids propios y los borra al terminar):
-  `NECTO_TEST_MONGODB_URI="$(grep ^MONGODB_URI= .env | cut -d= -f2-)" npm test`.
+  (se invalida con cualquier cambio, no con el paso), DTOs y los guards declarados en los controladores.
+  `mongo-business-setup.repository.spec.ts` también prueba el repositorio contra MongoDB real.
 - **Login compartido** (`business-access/application/access-grants.service.spec.ts`, `turnos/shared-login.spec.ts`, `pedidos/shared-login.spec.ts`): una identidad con varios roles
   (jefe de un negocio y operadora de otro, o ambos en el mismo, e incluso operadora simultánea de Turnos y Pedidos), el flujo OTP real de un operador (código por correo, un solo uso, bloqueo por intentos, el
   código de demostración `123456` no abre nada), el guard de operador (otro negocio, otro módulo, un jefe que no es operador) y cómo se cierra el acceso
@@ -1085,7 +1097,8 @@ Son tres cosas distintas y viven en lugares distintos:
   vista del operador (solo sus filas), contrato con la configuración base, DTOs, guards declarados en los controladores y la forma de las respuestas.
   `mongo-turnos-configuration.repository.spec.ts` prueba el repositorio contra MongoDB real con `NECTO_TEST_MONGODB_URI` (versión, dos escritores, borrar fila y
   reasignar en una escritura, búsqueda por correo de operador).
-- **`pedidos`:** inicialización única por perfil sugerido, validación de dominio por sección (modalidades, logística/transportadoras/flete, pagos/políticas, SLA/fuera de horario, operadores por etapa y unicidad de correo), cambio de perfil conservando operadores, progreso sin invalidar `ready`, concurrencia optimista, `complete` con `pedidos-incomplete`, vista acotada del operador, fuentes IoC (`PedidosOperatorAccessSource` y `PedidosSetupStatusSource`), DTOs con whitelist estricto y guards declarados en los controladores. 
+- **`pedidos`:** inicialización única por perfil sugerido, validación de dominio por sección (modalidades, logística/transportadoras/flete, pagos/políticas, SLA/fuera de horario, operadores por etapa y unicidad de correo), cambio de perfil conservando operadores, progreso sin invalidar `ready`, concurrencia optimista, `complete` con `pedidos-incomplete`, vista acotada del operador, fuentes IoC (`PedidosOperatorAccessSource` y `PedidosSetupStatusSource`), DTOs con whitelist estricto y guards declarados en los controladores.
+- **`agendamiento`:** configuración, borradores anteriores, permisos por vista y profesional, estados, concurrencia entre cambios de horario y reservas, y analítica. Con MongoDB real, `mongo-appointment.repository.spec.ts` comprueba el rechazo de reservas simultáneas solapadas y la liberación de la franja por inasistencia.
 - **Operación de Turnos** (`turnos/**/*.spec.ts`, `business-dashboard/*.spec.ts`): permisos de cada rol, vista y fila (operador pendiente, apagado, sin vistas o sin filas; otra fila, otro negocio, el administrador que no opera) y que **un cambio de permisos
   llega a la sesión abierta** (`operation-login.spec.ts`, `turnos-access.service.spec.ts`); creación y numeración (prefijos propios y heredados, reinicio diario a medianoche **en la zona del negocio**, códigos compartidos, `clientRequestId`, 40 creaciones simultáneas sin repetir códigos);
   campos adicionales por fila (obligatorios, tipos, opciones); flujo **manual y automático** (siguiente por orden de llegada al completar, un turno por operador, llamadas y completados repetidos o simultáneos); pausa; búsqueda, filtros y paginación; tablero, equipo, actividad, CSV
@@ -1093,15 +1106,12 @@ Son tres cosas distintas y viven en lugares distintos:
   revocación y cambio de permisos con la conexión abierta, aislamiento entre negocios); contrato de los controladores (guards y vista de cada ruta); dashboard general (`entry`, módulos sin configuración que no bloquean, indicadores solo reales).
   `mongo-ticket.repository.spec.ts` prueba contra MongoDB real (con `NECTO_TEST_MONGODB_URI`) lo que solo la base demuestra: 100 numeraciones simultáneas sin huecos ni repetidos, diez operadores llamando al mismo turno, diez tomando «el siguiente», un operador llamando dos turnos a la vez
   (índice único parcial), completar seis veces a la vez, una sola respuesta de encuesta entre varias, búsqueda sin interpretar patrones y lectura de configuraciones guardadas antes de las vistas.
-  Suite total del backend: **650 pruebas** con `npm run test:api` (más las de MongoDB real con `NECTO_TEST_MONGODB_URI`).
 - **Arquitectura** (`src/architecture.spec.ts`): lee los imports reales y comprueba que `platform/` no depende de los
   módulos, que los módulos solo se alcanzan por `public.ts`, que las capas respetan su sentido, que Mongoose solo está en
   `infrastructure`, que `@nestjs/jwt` solo está en `platform/security` y `nodemailer` solo en `platform/mail`, y que no hay ciclos entre archivos ni entre módulos.
   Incluye pruebas con violaciones inventadas para asegurar que las reglas de verdad detectan lo que dicen detectar.
 
-La persistencia real (índices únicos, idempotencia, carreras) se verifica contra MongoDB levantando el backend: no hay
-pruebas automáticas de integración con base de datos. Para el correo, la verificación local usa un servidor SMTP de pruebas
-(ver "Configurar y probar el correo"); no sustituye una prueba de recepción real.
+Para incluir las pruebas automáticas de persistencia, define `NECTO_TEST_MONGODB_URI` con una conexión a MongoDB de desarrollo o de pruebas antes de ejecutar `npm run test:api` desde la raíz. Las suites crean y eliminan sus propios datos. Para verificar el correo en local se usa Mailpit. Véase [Configurar y probar el correo](#configurar-y-probar-el-correo).
 
 ## Agregar un módulo
 
@@ -1109,8 +1119,8 @@ pruebas automáticas de integración con base de datos. Para el correo, la verif
    tengan una responsabilidad real (`api`, `application`, `domain`, `infrastructure`).
 2. Regístralo en `app.module.ts` importándolo desde `./modules/<modulo>/public`.
 3. Usa rutas con el prefijo del módulo (`/<modulo>/...`) y colecciones propias con `MongooseModule.forFeature`.
-4. Para proteger rutas, importa `SecurityModule` y usa `@SuperAdminOnly()` (o `AuthenticationGuard` si no exige un rol);
-   toma la identidad con `@CurrentUser()`.
+4. Para rutas de superadministrador, importa `SecurityModule`, aplica `@SuperAdminOnly()` y toma la identidad con `@CurrentUser()`.
+   Para administradores y operadores de negocio, importa `BusinessAccessModule` y aplica los guards del [contrato de permisos](#permisos).
 5. Si necesita algo de otro módulo, importa **solo su `public.ts`**. Si dos módulos necesitan lo mismo, va a `platform/`
    (solo si es transversal y sin reglas de negocio).
 6. Documenta su contrato en este README y corre `npm run test:api`: las reglas de arquitectura fallan si algo se rompe.
@@ -1128,30 +1138,36 @@ Las rutas de configuración bajo `/agendamiento/businesses/:businessId` requiere
 
 Las escrituras reciben `revision`, `currentStep`, `profile`, `professionals`, `rules` y `operators`. Los pasos válidos son `profile`, `professionals`, `rules`, `operators` y `review`. La primera lectura sugiere el perfil según la categoría y los bloques iniciales según el horario efectivo. Los borradores que quedaron en los pasos anteriores `business` o `schedule` se retoman en `profile`. Cada profesional tiene nombre, especialidad, duración de bloque y disponibilidad semanal con franjas locales `HH:mm`. Los operadores opcionales tienen correo único, profesionales asignados y permisos de navegación. La finalización exige al menos un profesional.
 
-`agendamiento_configurations` guarda un documento por negocio. Si se intenta escribir con una revisión anterior, el servicio responde `409 agendamiento-concurrent-change`. Después de publicar por primera vez, los guardados conservan el estado listo, aplican los cambios y requieren al menos un profesional. El servidor responde `409 agenda-open-appointments` si retirar un profesional o cambiar su horario deja una cita vigente sin una franja válida.
+- `profile` acepta `health`, `beauty`, `services`, `education` y `custom`. La disponibilidad sugerida sirve para iniciar el formulario de un profesional. La agenda usa el horario semanal guardado de cada persona.
+- `professionals[]` recibe `{ id, name, specialty, slotMinutes, availability }`. Cada elemento de `availability` tiene `{ day, ranges: [{ start, end }] }`, con días `mon` a `sun` y hasta seis franjas sin solapamientos por día. `slotMinutes` acepta 30, 45, 60 o 90 minutos.
+- `operators[]` recibe `{ id, name, email, professionalIds, permissions, active }`. Cada operador necesita al menos un profesional existente y una vista operativa. El permiso histórico `chats` se admite para conservar las asignaciones anteriores y queda fuera de las vistas que conceden acceso.
+- `rules` guarda `durationMinutes` (30, 45, 60 o 90), `modality` (`in_person` o `virtual`), `reminderHours` (2, 12, 24 o 48), `allowCancelByWhatsApp` y `allowRescheduleByWhatsApp`. La duración y la modalidad se usan como valores iniciales en la operación. Chats, recordatorios y acciones del cliente por WhatsApp quedan pendientes de integración.
 
-El registro de estado reporta `professionalCount` y `operatorCount` a la configuración general. Los permisos de operador requieren una vista operativa, con compatibilidad para las asignaciones anteriores de Chats. La configuración guarda las preferencias de WhatsApp para su integración.
+`agendamiento_configurations` guarda un documento por negocio. La revisión inicial es `0` y cada escritura de configuración devuelve la nueva revisión y el estado completo. Una revisión anterior devuelve `409 agendamiento-concurrent-change`. Después de publicar por primera vez, los guardados conservan `readyAt`, aplican los cambios y requieren al menos un profesional. Retirar un profesional o cambiar su horario devuelve `409 agenda-open-appointments` si una cita vigente pierde su franja. `ModuleSetupStatusRegistry` publica la preparación y los conteos `professionalCount` y `operatorCount` para la configuración general.
 
 ## Agendamiento · operación
 
 Las rutas tienen prefijo `/agendamiento/businesses/:businessId/operation/:role` y aceptan `admin` u `operator`. Cada petición requiere una configuración completada en un negocio activo con el módulo asignado. El operador debe estar activo, tener al menos un profesional asignado y disponer de alguna vista operativa. El acceso por código publica esas vistas mediante `MemberAccessRegistry`. Cada consulta y escritura de un operador se limita a sus profesionales. Equipo es exclusivo del administrador.
 
-| Método | Ruta relativa | Uso |
-| --- | --- | --- |
-| `GET` | `/` | Identidad del negocio, rol, vistas, profesionales, fecha y hora locales, y duración y modalidad sugeridas. |
-| `GET` | `/home` | Inicio del rol con indicadores y citas del día o próximas. |
-| `GET` | `/appointments` | Citas de la agenda o del calendario. Acepta `view=agenda\|calendar`, `from`, `to` y `professionalId` opcional. |
-| `GET` | `/analytics` | Totales, series por día y agregados por estado, profesional y recurrencia. Acepta `from`, `to` y `professionalId` opcional. |
-| `GET` | `/availability` | Horario semanal de los profesionales visibles y revisión de la configuración (`{ revision, professionals }`). |
-| `PATCH` | `/availability/:professionalId` | Guarda el bloque y el horario semanal con `{ revision, slotMinutes, availability }`. Devuelve `{ revision, professional }`. |
-| `GET` | `/team` | Equipo completo del administrador. |
-| `GET` | `/slots` | Franjas libres para `professionalId`, `date` y `durationMinutes`. Para reprogramar, `appointmentId` excluye esa cita del cálculo. |
-| `POST` | `/appointments` | Crea una cita pendiente con `requestId` UUID, profesional, cliente, servicio, fecha, hora, duración, modalidad y notas opcionales. |
-| `GET` | `/appointments/:id` | Detalle de una cita accesible. |
-| `PATCH` | `/appointments/:id/status`, `/appointments/:id/reschedule` | Actualiza el estado o la franja usando la revisión vigente. |
+| Método | Ruta relativa | Permiso del operador | Uso |
+| --- | --- | --- | --- |
+| `GET` | `/` | Acceso al módulo | Devuelve `{ name, email, businessName, timezone, now, views, professionals, defaults }`. `now` contiene la fecha y hora locales del negocio. `defaults` contiene `durationMinutes` y `modality`. |
+| `GET` | `/home` | `home` | Inicio con indicadores y citas de la jornada. El administrador recibe además próximas citas de los siguientes días y estadísticas y actividad del equipo de los últimos siete días. |
+| `GET` | `/appointments` | `agenda` o `calendar`, según `view` | Citas del intervalo `from` a `to`. Requiere `view=agenda` o `view=calendar` y admite `professionalId` opcional. |
+| `GET` | `/analytics` | `analytics` | Totales, serie por día, estados, modalidades, ocupación y recurrencia. Requiere `from` y `to` y admite `professionalId` opcional. |
+| `GET` | `/availability` | `availability` | Horario semanal de los profesionales visibles y revisión de la configuración (`{ revision, professionals }`). |
+| `PATCH` | `/availability/:professionalId` | `availability` | Guarda el bloque y el horario semanal con `{ revision, slotMinutes, availability }`. Devuelve `{ revision, professional }`. |
+| `GET` | `/team` | Exclusivo del administrador | Devuelve los operadores del negocio. |
+| `GET` | `/slots` | `create` | Devuelve la disponibilidad de las franjas como `{ time, available }` para `professionalId`, `date` y `durationMinutes`. Para reprogramar, `appointmentId` excluye la cita vigente de ese profesional del cálculo. |
+| `POST` | `/appointments` | `create` | Crea una cita `pending` con `requestId` y `professionalId` UUID v4, `clientName`, `clientPhone`, `service`, `date`, `time`, `durationMinutes`, `modality` y `notes` opcional. |
+| `GET` | `/appointments/:id` | Acceso a la cita | Devuelve `{ appointment, allowedStatuses, canReschedule }`. |
+| `PATCH` | `/appointments/:id/status` | Acceso a la cita | Aplica una transición válida con `{ revision, status }`. |
+| `PATCH` | `/appointments/:id/reschedule` | `create` y acceso a la cita | Cambia la franja de una cita abierta con `{ revision, date, time, durationMinutes }`. |
 
-Las consultas de rango aceptan hasta 63 fechas inclusivas en formato `YYYY-MM-DD`. Las horas `HH:mm` se interpretan en la zona del negocio. El inicio de la cita se alinea con el bloque del profesional y la duración debe caber en una franja de su horario. MongoDB usa un índice único parcial de minutos reservados en `agendamiento_appointments`. Un cruce devuelve `409 appointment-overlap` y una revisión incorrecta devuelve `409 stale-appointment`. Una cita pendiente puede confirmarse, cancelarse o marcarse ausente. Una confirmada puede completarse, cancelarse o marcarse ausente. Las citas pendientes o confirmadas se pueden reprogramar. Cancelar o marcar ausente libera la franja.
+Las consultas de rango aceptan hasta 63 fechas inclusivas en formato `YYYY-MM-DD`. Las horas `HH:mm` se interpretan en la zona del negocio. El inicio de la cita se alinea con el bloque del profesional y la duración debe caber en una franja de su horario. MongoDB usa un índice único parcial de minutos reservados en `agendamiento_appointments`. Un cruce devuelve `409 appointment-overlap` y una revisión incorrecta devuelve `409 stale-appointment`. Una cita `pending` puede pasar a `confirmed`, `cancelled` o `no_show`. Una cita `confirmed` puede pasar a `completed`, `cancelled` o `no_show`. Los estados `completed` y `no_show` se habilitan a partir de la hora de inicio. Las citas pendientes o confirmadas se pueden reprogramar. Cancelar o marcar ausente libera la franja.
 
 El operador con permiso de crear puede abrir el detalle de sus propias citas de profesionales asignados. Agenda y calendario dan acceso al detalle de todas las citas de sus profesionales. Inicio permite abrir el detalle de las citas de la jornada. Analítica cuenta los clientes y su recurrencia a partir de citas completadas.
 
 El administrador y los operadores con permiso de disponibilidad pueden editar el horario desde la operación. El módulo conserva su estado listo. Un cambio que dejaría una cita vigente fuera del horario devuelve `409 agenda-open-appointments`. Si cambió la revisión de la configuración, devuelve `409 agendamiento-concurrent-change`. El proceso de `necto-api` coordina los cambios de horario, permisos y citas por negocio. El índice único de MongoDB protege las franjas frente a cruces de reservas.
+
+En desarrollo, Vite quita el prefijo `/api/agendamiento` antes de reenviar al backend. La app llama a `/api/agendamiento/agendamiento/businesses/:businessId/...` con el token de `business-access`. En una compilación web, `VITE_AGENDAMIENTO_API_URL` permite configurar la URL base del cliente.

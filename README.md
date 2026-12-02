@@ -1,97 +1,65 @@
 # Framework Modular
 
-Base común donde se centralizan los módulos de todo el equipo, para trabajar
-sobre un mismo proyecto con flujo de Pull Requests.
+Base común de **NECTO**. Una aplicación web React y un backend NestJS con MongoDB reúnen los módulos del equipo.
 
-> ## Si eres una IA (o retomas el trabajo en una sesión nueva), empieza aquí
->
-> **Lee primero [`docs/ai-context.md`](docs/ai-context.md).** Es el documento más importante del
-> repo: estado actual, reglas del equipo, cómo levantar todo, herramientas y versiones, carpetas de
-> referencia y trampas conocidas. Cualquier IA que trabaje en este proyecto debe leerlo antes de
-> actuar y mantenerlo actualizado. (`AGENTS.md` y `.kiro/steering/ai-context.md` remiten a él.)
->
-> Después, según la tarea:
-> - El flujo de ramas (`integration` → `main` → `test` → `production`) está en
->   [`docs/flujo-de-ramas.md`](docs/flujo-de-ramas.md). Léelo antes de abrir tu primer PR.
-> - La organización del código (arquitectura modular "screaming") está en
->   [`docs/arquitectura.md`](docs/arquitectura.md).
+- [Arquitectura modular](docs/arquitectura.md)
+- [Flujo de ramas y Pull Requests](docs/flujo-de-ramas.md)
+- [Contexto para agentes y runbook](docs/ai-context.md). Lee este documento antes de trabajar en el repo.
 
 ## Estructura
 
-```
+```text
 .
-├── webiai.config.mjs            Configuración del proyecto (WebIAI)
-├── package.json                 Raíz del monorepo
-├── lerna.json
-├── tsconfig.json
-├── AGENTS.md                    Puntero para IAs: remite a docs/ai-context.md
-├── docs/
-│   ├── ai-context.md            CONTEXTO PARA IA: léelo primero
-│   ├── flujo-de-ramas.md
-│   └── arquitectura.md
-├── infra/                       MongoDB de desarrollo (Docker)
-└── packages/
-    ├── services/
-    │   └── necto-api/           El backend: monolito modular NestJS + MongoDB con los módulos auth, onboarding, businesses, business-access, business-setup y turnos (ver su README)
-    └── apps/
-        └── web/                 Bundle app.web
-            └── modules/
-                └── app/         Aplicación React + Vite + Tailwind
-                    └── src/
-                        ├── app/       App, shell, sidebar y registro de módulos
-                        ├── modules/   Módulos de negocio (super-admin-auth, onboarding, workspace, businesses, business-access, business-setup)
-                        ├── pages/     Páginas del scaffolding
-                        ├── elements/  Componentes UI compartidos
-                        ├── layouts/   Layouts base
-                        ├── shell/     Sidebar, header y menús
-                        ├── stores/    Estado (MobX)
-                        ├── hooks/
-                        ├── icons/
-                        └── utils/
+├── AGENTS.md                          Instrucciones para agentes
+├── docs/                              Arquitectura, ramas y contexto del proyecto
+├── infra/                             MongoDB y Mailpit de desarrollo
+├── packages/services/necto-api/       Backend NestJS
+│   └── src/{modules,platform}/        Capacidades y servicios transversales
+└── packages/apps/web/modules/app/     Aplicación React, Vite y Tailwind
+    └── src/{app,modules,elements}/    Registro de módulos, pantallas y componentes UI
 ```
-
-La base de la app sale del scaffolding de **WebIAI Elements**.
 
 ## Correr en local
 
-Requiere Node >= 22.
+Requiere **Node.js 22 o superior** y **Docker Compose**. Desde la raíz, instala las dependencias y prepara los archivos `.env` siguiendo el [runbook](docs/ai-context.md#8-levantar-y-verificar-todo-runbook).
 
 ```bash
-npm install --prefix packages/apps/web/modules/app
-npm run dev        # http://localhost:6020
+npm ci --prefix packages/services/necto-api
+npm ci --prefix packages/apps/web/modules/app
+npm run db:up
 ```
 
-Otros comandos desde la raíz:
+Cuando MongoDB esté listo, inicia `npm run dev:api` y `npm run dev` en terminales separadas.
+
+| Servicio | Dirección local |
+| --- | --- |
+| App web | `http://localhost:6020` |
+| API | `http://localhost:8080/health` |
+| Correo de prueba | `http://127.0.0.1:8025` (Mailpit) |
+
+El SuperAdmin se registra en `/super/register`, inicia sesión en `/super/login` y administra sus negocios en `/workspace` después del onboarding. Los administradores y operadores entran por `/business/access` con un código por correo y eligen su espacio según los accesos asignados.
+
+| Área | Documentación |
+| --- | --- |
+| Backend y contratos HTTP | [necto-api](packages/services/necto-api/README.md) |
+| Acceso y configuración del negocio | [Acceso compartido](packages/apps/web/modules/app/src/modules/business-access/README.md) · [Configuración base](packages/apps/web/modules/app/src/modules/business-setup/README.md) · [Dashboard general](packages/apps/web/modules/app/src/modules/business-dashboard/README.md) |
+| Módulos de negocio | [Turnos](packages/apps/web/modules/app/src/modules/turnos/README.md) · [Pedidos](packages/apps/web/modules/app/src/modules/orders-config/README.md) · [Agendamiento](packages/apps/web/modules/app/src/modules/agendamiento/README.md) |
+| Documentos del producto | [Centro de ayuda](packages/apps/web/modules/app/src/modules/help/README.md) · [Centro legal](packages/apps/web/modules/app/src/modules/legal/README.md) |
+
+## Verificaciones
 
 ```bash
-npm run typecheck  # tsc --noEmit
-npm run build      # tsc -b && vite build
-npm run db:up                # MongoDB en Docker
-npm run dev:api              # backend (necto-api) en http://localhost:8080
-npm run test:api             # pruebas del backend (incluye las reglas de arquitectura)
-npm run dev                  # app web en http://localhost:6020
+npm run typecheck
+npm run build
+npm run build:api
+npm run test:api
+npm test --prefix packages/apps/web/modules/app
 ```
 
-Con las tres cosas arriba, el acceso del superadmin está en
-`http://localhost:6020/super/login` (y `/super/register`); al iniciar sesión sigue la bienvenida (`/welcome`), los pasos de perfil y el workspace (`/workspace`). Detalles en
-[`src/modules/super-admin-auth/README.md`](packages/apps/web/modules/app/src/modules/super-admin-auth/README.md).
-
-El servicio y MongoDB necesitan archivos `.env`; los pasos están en
-[`packages/services/necto-api/README.md`](packages/services/necto-api/README.md).
+Las pruebas con MongoDB son opcionales y se habilitan con `NECTO_TEST_MONGODB_URI`. Usa una base dedicada a pruebas. Detén `npm run dev:api` antes de ejecutar `npm run build:api` porque Nest vuelve a generar `dist/`.
 
 ## Agregar un módulo
 
-1. Crea la página en `packages/apps/web/modules/app/src/pages/<modulo>/`.
-2. Regístrala como ruta en `src/app/App.tsx`.
-3. Agrega su entrada al menú en `src/app/AppSidebar.tsx`.
-4. Abre el PR hacia `integration`.
+Define sus rutas en `src/modules/<módulo>` y registra su definición en `src/app/modules.ts`. Si tiene API, agrega el módulo al mismo `necto-api` desde `src/app.module.ts` y configura su cliente y proxy de desarrollo. El [paso a paso](docs/arquitectura.md#cómo-agregar-un-módulo) también cubre los contratos públicos y la documentación.
 
-## Estado de la inicialización
-
-Los archivos de proyecto y el bundle `app.web` se crearon a mano siguiendo la
-estructura de WebIAI, porque el registro `npm.pkg.webiai.io` estaba devolviendo
-error 500 y `webiai install` no pudo completarse. Cuando el registro vuelva,
-hay que correr `webiai install` en la raíz para terminar de enlazar el CLI y
-las dependencias de WebIAI. El backend (`packages/services/necto-api`) es
-una app NestJS suelta, todavía sin bundle de WebIAI; tampoco existe el de
-infraestructura (`cloud.core`).
+Las ramas de trabajo salen de `integration`. Los cambios llegan a esa rama mediante Pull Request.

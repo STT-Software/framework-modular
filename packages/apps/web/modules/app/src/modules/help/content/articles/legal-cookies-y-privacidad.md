@@ -6,12 +6,12 @@ order: 2
 title: ¿Qué cookies usa Necto y cómo puedo modificarlas?
 excerpt: Solo guardamos cookies esenciales y preferencias opcionales, sin publicidad ni rastreo de terceros.
 readTime: 2 min
-updatedAt: 2026-09-14
+updatedAt: 2026-12-02
 keywords: [cookies, preferencias, esenciales, configurar, rastreo, publicidad, navegador, tema]
 related: [legal-documentos-y-datos, cuenta-registro]
 ---
 
-Necto aplica un enfoque minimalista: únicamente utilizamos almacenamiento necesario para operar tu sesión y, si lo autorizas, recordar tus preferencias de interfaz.
+El aviso te permite aceptar las preferencias de interfaz o continuar con las cookies esenciales.
 
 ## Categorías activas en Necto
 
@@ -25,4 +25,4 @@ Necto aplica un enfoque minimalista: únicamente utilizamos almacenamiento neces
 
 1. Abre la [Política de Cookies](/cookies).
 2. Haz clic en **Configurar cookies** en el encabezado para reabrir la barra de preferencias.
-3. Activa o desactiva **Preferencias** y guarda tu elección cuando quieras.
+3. Activa o desactiva **Preferencias** y pulsa **Aceptar** para guardar tu selección. También puedes pulsar **Solo esenciales**.

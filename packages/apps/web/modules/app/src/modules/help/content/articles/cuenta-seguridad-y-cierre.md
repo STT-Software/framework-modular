@@ -6,7 +6,7 @@ order: 2
 title: ¿Cómo protejo mi cuenta o solicito su cancelación?
 excerpt: Qué hacer ante accesos sospechosos y cómo pedir el cierre definitivo de tu cuenta.
 readTime: 2 min
-updatedAt: 2026-09-14
+updatedAt: 2026-12-02
 keywords: [seguridad, acceso, no autorizado, cerrar, cancelar, eliminar, cuenta, contrasena, sesion]
 related: [cuenta-registro, legal-documentos-y-datos]
 ---
@@ -15,9 +15,9 @@ Cada persona que trabaja con Necto debe ingresar con su propia credencial para m
 
 ## Si sospechas un acceso no autorizado
 
-1. Cierra la sesión activa y actualiza tu contraseña de inmediato.
-2. Revisa en la ficha de tus negocios si algún administrador fue modificado o requiere pausa temporal.
-3. Escríbenos a [soporte@necto.co](mailto:soporte@necto.co) o por WhatsApp indicando el correo de tu cuenta para desactivar accesos comprometidos.
+1. Pulsa **Cerrar sesión** en el dispositivo. Si ves **Continuar con mi sesión** en el acceso al negocio, puedes usar **Olvidar este dispositivo** para cerrar la sesión guardada ahí.
+2. Si eres superadministrador, revisa la pestaña **Equipo** de la ficha de tus negocios para confirmar quién figura como responsable.
+3. Solicita ayuda a [soporte@necto.co](mailto:soporte@necto.co) o desde el [Centro de ayuda](/ayuda). Indica el correo de tu cuenta y qué ocurrió, sin compartir contraseñas ni códigos.
 
 ## Cómo cancelar o cerrar tu cuenta
 

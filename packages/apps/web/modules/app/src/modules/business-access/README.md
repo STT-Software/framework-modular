@@ -1,16 +1,14 @@
 # Módulo business-access (frontend)
 
-El acceso de los **administradores de negocio** y de los **operadores** de un módulo (hoy, Turnos): la persona asignada entra con **su correo y un
-código de un solo uso** que recibe por correo, sin contraseña. Es **el mismo login para los dos roles**: la identidad es el correo, y el servidor
-devuelve todo lo que esa persona puede abrir (`accesses`: un negocio en un rol). El diseño sale de la referencia `necto-login-admin` (carpeta `referencias html/`,
-ignorada por git), **sin** sus controles de demostración (la barra "VISTA PREVIA", el código fijo `123456`, las sesiones ficticias y
-"Probar mi próximo acceso"). Todo lo que decide el acceso lo decide el servidor (`necto-api`, ver su README).
+El acceso de los **administradores de negocio** y de los **operadores** de Turnos, Pedidos y Agendamiento usa el correo de la persona y un código
+de un solo uso. El servidor devuelve los accesos autorizados (`accesses`), con una entrada por rol de administrador del negocio o por módulo de
+operador. El diseño toma como referencia `necto-login-admin`, en `referencias html/`. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-business-access)
 
 ## Ruta
 
 | Ruta | Pantalla |
 |------|----------|
-| `/business/access` | Acceso de administradores. Es la dirección del enlace del correo (`PUBLIC_APP_URL` en el backend); un `?business=` viejo se ignora. |
+| `/business/access` | Acceso de administradores y operadores. `PUBLIC_APP_URL` define la dirección pública del enlace del correo. |
 
 Es **pública**: no pasa por la puerta del superadmin. Enlaces cruzados: "¿Eres superadministrador? Inicia sesión o regístrate ↗" (bajo el formulario de correo) llevan a `/super/login` y `/super/register`.
 
@@ -21,21 +19,25 @@ El estado vive en un store (`stores/adminAccess.store.ts`); la dirección no cam
 1. **Correo** (`EmailStep`): el correo asignado al negocio, como jefe o como operador. Si el correo **no tiene ningún acceso**, la pantalla **no avanza** al
    código y dice: "Este correo todavía no está asignado a ningún negocio. Primero el superadministrador debe invitarte, o un administrador debe agregarte como operador."
    (el servidor responde `404 email-not-assigned`; esto revela si un correo está asignado, ver el README del servicio).
-2. **Código** (`CodeStep`): seis dígitos, vence en 10 minutos, 5 intentos por código y "Reenviar en 01:00". El servidor no dice *por qué*
-   falla un código (errado, vencido, usado y bloqueado dan la misma respuesta), así que la página lleva su propia cuenta de los 5 intentos
+2. **Código** (`CodeStep`): seis dígitos. Por defecto vence en 10 minutos, admite 5 intentos y se puede reenviar pasado un minuto. El servidor agrupa los fallos de código erróneo, vencido, usado y bloqueado en una respuesta, así que la página lleva su propia cuenta de intentos
    y su propio reloj del código que pidió; el servidor sigue siendo quien decide. Incluye **"Recordar este dispositivo"**, desactivado
    por defecto (hasta 30 días).
 3. **Regreso** (`ReturnStep`): si este navegador ya tiene una sesión vigente, ofrece continuar **sin otro código**
    ("Continuar con mi sesión"). "Usar otra cuenta" y "Olvidar este dispositivo" terminan esa sesión en el servidor.
-4. **Negocios** (`BusinessPicker`): solo si tiene más de un acceso; cada opción es un **negocio y un rol** («Casa Oliva · Administrador», «Clínica Norte · Operador»; un
-   mismo correo puede ser jefe de un negocio y operador de otro, o ambos en el mismo). Muestra únicamente lo que el servidor autorizó.
-5. **Listo** (`ReadyStep`): el acceso elegido, su categoría y sus módulos. Un **administrador** ve los módulos habilitados del negocio y sigue a
-   `/business/setup/:id` («Preparar mi negocio»); un **operador** ve solo Turnos y sigue a `/business/turnos/:id/operator` («Ver mis filas»). Aún **no** opera los módulos.
+4. **Negocios** (`BusinessPicker`) agrupa por negocio los accesos de administrador y de operador por módulo. En el primer ingreso, un acceso único
+   pasa directo a la transición. Al regresar desde un módulo con la sesión activa, el selector consulta de nuevo los accesos autorizados.
+5. **Listo** (`ReadyStep`) muestra la transición de entrada y redirige automáticamente al destino del acceso elegido.
+
+| Acceso | Destino |
+|--------|---------|
+| Administrador | `/business/app/:businessId`, que envía a `/business/setup/:businessId` si hay configuración pendiente. |
+| Operador de Turnos | `/business/app/:businessId/turnos/:section`, según la primera vista autorizada por el servidor. |
+| Operador de Pedidos | `/business/app/:businessId/pedidos/dashboard`. |
+| Operador de Agendamiento | `/business/operator/:businessId/agendamiento/:section`, según la primera vista autorizada por el servidor. |
 
 ## Sesión y seguridad
 
-- La sesión es una **cookie `HttpOnly`** que pone el servidor: el código de la página no puede leerla (`document.cookie` sale vacío) y
-  el navegador no guarda nada en `localStorage`/`sessionStorage`. El `accessToken` (10 minutos) vive **solo en memoria**.
+- El servidor establece una **cookie de sesión `HttpOnly`**, inaccesible para JavaScript. El `accessToken` vive en memoria y dura 10 minutos por defecto.
 - Al recargar la página, el store pregunta al servidor (`GET /session`) si la cookie sigue valiendo: si sí, "Regreso"; si no, "Correo".
 - Si el token vence mientras la persona está en la pantalla, la siguiente llamada lo renueva una vez desde la cookie; si la sesión terminó,
   vuelve al correo con un aviso ("Tu sesión terminó…").
@@ -68,8 +70,7 @@ business-access/
 
 ## Dependencias
 
-- **Otro módulo**, solo por su puerta pública: `businesses` (`categoryLabel` y `moduleInfo`, para mostrar la categoría y los nombres de los
-  módulos). `businesses` no importa a `business-access`: no hay ciclo.
+- `businesses` aporta `categoryLabel` al selector y `legal` aporta `LegalCenterLink` al pie.
 - **Elements:** `Input` y `Label` (el correo). El campo del código, el selector de negocios y las casillas son propios, como en la referencia.
-- **Quien usa su sesión:** `business-setup` y `turnos` importan de aquí, por `index.ts`, `adminAccessStore` (token en memoria, `ensureSession`, `withToken`), `AccessError` y los tipos (`AccessGrant`, `AccessRole`). Este módulo no los importa.
+- `business-setup`, `business-dashboard`, `turnos`, `orders-config` y `agendamiento` usan la sesión y los errores tipados a través de `index.ts` o `public.ts`.
 - **Base común:** `brand/NectoLogo`, `brand/InteractiveDotGrid`, `brand/DecorativeCircles`, `ThemeIconButton`, `PageMeta`. **Fuente:** DM Sans, cargada una sola vez en `src/app/index.tsx`.

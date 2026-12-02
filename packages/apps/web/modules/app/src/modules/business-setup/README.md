@@ -10,9 +10,9 @@ ejemplo. Todo lo que decide el acceso, qué módulos tiene el negocio y qué hor
 | `/business/setup/:businessId` | Los módulos que el superadministrador habilitó para ese negocio y si la base está preparada. |
 | `/business/setup/:businessId/:step` | `data`, `schedule`, `category` o `review`. |
 Son rutas **sin** la puerta del superadmin: la sesión es la del administrador (`business-access`). Sin sesión vigente, la página lleva a `/business/access`.
-Desde la pantalla «Ya estás en tu negocio» de `business-access` hay un botón «Preparar mi negocio» que llega aquí.
+El acceso de administrador entra por el dashboard. Si queda pendiente la base o algún módulo configurable, el dashboard redirige al directorio del negocio.
 ## Los pasos
-1. **Datos del negocio**: nombre, teléfono, correo, dirección, razón social, NIT, sitio web, descripción y logo (PNG, JPG o WebP de hasta 10 MB; se reduce a 256×256 en el navegador y el archivo subido no pasa de 1 MB, el límite del servicio). Se cargan los datos que
+1. **Datos del negocio**: nombre, teléfono, correo, dirección, razón social, NIT, sitio web, descripción y logo. Se aceptan imágenes PNG, JPG o WebP de hasta 10 MB. El navegador reduce el lado mayor a 256 píxeles como máximo y el servicio recibe un archivo de hasta 1 MB. Se cargan los datos que
    registró el superadmin (el mismo documento del negocio, no una copia). Moneda y zona horaria se muestran, pero no se editan.
 2. **Horarios**: pestaña «Negocio» y una por módulo asignado. Un módulo puede **usar el horario del negocio** (hereda: lo que cambie el negocio se ve en él) o tener
    el suyo (excepción que se conserva aunque el negocio cambie). Varias franjas por día; apertura y cierre obligatorios, cierre posterior y sin solapes.
@@ -20,7 +20,7 @@ Desde la pantalla «Ya estás en tu negocio» de `business-access` hay un botón
    **perfil de atención** (lo que sugiere sus primeras filas): el dato **pertenece a Turnos** (lo guarda el servidor allí y es el mismo que edita el primer paso de Turnos), así que
    cambiarlo desde aquí nunca borra ni duplica lo ya configurado en Turnos. Solo se envía si la persona lo cambió.
 4. **Revisión**: resume la base y guarda con «Guardar configuración base». Tras confirmar el guardado, «Ver mis módulos» vuelve al directorio para elegir cuál configurar.
-- El directorio muestra todos los módulos asignados y permite abrir la operación de Turnos o Pedidos cuando su configuración ya está guardada, aunque queden otros pendientes.
+- El directorio muestra los módulos asignados. Desde sus tarjetas se puede configurar Turnos, Pedidos y Agendamiento o abrir su operación cuando cada módulo esté listo, aunque queden otros pendientes.
 ## Cómo guarda y recupera
 - **Cada paso se guarda en el servidor al avanzar** (y al volver atrás si tiene cambios válidos). Cerrar sesión no pierde nada: al volver, `GET` devuelve todo y
   la página abre en el paso donde quedó (`Continuar configuración`). Recargar también recupera la sesión por la cookie (`business-access`).
@@ -31,14 +31,14 @@ Desde la pantalla «Ya estás en tu negocio» de `business-access` hay un botón
 ## Dependencias entre módulos (anotadas como pide `arquitectura.md`)
 - `business-access` (por su `index.ts`): la sesión del administrador (`adminAccessStore.ensureSession`, `withToken`), `AccessError` y los tipos.
 - `businesses` (por su `index.ts`): el catálogo de módulos (`moduleInfo`), `categoryLabel` y los tipos `ModuleId` y `CategoryId`.
-- `business-access` enlaza aquí con un botón, sin importar este módulo.
-- La tarjeta de **Turnos** de la pantalla de módulos refleja `settings.status` (`Configuración preparada` / `Configurar`) y lleva a `/business/turnos/:id/profile`; su configuración vive en el módulo `turnos`, que no se importa desde aquí (solo se navega a su ruta).
+- `business-dashboard` proporciona `useDashboardReady` para habilitar el atajo al dashboard cuando el servidor confirma la preparación del espacio.
+- `agendamiento/public.ts` proporciona las rutas de configuración y operación usadas por `moduleNavigation.ts`. El mismo archivo resuelve las rutas de Turnos y Pedidos según `settings.status`.
+- `workspace` aporta el menú y el widget de soporte.
 ## Notas
 - El logo necesita el `Authorization`, así que se descarga con `fetch` y se muestra con un `blob:` URL (se libera al salir o cambiar de imagen).
 - Las horas son **del negocio** (su zona horaria): el navegador no las convierte.
 - La referencia navega con `#hash`; aquí cada paso tiene su ruta, así que «atrás» del navegador y recargar funcionan.
 - El cliente llama a `/api/business-setup` (proxy de Vite que quita el prefijo; `VITE_BUSINESS_SETUP_API_URL` en otros entornos).
-- No hay pruebas automáticas del frontend (como el resto de módulos); se verificó a mano en el navegador contra el backend real.
 ## Estructura
 ```
 business-setup/

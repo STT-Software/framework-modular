@@ -4,22 +4,24 @@ category: modulo-pedidos
 group: Configuración inicial
 order: 1
 title: ¿Qué pasos incluye la configuración del módulo de Pedidos?
-excerpt: Perfil operativo, modalidades de entrega, logística, pagos, políticas, SLA y operadores.
+excerpt: Completa los siete pasos del asistente, desde el perfil del negocio hasta la revisión.
 readTime: 3 min
-updatedAt: 2026-09-14
+updatedAt: 2026-12-02
 keywords: [pedidos, configurar, perfil, modalidades, logistica, pagos, politicas, sla, catalogo, ajustes]
 related: [pedidos-operadores-y-atajos, negocios-crear-y-editar]
 ---
 
-Antes de operar tus ventas en **Pedidos**, el asistente de configuración te guía para dejar definidas las reglas reales de tu negocio.
+Si eres administrador de un negocio con Pedidos habilitado, entra a **Mis módulos** y pulsa **Configurar** en la tarjeta de Pedidos.
 
 ## Secciones que debes completar
 
-1. **Perfil operativo:** define el tipo de operación comercial y el punto de partida de tu flujo.
-2. **Modalidades de atención:** activa si atiendes domicilio, retiro en tienda o consumo en el punto.
-3. **Logística y cobertura:** establece horarios de despacho, zonas de entrega y costos asociados.
-4. **Pagos y políticas:** selecciona los medios de pago aceptados y tus reglas de confirmación o cancelación.
-5. **Tiempos objetivo (SLA):** fija los minutos esperados de preparación para detectar demoras a tiempo.
+1. **Perfil del negocio**. Elige un rubro para partir de sus reglas y modalidades sugeridas.
+2. **Modalidades de entrega**. Habilita domicilio, retiro o consumo en el punto.
+3. **Confirmación de pedidos**. Elige cómo se confirma cada pedido antes de prepararlo.
+4. **Envíos y tiempos**. Define tarifas y tiempos objetivo de preparación, confirmación o despacho según las modalidades activas, además del comportamiento fuera de horario.
+5. **Pagos y políticas**. Selecciona medios de pago, validaciones previas a la preparación y límites de cancelación.
+6. **Operadores**. Agrega personal si quieres delegar una o más etapas.
+7. **Revisión**. Verifica el resumen y pulsa **Guardar configuración de Pedidos**.
 
 > [!TIP]
-> Puedes volver en cualquier momento a estas pantallas desde el acceso **Ajustes** en la parte inferior de la barra lateral de Pedidos.
+> Cuando estés en el espacio operativo de Pedidos como administrador, puedes volver al asistente desde **Ajustes** al pie de la barra lateral.

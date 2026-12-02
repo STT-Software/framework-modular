@@ -9,7 +9,7 @@ ramas.
 | Rama | Para qué sirve | ¿Se trabaja directo? |
 |------|----------------|----------------------|
 | `integration` | Rama de trabajo del equipo. Todos los PRs llegan aquí. De ella se crean las ramas nuevas. | No se commitea directo: se entra por PR. |
-| `main` | Rama estable. No se toca a mano. Siempre queda a la misma altura que `integration`. | No. |
+| `main` | Rama estable. El workflow la avanza al commit de `integration` que se está promoviendo. | No. |
 | `test` | Ambiente de pruebas. Recibe lo que hay en `main`. | No. |
 | `production` | Lo que está en producción. Solo recibe lo que se aprobó en `test`. | No. |
 
@@ -25,8 +25,7 @@ flowchart LR
 
 1. Creas tu rama de trabajo a partir de `integration`.
 2. Trabajas ahí y abres un **Pull Request hacia `integration`**.
-3. Cuando el PR se mezcla en `integration`, ese cambio se envía a **`main`**.
-   `integration` y `main` quedan siempre a la misma altura.
+3. Cuando el PR se mezcla en `integration`, el workflow promueve ese commit a **`main`**.
 4. Después de actualizarse `main`, se envía a **`test`**.
 5. Si en `test` se aprueba todo, se envía a **`production`**.
 
@@ -36,19 +35,20 @@ El código solo avanza en un sentido. Nada se mezcla a mano en `main`, `test` ni
 ## Trabajar día a día
 
 ```bash
-# 1. Actualiza integration
-git checkout integration
-git pull
+# 1. Trae la referencia actual de integration
+git fetch origin integration
 
-# 2. Crea tu rama de trabajo
-git checkout -b feat/nombre-corto
+# 2. Crea tu rama desde esa referencia
+git switch --create feature/nombre-corto --no-track origin/integration
 
 # 3. Trabaja, haz commits y súbela
-git push -u origin feat/nombre-corto
+git push -u origin feature/nombre-corto
 
 # 4. Abre el PR hacia integration
-gh pr create --base integration
+gh pr create --base integration --head feature/nombre-corto
 ```
+
+GitHub permite squash merge para los PR y elimina la rama de trabajo remota tras la mezcla.
 
 ## Nomenclatura de ramas
 
@@ -105,9 +105,9 @@ parte (`docs/`, `refactor/`, `chore/`, `release/`) no necesitan las tres.
 
 ## Promociones entre ramas (GitHub Actions)
 
-Las promociones avanzan la rama destino al **mismo commit** con fast-forward, sin
-crear commits nuevos ni usar force. Por eso `integration`, `main` y `test` quedan
-siempre a la misma altura.
+Las promociones avanzan la rama destino al **mismo commit** con fast-forward. Cuando
+termina la promoción automática, `main` y `test` apuntan al commit de `integration`
+que inició el workflow. Revisa el resultado en Actions si las ramas quedaron a distinta altura.
 
 | Paso | Cómo se ejecuta | Workflow |
 |------|-----------------|----------|

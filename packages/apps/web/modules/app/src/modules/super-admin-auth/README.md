@@ -1,7 +1,7 @@
 # Módulo super-admin-auth (frontend)
 
 Pantallas de **login** y **registro** del SuperAdmin. Consume el módulo `auth` del backend
-[`necto-api`](../../../../../../services/necto-api/README.md).
+[`necto-api`](../../../../../../../services/necto-api/README.md).
 
 El diseño sale de la referencia visual `necto-superlogin` (dos columnas, panel de
 marca con matriz de puntos blancos iluminables al pasar el cursor, brillo y aros decorativos, tema claro/oscuro; y cinco ilustraciones estáticas rotativas en el registro). Esa referencia
@@ -64,10 +64,7 @@ Desde `@/modules/super-admin-auth`:
 
 ## Quién lo usa
 
-`src/app/RequireSuperAdmin.tsx` importa `superAdminSessionStore` (dependencia declarada,
-por la puerta pública). Envuelve el shell de la app: sin sesión, `/` y cualquier URL
-desconocida llevan a `/super/login`. Con sesión se ve la app. Por ahora es la única
-forma de entrar.
+`src/app/RequireSuperAdmin.tsx` usa `superAdminSessionStore` para proteger el onboarding y el workspace. La navegación desde `/` o una ruta desconocida dirige al login de superadministración cuando falta esa sesión. El acceso de negocios usa su propia sesión. [Acceso de administradores y operadores](../business-access/README.md)
 
 ## Dependencias
 
@@ -77,7 +74,7 @@ forma de entrar.
   componentes de `src/elements/` no se modificaron.
 - **Base común:** `uiStore` (tema), `brand/InteractiveDotGrid`, `brand/DecorativeCircles`, `brand/NectoLogo`, `PageMeta`, `cn`, colores `necto-*` de `css/theme.css`.
 - **Fuente:** DM Sans (`@fontsource/dm-sans`, subset latin), cargada una sola vez en `src/app/index.tsx`.
-- No importa de ningún otro módulo.
+- `legal` proporciona `LegalSwitch` y `TermsAcceptanceModal` para el registro.
 
 ## Configuración
 
@@ -90,9 +87,7 @@ forma de entrar.
 
 - **Confirmar contraseña:** solo se valida en el navegador (debe coincidir); no se envía al servicio.
 - **Documento de identidad:** un selector con el tipo (por defecto cédula de ciudadanía) y el campo del número. Los dos se envían al servicio.
-- **Términos y condiciones.** La casilla es obligatoria y se envía como `acceptTerms`. El enlace
-  abre `/terminos` en otra pestaña para conservar el formulario. El pie enlaza al mismo centro
-  legal, donde también se consultan Privacidad y Cookies y se descarga el PDF de los tres documentos.
+- **Términos y condiciones.** El interruptor y el texto abren el diálogo de lectura. Aceptar allí marca el interruptor y el formulario envía `acceptTerms`. El pie da acceso a las políticas y al PDF conjunto. [Centro legal](../legal/README.md)
 
 ## Comportamiento a tener en cuenta
 

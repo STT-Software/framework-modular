@@ -6,12 +6,16 @@ El diseño sale de la referencia `necto-dashboard-admin` (carpeta `referencias h
 | Ruta | Pantalla |
 |------|----------|
 | `/business/app/:businessId` | Resumen del negocio con los módulos configurados y los indicadores de Turnos cuando está listo. |
-| `/business/app/:businessId/modules` | «Mis módulos». |
-Tras iniciar sesión o guardar Turnos o Pedidos, el administrador entra al dashboard si la base y todos sus módulos configurables están listos. Si el servidor devuelve `entry: "setup"`, vuelve al directorio de módulos (`/business/setup/:id`) para elegir qué configurar. Los módulos asignados sin configuración disponible se consultan en ese directorio.
+| `/business/app/:businessId/modules` | Vista «Mis módulos» del dashboard para abrir los módulos listos. |
+
+Tras iniciar sesión o guardar Turnos, Pedidos o Agendamiento, el administrador entra al dashboard si la base y los módulos configurables están listos. Si el servidor devuelve `entry: "setup"`, vuelve al directorio `/business/setup/:businessId` para elegir qué configurar. El directorio ofrece acceso a cada módulo que ya está listo, incluso mientras queden otros pendientes. Los indicadores del resumen general provienen de Turnos cuando está listo.
+
 ## Dependencias entre módulos
 - `business-access` (por su `index.ts`): sesión, `AccessError`.
 - `businesses` (por su `index.ts`): `categoryLabel`.
-- `turnos` y `orders-config` reutilizan desde aquí el marco del espacio de trabajo del módulo.
+- `agendamiento/public.ts` exporta las rutas para abrir y configurar Agendamiento desde el dashboard.
+- `workspace` aporta el menú y el widget de soporte.
+- Turnos, Pedidos y Agendamiento reutilizan `BusinessAppShell` en operación. [Turnos](../turnos/README.md) · [Pedidos](../orders-config/README.md) · [Agendamiento](../agendamiento/README.md)
 ## Notas
-- Estilos de la referencia con prefijo `nd-` (`styles/business-app.css`), con modo oscuro y `prefers-reduced-motion`. El cliente llama a `/api/dashboard` (proxy de Vite).
-- Sin pruebas automáticas del frontend; se verificó a mano en el navegador contra el backend real.
+- Los estilos `nd-` viven en `styles/business-app.css` y admiten modo oscuro y `prefers-reduced-motion`.
+- La web usa `/api/dashboard` para el resumen y `/api/turnos` para la actividad de Turnos. En otros entornos se pueden definir `VITE_DASHBOARD_API_URL` y `VITE_TURNOS_API_URL`. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-business-dashboard)

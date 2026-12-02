@@ -1,8 +1,13 @@
 # Centro legal
 
 Las rutas públicas `/terminos`, `/privacidad` y `/cookies` muestran las tres políticas. La ruta
-`/legal` lleva a Términos. El registro enlaza directamente a Términos y los pies de acceso,
-workspace y negocio enlazan al centro legal.
+`/legal` lleva a Términos. El registro muestra los términos en un diálogo de aceptación. Los pies de acceso, workspace y negocio enlazan al centro legal.
+
+## Preferencias de cookies
+
+El aviso global permite aceptar todas las categorías o conservar solo las esenciales. El botón «Configurar cookies» de `/cookies` abre el gestor de preferencias. El store registra la versión de la política y la decisión en una cookie con vigencia de 180 días y en `localStorage` como respaldo.
+
+`COOKIE_CONSENT_ALWAYS_SHOW_ON_LOAD` está activado para pruebas. En ese modo, el aviso reaparece al cargar la página aunque ya exista una decisión guardada. [Implementación](stores/cookieConsent.store.ts) · [Pruebas](stores/cookieConsent.store.test.ts)
 
 ## Actualizar la copia descargable
 

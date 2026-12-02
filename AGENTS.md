@@ -8,8 +8,8 @@ Reglas críticas (el detalle está en ese documento):
 
 - Habla con la persona en **español**. El **código va en inglés**; la interfaz y la documentación, en español.
 - **No hagas commit, push ni abras PR si no te lo piden.** Los PRs van a `integration`, nunca a `main`, `test` ni `production`.
-- No crees ramas por tu cuenta. Las ramas son **end to end**: backend, frontend y documentación juntos.
-- Monolito modular "screaming": **un solo backend** (`necto-api`: un proceso, un puerto, una base de datos), organizado por capacidad de negocio en `modules/<modulo>/` con infraestructura transversal en `platform/`, + un módulo de frontend por cada módulo. Un módulo solo importa a otro por su `public.ts`, sin ciclos (lo comprueba `npm run test:api`).
+- No crees ramas por tu cuenta. Los cambios funcionales se trabajan **end to end** con backend, frontend y documentación en la misma rama. Las ramas `docs/` son para documentación.
+- Monolito modular "screaming": **un solo backend** (`necto-api`) con capacidades de negocio en `modules/<modulo>/` e infraestructura en `platform/`. Los imports entre módulos backend usan su `public.ts` y se comprueban con `npm run test:api`. En la web, usa las puertas públicas `index.ts` o `public.ts` en `src/modules/`.
 - La UI se construye con **Elements** y no se modifican sus archivos (`src/elements/`).
 - **Verifica antes de afirmar** (navegador y servicios reales) y limpia tus datos de prueba.
 - Si cambias el estado del proyecto, **actualiza `docs/ai-context.md`** en el mismo PR.

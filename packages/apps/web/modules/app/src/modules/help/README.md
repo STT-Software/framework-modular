@@ -1,6 +1,12 @@
 # Módulo de Centro de Ayuda (`/ayuda`)
 
-El Centro de Ayuda de Necto gestiona sus artículos como archivos **Markdown (`.md`) reales** con frontmatter YAML, cargados de forma estática por Vite (`import.meta.glob`) y renderizados mediante un parser y renderer AST propios, sin dependencias externas ni `dangerouslySetInnerHTML`.
+El Centro de Ayuda de Necto carga los artículos Markdown mediante `import.meta.glob` en Vite. El parser procesa campos de frontmatter simples y listas, y el renderer convierte los bloques en JSX.
+
+## Rutas
+
+- `/ayuda` reúne la búsqueda, las guías y los canales de soporte. `/soporte` redirige aquí.
+- `/ayuda/preguntas` y `/ayuda/preguntas/:categorySlug` muestran el directorio de artículos. `?q=...` conserva la búsqueda y `#article-id` abre un artículo específico.
+- La valoración «¿Te sirvió este artículo?» se mantiene en memoria durante la visita.
 
 ## Estructura
 

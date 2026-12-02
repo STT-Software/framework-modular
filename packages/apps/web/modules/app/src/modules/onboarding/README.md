@@ -12,8 +12,7 @@ El inicio de sesión lleva a `/welcome` (`OnboardingPage`), que decide:
   equipo no la repite. Este navegador además lo recuerda (`introSeen.ts`, `localStorage` `necto:intro-seen:<id>`) para
   ir directo a la pantalla de carga sin esperar al servicio. Después siguen el registro del perfil y el cierre Ready.
 - **Todas las demás veces:** la pantalla de carga «El cruce» (`WorkspaceLoader`). Mientras se anima consulta el perfil
-  y descarga el workspace, y al terminar entra al workspace (o al paso 1 si el perfil sigue incompleto o no se pudo
-  consultar).
+  y descarga el workspace. Al terminar abre el workspace si el perfil está completo o el paso pendiente. Si falla la consulta, el paso 1 permite reintentar.
 
 Solo cuando la intro aún no se vio hay que esperar el perfil para decidir; mientras tanto se ve el fondo de la
 bienvenida.
@@ -35,7 +34,7 @@ el 2 el núcleo late, traza un conector tras otro y cada tarjeta se acopla con r
 (que destella) y su check aparece; con las seis conectadas, los datos fluyen por todos los conectores. Las órbitas
 giran despacio y los destellos titilan. Solo se animan `translate`/`scale`/`rotate` (no pisan el `transform` de las
 piezas inclinadas), opacidad y `stroke-dashoffset`; en equipos modestos (`.ob-launch.is-lite`, que incluye cualquier equipo de 4 núcleos) solo
-se quitan el giro de las órbitas y el titileo de los destellos, y con movimiento reducido se ve el estado final. Las cortinillas, la geometría de marca y el
+se quitan el giro de las órbitas y el titileo de los destellos. Con movimiento reducido, la bienvenida pasa directamente al siguiente paso del perfil. Las cortinillas, la geometría de marca y el
 cierre siguen una línea de tiempo con la Web Animations API, derivada de `SEQUENCE`.
 
 1. **`logo` (3.5 s) · Un mensaje. Mil formas.** Tarjeta de conversación inclinada con tres mensajes: texto
@@ -109,7 +108,8 @@ el workspace está listo.
 - `useWelcomeSequence(active)`: avanza por las escenas de la intro con un temporizador mientras está activa.
 - `LaunchSequence`: único lienzo; una ilustración por acto (`sceneIndex`) y una línea de tiempo para cortinillas, geometría y cierre.
 - No hay botón para saltar la intro.
-- Con `prefers-reduced-motion: reduce` no hay intro (se va directo al paso 1) y la pantalla de carga se ve quieta.
+- Con `prefers-reduced-motion: reduce` el perfil se abre en el paso que falta y la pantalla de carga muestra la marca estática.
+- El perfil usa `/api/onboarding` mediante Vite o `VITE_ONBOARDING_API_URL` en otros entornos. El módulo usa la sesión de `super-admin-auth` y precarga el workspace por su entrada pública. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-onboarding)
 
 ## Rendimiento
 

@@ -12,10 +12,9 @@ datos de ejemplo, la «maqueta local»). Qué puede hacer cada persona, qué val
 | `/business/turnos/:businessId/rules` | Paso 3, **reglas generales**: prefijo, reinicio diario, urgencia, ocupada y llena, con vista previa del turno. |
 | `/business/turnos/:businessId/operators` | Paso 4, **operadores**: nombre, correo, teléfono opcional y una o varias filas. Es opcional. |
 | `/business/turnos/:businessId/review` | Paso 5, **revisión** y «Guardar configuración». |
-| `/business/turnos/:businessId/operator` | Lo que ve un **operador**: él y solo sus filas. |
+| `/business/turnos/:businessId/operator` | Vista resumida del operador y sus filas. El acceso por código abre directamente la operación. |
 Son rutas **sin** la puerta del superadmin: la sesión es la de `business-access` (la misma de administradores y operadores). Sin sesión vigente,
-la página lleva a `/business/access`. Se llega desde la tarjeta de Turnos de la configuración base (`/business/setup/:id`) y, el operador, desde «Ver mis filas»
-en la pantalla «Ya estás en tu negocio» del acceso.
+la página lleva a `/business/access`. Desde el directorio del negocio (`/business/setup/:businessId`) el administrador puede configurar Turnos o abrir su operación si está lista.
 ## Cómo guarda y recupera
 - **Filas, operadores y perfil se guardan en el servidor al confirmar su diálogo** (cada escritura devuelve la configuración completa y la pantalla se
   repinta con lo que el servidor guardó). **Las reglas** se guardan al avanzar de paso. Cerrar sesión no pierde nada: al volver, `GET` devuelve todo y la
@@ -35,12 +34,13 @@ en la pantalla «Ya estás en tu negocio» del acceso.
 ## Dependencias entre módulos (anotadas como pide `arquitectura.md`)
 - `business-access` (por su `index.ts`): la sesión (`adminAccessStore.ensureSession`, `withToken`, `businesses`, `leave`), `AccessError` y los tipos.
 - `businesses` (por su `index.ts`): `categoryLabel` para mostrar la categoría del negocio.
-- `business-setup` enlaza aquí desde la tarjeta de Turnos y `business-access` desde «Ver mis filas», sin importar este módulo.
+- `business-dashboard` aporta el marco de operación `BusinessAppShell` y el indicador de preparación `useDashboardReady`.
+- `workspace` aporta el menú y el widget de soporte de la configuración.
+- La tarjeta de Turnos en `business-setup` enlaza al asistente. `business-access` envía al operador a su primera pantalla autorizada en `/business/app/:businessId/turnos/:section`.
 ## Notas
 - Los textos de error del servidor van en inglés; `messages.ts` los traduce, y `validation.ts` repite las reglas para avisar al escribir (el servidor decide).
 - El cliente llama a `/api/turnos` (proxy de Vite que quita el prefijo; `VITE_TURNOS_API_URL` en otros entornos).
 - Las animaciones de la referencia (`nt-enter`, `nt-ticket`, `nt-check`) se reproducen al entrar a cada paso y se apagan con `prefers-reduced-motion`.
-- No hay pruebas automáticas del frontend (como el resto de módulos); se verificó a mano en el navegador contra el backend real.
 ## Estructura
 ```
 turnos/
@@ -55,7 +55,7 @@ turnos/
 └── styles/turnos.css                Estilos de la referencia (prefijo `nt-`)
 ```
 
-## Operación (`/business/app/:businessId/turnos/:section/:id`)
+## Operación (`/business/app/:businessId/turnos/:section?/:id?`)
 Referencia `necto-dashboard-turnos` (sin sus controles de demostración). Es la misma sesión de `business-access`; las vistas y filas de cada persona las dice el servidor y se leen en cada petición.
 | Sección | Quién | Qué hace |
 |---------|-------|----------|
@@ -64,6 +64,7 @@ Referencia `necto-dashboard-turnos` (sin sus controles de demostración). Es la 
 | `create` / `created/:id` | `create-turn` · administrador | Elegir fila, datos del cliente y campos adicionales de la fila; `clientRequestId` evita turnos dobles. |
 | `queues` / `board/:id` | `queues` · administrador | Estado de cada fila; tablero esperando / atendiendo / listos con llamar, completar y «no asistió». El administrador crea, edita, pausa y elimina filas. |
 | `surveys` | `surveys` · administrador | Satisfacción real (sin respuestas, «—»); el administrador configura la encuesta. |
-| `team` · `display` | solo administrador | Operadores (vistas, filas, estado) y pantalla de sala. |
+| `team` · `display` | solo administrador | Operadores (vistas, filas y estado). Ajustes y vista previa de la pantalla de sala. |
 - **En vivo:** `operation.store` abre el canal SSE con `fetch` y el token; cada evento vuelve a leer lo que muestra la pantalla. `access.updated` relee vistas y filas; `access.revoked` cierra la pantalla con un aviso.
 - Una sección sin permiso muestra «Un espacio a tu medida» (el servidor además la rechaza). El administrador también atiende, con su propia identidad.
+- La API pública de encuestas acepta consultar y responder por token (`GET` y `POST /turnos/surveys/:token`). El formulario web público `/turnos/survey/:token` enlazado en los correos sigue pendiente. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#operación-de-turnos-módulo-turnos)

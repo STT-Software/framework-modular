@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
+import { HELP_PATH } from "@/modules/help";
 import { ShellDropdown } from "@/shell";
 import { cn } from "@/utils";
 import "../styles/workspace.css";
@@ -150,7 +151,12 @@ export function WorkspaceSupportDropdown({
 
   const handleOpenHelpCenter = () => {
     closeDropdown();
-    openSupportWidget("home");
+    window.open(HELP_PATH, "_blank", "noopener,noreferrer");
+  };
+
+  const handleOpenGuides = () => {
+    closeDropdown();
+    window.open(`${HELP_PATH}#guias`, "_blank", "noopener,noreferrer");
   };
 
   const handleOpenLiveChat = () => {
@@ -225,7 +231,7 @@ export function WorkspaceSupportDropdown({
         <button
           type="button"
           role="menuitem"
-          onClick={() => showComingSoon("Tutoriales")}
+          onClick={handleOpenGuides}
           className="mt-3.5 w-full p-3.5 rounded-2xl bg-[#F6F6F8] dark:bg-gray-800/60 border border-gray-200/60 dark:border-gray-800 flex items-center justify-between text-left cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors group"
         >
           {/* Left column: play badge, label and CTA */}

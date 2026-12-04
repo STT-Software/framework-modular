@@ -14,6 +14,7 @@ describe('PedidosOperatorService', () => {
       email: 'laura@cafecentral.co',
       phone: '+57 300 111 2233',
       stages: ['confirmation', 'dispatch'],
+      canCollectCash: true,
     });
     await service.createOperator(BOSS, BUSINESS_ID, {
       name: 'Mateo Ruiz',
@@ -28,6 +29,7 @@ describe('PedidosOperatorService', () => {
     assert.equal(view.operator.email, 'laura@cafecentral.co');
     assert.equal(view.operator.phone, '+57 300 111 2233');
     assert.deepEqual(view.operator.stages, ['confirmation', 'dispatch']);
+    assert.equal(view.operator.canCollectCash, true);
     assert.deepEqual(view.schedule, { timezone: 'America/Bogota', inherit: false, openNow: true });
     assert.deepEqual(view.modalities, ['delivery', 'pickup', 'on_site']);
     assert.equal(view.confirmationMode, 'manual');

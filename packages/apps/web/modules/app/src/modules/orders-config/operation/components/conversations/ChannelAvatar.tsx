@@ -20,21 +20,6 @@ export const WhatsAppIcon = ({
   </svg>
 );
 
-export const TelegramIcon = ({
-  className = "h-3.5 w-3.5",
-  ...props
-}: React.SVGProps<SVGSVGElement>) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="currentColor"
-    className={className}
-    aria-hidden="true"
-    {...props}
-  >
-    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z" />
-  </svg>
-);
-
 export const InstagramIcon = ({
   className = "h-3.5 w-3.5",
   ...props
@@ -62,21 +47,6 @@ export const MessengerIcon = ({
     {...props}
   >
     <path d="M12 2C6.477 2 2 6.145 2 11.258c0 2.91 1.455 5.512 3.736 7.205V22l3.411-1.872c.907.251 1.868.388 2.853.388 5.523 0 10-4.145 10-9.258C22 6.145 17.523 2 12 2zm1.066 12.443l-2.73-2.91-5.327 2.91 5.859-6.22 2.795 2.91 5.263-2.91-5.86 6.22z" />
-  </svg>
-);
-
-export const TikTokIcon = ({
-  className = "h-3.5 w-3.5",
-  ...props
-}: React.SVGProps<SVGSVGElement>) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="currentColor"
-    className={className}
-    aria-hidden="true"
-    {...props}
-  >
-    <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.97v7.54c0 1.85-.54 3.72-1.65 5.2-1.57 2.08-4.14 3.28-6.74 3.21-2.94-.07-5.69-1.66-7.06-4.26-1.38-2.61-1.25-5.84.34-8.32 1.59-2.48 4.41-3.9 7.4-3.71v4.1c-1.39-.24-2.84.18-3.87 1.13-1.04.96-1.52 2.4-1.26 3.79.26 1.39 1.34 2.51 2.75 2.84 1.41.33 2.93-.16 3.84-1.23.63-.74.98-1.69.96-2.66V.02h.65z" />
   </svg>
 );
 
@@ -156,6 +126,7 @@ export interface ChannelAvatarProps {
   avatarColor?: string;
   size?: ChannelAvatarSize;
   online?: boolean;
+  muted?: boolean;
   className?: string;
 }
 
@@ -196,35 +167,32 @@ const CHANNEL_BADGE_STYLES: Record<
     bg: "bg-[#0084FF] text-white",
     renderIcon: (cls) => <MessengerIcon className={cls} />,
   },
-  tiktok: {
-    bg: "bg-black text-white",
-    renderIcon: (cls) => <TikTokIcon className={cls} />,
-  },
-  telegram: {
-    bg: "bg-[#229ED9] text-white",
-    renderIcon: (cls) => <TelegramIcon className={cls} />,
-  },
 };
+
+export function ChannelIcon({ channel, className }: { channel: ConversationChannel; className: string }) {
+  return CHANNEL_BADGE_STYLES[channel].renderIcon(className);
+}
 
 export const ChannelAvatar: React.FC<ChannelAvatarProps> = ({
   name,
-  channel = "whatsapp",
+  channel,
   avatarColor,
   size = "md",
   online,
+  muted = false,
   className = "",
 }) => {
   const initials = getInitials(name || "Cliente");
-  const channelLabel = CHANNEL_LABELS[channel] ?? "WhatsApp";
-  const badge = CHANNEL_BADGE_STYLES[channel] ?? CHANNEL_BADGE_STYLES.whatsapp;
+  const channelLabel = CHANNEL_LABELS[channel];
+  const badge = CHANNEL_BADGE_STYLES[channel];
 
   return (
     <div
       className={`relative inline-flex shrink-0 items-center justify-center rounded-full font-sans select-none ${SIZE_CLASSES[size]} ${className}`}
     >
       <div
-        className="flex h-full w-full items-center justify-center rounded-full font-bold tracking-tight text-white shadow-xs"
-        style={{ backgroundColor: avatarColor || "#334155" }}
+        className={`flex h-full w-full items-center justify-center rounded-full font-medium tracking-tight ${muted ? "bg-zinc-100 text-zinc-600 dark:bg-gray-800 dark:text-zinc-300" : "text-white"}`}
+        style={muted ? undefined : { backgroundColor: avatarColor || "#334155" }}
         title={`${name} (${channelLabel})`}
       >
         <span>{initials}</span>
@@ -241,7 +209,7 @@ export const ChannelAvatar: React.FC<ChannelAvatarProps> = ({
         className={`absolute flex items-center justify-center rounded-full shadow-xs ring-white dark:ring-gray-900 ${BADGE_SIZE_CLASSES[size]} ${badge.bg}`}
         title={`Canal: ${channelLabel}`}
       >
-        {badge.renderIcon(BADGE_ICON_CLASSES[size])}
+        <ChannelIcon channel={channel} className={BADGE_ICON_CLASSES[size]} />
       </span>
     </div>
   );

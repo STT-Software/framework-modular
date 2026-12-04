@@ -93,8 +93,16 @@ export const OperatorsPage = observer(() => {
                       <div className="nd-person-cell">
                         <span className="nd-avatar">{initials(person.name)}</span>
                         <div>
-                          <strong>{person.name}</strong>
-                          <small>{`${person.stages.length} de 3 etapas`}</small>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                            <strong>{person.name}</strong>
+                            {person.canCollectCash ? <Badge color="green">Caja</Badge> : null}
+                          </div>
+                          <small>
+                            {`${person.stages.length} de 3 etapas`}
+                            {person.canCollectCash && person.cashGrant?.grantedBy
+                              ? ` · Caja otorgada por ${person.cashGrant.grantedBy}`
+                              : ""}
+                          </small>
                         </div>
                       </div>
                     </td>
@@ -192,6 +200,7 @@ function OperatorDialog({ id, onClose }: { id: string | null; onClose: () => voi
   const [email, setEmail] = useState(person?.email ?? "");
   const [phone, setPhone] = useState(person?.phone ?? "");
   const [stages, setStages] = useState<OrderOperatorStage[]>(person ? [...person.stages] : [...ALL_OPERATOR_STAGES]);
+  const [canCollectCash, setCanCollectCash] = useState<boolean>(Boolean(person?.canCollectCash));
   const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
@@ -200,8 +209,8 @@ function OperatorDialog({ id, onClose }: { id: string | null; onClose: () => voi
       return;
     }
     const result = person
-      ? await store.updateOperator(person.id, { name, email, phone, stages })
-      : await store.addOperator({ name, email, phone, stages });
+      ? await store.updateOperator(person.id, { name, email, phone, stages, canCollectCash })
+      : await store.addOperator({ name, email, phone, stages, canCollectCash });
     if (!result.ok) {
       setError(result.message ?? "No pudimos guardar el operador.");
       return;
@@ -234,6 +243,19 @@ function OperatorDialog({ id, onClose }: { id: string | null; onClose: () => voi
         Etapas que puede atender <b style={{ color: "var(--nd-orange)" }}>*</b>
       </div>
       <StageChecks selected={stages} onChange={setStages} />
+      <div className="nd-form-heading" style={{ marginTop: 14 }}>
+        Permiso financiero
+      </div>
+      <div className="nd-check-list">
+        <label>
+          <input
+            type="checkbox"
+            checked={canCollectCash}
+            onChange={event => setCanCollectCash(event.target.checked)}
+          />
+          Permiso de caja (cobro en efectivo)
+        </label>
+      </div>
       <InfoBox title="Acceso exclusivo de Pedidos">
         Al crearlo podrá entrar a las etapas que le asignes. Este acceso no habilita el dashboard general del administrador.
       </InfoBox>

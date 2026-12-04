@@ -76,12 +76,20 @@ export interface PedidosApiBusiness {
   timezone: string;
 }
 
+export interface PedidosCashGrant {
+  grantedBy: string;
+  grantedAt: string;
+}
+
 export interface PedidosApiOperator {
   id: string;
   name: string;
   email: string;
   phone: string | null;
   stages: OrderOperatorStage[];
+  canCollectCash?: boolean;
+  cashGrant?: PedidosCashGrant | null;
+  cashRevokedAt?: string | null;
   createdAt: string;
 }
 
@@ -112,6 +120,8 @@ export interface PedidosApiResponse {
     ready: boolean;
     readyAt: string | null;
     touched: boolean;
+    hasPublishedPolicy?: boolean;
+    hasUnpublishedDraft?: boolean;
   };
   created?: { id: string };
 }
@@ -128,6 +138,7 @@ export interface PedidosOperatorView {
     email: string;
     phone: string | null;
     stages: OrderOperatorStage[];
+    canCollectCash?: boolean;
   };
   schedule: {
     timezone: string;
@@ -184,6 +195,9 @@ export interface OrderOperator {
   email: string;
   phone?: string;
   stages: OrderOperatorStage[];
+  canCollectCash?: boolean;
+  cashGrant?: PedidosCashGrant | null;
+  cashRevokedAt?: string | null;
   role: "operator";
 }
 
@@ -192,6 +206,7 @@ export interface OperatorInput {
   email: string;
   phone?: string;
   stages?: OrderOperatorStage[];
+  canCollectCash?: boolean;
 }
 
 export interface OrdersValidationIssue {

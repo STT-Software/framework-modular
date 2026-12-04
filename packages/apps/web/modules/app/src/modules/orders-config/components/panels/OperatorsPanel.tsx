@@ -15,6 +15,7 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
   const [newOpEmail, setNewOpEmail] = useState("");
   const [newOpPhone, setNewOpPhone] = useState("");
   const [newOpStages, setNewOpStages] = useState<OrderOperatorStage[]>([...ALL_OPERATOR_STAGES]);
+  const [newOpCanCollectCash, setNewOpCanCollectCash] = useState(false);
   const [newOpError, setNewOpError] = useState<{ field: string; message: string } | null>(null);
 
   const [editingOpId, setEditingOpId] = useState<string | null>(null);
@@ -22,6 +23,7 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
   const [editOpEmail, setEditOpEmail] = useState("");
   const [editOpPhone, setEditOpPhone] = useState("");
   const [editOpStages, setEditOpStages] = useState<OrderOperatorStage[]>([...ALL_OPERATOR_STAGES]);
+  const [editOpCanCollectCash, setEditOpCanCollectCash] = useState(false);
   const [editOpError, setEditOpError] = useState<{ field: string; message: string } | null>(null);
 
   const [accessDialogOperator, setAccessDialogOperator] = useState<OrderOperator | null>(null);
@@ -32,6 +34,7 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
       email: newOpEmail,
       phone: newOpPhone,
       stages: newOpStages,
+      canCollectCash: newOpCanCollectCash,
     });
     if (!result.ok) {
       setNewOpError({ field: result.field, message: result.message });
@@ -41,6 +44,7 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
     setNewOpEmail("");
     setNewOpPhone("");
     setNewOpStages([...ALL_OPERATOR_STAGES]);
+    setNewOpCanCollectCash(false);
     setNewOpError(null);
   };
 
@@ -50,6 +54,7 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
     setEditOpEmail(operator.email);
     setEditOpPhone(operator.phone ?? "");
     setEditOpStages([...operator.stages]);
+    setEditOpCanCollectCash(Boolean(operator.canCollectCash));
     setEditOpError(null);
   };
 
@@ -59,6 +64,7 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
     setEditOpEmail("");
     setEditOpPhone("");
     setEditOpStages([...ALL_OPERATOR_STAGES]);
+    setEditOpCanCollectCash(false);
     setEditOpError(null);
   };
 
@@ -69,6 +75,7 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
       email: editOpEmail,
       phone: editOpPhone,
       stages: editOpStages,
+      canCollectCash: editOpCanCollectCash,
     });
     if (!result.ok) {
       setEditOpError({ field: result.field, message: result.message });
@@ -227,6 +234,18 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
         )}
       </div>
 
+      <div className="oc-stage-picker" style={{ marginTop: "8px" }}>
+        <Checkbox
+          id="oc-newOpCanCollectCash"
+          checked={newOpCanCollectCash}
+          label="Permiso de caja (cobro en efectivo)"
+          onChange={(checked) => setNewOpCanCollectCash(checked)}
+        />
+        <span className="oc-field-counter">
+          Autoriza a este operador a registrar pagos y cerrar entregas con cobro en efectivo.
+        </span>
+      </div>
+
       {newOpError?.field === "operator" && (
         <div className="oc-alert-error" role="alert" style={{ marginBottom: "12px" }}>
           <span>{newOpError.message}</span>
@@ -352,6 +371,15 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
                       )}
                     </div>
 
+                    <div className="oc-stage-picker" style={{ marginBottom: 0 }}>
+                      <Checkbox
+                        id={`oc-editOpCanCollectCash-${op.id}`}
+                        checked={editOpCanCollectCash}
+                        label="Permiso de caja (cobro en efectivo)"
+                        onChange={(checked) => setEditOpCanCollectCash(checked)}
+                      />
+                    </div>
+
                     {editOpError?.field === "operator" && (
                       <span className="oc-field-error" role="alert">
                         {editOpError.message}
@@ -380,9 +408,37 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
                 ) : (
                   <>
                     <div className="oc-record-meta">
-                      <strong>{op.name}</strong>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <strong>{op.name}</strong>
+                        {op.canCollectCash && (
+                          <span
+                            title={
+                              op.cashGrant?.grantedBy
+                                ? `Permiso de caja otorgado por ${op.cashGrant.grantedBy}`
+                                : "Autorizado para cobro en efectivo"
+                            }
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              borderRadius: "999px",
+                              padding: "2px 8px",
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              background: "rgba(16, 185, 129, 0.14)",
+                              color: "#047857",
+                            }}
+                          >
+                            Caja
+                          </span>
+                        )}
+                      </div>
                       <span className="oc-record-sub">{op.email}</span>
                       {op.phone && <span className="oc-record-sub">{op.phone}</span>}
+                      {op.canCollectCash && op.cashGrant?.grantedBy && (
+                        <span className="oc-record-sub">
+                          Permiso de caja otorgado por {op.cashGrant.grantedBy}
+                        </span>
+                      )}
                       {renderOperatorStages(op.stages)}
                     </div>
                     <div className="oc-record-actions">

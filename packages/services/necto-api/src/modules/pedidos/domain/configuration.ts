@@ -56,6 +56,11 @@ export interface SlaSettings {
   outOfHoursMessage: string;
 }
 
+export interface PedidosCashGrant {
+  grantedBy: string;
+  grantedAt: Date;
+}
+
 /**
  * A person assigned to operate Pedidos in this business. Only the assignment lives here: the person signs in through
  * `business-access` with the same normalized email, and removing them never deletes their identity or other accesses.
@@ -68,7 +73,25 @@ export interface PedidosOperator {
   phone: string | null;
   /** At least one operational stage. */
   stages: OperatorStage[];
+  /** Whether this operator is explicitly authorized to collect cash and record payments. */
+  canCollectCash: boolean;
+  /** Audit metadata for the active cash permission grant, or null when not granted. */
+  cashGrant: PedidosCashGrant | null;
+  /** Timestamp when cash collection permission was last revoked, or null if never revoked / currently active. */
+  cashRevokedAt: Date | null;
   createdAt: Date;
+}
+
+/** Immutable snapshot of the last valid published commercial policy used by live operations. */
+export interface PedidosPublishedSnapshot {
+  version: number;
+  profile: PedidosProfileId;
+  modalities: PedidosModality[];
+  onSiteMode: OnSiteMode;
+  fulfillment: FulfillmentSettings;
+  payments: PaymentPoliciesSettings;
+  sla: SlaSettings;
+  publishedAt: Date;
 }
 
 /** Whole Pedidos configuration of ONE business, stored as a single atomically versioned document. */
@@ -89,6 +112,8 @@ export interface PedidosConfiguration {
   visitedSteps: PedidosStep[];
   /** When the configuration was marked ready. Cleared on any content edit. */
   readyAt: Date | null;
+  /** Last valid published commercial policy snapshot; preserved across draft edits until re-completed. */
+  publishedSnapshot: PedidosPublishedSnapshot | null;
   /** Optimistic concurrency version incremented on every write. */
   version: number;
   createdAt: Date;
@@ -139,6 +164,7 @@ export function newPedidosConfiguration(businessId: string, now: Date, profile: 
     currentStep: null,
     visitedSteps: [],
     readyAt: null,
+    publishedSnapshot: null,
     version: 1,
     createdAt: now,
     updatedAt: now,

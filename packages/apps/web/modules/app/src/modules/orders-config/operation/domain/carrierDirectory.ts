@@ -9,9 +9,9 @@ export interface Carrier {
 export const CARRIERS: Carrier[] = [
   { id: "propio", name: "Envío propio" },
   {
-    id: "envia",
-    name: "Envía",
-    logo: "/images/order-carriers/envia-mensajeria-seeklogo.png",
+    id: "servientrega",
+    name: "Servientrega",
+    logo: "/images/order-carriers/servientrega-seeklogo.png",
   },
   {
     id: "coordinadora",
@@ -19,9 +19,15 @@ export const CARRIERS: Carrier[] = [
     logo: "/images/order-carriers/coordinadora-seeklogo.png",
   },
   {
-    id: "servientrega",
-    name: "Servientrega",
-    logo: "/images/order-carriers/servientrega-seeklogo.png",
+    id: "interrapidisimo",
+    name: "Inter Rapidísimo",
+    logo: "/images/order-carriers/interrapidisimo-logo.webp",
+    logoBackground: "dark",
+  },
+  {
+    id: "envia",
+    name: "Envía",
+    logo: "/images/order-carriers/envia-mensajeria-seeklogo.png",
   },
   {
     id: "tcc",
@@ -29,18 +35,33 @@ export const CARRIERS: Carrier[] = [
     logo: "/images/order-carriers/tcc-seeklogo.png",
   },
   {
-    id: "interrapidisimo",
-    name: "InterRapidísimo",
-    logo: "/images/order-carriers/interrapidisimo-logo.webp",
-    logoBackground: "dark",
+    id: "deprisa",
+    name: "Deprisa",
+  },
+  {
+    id: "domina",
+    name: "Domina",
   },
 ];
 
 const normalizeName = (s: string) =>
-  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, "")
+    .trim()
+    .toLowerCase();
+
+export function carrierById(id: string): Carrier | undefined {
+  const needle = id.trim().toLowerCase();
+  if (!needle) return undefined;
+  return CARRIERS.find((carrier) => carrier.id === needle);
+}
 
 export function carrierByName(name: string): Carrier | undefined {
   const needle = normalizeName(name ?? "");
   if (!needle) return undefined;
-  return CARRIERS.find((t) => normalizeName(t.name) === needle);
+  return CARRIERS.find(
+    (carrier) => normalizeName(carrier.name) === needle || carrier.id === needle,
+  );
 }

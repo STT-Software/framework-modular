@@ -23,6 +23,7 @@ export interface ChatDrawerProps {
   businessName: string;
   currentOperatorId: string;
   currentOperatorName: string;
+  canCollectCash?: boolean;
   operators: Array<{ id: string; name: string; email?: string }>;
   onClose: () => void;
   onOpenFullConsole?: (conversationId: string) => void;
@@ -33,16 +34,6 @@ export interface ChatDrawerProps {
 const MIN_WIDTH = 340;
 const MAX_WIDTH = 960;
 const DEFAULT_WIDTH = 448;
-
-const STATUS_BADGE_CLASSES: Record<"blue" | "amber" | "green" | "gray", string> =
-  {
-    blue: "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
-    amber:
-      "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
-    green:
-      "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300",
-    gray: "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300",
-  };
 
 export const ChatDrawer = observer(
   ({
@@ -55,6 +46,7 @@ export const ChatDrawer = observer(
     businessName,
     currentOperatorId,
     currentOperatorName,
+    canCollectCash,
     operators,
     onClose,
     onOpenFullConsole,
@@ -241,16 +233,11 @@ export const ChatDrawer = observer(
                 channel={conversation?.channel ?? "whatsapp"}
                 avatarColor={conversation?.contact.avatarColor}
                 size="md"
-                online={
-                  conversation
-                    ? conversation.status === "open" ||
-                      conversation.status === "attended"
-                    : false
-                }
+                muted
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h2 className="truncate text-sm font-bold text-gray-900 dark:text-white">
+                  <h2 className="truncate text-base font-bold text-gray-900 dark:text-white">
                     {displayName}
                   </h2>
                   {order && (
@@ -265,7 +252,7 @@ export const ChatDrawer = observer(
                   </p>
                   {statusMeta && (
                     <span
-                      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${STATUS_BADGE_CLASSES[statusMeta.tone]}`}
+                      className="shrink-0 text-xs text-zinc-600 dark:text-zinc-300"
                     >
                       {statusMeta.label}
                     </span>
@@ -281,7 +268,7 @@ export const ChatDrawer = observer(
                   onClick={handleOpenFullConsole}
                   title="Abrir esta conversación en la consola completa"
                   aria-label="Abrir en consola completa"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#FF3F1A] transition-colors hover:bg-[#FF3F1A]/10 dark:text-[#FF7A59] cursor-pointer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-gray-800 cursor-pointer"
                 >
                   <svg
                     width="14"
@@ -335,6 +322,7 @@ export const ChatDrawer = observer(
                 businessName={businessName}
                 currentOperatorId={currentOperatorId}
                 currentOperatorName={currentOperatorName}
+                canCollectCash={canCollectCash}
                 operators={operators}
                 hideHeader
                 onOpenOrderDetail={onOpenOrderDetail}
@@ -355,7 +343,7 @@ export const ChatDrawer = observer(
                 <div className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/90 bg-amber-50 px-3 py-2 text-left text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
                   <div className="flex items-center gap-2 font-semibold">
                     <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span>Canales desconectados · Modo solo lectura</span>
+                    <span>WhatsApp desconectado · Modo solo lectura</span>
                   </div>
                   {onOpenConfig && (
                     <button

@@ -1,7 +1,6 @@
 import { makeAutoObservable } from "mobx";
 
 import {
-  createSeedIncidents,
   validateResolution,
   type ResolutionInput,
   type Incident,
@@ -62,16 +61,15 @@ export class IncidentStore {
         this.incidents = stored;
         return;
       }
-      this.incidents = createSeedIncidents();
-      this.persist();
+      this.incidents = [];
       return;
     }
 
-    this.incidents = createSeedIncidents();
+    this.incidents = [];
   }
 
-  resetDemo(): void {
-    this.incidents = createSeedIncidents();
+  clear(): void {
+    this.incidents = [];
     this.persist();
   }
 

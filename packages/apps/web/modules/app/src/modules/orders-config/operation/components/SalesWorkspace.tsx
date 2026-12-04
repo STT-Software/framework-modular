@@ -1,6 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { observer } from "mobx-react-lite";
 import { useNavigate } from "react-router";
+import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
+import { adminAccessStore } from "@/modules/business-access/public";
+import { Skeleton, SkeletonGroup } from "@/components/skeleton";
+import { Button } from "@/elements/ui/button";
 import type { OrderOperator, PedidosOperatorView } from "../../types";
 import { STAGE_LABELS, type Order } from "../domain/order";
 import type { Conversation } from "../domain/conversationsDomain";
@@ -19,7 +23,7 @@ import { ConversationsPage } from "../pages/ConversationsPage";
 import { OrderDetailModal } from "./OrderDetailModal";
 import { CreateOrderModal } from "./CreateOrderModal";
 import { ChatDrawer } from "./conversations/ChatDrawer";
-import type { SalesSection } from "../sections";
+import { canAccessPedidosSection, type SalesSection } from "../sections";
 import "../styles/sales.css";
 
 export interface SalesWorkspaceProps {
@@ -28,6 +32,7 @@ export interface SalesWorkspaceProps {
   view: PedidosOperatorView;
   isAdmin?: boolean;
   operators?: OrderOperator[];
+  ordersStore?: OrdersStore;
   openSection: (section: SalesSection, id?: string) => void;
   children: ReactNode;
 }
@@ -38,18 +43,35 @@ export const SalesWorkspace = observer(({
   view,
   isAdmin = true,
   operators = [],
+  ordersStore: providedOrdersStore,
   openSection,
   children,
 }: SalesWorkspaceProps) => {
   const navigate = useNavigate();
   const businessId = view.business.id;
-  const [ordersStore] = useState(() => new OrdersStore(businessId, view.profile));
+  const [fallbackOrdersStore] = useState(
+    () =>
+      providedOrdersStore ??
+      new OrdersStore(businessId, view.profile, {
+        role: isAdmin ? "admin" : "operator",
+        withToken: (call) => adminAccessStore.withToken(call),
+      }),
+  );
+  const ordersStore = providedOrdersStore ?? fallbackOrdersStore;
   const [catalogStore] = useState(() => new CatalogStore(businessId, view.profile));
   const [pickupStore] = useState(() => new PickupStore(businessId));
   const [incidentStore] = useState(() => new IncidentStore(businessId));
   const [conversationsStore] = useState(
     () => new ConversationsStore(businessId, ordersStore.orders),
   );
+
+  useEffect(() => {
+    if (providedOrdersStore) return;
+    void ordersStore.loadFromServer();
+    return () => {
+      ordersStore.clear();
+    };
+  }, [providedOrdersStore, ordersStore]);
 
   useEffect(() => {
     if (!view.profile) return;
@@ -67,6 +89,39 @@ export const SalesWorkspace = observer(({
   const [createFromConv, setCreateFromConv] = useState<Conversation | null>(null);
 
   if (!section) return <>{children}</>;
+
+  if (!canAccessPedidosSection(section, isAdmin, view.operator.stages)) {
+    return (
+      <section className="sales-workspace">
+        <div className="mx-auto my-10 flex max-w-md flex-col items-center rounded-2xl border border-gray-200 bg-white px-6 py-10 text-center shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
+          <span className="flex size-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300">
+            <ExclamationTriangleIcon className="size-6" />
+          </span>
+          <h2 className="mt-4 text-lg font-bold text-ink-title dark:text-white">
+            Acceso restringido
+          </h2>
+          <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+            Tu perfil operativo no tiene permisos para acceder a esta sección de Pedidos.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate(`/business/app/${businessId}/pedidos/dashboard`)}
+            >
+              Volver al inicio
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => openSection("orders")}>
+              Ir a Pedidos
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const canCollectCash =
+    isAdmin || Boolean(view.operator.canCollectCash) || ordersStore.actorCanCollectCash;
 
   const previewOrder: Order | null = previewOrderId
     ? (ordersStore.byId(previewOrderId) ?? null)
@@ -120,27 +175,74 @@ export const SalesWorkspace = observer(({
       linkedOrderForTracking.stage)
     : undefined;
 
+  const needsOrdersData = section === "orders" || section === "analytics";
+  const showInitialLoading = needsOrdersData && ordersStore.loading && !ordersStore.loaded;
+
   return (
     <section className="sales-workspace">
-      {section === "orders" && (
-        <OrdersPage
-          businessId={businessId}
-          businessName={view.business.name}
-          operatorName={view.operator.name}
-          isAdmin={isAdmin}
-          selected={detailId ?? ""}
-          setSelected={(id) => openSection("orders", id || undefined)}
-          ordersStore={ordersStore}
-          incidentsStore={incidentStore}
-          conversationsStore={conversationsStore}
-          catalogProducts={catalogStore.products}
-          stages={view.operator.stages}
-          modalities={view.modalities}
-          openCatalog={() => openSection("catalog")}
-          openIncidents={() => openSection("incidents")}
-          onOpenChat={openChatForOrder}
-        />
+      {ordersStore.error && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error-200 bg-error-50 px-4 py-3 text-xs text-error-700 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-300"
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <ExclamationTriangleIcon className="size-4 shrink-0" />
+            <span>{ordersStore.error}</span>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void ordersStore.loadFromServer()}
+          >
+            Reintentar
+          </Button>
+        </div>
       )}
+
+      {showInitialLoading ? (
+        <SkeletonGroup label="Cargando pedidos del negocio" className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-2">
+              <Skeleton width={220} height={28} radius={8} />
+              <Skeleton width={340} height={14} radius={6} />
+            </div>
+            <Skeleton width={140} height={40} radius={10} />
+          </div>
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3 xl:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div
+                key={index}
+                className="space-y-3 rounded-2xl border border-gray-200/80 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900"
+              >
+                <Skeleton width="60%" height={18} radius={6} />
+                <Skeleton width="100%" height={92} radius={12} />
+                <Skeleton width="100%" height={92} radius={12} />
+              </div>
+            ))}
+          </div>
+        </SkeletonGroup>
+      ) : (
+        <>
+          {section === "orders" && (
+            <OrdersPage
+              businessId={businessId}
+              businessName={view.business.name}
+              operatorName={view.operator.name}
+              isAdmin={isAdmin}
+              canCollectCash={canCollectCash}
+              selected={detailId ?? ""}
+              setSelected={(id) => openSection("orders", id || undefined)}
+              ordersStore={ordersStore}
+              incidentsStore={incidentStore}
+              conversationsStore={conversationsStore}
+              catalogProducts={catalogStore.products}
+              stages={view.operator.stages}
+              modalities={view.modalities}
+              openCatalog={() => openSection("catalog")}
+              openIncidents={() => openSection("incidents")}
+              onOpenChat={openChatForOrder}
+            />
+          )}
 
       {section === "incidents" &&
         (showIncidentDetail && detailId ? (
@@ -165,7 +267,7 @@ export const SalesWorkspace = observer(({
       {section === "carriers" && (
         <CarriersPage
           store={pickupStore}
-          carrierPreferences={ordersStore.carrierPreferences}
+          carrierPreferences={ordersStore.effectiveCarrierPreferences}
           onUpdateCarrierPreferences={(prefs) => ordersStore.updateCarrierPreferences(prefs)}
         />
       )}
@@ -187,6 +289,7 @@ export const SalesWorkspace = observer(({
           businessName={view.business.name}
           currentOperatorId={view.operator.id}
           currentOperatorName={view.operator.name}
+          canCollectCash={canCollectCash}
           operators={teamOperators}
           initialConversationId={detailId}
           onSelectRouteId={(id) => openSection("conversations", id)}
@@ -196,14 +299,16 @@ export const SalesWorkspace = observer(({
         />
       )}
 
-      {section === "analytics" && (
-        <AnalyticsPage
-          orders={ordersStore.orders}
-          enabledModalities={view.modalities}
-          hasConversation={(phone) => conversationsStore.hasConversation(phone)}
-          onOpenOrderDetail={(order) => setPreviewOrderId(order.id)}
-          onOpenChat={openChatForOrder}
-        />
+          {section === "analytics" && (
+            <AnalyticsPage
+              orders={ordersStore.orders}
+              enabledModalities={view.modalities}
+              hasConversation={(phone) => conversationsStore.hasConversation(phone)}
+              onOpenOrderDetail={(order) => setPreviewOrderId(order.id)}
+              onOpenChat={openChatForOrder}
+            />
+          )}
+        </>
       )}
 
       <OrderDetailModal
@@ -212,6 +317,8 @@ export const SalesWorkspace = observer(({
         businessId={businessId}
         businessName={view.business.name}
         operatorName={view.operator.name}
+        isAdmin={isAdmin}
+        canCollectCash={canCollectCash}
         allowedStages={view.operator.stages}
         ordersStore={ordersStore}
         incidentsStore={incidentStore}
@@ -231,6 +338,7 @@ export const SalesWorkspace = observer(({
         businessName={view.business.name}
         currentOperatorId={view.operator.id}
         currentOperatorName={view.operator.name}
+        canCollectCash={canCollectCash}
         operators={teamOperators}
         onClose={() => setChatDrawerState(null)}
         onOpenFullConsole={openFullConversation}

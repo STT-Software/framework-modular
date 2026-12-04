@@ -69,6 +69,14 @@ export function toPedidosResponse(state: PedidosState) {
       email: operator.email,
       phone: operator.phone,
       stages: [...operator.stages],
+      canCollectCash: Boolean(operator.canCollectCash),
+      cashGrant: operator.cashGrant
+        ? {
+            grantedBy: operator.cashGrant.grantedBy,
+            grantedAt: operator.cashGrant.grantedAt.toISOString(),
+          }
+        : null,
+      cashRevokedAt: operator.cashRevokedAt?.toISOString() ?? null,
       createdAt: operator.createdAt.toISOString(),
     })),
     candidateOperators: (state.candidateOperators ?? []).map((candidate) => ({
@@ -83,6 +91,8 @@ export function toPedidosResponse(state: PedidosState) {
       ready: config.readyAt !== null,
       readyAt: config.readyAt?.toISOString() ?? null,
       touched: config.touched,
+      hasPublishedPolicy: config.publishedSnapshot !== null,
+      hasUnpublishedDraft: config.publishedSnapshot !== null && config.readyAt === null,
     },
     ...(state.created ? { created: state.created } : {}),
   };
@@ -98,6 +108,7 @@ export function toPedidosOperatorResponse(view: PedidosOperatorView) {
       email: view.operator.email,
       phone: view.operator.phone,
       stages: [...view.operator.stages],
+      canCollectCash: view.operator.canCollectCash,
     },
     schedule: {
       timezone: view.schedule.timezone,

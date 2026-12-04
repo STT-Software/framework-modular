@@ -52,7 +52,7 @@ import {
 } from "./validation";
 import { writeActiveBusinessProfile } from "./operation/domain/profilePresets";
 import { CatalogStore } from "./operation/stores/CatalogStore";
-import { OrdersStore } from "./operation/stores/OrdersStore";
+import { applyProfileLabelsToStoredColumns } from "./operation/stores/OrdersStore";
 
 export type OrdersConfigStatus = "idle" | "loading" | "ready" | "blocked" | "unavailable" | "signed-out" | "error";
 
@@ -201,6 +201,8 @@ export class OrdersConfigStore {
   schedule: PedidosScheduleSummary | null = null;
   suggestedProfile: OrdersProfileId | null = null;
   candidateOperators: PedidosOperatorCandidate[] = [];
+  hasPublishedPolicy = false;
+  hasUnpublishedDraft = false;
   error: string | null = null;
   saveError: string | null = null;
   saving = false;
@@ -266,6 +268,8 @@ export class OrdersConfigStore {
     this.schedule = null;
     this.suggestedProfile = null;
     this.candidateOperators = [];
+    this.hasPublishedPolicy = false;
+    this.hasUnpublishedDraft = false;
     this.error = null;
     this.saveError = null;
     this.saving = false;
@@ -345,6 +349,8 @@ export class OrdersConfigStore {
     }));
     this.serverStep = response.progress.currentStep;
     this.serverVisitedSteps = [...response.progress.visitedSteps];
+    this.hasPublishedPolicy = Boolean(response.progress.hasPublishedPolicy);
+    this.hasUnpublishedDraft = Boolean(response.progress.hasUnpublishedDraft);
 
     const step: OrdersConfigStep = preserve && prev ? prev.step : (response.progress.currentStep ?? "profile");
     const visitedSet = new Set<OrdersConfigStep>([
@@ -365,6 +371,9 @@ export class OrdersConfigStore {
       email: op.email,
       ...(op.phone !== null && op.phone !== "" ? { phone: op.phone } : {}),
       stages: [...op.stages],
+      canCollectCash: Boolean(op.canCollectCash),
+      cashGrant: op.cashGrant ?? null,
+      cashRevokedAt: op.cashRevokedAt ?? null,
       role: "operator",
     }));
 
@@ -593,7 +602,7 @@ export class OrdersConfigStore {
         this.applyServerResponse(response, { preserveDirty: false });
       });
       new CatalogStore(id, response.profile.id).applyProfile(response.profile.id);
-      new OrdersStore(id, response.profile.id).applyProfileLabels(response.profile.id);
+      applyProfileLabelsToStoredColumns(id, response.profile.id);
       return true;
     } catch (err: unknown) {
       if (requestId !== this.loadRequestId) return false;
@@ -807,6 +816,7 @@ export class OrdersConfigStore {
       email: validation.value.email,
       phone: validation.value.phone ?? null,
       stages: validation.value.stages,
+      ...(operator.canCollectCash !== undefined ? { canCollectCash: Boolean(operator.canCollectCash) } : {}),
     };
 
     this.saving = true;
@@ -876,6 +886,7 @@ export class OrdersConfigStore {
       email: validation.value.email,
       phone: validation.value.phone ?? null,
       stages: validation.value.stages,
+      ...(input.canCollectCash !== undefined ? { canCollectCash: Boolean(input.canCollectCash) } : {}),
     };
 
     this.saving = true;

@@ -65,3 +65,62 @@ export class ConcurrentPedidosChangeError extends DomainError {
     super('The configuration was changed at the same time; reload it and try again');
   }
 }
+
+/** Operational order does not exist in this business. */
+export class PedidosOrderNotFoundError extends DomainError {
+  readonly kind = 'not-found';
+  override readonly code = 'pedidos-order-not-found';
+  constructor() {
+    super('Order not found');
+  }
+}
+
+/** Order version did not match the latest stored version (optimistic concurrency conflict). */
+export class StalePedidosOrderError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'stale-order';
+  constructor() {
+    super('The order was modified by another request; reload it and try again');
+  }
+}
+
+/** Requested state transition or mutation is not valid for the current order state or modality. */
+export class InvalidOrderTransitionError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'invalid-order-transition';
+  constructor(message = 'This transition is not allowed for the order') {
+    super(message);
+  }
+}
+
+/** Caller lacks the operational role or stage permission required for this action. */
+export class PedidosOperationForbiddenError extends DomainError {
+  readonly kind = 'forbidden';
+  override readonly code = 'pedidos-operation-forbidden';
+  constructor(message = 'You do not have permission to perform this operation') {
+    super(message);
+  }
+}
+
+/** The same Idempotency-Key was reused with a different request payload. */
+export class PedidosIdempotencyConflictError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'idempotency-key-reused';
+  constructor(message = 'This idempotency key was already used with a different request payload') {
+    super(message);
+  }
+}
+
+/** Business is currently closed and configured to reject unscheduled orders outside operating hours. */
+export class PedidosOutOfHoursError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'out-of-hours';
+  constructor(autoReplyMessage?: string) {
+    const trimmed = autoReplyMessage?.trim();
+    super(
+      trimmed
+        ? `Business is currently closed for unscheduled orders: ${trimmed}`
+        : 'Business is currently closed and not accepting unscheduled orders',
+    );
+  }
+}

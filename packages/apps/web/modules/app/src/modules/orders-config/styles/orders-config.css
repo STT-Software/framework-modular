@@ -112,13 +112,16 @@
 .oc-root .sa-art-mark path,
 .oc-sidebar-note>span svg,
 .oc-access-symbol svg,
-.oc-root .oc-dash-motion-center svg {
+.oc-root .oc-dash-motion-center svg,
+.oc-root svg[aria-label="Necto, grow together"] {
   fill: revert;
   stroke: none !important;
 }
 
-.oc-root .oc-dash-motion-center svg path {
+.oc-root .oc-dash-motion-center svg path,
+.oc-root svg[aria-label="Necto, grow together"] path {
   stroke: none !important;
+  stroke-width: 0 !important;
 }
 
 .oc-root .oc-logo svg {
@@ -1497,18 +1500,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.oc-footer {
-  display: flex;
-  gap: 24px;
-  justify-content: space-between;
-  width: 100%;
-  max-width: 100%;
-  padding: 20px clamp(20px, 3.5vw, 48px);
-  margin: 0;
-  color: var(--oc-muted);
-  font-size: 11px;
 }
 
 @media (max-width: 1100px) {

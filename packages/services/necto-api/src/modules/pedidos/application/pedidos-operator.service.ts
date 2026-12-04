@@ -22,6 +22,7 @@ export interface PedidosOperatorView {
     email: string;
     phone: string | null;
     stages: OperatorStage[];
+    canCollectCash: boolean;
   };
   schedule: {
     timezone: string;
@@ -62,6 +63,7 @@ export class PedidosOperatorService {
       PEDIDOS_MODULE_ID,
       business.timezone ?? FALLBACK_TIMEZONE,
     );
+    const activePolicy = config.publishedSnapshot ?? config;
     return {
       business: { id: business.id, name: business.name },
       operator: {
@@ -70,14 +72,15 @@ export class PedidosOperatorService {
         email: operator.email,
         phone: operator.phone,
         stages: [...operator.stages],
+        canCollectCash: Boolean(operator.canCollectCash),
       },
       schedule: {
         timezone: schedule.timezone,
         inherit: schedule.inherit,
         openNow: schedule.openNow,
       },
-      modalities: [...config.modalities],
-      confirmationMode: config.fulfillment.confirmationMode,
+      modalities: [...activePolicy.modalities],
+      confirmationMode: activePolicy.fulfillment.confirmationMode,
     };
   }
 }

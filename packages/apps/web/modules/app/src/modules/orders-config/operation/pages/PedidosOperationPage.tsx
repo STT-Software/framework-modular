@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { BuildingOfficeIcon, Squares2X2Icon } from "@heroicons/react/24/outline";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { adminAccessStore } from "@/modules/business-access/public";
 import { BusinessAppShell, Empty, type NavItem } from "@/modules/business-dashboard/public";
@@ -7,7 +8,8 @@ import "../../styles/orders-config.css";
 import { OperationDashboard } from "../components/OperationDashboard";
 import { SalesWorkspace } from "../components/SalesWorkspace";
 import { OperatorsPage } from "./OperatorsPage";
-import { salesSections } from "../sections";
+import { canAccessPedidosSection, salesSections, type PedidosOperationSectionId } from "../sections";
+import { OrdersStore } from "../stores/OrdersStore";
 import { pedidosOperationStore as store } from "../stores/operation.store";
 
 const PedidosOperationPage = observer(() => {
@@ -18,14 +20,36 @@ const PedidosOperationPage = observer(() => {
     return () => store.reset();
   }, [businessId]);
 
+  const view = store.view;
+  const readyBusinessId = store.status === "ready" && view?.business.id === businessId ? businessId : "";
+  const readyOperatorId = view?.operator.id ?? "";
+  const readyProfile = view?.profile;
+  const role = store.isAdmin ? "admin" : "operator";
+
+  const ordersStore = useMemo(() => {
+    if (!readyBusinessId) return null;
+    return new OrdersStore(readyBusinessId, readyProfile, {
+      role,
+      withToken: (call) => adminAccessStore.withToken(call),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyBusinessId, readyOperatorId, role]);
+
+  useEffect(() => {
+    if (!ordersStore) return;
+    void ordersStore.loadFromServer();
+    return () => {
+      ordersStore.clear();
+    };
+  }, [ordersStore]);
+
   if (store.status === "signed-out") return <Navigate to="/business/access" replace />;
   if (store.status === "error" || store.status === "unavailable") {
     return <Empty title={store.status === "error" ? "No pudimos abrir Pedidos" : "Acceso a Pedidos pendiente"}
       text={store.error ?? "Pide al administrador que revise tu asignación al módulo."}
       action={<Link to="/business/access">Volver al acceso</Link>} />;
   }
-  const view = store.view;
-  if (store.status !== "ready" || view?.business.id !== businessId) {
+  if (store.status !== "ready" || view?.business.id !== businessId || !ordersStore) {
     return <p className="oc-status-shell" role="status">Cargando el espacio de Pedidos…</p>;
   }
 
@@ -35,20 +59,38 @@ const PedidosOperationPage = observer(() => {
   if (id && section !== "orders" && section !== "incidents" && section !== "conversations") {
     return <Navigate to={base + "/" + section} replace />;
   }
-  const title = selected?.name ?? "Inicio de Pedidos";
+  const activeSectionId: PedidosOperationSectionId = selected?.id ?? "dashboard";
+  const authorized = canAccessPedidosSection(activeSectionId, store.isAdmin, view.operator.stages);
+  const authorizedSalesSections = salesSections.filter(item =>
+    canAccessPedidosSection(item.id, store.isAdmin, view.operator.stages),
+  );
+  const title = authorized ? (selected?.name ?? "Inicio de Pedidos") : "Acceso restringido";
+  const sectionNav: NavItem[] = authorizedSalesSections.map(item => ({
+    to: base + "/" + item.id,
+    label: item.name,
+    icon: <item.Icon className="size-5" aria-hidden="true" />,
+    group: item.group,
+    current: item === selected,
+  }));
   const nav: NavItem[] = [
-    { to: base + "/dashboard", label: "Inicio", icon: "grid", current: !selected },
-    ...salesSections.map(item => ({ to: base + "/" + item.id, label: item.name, icon: item.icon, current: item === selected })),
+    { to: base + "/dashboard", label: "Inicio", icon: <Squares2X2Icon className="size-5" aria-hidden="true" />, current: !selected },
+    ...sectionNav.filter(item => item.group !== "Administración"),
+    { to: "/business/access", label: "Negocios", icon: <BuildingOfficeIcon className="size-5" aria-hidden="true" />, group: "Administración" },
+    ...sectionNav.filter(item => item.group === "Administración"),
   ];
   const signOut = async () => {
+    ordersStore.clear();
     await adminAccessStore.leave("Cerraste sesión.");
     navigate("/business/access", { replace: true });
   };
   // «Inicio» y «Operadores» usan el mismo marco que Turnos (`nd-`); el resto del espacio de Pedidos conserva su propio diseño.
   const team = selected?.id === "operators";
+  const canOpenIncidents = canAccessPedidosSection("incidents", store.isAdmin, view.operator.stages);
 
   return (
     <BusinessAppShell businessId={businessId} businessName={view.business.name} businessSubtitle="Módulo de Pedidos" navTitle="PEDIDOS"
+      className="orders-operation-shell"
+      showFooter={false}
       nav={nav}
       businessesLink={{ to: "/business/access", label: "Negocios" }}
       logoTo={base + "/dashboard"}
@@ -56,16 +98,31 @@ const PedidosOperationPage = observer(() => {
       crumbs={[{ label: "Pedidos", href: base + "/dashboard" }, { label: title }]}
       settingsTo={store.isAdmin ? `/business/pedidos/${businessId}/profile` : undefined}
       onSignOut={() => void signOut()} documentTitle={title}>
-      {!selected ? (
+      {!authorized ? (
+        <Empty
+          title="Acceso restringido"
+          text="Tu perfil operativo no tiene permisos para acceder a esta sección de Pedidos. Solicita al administrador el ajuste de tus etapas si lo necesitas."
+          action={
+            <div style={{ display: "flex", gap: "10px", justifyContent: "center", flexWrap: "wrap" }}>
+              <button type="button" className="nd-secondary" onClick={() => navigate(base + "/dashboard")}>
+                Volver al inicio
+              </button>
+              <button type="button" className="nd-primary" onClick={() => navigate(base + "/orders")}>
+                Ir a Pedidos
+              </button>
+            </div>
+          }
+        />
+      ) : !selected ? (
         <OperationDashboard view={view} operatorCount={store.operatorCount} operators={store.operators} isAdmin={store.isAdmin}
           onOpenOrders={() => navigate(base + "/orders")}
-          onOpenIncidents={() => navigate(base + "/incidents")}
+          onOpenIncidents={canOpenIncidents ? () => navigate(base + "/incidents") : undefined}
           onOpenOperators={store.isAdmin ? () => navigate(base + "/operators") : undefined} />
       ) : team ? (
         <OperatorsPage />
       ) : (
-        <div className="oc-root">
-          <SalesWorkspace key={businessId + ":" + view.operator.id} view={view} isAdmin={store.isAdmin} operators={store.operators} section={selected.id} detailId={id}
+        <div className="oc-root is-workspace-shell">
+          <SalesWorkspace key={businessId + ":" + view.operator.id} view={view} isAdmin={store.isAdmin} operators={store.operators} ordersStore={ordersStore} section={selected.id} detailId={id}
             openSection={(target, detail) => navigate(base + "/" + target + (detail ? "/" + encodeURIComponent(detail) : ""))}>
             {null}
           </SalesWorkspace>

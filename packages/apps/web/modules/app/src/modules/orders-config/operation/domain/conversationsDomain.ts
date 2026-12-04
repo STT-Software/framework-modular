@@ -13,12 +13,17 @@ import { getProfilePreset } from "./profilePresets";
 // Core conversations domain types
 // ---------------------------------------------------------------------------
 
-export type ConversationChannel =
-  | "whatsapp"
-  | "instagram"
-  | "messenger"
-  | "tiktok"
-  | "telegram";
+export const CHANNEL_LABELS = {
+  whatsapp: "WhatsApp",
+  messenger: "Facebook Messenger",
+  instagram: "Instagram",
+} as const;
+
+export type ConversationChannel = keyof typeof CHANNEL_LABELS;
+
+export function isConversationChannel(channel: unknown): channel is ConversationChannel {
+  return typeof channel === "string" && Object.hasOwn(CHANNEL_LABELS, channel);
+}
 
 export type ConversationStatus = "open" | "waiting" | "attended" | "closed";
 
@@ -60,8 +65,6 @@ export type CrmStageId =
 export type ConversationViewTab =
   | "chats"
   | "pipeline"
-  | "history"
-  | "analytics"
   | "config";
 
 export type ConversationEventKind =
@@ -171,7 +174,6 @@ export interface OpenRouterModelOption {
 
 export interface ChannelConfigState {
   modelName: string;
-  apiKey: string;
   temperature: number;
   maxTokens: number;
   assistantName: string;
@@ -264,14 +266,6 @@ export const INTENTION_META: Record<
   buy: { label: "Compra", tone: "green" },
   track_order: { label: "Seguimiento", tone: "blue" },
   claim: { label: "Reclamo", tone: "amber" },
-};
-
-export const CHANNEL_LABELS: Record<ConversationChannel, string> = {
-  whatsapp: "WhatsApp",
-  instagram: "Instagram",
-  messenger: "Messenger",
-  tiktok: "TikTok",
-  telegram: "Telegram",
 };
 
 export const PIPELINE_STAGES: PipelineStageMeta[] = [
@@ -376,7 +370,6 @@ export const CRM_STAGES: ReadonlyArray<CrmStageMeta> = [
 
 export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
   modelName: "google/gemini-2.0-flash-001",
-  apiKey: "",
   temperature: 0.4,
   maxTokens: 1024,
   assistantName: "Asistente Necto",
@@ -1253,9 +1246,12 @@ export function createSeedConversations(
   orders: Order[],
   now: Date = new Date(),
 ): Conversation[] {
-  const sourceOrders = orders.length > 0 ? orders : createSeedOrders(now);
+  if (orders.length === 0) {
+    return [];
+  }
+
   const byCode = new Map<string, Order>();
-  for (const order of sourceOrders) {
+  for (const order of orders) {
     byCode.set(order.code.toUpperCase(), order);
   }
 
@@ -1721,10 +1717,10 @@ export function createSeedConversations(
       ],
     },
 
-    // 7. TikTok prospect — Sofía Betancur (TikTok, open, bot active, initial_contact, unread)
+    // 7. Instagram prospect — Sofía Betancur (Instagram, open, bot active, initial_contact, unread)
     {
-      id: "conv-seed-007",
-      channel: "tiktok",
+      id: "conv-seed-instagram-007",
+      channel: "instagram",
       contact: {
         name: "Sofía Betancur",
         phone: "+57 320 612 9084",
@@ -1743,16 +1739,16 @@ export function createSeedConversations(
       messages: [
         {
           id: "msg-007-1",
-          conversationId: "conv-seed-007",
+          conversationId: "conv-seed-instagram-007",
           author: "customer",
           authorName: "Sofía Betancur",
-          text: "Hola!! Vi su video en TikTok, ¿hacen envíos a Pereira?",
+          text: "Hola!! Vi su video en Instagram, ¿hacen envíos a Pereira?",
           createdAt: offsetIso(now, -136),
           read: false,
         },
         {
           id: "msg-007-2",
-          conversationId: "conv-seed-007",
+          conversationId: "conv-seed-instagram-007",
           author: "bot",
           authorName: DEFAULT_CHANNEL_CONFIG.assistantName,
           text: "¡Hola Sofía! Sí, hacemos envíos a Pereira y a toda Colombia con Coordinadora, Servientrega y Envía. ¿Qué producto viste en el video?",
@@ -1891,10 +1887,10 @@ export function createSeedConversations(
       ],
     },
 
-    // 10. Telegram prospect — Esteban Cardona (Telegram, open, bot active, yesterday, initial_contact)
+    // 10. Messenger prospect — Esteban Cardona (Messenger, open, bot active, yesterday, initial_contact)
     {
-      id: "conv-seed-010",
-      channel: "telegram",
+      id: "conv-seed-messenger-010",
+      channel: "messenger",
       contact: {
         name: "Esteban Cardona",
         phone: "+57 301 520 7788",
@@ -1913,7 +1909,7 @@ export function createSeedConversations(
       messages: [
         {
           id: "msg-010-1",
-          conversationId: "conv-seed-010",
+          conversationId: "conv-seed-messenger-010",
           author: "customer",
           authorName: "Esteban Cardona",
           text: "Hola, ¿cuál es el horario de atención en tienda física?",
@@ -1922,7 +1918,7 @@ export function createSeedConversations(
         },
         {
           id: "msg-010-2",
-          conversationId: "conv-seed-010",
+          conversationId: "conv-seed-messenger-010",
           author: "bot",
           authorName: DEFAULT_CHANNEL_CONFIG.assistantName,
           text: "¡Hola Esteban! Atendemos de lunes a sábado de 8:00 a 20:00. También puedes agendar tu pedido por aquí y pasar a recogerlo sin hacer fila.",

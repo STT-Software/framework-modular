@@ -212,4 +212,37 @@ describe('PedidosConfigurationService', () => {
       },
     ]);
   });
+
+  it('persists publishedSnapshot across draft edits and tracks admin email on cash grant/revoke', async () => {
+    const { service, clock } = setupPedidos();
+
+    const completed = await service.complete(BOSS, BUSINESS_ID);
+    assert.ok(completed.configuration.publishedSnapshot);
+    assert.equal(completed.configuration.publishedSnapshot.profile, 'food');
+
+    clock.advance(60_000);
+    const createdOp = await service.createOperator(BOSS, BUSINESS_ID, {
+      name: 'Cash Operator',
+      email: 'cash@cafecentral.co',
+      stages: ['dispatch'],
+      canCollectCash: true,
+    });
+    const op = createdOp.configuration.operators[0];
+    assert.equal(op.canCollectCash, true);
+    assert.equal(op.cashGrant?.grantedBy, BOSS);
+    assert.equal(op.cashRevokedAt, null);
+    assert.equal(createdOp.configuration.readyAt, null);
+    assert.ok(createdOp.configuration.publishedSnapshot);
+
+    clock.advance(60_000);
+    const revoked = await service.updateOperator(BOSS, BUSINESS_ID, op.id, {
+      name: 'Cash Operator',
+      email: 'cash@cafecentral.co',
+      stages: ['dispatch'],
+      canCollectCash: false,
+    });
+    assert.equal(revoked.configuration.operators[0].canCollectCash, false);
+    assert.equal(revoked.configuration.operators[0].cashGrant, null);
+    assert.ok(revoked.configuration.operators[0].cashRevokedAt);
+  });
 });

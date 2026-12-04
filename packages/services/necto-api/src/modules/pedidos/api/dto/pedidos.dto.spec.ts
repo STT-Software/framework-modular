@@ -122,9 +122,20 @@ describe('Pedidos request DTO validation', () => {
           email: 'laura@cafe.co',
           phone: null,
           stages: ['preparation'],
+          canCollectCash: true,
         })
       ).errors,
       [],
+    );
+    assert.ok(
+      (
+        await check(UpsertPedidosOperatorDto, {
+          name: 'Laura',
+          email: 'l@x.co',
+          stages: ['dispatch'],
+          canCollectCash: 'yes',
+        })
+      ).fields.canCollectCash,
     );
     assert.ok(
       (await check(UpsertPedidosOperatorDto, { name: 'Laura', email: 'l@x.co', stages: ['billing'] })).fields.stages,

@@ -4,28 +4,29 @@ import {
   ArrowLeftIcon,
   ArrowPathIcon,
   BeakerIcon,
-  BoltIcon,
+  PowerIcon,
   BookOpenIcon,
-  BriefcaseIcon,
+  ShoppingBagIcon,
   CheckCircleIcon,
   ClockIcon,
   CpuChipIcon,
   DocumentTextIcon,
   ExclamationTriangleIcon,
-  EyeIcon,
-  EyeSlashIcon,
   FaceSmileIcon,
   PaperAirplaneIcon,
   PencilSquareIcon,
   PlusIcon,
-  QrCodeIcon,
   SparklesIcon,
-  Squares2X2Icon,
+  QrCodeIcon,
+  MagnifyingGlassIcon,
+  XMarkIcon,
+  CheckIcon,
+  ArrowUturnLeftIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
 import { Alert } from "@/elements/ui/alert";
 import { Button } from "@/elements/ui/button";
-import { Card } from "@/elements/ui/card";
+import { Input } from "@/elements/form/input";
 import { cn } from "@/utils";
 import type { CatalogProduct } from "../../domain/catalogDomain";
 import {
@@ -43,10 +44,12 @@ import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
 
 export interface ChannelConfigViewProps {
+  navigation?: React.ReactNode;
   store: ConversationsStore;
   ordersStore: OrdersStore;
   catalogProducts: CatalogProduct[];
   businessName?: string;
+  children?: React.ReactNode;
 }
 
 type ConfigSectionId =
@@ -68,7 +71,6 @@ interface SectionMeta {
   shortDescription: string;
   description: string;
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
-  accentClass: string;
 }
 
 const CONFIG_SECTIONS: SectionMeta[] = [
@@ -77,8 +79,7 @@ const CONFIG_SECTIONS: SectionMeta[] = [
     label: "Interruptor maestro",
     shortDescription: "Activa o pausa el bot globalmente",
     description: "Control global de respuestas automáticas del asistente IA.",
-    icon: BoltIcon,
-    accentClass: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
+    icon: PowerIcon,
   },
   {
     id: "qr",
@@ -86,15 +87,13 @@ const CONFIG_SECTIONS: SectionMeta[] = [
     shortDescription: "Sesión activa, número y código QR",
     description: "Estado de sesión, número vinculado y escaneo de código QR.",
     icon: QrCodeIcon,
-    accentClass: "bg-teal-50 text-teal-600 dark:bg-teal-500/15 dark:text-teal-400",
   },
   {
     id: "modelo",
     label: "Modelo IA",
-    shortDescription: "OpenRouter, API Key, temperatura y tokens",
-    description: "Selecciona el modelo de lenguaje, credenciales y parámetros de generación.",
+    shortDescription: "OpenRouter, temperatura y tokens",
+    description: "Selecciona el modelo de lenguaje y parámetros de generación.",
     icon: CpuChipIcon,
-    accentClass: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400",
   },
   {
     id: "personalidad",
@@ -102,31 +101,27 @@ const CONFIG_SECTIONS: SectionMeta[] = [
     shortDescription: "Nombre, trato, estilo, emojis y bienvenida",
     description: "Define identidad, tono de comunicación y mensaje de bienvenida con vista previa.",
     icon: FaceSmileIcon,
-    accentClass: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400",
   },
   {
     id: "instrucciones",
     label: "Instrucciones",
-    shortDescription: "Prompt del sistema, handoff y guardrails",
+    shortDescription: "Indicaciones, límites y derivación a un asesor",
     description: "Instrucciones base, reglas de derivación a humanos y restricciones operativas.",
     icon: DocumentTextIcon,
-    accentClass: "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400",
   },
   {
     id: "servicios",
     label: "Catálogo y servicios",
     shortDescription: "Cotización automática y notas comerciales",
     description: "Controla cómo el asistente cotiza productos del catálogo y servicios de entrega.",
-    icon: BriefcaseIcon,
-    accentClass: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400",
+    icon: ShoppingBagIcon,
   },
   {
     id: "horario",
     label: "Horario comercial",
-    shortDescription: "Días laborables, franja y fuera de horario",
+    shortDescription: "Días de atención y respuesta fuera de horario",
     description: "Días operativos, horario de atención y respuesta automática fuera de horario.",
     icon: ClockIcon,
-    accentClass: "bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400",
   },
   {
     id: "conocimiento",
@@ -134,15 +129,13 @@ const CONFIG_SECTIONS: SectionMeta[] = [
     shortDescription: "Preguntas frecuentes y políticas del negocio",
     description: "Gestiona preguntas frecuentes estructuradas (FAQ) y notas de referencia para el bot.",
     icon: BookOpenIcon,
-    accentClass: "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400",
   },
   {
     id: "probar",
     label: "Probar y plantillas",
-    shortDescription: "Sandbox en vivo y plantillas rápidas",
+    shortDescription: "Prueba respuestas y edita las plantillas",
     description: "Prueba el asistente con tu borrador en vivo y edita las plantillas rápidas del chat.",
     icon: BeakerIcon,
-    accentClass: "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400",
   },
 ];
 
@@ -218,13 +211,6 @@ function currentTimeLabel(): string {
   });
 }
 
-function maskApiKey(key: string): string {
-  const clean = key.trim();
-  if (!clean) return "";
-  if (clean.length <= 8) return `${clean.slice(0, 2)}••••`;
-  return `${clean.slice(0, 6)}••••${clean.slice(-4)}`;
-}
-
 function ToggleSwitch({
   checked,
   onChange,
@@ -262,8 +248,12 @@ export const ChannelConfigView = observer(
     ordersStore,
     catalogProducts,
     businessName = "Tu tienda",
+    children,
+    navigation,
   }: ChannelConfigViewProps) => {
     const [activeView, setActiveView] = useState<ActiveConfigView>("hub");
+    const [sectionSearch, setSectionSearch] = useState("");
+    const searchRef = useRef<HTMLDivElement>(null);
     // Initialize draft ONCE on mount — NEVER overwrite unsaved form edits when masterAutoReply / whatsappConnected toggle!
     const [draft, setDraft] = useState<ChannelConfigState>(() =>
       cloneConfig(store.channelConfig),
@@ -273,9 +263,6 @@ export const ChannelConfigView = observer(
 
     // QR refresh nonce so "Actualizar código QR" produces a new scannable SVG
     const [qrNonce, setQrNonce] = useState(1);
-
-    // Model API key visibility
-    const [showApiKey, setShowApiKey] = useState(false);
 
     // FAQ CRUD local editor state
     const [newFaqQuestion, setNewFaqQuestion] = useState("");
@@ -546,7 +533,21 @@ export const ChannelConfigView = observer(
         ? null
         : CONFIG_SECTIONS.find((s) => s.id === activeView) ?? CONFIG_SECTIONS[0];
 
-    const sectionHasSaveFooter =
+    const SectionIcon = currentSectionMeta?.icon;
+    const normalizeSearch = (value: string) => value
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const searchTerms = normalizeSearch(sectionSearch).split(/\s+/).filter(Boolean);
+    const filteredSections = CONFIG_SECTIONS.filter((section) => {
+      const content = normalizeSearch(`${section.label} ${section.shortDescription} ${section.description}`);
+      return searchTerms.every((term) => content.includes(term));
+    });
+    const clearSectionSearch = () => {
+      setSectionSearch("");
+      setActiveView("hub");
+      searchRef.current?.querySelector("input")?.focus();
+    };
+
+    const sectionCanSave =
       activeView === "modelo" ||
       activeView === "personalidad" ||
       activeView === "instrucciones" ||
@@ -555,83 +556,22 @@ export const ChannelConfigView = observer(
       activeView === "conocimiento" ||
       (activeView === "probar" && probarSubTab === "templates");
 
-    const getHubStatusBadge = (sectionId: ConfigSectionId): { text: string; className: string } => {
-      switch (sectionId) {
-        case "interruptor":
-          return store.channelConfig.masterAutoReply
-            ? {
-                text: "Activo",
-                className:
-                  "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300",
-              }
-            : {
-                text: "Pausado",
-                className:
-                  "bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
-              };
-        case "qr":
-          return store.channelConfig.whatsappConnected
-            ? {
-                text: "Conectado",
-                className:
-                  "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300",
-              }
-            : {
-                text: "Desconectado",
-                className:
-                  "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
-              };
-        case "modelo":
-          return {
-            text: selectedModelMeta?.label ?? draft.modelName,
-            className:
-              "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300",
-          };
-        case "personalidad":
-          return {
-            text: draft.assistantName || "Asistente",
-            className:
-              "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
-          };
-        case "instrucciones":
-          return {
-            text: `${draft.instructions.length} car.`,
-            className:
-              "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
-          };
-        case "servicios":
-          return {
-            text: draft.autoQuoteServices
-              ? `Auto · ${availableCatalogCount} prod.`
-              : "Manual",
-            className:
-              "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
-          };
-        case "horario":
-          return {
-            text: draft.businessHoursEnabled
-              ? `${draft.openTime}–${draft.closeTime}`
-              : "Desactivado",
-            className:
-              "bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300",
-          };
-        case "conocimiento":
-          return {
-            text: `${draft.faqs.length} FAQ`,
-            className:
-              "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
-          };
-        case "probar":
-          return {
-            text: `${draft.templates.length} plantillas`,
-            className:
-              "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300",
-          };
+    const getSectionStatus = (id: ConfigSectionId): string => {
+      switch (id) {
+        case "interruptor": return store.channelConfig.masterAutoReply ? "Activo" : "Pausado";
+        case "qr": return store.channelConfig.whatsappConnected ? "Conectado" : "Desconectado";
+        case "modelo": return selectedModelMeta?.label ?? draft.modelName;
+        case "personalidad": return draft.assistantName || "Asistente";
+        case "instrucciones": return `${draft.instructions.length} caracteres`;
+        case "servicios": return draft.autoQuoteServices ? `Automático · ${availableCatalogCount} productos` : "Manual";
+        case "horario": return draft.businessHoursEnabled ? `${draft.openTime}–${draft.closeTime}` : "Desactivado";
+        case "conocimiento": return `${draft.faqs.length} preguntas`;
+        case "probar": return `${draft.templates.length} plantillas`;
       }
     };
 
     return (
-      <div className="relative space-y-4">
+      <div className="conv-config relative min-w-0 space-y-4">
         {/* Toast feedback */}
         {toastMessage && (
           <div
@@ -644,122 +584,39 @@ export const ChannelConfigView = observer(
           </div>
         )}
 
-        {/* 2-Column Configuration Workspace */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Left Section Menu */}
-          <aside className="lg:col-span-4 xl:col-span-3">
-            <Card className="p-2.5 sm:p-3">
-              <div className="px-2.5 pb-2 pt-1">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-                  Canal y asistente IA
-                </p>
-              </div>
-              <nav
-                aria-label="Secciones de configuración"
-                className="space-y-1"
-              >
-                <button
-                  type="button"
-                  onClick={() => setActiveView("hub")}
-                  className={cn(
-                    "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-medium transition-colors",
-                    activeView === "hub"
-                      ? "bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                      : "text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.04]",
-                  )}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Squares2X2Icon
-                      className={cn(
-                        "h-4 w-4 shrink-0",
-                        activeView === "hub"
-                          ? "text-brand-600 dark:text-brand-400"
-                          : "text-gray-400 dark:text-gray-500",
-                      )}
-                    />
-                    <span className="truncate">Resumen general</span>
-                  </span>
-                </button>
+        <div className="conv-config-toolbar">
+          {navigation}
+          <div ref={searchRef} role="search" aria-label="Buscar secciones de configuración"
+            className="conv-config-search relative">
+            <MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 size-5 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
+            <Input type="search" value={sectionSearch}
+              onChange={(event) => { setSectionSearch(event.target.value); setActiveView("hub"); }}
+              aria-label="Buscar en configuración"
+              placeholder="Buscar en configuración"
+              autoComplete="off"
+              className="pl-10 pr-11 text-base shadow-none [&::-webkit-search-cancel-button]:hidden" />
+            {sectionSearch && (
+              <button type="button" onClick={clearSectionSearch}
+                aria-label="Limpiar búsqueda de configuración"
+                className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-necto dark:text-zinc-400 dark:hover:bg-gray-800">
+                <XMarkIcon className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
 
-                <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
-
-                {CONFIG_SECTIONS.map((section) => {
-                  const Icon = section.icon;
-                  const active = activeView === section.id;
-
-                  return (
-                    <button
-                      key={section.id}
-                      type="button"
-                      onClick={() => setActiveView(section.id)}
-                      className={cn(
-                        "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-medium transition-colors",
-                        active
-                          ? "bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                          : "text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.04]",
-                      )}
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <Icon
-                          className={cn(
-                            "h-4 w-4 shrink-0",
-                            active
-                              ? "text-brand-600 dark:text-brand-400"
-                              : "text-gray-400 dark:text-gray-500",
-                          )}
-                        />
-                        <span className="truncate">{section.label}</span>
-                      </span>
-
-                      {section.id === "interruptor" && (
-                        <span
-                          className={cn(
-                            "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                            store.channelConfig.masterAutoReply
-                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
-                              : "bg-gray-200 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
-                          )}
-                        >
-                          {store.channelConfig.masterAutoReply
-                            ? "Activo"
-                            : "Pausado"}
-                        </span>
-                      )}
-
-                      {section.id === "qr" && (
-                        <span
-                          className={cn(
-                            "h-2 w-2 shrink-0 rounded-full",
-                            store.channelConfig.whatsappConnected
-                              ? "bg-emerald-500"
-                              : "bg-amber-500",
-                          )}
-                          title={
-                            store.channelConfig.whatsappConnected
-                              ? "Conectado"
-                              : "Desconectado"
-                          }
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-            </Card>
-          </aside>
-
-          {/* Right Active Panel */}
-          <div className="lg:col-span-8 xl:col-span-9">
+        <div className="@container min-w-0 py-4">
+          <div className="min-w-0">
             {/* CONFIG HUB OVERVIEW */}
             {activeView === "hub" ? (
-              <Card className="p-5 sm:p-6">
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
+              <section>
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <div>
-                    <h2 className="text-base font-bold text-gray-900 dark:text-white">
+                    <h2 className="text-xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-2xl">
                       Centro de configuración del asistente
                     </h2>
-                    <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                      Administra conexión de WhatsApp, motor OpenRouter, personalidad, reglas y pruebas en vivo.
+                    <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                      Administra la conexión de WhatsApp, el modelo de IA, la personalidad y las reglas del asistente.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -786,71 +643,84 @@ export const ChannelConfigView = observer(
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-                  {CONFIG_SECTIONS.map((section) => {
+                <p role="status" aria-live="polite"
+                  className={searchTerms.length ? "mb-3 text-sm text-zinc-600 dark:text-zinc-400" : "sr-only"}>
+                  {filteredSections.length} {filteredSections.length === 1 ? "sección" : "secciones"}
+                </p>
+
+                <div className="grid grid-cols-1 gap-3 @[34rem]:grid-cols-2 @[63rem]:grid-cols-3"
+                  aria-label="Secciones de configuración">
+
+                  {filteredSections.map((section) => {
                     const Icon = section.icon;
-                    const badge = getHubStatusBadge(section.id);
+                    const status = getSectionStatus(section.id);
                     return (
                       <button
                         key={section.id}
                         type="button"
                         onClick={() => setActiveView(section.id)}
-                        className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-gray-200 bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md dark:border-gray-800 dark:bg-white/[0.02] dark:hover:border-brand-500/40"
+                        className="group flex min-w-0 cursor-pointer flex-col items-start rounded-xl border border-zinc-200 bg-white px-5 py-4 text-left transition-colors hover:border-rose-300 focus-visible:outline-2 focus-visible:outline-rose-600 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-rose-500"
                       >
-                        <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <span
-                              className={cn(
-                                "flex h-10 w-10 items-center justify-center rounded-xl",
-                                section.accentClass,
-                              )}
-                            >
-                              <Icon className="h-5 w-5" />
-                            </span>
-                            <span
-                              className={cn(
-                                "max-w-[130px] truncate rounded-full px-2 py-0.5 text-[10px] font-bold",
-                                badge.className,
-                              )}
-                            >
-                              {badge.text}
-                            </span>
-                          </div>
-                          <h3 className="mt-3 text-sm font-bold text-gray-900 group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
-                            {section.label}
-                          </h3>
-                          <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                            {section.shortDescription}
-                          </p>
+                        <div className="flex w-full items-center gap-2.5">
+                          <Icon aria-hidden="true" className="size-5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                          <h3 className="text-base font-semibold leading-snug text-zinc-900 group-hover:underline dark:text-white">{section.label}</h3>
                         </div>
-                        <span className="mt-3 inline-flex items-center text-[11px] font-semibold text-brand-600 dark:text-brand-400">
-                          Configurar →
-                        </span>
+                        <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">{section.shortDescription}</p>
+                        <span className="mt-auto block pt-4 text-xs font-medium leading-relaxed text-zinc-600 dark:text-zinc-400">{status}</span>
                       </button>
                     );
                   })}
                 </div>
-              </Card>
+                {filteredSections.length === 0 && (
+                  <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-200 px-5 py-10 text-center dark:border-gray-700">
+                    <MagnifyingGlassIcon className="size-7 text-zinc-400" aria-hidden="true" />
+                    <h3 className="text-base font-semibold text-zinc-900 dark:text-white">No encontramos secciones</h3>
+                    <p className="max-w-md text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                      Prueba con otra palabra, como WhatsApp, horario o personalidad.
+                    </p>
+                    <Button variant="outline" size="sm" onClick={clearSectionSearch}
+                      startIcon={<XMarkIcon className="size-4" aria-hidden="true" />}>
+                      Limpiar búsqueda
+                    </Button>
+                  </div>
+                )}
+              </section>
             ) : (
-              <Card className="p-5 sm:p-6">
+              <section>
                 {/* Section Header */}
                 <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
                   <div>
                     <button
                       type="button"
                       onClick={() => setActiveView("hub")}
-                      className="mb-1.5 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-gray-500 hover:text-brand-600 dark:text-gray-400 dark:hover:text-brand-400"
+                      className="mb-1.5 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-gray-500 hover:text-brand-600 dark:text-gray-400 dark:hover:text-brand-400"
                     >
                       <ArrowLeftIcon className="h-3 w-3" />
                       <span>Volver al resumen</span>
                     </button>
-                    <h2 className="text-base font-bold text-gray-900 dark:text-white">
+                    <h2 className="flex items-center gap-3 text-xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-2xl">
+                      {SectionIcon && <SectionIcon className="size-6 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />}
                       {currentSectionMeta?.label}
                     </h2>
-                    <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
                       {currentSectionMeta?.description}
                     </p>
                   </div>
+                  {sectionCanSave && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleDiscardDraft}
+                        startIcon={<ArrowUturnLeftIcon className="size-4" aria-hidden="true" />}
+                      >
+                        Descartar
+                      </Button>
+                      <Button size="sm" onClick={handleSaveDraft} startIcon={<CheckIcon className="size-4" aria-hidden="true" />}>
+                        Guardar cambios
+                      </Button>
+                    </div>
+                  )}
                 </div>
 
                 {/* 1. INTERRUPTOR MAESTRO */}
@@ -872,7 +742,7 @@ export const ChannelConfigView = observer(
                           </h3>
                           <span
                             className={cn(
-                              "rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+                              "rounded-full px-2.5 py-0.5 text-xs font-bold",
                               store.channelConfig.masterAutoReply
                                 ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
                                 : "bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
@@ -1023,7 +893,7 @@ export const ChannelConfigView = observer(
                               className="h-48 w-48 object-contain"
                             />
                           </div>
-                          <span className="mt-2 text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                          <span className="mt-2 text-xs font-medium text-gray-500 dark:text-gray-400">
                             Sesión: {draft.whatsappNumber || "Sin número"}
                           </span>
                           <button
@@ -1042,7 +912,7 @@ export const ChannelConfigView = observer(
                           </h4>
                           <ol className="space-y-2.5 text-xs text-gray-700 dark:text-gray-300">
                             <li className="flex items-start gap-2.5">
-                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-[11px] font-bold text-brand-600 dark:text-brand-400">
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-xs font-bold text-brand-600 dark:text-brand-400">
                                 1
                               </span>
                               <span>
@@ -1050,7 +920,7 @@ export const ChannelConfigView = observer(
                               </span>
                             </li>
                             <li className="flex items-start gap-2.5">
-                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-[11px] font-bold text-brand-600 dark:text-brand-400">
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-xs font-bold text-brand-600 dark:text-brand-400">
                                 2
                               </span>
                               <span>
@@ -1059,7 +929,7 @@ export const ChannelConfigView = observer(
                               </span>
                             </li>
                             <li className="flex items-start gap-2.5">
-                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-[11px] font-bold text-brand-600 dark:text-brand-400">
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-xs font-bold text-brand-600 dark:text-brand-400">
                                 3
                               </span>
                               <span>
@@ -1124,14 +994,14 @@ export const ChannelConfigView = observer(
                                     {model.label}
                                   </span>
                                   {model.recommended && (
-                                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
                                       Recomendado
                                     </span>
                                   )}
                                 </div>
-                                <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                                   {model.provider} ·{" "}
-                                  <span className="font-mono text-[10px]">
+                                  <span className="font-mono text-xs">
                                     {model.id}
                                   </span>
                                 </p>
@@ -1145,71 +1015,12 @@ export const ChannelConfigView = observer(
                       </div>
                     </div>
 
-                    {/* API Key with toggle + masked badge + clear */}
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label
-                          htmlFor="openrouter-api-key"
-                          className="text-xs font-semibold text-gray-700 dark:text-gray-300"
-                        >
-                          API Key de OpenRouter
-                        </label>
-                        {draft.apiKey.trim() && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                            <span>Activa: {maskApiKey(draft.apiKey)}</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <div className="relative flex-1">
-                          <input
-                            id="openrouter-api-key"
-                            type={showApiKey ? "text" : "password"}
-                            value={draft.apiKey}
-                            onChange={(e) =>
-                              setDraft((prev) => ({
-                                ...prev,
-                                apiKey: e.target.value,
-                              }))
-                            }
-                            placeholder="sk-or-v1-..."
-                            autoComplete="off"
-                            className="h-10 w-full rounded-xl border border-gray-200 bg-white pl-3.5 pr-10 font-mono text-xs text-gray-900 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowApiKey((prev) => !prev)}
-                            aria-label={
-                              showApiKey ? "Ocultar API Key" : "Mostrar API Key"
-                            }
-                            title={
-                              showApiKey ? "Ocultar API Key" : "Mostrar API Key"
-                            }
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-gray-400 hover:text-gray-700 dark:hover:text-white"
-                          >
-                            {showApiKey ? (
-                              <EyeSlashIcon className="h-4 w-4" />
-                            ) : (
-                              <EyeIcon className="h-4 w-4" />
-                            )}
-                          </button>
-                        </div>
-                        {draft.apiKey && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setDraft((prev) => ({ ...prev, apiKey: "" }))
-                            }
-                          >
-                            Limpiar
-                          </Button>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-gray-400 dark:text-gray-500">
-                        Si se deja vacía, el asistente funcionará con el motor local de demostración.
-                      </p>
-                    </div>
+                    {/* Security notice: API keys are never stored in the browser */}
+                    <Alert
+                      variant="info"
+                      title="Credenciales gestionadas en el servidor"
+                      message="Las credenciales de modelos de IA se gestionan únicamente desde el servidor en Fase 2; nunca se almacenan claves API en el navegador."
+                    />
 
                     {/* Temperature slider (0.00 - 1.00) & Max tokens (100 - 8192) */}
                     <div className="grid grid-cols-1 gap-5 rounded-2xl border border-gray-200 bg-gray-50/60 p-4 sm:grid-cols-2 dark:border-gray-800 dark:bg-white/[0.02]">
@@ -1240,7 +1051,7 @@ export const ChannelConfigView = observer(
                           }
                           className="h-2 w-full cursor-pointer accent-brand-500"
                         />
-                        <div className="flex justify-between text-[10px] text-gray-400">
+                        <div className="flex justify-between text-xs text-zinc-600 dark:text-zinc-400">
                           <span>0.00 · Preciso</span>
                           <span>0.50 · Equilibrado</span>
                           <span>1.00 · Creativo</span>
@@ -1255,7 +1066,7 @@ export const ChannelConfigView = observer(
                           >
                             Máximo de tokens
                           </label>
-                          <span className="text-[11px] text-gray-400">
+                          <span className="text-xs text-zinc-600 dark:text-zinc-400">
                             100 – 8192
                           </span>
                         </div>
@@ -1276,7 +1087,7 @@ export const ChannelConfigView = observer(
                           }}
                           className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold tabular-nums text-gray-900 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
                         />
-                        <p className="text-[10px] text-gray-400">
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400">
                           Controla la longitud máxima de cada respuesta generada.
                         </p>
                       </div>
@@ -1315,7 +1126,7 @@ export const ChannelConfigView = observer(
                         <span className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
                           Trato al cliente
                         </span>
-                        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
+                        <div className="necto-view-switcher grid grid-cols-2 gap-1.5 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
                           {(
                             [
                               { id: "tu", label: "Tú" },
@@ -1331,10 +1142,11 @@ export const ChannelConfigView = observer(
                                   treatment: opt.id,
                                 }))
                               }
+                              aria-pressed={draft.treatment === opt.id}
                               className={cn(
                                 "cursor-pointer rounded-lg py-1.5 text-xs font-semibold transition-all",
                                 draft.treatment === opt.id
-                                  ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                                  ? "necto-view-active"
                                   : "text-gray-500 hover:text-gray-800 dark:text-gray-400",
                               )}
                             >
@@ -1348,7 +1160,7 @@ export const ChannelConfigView = observer(
                         <span className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
                           Estilo de respuesta
                         </span>
-                        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
+                        <div className="necto-view-switcher grid grid-cols-2 gap-1.5 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
                           {(
                             [
                               { id: "guided", label: "Amable y guiado" },
@@ -1364,10 +1176,11 @@ export const ChannelConfigView = observer(
                                   responseStyle: opt.id,
                                 }))
                               }
+                              aria-pressed={draft.responseStyle === opt.id}
                               className={cn(
-                                "cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-all",
+                                "cursor-pointer rounded-lg px-2 py-1.5 text-xs font-semibold transition-all",
                                 draft.responseStyle === opt.id
-                                  ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                                  ? "necto-view-active"
                                   : "text-gray-500 hover:text-gray-800 dark:text-gray-400",
                               )}
                             >
@@ -1407,7 +1220,7 @@ export const ChannelConfigView = observer(
                                 <CheckCircleIcon className="h-4 w-4 shrink-0 text-brand-500" />
                               )}
                             </div>
-                            <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                               {card.subtitle}
                             </p>
                           </button>
@@ -1422,7 +1235,7 @@ export const ChannelConfigView = observer(
                           <p className="text-xs font-bold text-gray-900 dark:text-white">
                             Uso de emojis
                           </p>
-                          <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                             Agrega cercanía visual en saludos y confirmaciones.
                           </p>
                         </div>
@@ -1443,7 +1256,7 @@ export const ChannelConfigView = observer(
                           <p className="text-xs font-bold text-gray-900 dark:text-white">
                             Derivar reclamos a humano
                           </p>
-                          <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                             Escala automáticamente quejas, devoluciones o demoras.
                           </p>
                         </div>
@@ -1474,14 +1287,14 @@ export const ChannelConfigView = observer(
                             <button
                               type="button"
                               onClick={() => insertWelcomeToken("{cliente}")}
-                              className="cursor-pointer rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300"
+                              className="cursor-pointer rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 font-mono text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300"
                             >
                               + {"{cliente}"}
                             </button>
                             <button
                               type="button"
                               onClick={() => insertWelcomeToken("{empresa}")}
-                              className="cursor-pointer rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300"
+                              className="cursor-pointer rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 font-mono text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300"
                             >
                               + {"{empresa}"}
                             </button>
@@ -1509,13 +1322,13 @@ export const ChannelConfigView = observer(
                         </span>
                         <div className="rounded-2xl border border-gray-200 bg-[#efeae2] p-4 dark:border-gray-800 dark:bg-[#0b141a]">
                           <div className="ml-auto max-w-[92%] rounded-2xl rounded-tr-xs bg-[#d9fdd3] px-3.5 py-2.5 text-xs text-gray-900 shadow-xs dark:bg-[#005c4b] dark:text-white">
-                            <p className="mb-1 text-[10px] font-bold text-emerald-800 dark:text-emerald-200">
+                            <p className="mb-1 text-xs font-bold text-emerald-800 dark:text-emerald-200">
                               {draft.assistantName || "Asistente Necto"}
                             </p>
                             <p className="whitespace-pre-line leading-relaxed">
                               {welcomePreviewText}
                             </p>
-                            <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-gray-500 dark:text-white/70">
+                            <div className="mt-1 flex items-center justify-end gap-1 text-xs text-gray-500 dark:text-white/70">
                               <span>{currentTimeLabel()}</span>
                               <span className="text-sky-600 dark:text-sky-300">
                                 ✓✓
@@ -1539,7 +1352,7 @@ export const ChannelConfigView = observer(
                         >
                           Instrucciones del sistema
                         </label>
-                        <span className="text-[11px] text-gray-400">
+                        <span className="text-xs text-zinc-600 dark:text-zinc-400">
                           {draft.instructions.length} caracteres
                         </span>
                       </div>
@@ -1566,7 +1379,7 @@ export const ChannelConfigView = observer(
                         >
                           Reglas de Derivación (Handoff)
                         </label>
-                        <span className="text-[11px] text-gray-400">
+                        <span className="text-xs text-zinc-600 dark:text-zinc-400">
                           {draft.handoffRules.length} caracteres
                         </span>
                       </div>
@@ -1593,7 +1406,7 @@ export const ChannelConfigView = observer(
                         >
                           Restricciones y Guardrails
                         </label>
-                        <span className="text-[11px] text-gray-400">
+                        <span className="text-xs text-zinc-600 dark:text-zinc-400">
                           {draft.guardrails.length} caracteres
                         </span>
                       </div>
@@ -1622,7 +1435,7 @@ export const ChannelConfigView = observer(
                         <p className="text-sm font-semibold text-gray-900 dark:text-white">
                           Cotización automática de catálogo y servicios
                         </p>
-                        <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
                           Permite que el asistente comparta precios vigentes y arme cotizaciones con los{" "}
                           <strong>{availableCatalogCount}</strong> productos disponibles del catálogo.
                         </p>
@@ -1671,7 +1484,7 @@ export const ChannelConfigView = observer(
                         <p className="text-sm font-semibold text-gray-900 dark:text-white">
                           Respuesta automática fuera de horario
                         </p>
-                        <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
                           Envía un mensaje informativo cuando un cliente escriba fuera de tu franja laboral.
                         </p>
                       </div>
@@ -1793,7 +1606,7 @@ export const ChannelConfigView = observer(
                       </div>
 
                       {draft.faqs.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-gray-200 p-4 text-center text-xs text-gray-400 dark:border-gray-800">
+                        <div className="rounded-xl border border-dashed border-gray-200 p-4 text-center text-xs text-zinc-600 dark:text-zinc-400 dark:border-gray-800">
                           No hay preguntas frecuentes registradas todavía. Agrega la primera abajo.
                         </div>
                       ) : (
@@ -1929,7 +1742,7 @@ export const ChannelConfigView = observer(
                         >
                           Notas generales del negocio (envíos, promociones, contexto adicional)
                         </label>
-                        <span className="text-[11px] text-gray-400">
+                        <span className="text-xs text-zinc-600 dark:text-zinc-400">
                           {draft.knowledgeNotes.length} caracteres
                         </span>
                       </div>
@@ -1956,7 +1769,7 @@ export const ChannelConfigView = observer(
                     <div
                       role="tablist"
                       aria-label="Herramientas de prueba y plantillas"
-                      className="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-gray-800"
+                      className="necto-view-switcher inline-flex rounded-xl bg-gray-100 p-1 dark:bg-gray-800"
                     >
                       <button
                         type="button"
@@ -1966,7 +1779,7 @@ export const ChannelConfigView = observer(
                         className={cn(
                           "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
                           probarSubTab === "sandbox"
-                            ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                            ? "necto-view-active"
                             : "text-gray-500 hover:text-gray-800 dark:text-gray-400",
                         )}
                       >
@@ -1980,7 +1793,7 @@ export const ChannelConfigView = observer(
                         className={cn(
                           "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
                           probarSubTab === "templates"
-                            ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                            ? "necto-view-active"
                             : "text-gray-500 hover:text-gray-800 dark:text-gray-400",
                         )}
                       >
@@ -2002,7 +1815,7 @@ export const ChannelConfigView = observer(
                                   {draft.assistantName || "Asistente Necto"} ·{" "}
                                   {selectedModelMeta?.label ?? draft.modelName}
                                 </p>
-                                <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                                <p className="text-xs text-emerald-600 dark:text-emerald-400">
                                   Sandbox en vivo · Sin envío a clientes reales
                                 </p>
                               </div>
@@ -2020,7 +1833,7 @@ export const ChannelConfigView = observer(
                                   },
                                 ])
                               }
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
                             >
                               <ArrowPathIcon className="h-3.5 w-3.5" />
                               Reiniciar
@@ -2043,7 +1856,7 @@ export const ChannelConfigView = observer(
                                 >
                                   {msg.traceability && (
                                     <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                                      <span className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-300">
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-300">
                                         <span>{msg.traceability.flow}</span>
                                         <span>·</span>
                                         <span>
@@ -2058,7 +1871,7 @@ export const ChannelConfigView = observer(
                                         </span>
                                       </span>
                                       {msg.requestHuman && (
-                                        <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                                        <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
                                           <ExclamationTriangleIcon className="h-3 w-3" />
                                           Escala a asesor humano
                                         </span>
@@ -2076,7 +1889,7 @@ export const ChannelConfigView = observer(
                                   >
                                     {msg.text}
                                   </div>
-                                  <span className="mt-1 px-1 text-[10px] text-gray-400">
+                                  <span className="mt-1 px-1 text-xs text-zinc-600 dark:text-zinc-400">
                                     {msg.time}
                                   </span>
                                 </div>
@@ -2115,7 +1928,7 @@ export const ChannelConfigView = observer(
 
                         {/* Quick test prompt chips */}
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+                          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
                             Pruebas rápidas:
                           </span>
                           {QUICK_SANDBOX_PROMPTS.map((prompt) => (
@@ -2123,7 +1936,7 @@ export const ChannelConfigView = observer(
                               key={prompt}
                               type="button"
                               onClick={() => handleSendSandbox(prompt)}
-                              className="cursor-pointer rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                              className="cursor-pointer rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
                             >
                               {prompt}
                             </button>
@@ -2160,7 +1973,7 @@ export const ChannelConfigView = observer(
                               className="rounded-2xl border border-gray-200 bg-gray-50/50 p-4 dark:border-gray-800 dark:bg-white/[0.02]"
                             >
                               <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                                <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                                <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
                                   {TEMPLATE_KEY_TITLES[tpl.key]}
                                 </span>
                                 <input
@@ -2194,23 +2007,9 @@ export const ChannelConfigView = observer(
                   </div>
                 )}
 
-                {/* Footer Save Actions */}
-                {sectionHasSaveFooter && (
-                  <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5 border-t border-gray-200 pt-4 dark:border-gray-800">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleDiscardDraft}
-                    >
-                      Descartar
-                    </Button>
-                    <Button size="sm" onClick={handleSaveDraft}>
-                      Guardar cambios
-                    </Button>
-                  </div>
-                )}
-              </Card>
+              </section>
             )}
+            {children}
           </div>
         </div>
       </div>

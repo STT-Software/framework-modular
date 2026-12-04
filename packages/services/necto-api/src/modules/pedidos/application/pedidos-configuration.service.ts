@@ -93,10 +93,11 @@ export class PedidosConfigurationService {
   async createOperator(adminEmail: string, businessId: string, input: PedidosOperatorInput): Promise<PedidosState> {
     const before = new Set<string>();
     const normalized = normalizedOperator(input);
+    const actorEmail = normalizeEmail(adminEmail);
     const state = await this.change(adminEmail, businessId, (config, now) => {
       before.clear();
       config.operators.forEach((existing) => before.add(existing.id));
-      return addOperator(config, normalized, now);
+      return addOperator(config, normalized, now, undefined, actorEmail);
     });
     return {
       ...state,
@@ -111,7 +112,10 @@ export class PedidosConfigurationService {
     input: PedidosOperatorInput,
   ): Promise<PedidosState> {
     const normalized = normalizedOperator(input);
-    return this.change(adminEmail, businessId, (config, now) => updateOperator(config, operatorId, normalized, now));
+    const actorEmail = normalizeEmail(adminEmail);
+    return this.change(adminEmail, businessId, (config, now) =>
+      updateOperator(config, operatorId, normalized, now, actorEmail),
+    );
   }
 
   deleteOperator(adminEmail: string, businessId: string, operatorId: string): Promise<PedidosState> {

@@ -1,0 +1,683 @@
+import { Injectable, Optional } from '@nestjs/common';
+import { normalizeEmail } from '../../../platform/text/normalize';
+import { Clock } from '../../../platform/time/clock';
+import { BusinessAccessChecks, type AccessRole } from '../../business-access/public';
+import { BusinessScheduleReader } from '../../business-setup/public';
+import { AdministeredBusinessProfiles, BusinessDirectory } from '../../businesses/public';
+import {
+  OPERATOR_STAGES,
+  PEDIDOS_MODULE_ID,
+  suggestedProfileFor,
+  type CancellationStage,
+  type OnSiteMode,
+  type OperatorStage,
+  type OutOfHoursPolicy,
+  type PaymentMethodId,
+  type PedidosModality,
+  type PedidosProfileId,
+  type ShippingPricingMode,
+} from '../domain/catalog';
+import {
+  newPedidosConfiguration,
+  type CarrierConfig,
+  type FulfillmentSettings,
+  type PaymentPoliciesSettings,
+  type PedidosConfiguration,
+  type SlaSettings,
+} from '../domain/configuration';
+import {
+  InvalidPedidosDataError,
+  PedidosBusinessNotFoundError,
+  PedidosIdempotencyConflictError,
+  PedidosNotEnabledError,
+  PedidosOperationForbiddenError,
+  PedidosOrderNotFoundError,
+  StalePedidosOrderError,
+} from '../domain/errors';
+import { ensureSeeded } from '../domain/operations';
+import type {
+  OrderActor,
+  OrderPaymentMethod,
+  OrderStage,
+  PedidosCustomerAddress,
+  PedidosOrder,
+  PedidosPaymentJournalEntry,
+} from '../domain/order';
+import {
+  buildCustomerAddress,
+  cancelOrder as cancelOrderDomain,
+  closeOrderDelivery,
+  createOrder as createOrderDomain,
+  mapConfigPaymentMethodsToOrderMethods,
+  normalizePhoneDigits,
+  recordOrderDeliveryFailure,
+  recordOrderPayment,
+  scheduleOrActivateOrder,
+  transitionOrderStage,
+  updateOrderLogistics,
+  type CancelOrderInput,
+  type CloseOrderDeliveryInput,
+  type CreateOrderInput,
+  type RecordDeliveryFailureInput,
+  type RecordOrderPaymentInput,
+  type UpdateOrderLogisticsInput,
+  type UpsertCustomerAddressInput,
+} from '../domain/order-operations';
+import { PedidosAddressRepository } from '../domain/pedidos-address.repository';
+import { PedidosOrderRepository } from '../domain/pedidos-order.repository';
+import { PedidosPaymentJournalRepository } from '../domain/pedidos-payment-journal.repository';
+import { fingerprintOf } from './fingerprint';
+import { PedidosConfigurationStore } from './pedidos-configuration.store';
+import { PedidosWrites } from './pedidos-writes';
+
+const FALLBACK_CURRENCY = 'COP';
+const FALLBACK_TIMEZONE = 'America/Bogota';
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
+export interface PedidosOperationCaller {
+  email: string;
+  businessId: string;
+  role: AccessRole;
+}
+
+export interface CreateOrderCommand extends Omit<CreateOrderInput, 'scheduledFor'> {
+  scheduledFor?: string | null;
+}
+
+export interface TransitionOrderCommand {
+  expectedVersion: number;
+  toStage: OrderStage;
+  note?: string;
+}
+
+export interface UpdateLogisticsCommand extends UpdateOrderLogisticsInput {
+  expectedVersion: number;
+}
+
+export interface ScheduleOrderCommand {
+  expectedVersion: number;
+  scheduledFor?: string | null;
+}
+
+export interface RecordDeliveryFailureCommand extends RecordDeliveryFailureInput {
+  expectedVersion: number;
+}
+
+export interface CloseDeliveryCommand extends CloseOrderDeliveryInput {
+  expectedVersion: number;
+}
+
+export interface RecordPaymentCommand extends RecordOrderPaymentInput {
+  expectedVersion: number;
+}
+
+export interface CancelOrderCommand extends CancelOrderInput {
+  expectedVersion: number;
+}
+
+export interface PedidosOperationPolicy {
+  version: number;
+  profile: PedidosProfileId;
+  modalities: PedidosModality[];
+  onSiteMode: OnSiteMode;
+  hasOwnCourier: boolean;
+  carriers: CarrierConfig[];
+  shippingPricingMode: ShippingPricingMode;
+  flatShippingFee: number;
+  freeShippingThreshold: number;
+  minimumOrderActive: boolean;
+  minimumOrderAmount: number;
+  paymentMethods: PaymentMethodId[];
+  allowedOrderPaymentMethods: OrderPaymentMethod[];
+  requirePrepaymentBeforePrep: boolean;
+  cancellationLimit: CancellationStage;
+  outOfHoursPolicy: OutOfHoursPolicy;
+  outOfHoursAutoReply: boolean;
+  outOfHoursMessage: string;
+  openNow: boolean;
+  usingPublishedSnapshot: boolean;
+}
+
+export interface PedidosWorkspaceState {
+  business: {
+    id: string;
+    name: string;
+    currency: string;
+    timezone: string;
+  };
+  actor: OrderActor;
+  configVersion: number;
+  configReady: boolean;
+  modalities: PedidosModality[];
+  onSiteMode: PedidosConfiguration['onSiteMode'];
+  fulfillment: FulfillmentSettings;
+  payments: PaymentPoliciesSettings;
+  sla: SlaSettings;
+  policy: PedidosOperationPolicy;
+  orders: PedidosOrder[];
+  addresses: PedidosCustomerAddress[];
+  journal: PedidosPaymentJournalEntry[];
+}
+
+interface ResolvedScope {
+  business: {
+    id: string;
+    name: string;
+    currency: string;
+    timezone: string;
+  };
+  actor: OrderActor;
+  config: PedidosConfiguration;
+  active: {
+    version: number;
+    profile: PedidosProfileId;
+    modalities: PedidosModality[];
+    onSiteMode: OnSiteMode;
+    fulfillment: FulfillmentSettings;
+    payments: PaymentPoliciesSettings;
+    sla: SlaSettings;
+  };
+  policy: PedidosOperationPolicy;
+}
+
+function normalizeIdempotencyKey(raw?: string): string | undefined {
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  if (!IDEMPOTENCY_KEY_PATTERN.test(trimmed)) {
+    throw new InvalidPedidosDataError({
+      'idempotency-key': ['Idempotency-Key must be 8 to 64 characters using letters, numbers, hyphens, or underscores'],
+    });
+  }
+  return trimmed;
+}
+
+function parseScheduledDate(raw?: string | null): Date | null {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return null;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new InvalidPedidosDataError({ scheduledFor: ['scheduledFor must be a valid ISO-8601 date'] });
+  }
+  return parsed;
+}
+
+/**
+ * Operational application service for Pedidos: coordinates live authorization, optimistic concurrency,
+ * per-business write serialization, idempotency replay/conflict checks, order lifecycle, customer addresses,
+ * and append-only payment journal entries.
+ */
+@Injectable()
+export class PedidosOperationService {
+  constructor(
+    private readonly access: BusinessAccessChecks,
+    private readonly businesses: BusinessDirectory,
+    private readonly configurations: PedidosConfigurationStore,
+    private readonly orders: PedidosOrderRepository,
+    private readonly addresses: PedidosAddressRepository,
+    private readonly journal: PedidosPaymentJournalRepository,
+    private readonly clock: Clock,
+    private readonly writes: PedidosWrites,
+    @Optional() private readonly profiles?: AdministeredBusinessProfiles,
+    @Optional() private readonly scheduleReader?: BusinessScheduleReader,
+  ) {}
+
+  async listWorkspace(caller: PedidosOperationCaller): Promise<PedidosWorkspaceState> {
+    const scope = await this.resolveScope(caller);
+    const [orders, addresses, journal] = await Promise.all([
+      this.orders.findByBusinessId(scope.business.id),
+      this.addresses.findByBusinessId(scope.business.id),
+      this.journal.findByBusinessId(scope.business.id),
+    ]);
+    return {
+      business: scope.business,
+      actor: scope.actor,
+      configVersion: scope.policy.version,
+      configReady: scope.config.readyAt !== null || scope.config.publishedSnapshot !== null,
+      modalities: [...scope.active.modalities],
+      onSiteMode: scope.active.onSiteMode,
+      fulfillment: scope.active.fulfillment,
+      payments: scope.active.payments,
+      sla: scope.active.sla,
+      policy: scope.policy,
+      orders,
+      addresses,
+      journal,
+    };
+  }
+
+  async listOrders(caller: PedidosOperationCaller): Promise<PedidosOrder[]> {
+    const scope = await this.resolveScope(caller);
+    return this.orders.findByBusinessId(scope.business.id);
+  }
+
+  async getOrder(
+    caller: PedidosOperationCaller,
+    orderId: string,
+  ): Promise<{ order: PedidosOrder; journal: PedidosPaymentJournalEntry[] }> {
+    const scope = await this.resolveScope(caller);
+    const order = await this.requireOrder(scope.business.id, orderId);
+    const journal = await this.journal.findByOrderId(scope.business.id, order.id);
+    return { order, journal };
+  }
+
+  async createOrder(
+    caller: PedidosOperationCaller,
+    input: CreateOrderCommand,
+    rawIdempotencyKey?: string,
+  ): Promise<PedidosOrder> {
+    const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
+    const scheduledFor = parseScheduledDate(input.scheduledFor);
+    const fingerprint = idempotencyKey
+      ? fingerprintOf({
+          action: 'create_order',
+          payload: { ...input, scheduledFor: scheduledFor?.toISOString() ?? null },
+        })
+      : undefined;
+
+    return this.writes.run(caller.businessId, async () => {
+      const scope = await this.resolveScope(caller);
+
+      if (idempotencyKey) {
+        const existing = await this.orders.findByIdempotencyKey(scope.business.id, idempotencyKey);
+        if (existing) {
+          if (existing.idempotencyFingerprint !== fingerprint) {
+            throw new PedidosIdempotencyConflictError();
+          }
+          return existing;
+        }
+      }
+
+      const now = this.clock.now();
+      const draft = createOrderDomain(
+        {
+          businessId: scope.business.id,
+          code: 'P-000',
+          configVersion: scope.policy.version,
+          currency: scope.business.currency,
+          actor: scope.actor,
+          policy: {
+            modalities: scope.policy.modalities,
+            allowedPaymentMethods: scope.policy.allowedOrderPaymentMethods,
+            shippingPricingMode: scope.policy.shippingPricingMode,
+            flatShippingFee: scope.policy.flatShippingFee,
+            freeShippingThreshold: scope.policy.freeShippingThreshold,
+            minimumOrderActive: scope.policy.minimumOrderActive,
+            minimumOrderAmount: scope.policy.minimumOrderAmount,
+            outOfHoursPolicy: scope.policy.outOfHoursPolicy,
+            outOfHoursAutoReply: scope.policy.outOfHoursAutoReply,
+            outOfHoursMessage: scope.policy.outOfHoursMessage,
+            openNow: scope.policy.openNow,
+          },
+          ...(idempotencyKey ? { idempotencyKey, idempotencyFingerprint: fingerprint } : {}),
+        },
+        { ...input, scheduledFor },
+        now,
+      );
+
+      const code = await this.orders.nextOrderCode(scope.business.id);
+      const saved = await this.orders.insert({ ...draft, code });
+
+      if (saved.modality === 'delivery' && saved.address) {
+        const address = buildCustomerAddress(
+          scope.business.id,
+          {
+            phone: saved.customerPhone,
+            customerName: saved.customerName,
+            address: saved.address,
+          },
+          now,
+        );
+        await this.addresses.upsert(address);
+      }
+
+      return saved;
+    });
+  }
+
+  async transitionOrder(
+    caller: PedidosOperationCaller,
+    orderId: string,
+    command: TransitionOrderCommand,
+  ): Promise<PedidosOrder> {
+    return this.writes.run(caller.businessId, async () => {
+      const scope = await this.resolveScope(caller);
+      const current = await this.requireOrder(scope.business.id, orderId);
+      this.assertExpectedVersion(current, command.expectedVersion);
+
+      const next = transitionOrderStage(
+        current,
+        command.toStage,
+        scope.actor,
+        this.clock.now(),
+        command.note,
+        undefined,
+        { requirePrepaymentBeforePrep: scope.policy.requirePrepaymentBeforePrep },
+      );
+      return this.commitOrder(next, command.expectedVersion);
+    });
+  }
+
+  async updateLogistics(
+    caller: PedidosOperationCaller,
+    orderId: string,
+    command: UpdateLogisticsCommand,
+  ): Promise<PedidosOrder> {
+    return this.writes.run(caller.businessId, async () => {
+      const scope = await this.resolveScope(caller);
+      const current = await this.requireOrder(scope.business.id, orderId);
+      this.assertExpectedVersion(current, command.expectedVersion);
+
+      const next = updateOrderLogistics(current, command, scope.actor, this.clock.now());
+      return this.commitOrder(next, command.expectedVersion);
+    });
+  }
+
+  async scheduleOrder(
+    caller: PedidosOperationCaller,
+    orderId: string,
+    command: ScheduleOrderCommand,
+  ): Promise<PedidosOrder> {
+    const scheduledFor = parseScheduledDate(command.scheduledFor);
+    return this.writes.run(caller.businessId, async () => {
+      const scope = await this.resolveScope(caller);
+      const current = await this.requireOrder(scope.business.id, orderId);
+      this.assertExpectedVersion(current, command.expectedVersion);
+
+      const next = scheduleOrActivateOrder(current, scheduledFor, scope.actor, this.clock.now());
+      return this.commitOrder(next, command.expectedVersion);
+    });
+  }
+
+  async recordDeliveryFailure(
+    caller: PedidosOperationCaller,
+    orderId: string,
+    command: RecordDeliveryFailureCommand,
+  ): Promise<PedidosOrder> {
+    return this.writes.run(caller.businessId, async () => {
+      const scope = await this.resolveScope(caller);
+      const current = await this.requireOrder(scope.business.id, orderId);
+      this.assertExpectedVersion(current, command.expectedVersion);
+
+      const next = recordOrderDeliveryFailure(current, command, scope.actor, this.clock.now());
+      return this.commitOrder(next, command.expectedVersion);
+    });
+  }
+
+  async closeDelivery(
+    caller: PedidosOperationCaller,
+    orderId: string,
+    command: CloseDeliveryCommand,
+    rawIdempotencyKey?: string,
+  ): Promise<{ order: PedidosOrder; journalEntry: PedidosPaymentJournalEntry }> {
+    const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
+    const fingerprint = idempotencyKey
+      ? fingerprintOf({
+          action: 'close_delivery',
+          orderId,
+          receivedAmount: command.receivedAmount ?? null,
+          recipientName: command.recipientName?.trim() ?? null,
+          cashCustodian: command.cashCustodian?.trim() ?? null,
+          note: command.note?.trim() ?? null,
+        })
+      : undefined;
+
+    return this.writes.run(caller.businessId, async () => {
+      const scope = await this.resolveScope(caller);
+
+      if (idempotencyKey) {
+        const existingEntry = await this.journal.findByIdempotencyKey(scope.business.id, idempotencyKey);
+        if (existingEntry) {
+          if (existingEntry.idempotencyFingerprint !== fingerprint) {
+            throw new PedidosIdempotencyConflictError();
+          }
+          const existingOrder = await this.requireOrder(scope.business.id, existingEntry.orderId);
+          return { order: existingOrder, journalEntry: existingEntry };
+        }
+      }
+
+      const current = await this.requireOrder(scope.business.id, orderId);
+      this.assertExpectedVersion(current, command.expectedVersion);
+
+      const now = this.clock.now();
+      const idempotencyMeta = idempotencyKey ? { key: idempotencyKey, fingerprint: fingerprint! } : undefined;
+
+      // Validate business rules before allocating a sequential receipt reference.
+      closeOrderDelivery(current, command, scope.actor, 'COB-0000', now, idempotencyMeta);
+
+      const reference = await this.journal.nextReference(scope.business.id);
+      const { order: nextOrder, journalEntry } = closeOrderDelivery(
+        current,
+        command,
+        scope.actor,
+        reference,
+        now,
+        idempotencyMeta,
+      );
+
+      const savedOrder = await this.commitOrder(nextOrder, command.expectedVersion);
+      const savedEntry = await this.journal.insert(journalEntry);
+      return { order: savedOrder, journalEntry: savedEntry };
+    });
+  }
+
+  async recordPayment(
+    caller: PedidosOperationCaller,
+    orderId: string,
+    command: RecordPaymentCommand,
+    rawIdempotencyKey?: string,
+  ): Promise<{ order: PedidosOrder; journalEntry?: PedidosPaymentJournalEntry }> {
+    const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
+    const fingerprint = idempotencyKey
+      ? fingerprintOf({
+          action: 'record_payment',
+          orderId,
+          paid: command.paid,
+          paymentMethod: command.paymentMethod ?? null,
+          receivedAmount: command.receivedAmount ?? null,
+          cashCustodian: command.cashCustodian?.trim() ?? null,
+          note: command.note?.trim() ?? null,
+        })
+      : undefined;
+
+    return this.writes.run(caller.businessId, async () => {
+      const scope = await this.resolveScope(caller);
+
+      if (idempotencyKey) {
+        const existingEntry = await this.journal.findByIdempotencyKey(scope.business.id, idempotencyKey);
+        if (existingEntry) {
+          if (existingEntry.idempotencyFingerprint !== fingerprint) {
+            throw new PedidosIdempotencyConflictError();
+          }
+          const existingOrder = await this.requireOrder(scope.business.id, existingEntry.orderId);
+          return { order: existingOrder, journalEntry: existingEntry };
+        }
+      }
+
+      const current = await this.requireOrder(scope.business.id, orderId);
+      this.assertExpectedVersion(current, command.expectedVersion);
+
+      const now = this.clock.now();
+      const idempotencyMeta = idempotencyKey ? { key: idempotencyKey, fingerprint: fingerprint! } : undefined;
+
+      const preview = recordOrderPayment(current, command, scope.actor, 'COB-0000', now, idempotencyMeta);
+      let nextOrder = preview.order;
+      let journalEntry = preview.journalEntry;
+
+      if (journalEntry) {
+        const reference = await this.journal.nextReference(scope.business.id);
+        const computed = recordOrderPayment(current, command, scope.actor, reference, now, idempotencyMeta);
+        nextOrder = computed.order;
+        journalEntry = computed.journalEntry;
+      }
+
+      const savedOrder = await this.commitOrder(nextOrder, command.expectedVersion);
+      if (!journalEntry) {
+        return { order: savedOrder };
+      }
+      const savedEntry = await this.journal.insert(journalEntry);
+      return { order: savedOrder, journalEntry: savedEntry };
+    });
+  }
+
+  async cancelOrder(
+    caller: PedidosOperationCaller,
+    orderId: string,
+    command: CancelOrderCommand,
+  ): Promise<PedidosOrder> {
+    return this.writes.run(caller.businessId, async () => {
+      const scope = await this.resolveScope(caller);
+      const current = await this.requireOrder(scope.business.id, orderId);
+      this.assertExpectedVersion(current, command.expectedVersion);
+
+      const next = cancelOrderDomain(current, command, scope.actor, this.clock.now(), undefined, {
+        cancellationLimit: scope.policy.cancellationLimit,
+      });
+      return this.commitOrder(next, command.expectedVersion);
+    });
+  }
+
+  async listAddresses(caller: PedidosOperationCaller, phone?: string): Promise<PedidosCustomerAddress[]> {
+    const scope = await this.resolveScope(caller);
+    const normalizedPhone = phone ? normalizePhoneDigits(phone) : undefined;
+    return this.addresses.findByBusinessId(
+      scope.business.id,
+      normalizedPhone && normalizedPhone.length > 0 ? normalizedPhone : undefined,
+    );
+  }
+
+  async upsertAddress(
+    caller: PedidosOperationCaller,
+    input: UpsertCustomerAddressInput,
+  ): Promise<PedidosCustomerAddress> {
+    return this.writes.run(caller.businessId, async () => {
+      const scope = await this.resolveScope(caller);
+      const address = buildCustomerAddress(scope.business.id, input, this.clock.now());
+      return this.addresses.upsert(address);
+    });
+  }
+
+  async listJournal(caller: PedidosOperationCaller, orderId?: string): Promise<PedidosPaymentJournalEntry[]> {
+    const scope = await this.resolveScope(caller);
+    if (orderId) {
+      await this.requireOrder(scope.business.id, orderId);
+      return this.journal.findByOrderId(scope.business.id, orderId);
+    }
+    return this.journal.findByBusinessId(scope.business.id);
+  }
+
+  private async resolveScope(caller: PedidosOperationCaller): Promise<ResolvedScope> {
+    const email = normalizeEmail(caller.email);
+    if (caller.role === 'admin') {
+      await this.access.requireAdministrator(email, caller.businessId, PEDIDOS_MODULE_ID);
+    } else {
+      await this.access.requireOperator(email, caller.businessId, PEDIDOS_MODULE_ID);
+    }
+
+    const [business, storedConfig] = await Promise.all([
+      this.businesses.find(caller.businessId),
+      this.configurations.findByBusinessId(caller.businessId),
+    ]);
+
+    if (!business || business.status !== 'active') {
+      throw new PedidosBusinessNotFoundError();
+    }
+    if (!business.modules.includes(PEDIDOS_MODULE_ID)) {
+      throw new PedidosNotEnabledError();
+    }
+
+    const profile = this.profiles ? await this.profiles.find(business.boss.email, business.id) : null;
+    const currency = profile?.currency ?? FALLBACK_CURRENCY;
+    const timezone = business.timezone ?? profile?.timezone ?? FALLBACK_TIMEZONE;
+
+    const now = this.clock.now();
+    const config =
+      storedConfig ??
+      ensureSeeded(newPedidosConfiguration(business.id, now), suggestedProfileFor(business.category), now);
+
+    const schedule = this.scheduleReader
+      ? await this.scheduleReader.forModule(business.id, PEDIDOS_MODULE_ID, timezone)
+      : null;
+    const openNow = schedule?.openNow ?? true;
+
+    const snapshot = config.publishedSnapshot;
+    const active = snapshot ?? config;
+    const policy: PedidosOperationPolicy = {
+      version: active.version,
+      profile: active.profile,
+      modalities: [...active.modalities],
+      onSiteMode: active.onSiteMode,
+      hasOwnCourier: active.fulfillment.hasOwnCourier,
+      carriers: active.fulfillment.carriers.map((carrier) => ({ ...carrier })),
+      shippingPricingMode: active.fulfillment.shippingPricingMode,
+      flatShippingFee: active.fulfillment.flatShippingFee,
+      freeShippingThreshold: active.fulfillment.freeShippingThreshold,
+      minimumOrderActive: active.fulfillment.minimumOrderActive,
+      minimumOrderAmount: active.fulfillment.minimumOrderAmount,
+      paymentMethods: [...active.payments.methods],
+      allowedOrderPaymentMethods: mapConfigPaymentMethodsToOrderMethods(active.payments.methods),
+      requirePrepaymentBeforePrep: active.payments.requirePrepaymentBeforePrep,
+      cancellationLimit: active.payments.cancellationLimit,
+      outOfHoursPolicy: active.sla.outOfHoursPolicy,
+      outOfHoursAutoReply: active.sla.outOfHoursAutoReply,
+      outOfHoursMessage: active.sla.outOfHoursMessage,
+      openNow,
+      usingPublishedSnapshot: snapshot !== null,
+    };
+
+    if (caller.role === 'admin') {
+      return {
+        business: { id: business.id, name: business.name, currency, timezone },
+        actor: {
+          name: business.boss.name,
+          email,
+          role: 'admin',
+          stages: [...OPERATOR_STAGES] as OperatorStage[],
+          canCollectCash: true,
+        },
+        config,
+        active,
+        policy,
+      };
+    }
+
+    const operator = config.operators.find((candidate) => candidate.email === email);
+    if (!operator || operator.stages.length === 0) {
+      throw new PedidosOperationForbiddenError('Operator access to Pedidos has been revoked');
+    }
+
+    return {
+      business: { id: business.id, name: business.name, currency, timezone },
+      actor: {
+        id: operator.id,
+        name: operator.name,
+        email: operator.email,
+        role: 'operator',
+        stages: [...operator.stages],
+        canCollectCash: Boolean(operator.canCollectCash),
+      },
+      config,
+      active,
+      policy,
+    };
+  }
+
+  private async requireOrder(businessId: string, orderId: string): Promise<PedidosOrder> {
+    const order = await this.orders.findById(businessId, orderId);
+    if (!order) throw new PedidosOrderNotFoundError();
+    return order;
+  }
+
+  private assertExpectedVersion(order: PedidosOrder, expectedVersion: number): void {
+    if (order.version !== expectedVersion) {
+      throw new StalePedidosOrderError();
+    }
+  }
+
+  private async commitOrder(next: PedidosOrder, expectedVersion: number): Promise<PedidosOrder> {
+    const saved = await this.orders.replace(next, expectedVersion);
+    if (!saved) throw new StalePedidosOrderError();
+    return saved;
+  }
+}

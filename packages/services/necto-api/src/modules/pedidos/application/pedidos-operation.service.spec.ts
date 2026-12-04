@@ -1,0 +1,498 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { BusinessAccessChecks } from '../../business-access/public';
+import {
+  InvalidOrderTransitionError,
+  InvalidPedidosDataError,
+  PedidosIdempotencyConflictError,
+  PedidosOperationForbiddenError,
+  PedidosOrderNotFoundError,
+  PedidosOutOfHoursError,
+  StalePedidosOrderError,
+} from '../domain/errors';
+import type {
+  PedidosCustomerAddress,
+  PedidosOrder,
+  PedidosPaymentJournalEntry,
+} from '../domain/order';
+import { PedidosAddressRepository } from '../domain/pedidos-address.repository';
+import { PedidosOrderRepository } from '../domain/pedidos-order.repository';
+import { PedidosPaymentJournalRepository } from '../domain/pedidos-payment-journal.repository';
+import { BOSS, BUSINESS_ID, OTHER_BOSS, OTHER_BUSINESS_ID, setupPedidos } from '../fakes.spec';
+import { PedidosOperationService, type CreateOrderCommand } from './pedidos-operation.service';
+import { PedidosWrites } from './pedidos-writes';
+
+class FakeBusinessAccessChecks extends BusinessAccessChecks {
+  readonly revokedOperators = new Set<string>();
+
+  async requireSession(): Promise<void> {}
+
+  async requireAdministrator(email: string, businessId: string): Promise<void> {
+    if (businessId === BUSINESS_ID && email === BOSS) return;
+    if (businessId === OTHER_BUSINESS_ID && email === OTHER_BOSS) return;
+    throw new PedidosOperationForbiddenError('Not administrator of this business');
+  }
+
+  async requireOperator(email: string, businessId: string): Promise<void> {
+    if (this.revokedOperators.has(`${businessId}:${email}`)) {
+      throw new PedidosOperationForbiddenError('Operator access revoked');
+    }
+  }
+}
+
+class InMemoryPedidosOrderRepository extends PedidosOrderRepository {
+  readonly items = new Map<string, PedidosOrder>();
+  readonly counters = new Map<string, number>();
+
+  async nextOrderCode(businessId: string): Promise<string> {
+    const seq = (this.counters.get(businessId) ?? 0) + 1;
+    this.counters.set(businessId, seq);
+    return `P-${String(seq).padStart(3, '0')}`;
+  }
+
+  async findByBusinessId(businessId: string): Promise<PedidosOrder[]> {
+    return [...this.items.values()]
+      .filter((order) => order.businessId === businessId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((order) => structuredClone(order));
+  }
+
+  async findById(businessId: string, orderId: string): Promise<PedidosOrder | null> {
+    const found = this.items.get(`${businessId}:${orderId}`);
+    return found ? structuredClone(found) : null;
+  }
+
+  async findByIdempotencyKey(businessId: string, idempotencyKey: string): Promise<PedidosOrder | null> {
+    const found = [...this.items.values()].find(
+      (order) => order.businessId === businessId && order.idempotencyKey === idempotencyKey,
+    );
+    return found ? structuredClone(found) : null;
+  }
+
+  async insert(order: PedidosOrder): Promise<PedidosOrder> {
+    this.items.set(`${order.businessId}:${order.id}`, structuredClone(order));
+    return structuredClone(order);
+  }
+
+  async replace(order: PedidosOrder, expectedVersion: number): Promise<PedidosOrder | null> {
+    const key = `${order.businessId}:${order.id}`;
+    const stored = this.items.get(key);
+    if (!stored || stored.version !== expectedVersion) return null;
+    const saved = { ...structuredClone(order), version: expectedVersion + 1 };
+    this.items.set(key, saved);
+    return structuredClone(saved);
+  }
+}
+
+class InMemoryPedidosAddressRepository extends PedidosAddressRepository {
+  readonly items = new Map<string, PedidosCustomerAddress>();
+
+  async findByBusinessId(businessId: string, normalizedPhone?: string): Promise<PedidosCustomerAddress[]> {
+    return [...this.items.values()]
+      .filter((item) => item.businessId === businessId && (!normalizedPhone || item.normalizedPhone === normalizedPhone))
+      .map((item) => structuredClone(item));
+  }
+
+  async upsert(address: PedidosCustomerAddress): Promise<PedidosCustomerAddress> {
+    const key = `${address.businessId}:${address.normalizedPhone}:${address.normalizedStreet}`;
+    const existing = this.items.get(key);
+    const saved = existing
+      ? {
+          ...existing,
+          phone: address.phone,
+          customerName: address.customerName,
+          address: structuredClone(address.address),
+          updatedAt: address.updatedAt,
+        }
+      : structuredClone(address);
+    this.items.set(key, saved);
+    return structuredClone(saved);
+  }
+}
+
+class InMemoryPedidosPaymentJournalRepository extends PedidosPaymentJournalRepository {
+  readonly items: PedidosPaymentJournalEntry[] = [];
+  readonly counters = new Map<string, number>();
+
+  async nextReference(businessId: string): Promise<string> {
+    const seq = (this.counters.get(businessId) ?? 0) + 1;
+    this.counters.set(businessId, seq);
+    return `COB-${String(seq).padStart(4, '0')}`;
+  }
+
+  async findByBusinessId(businessId: string): Promise<PedidosPaymentJournalEntry[]> {
+    return this.items.filter((entry) => entry.businessId === businessId).map((entry) => structuredClone(entry));
+  }
+
+  async findByOrderId(businessId: string, orderId: string): Promise<PedidosPaymentJournalEntry[]> {
+    return this.items
+      .filter((entry) => entry.businessId === businessId && entry.orderId === orderId)
+      .map((entry) => structuredClone(entry));
+  }
+
+  async findByIdempotencyKey(businessId: string, idempotencyKey: string): Promise<PedidosPaymentJournalEntry | null> {
+    const found = this.items.find(
+      (entry) => entry.businessId === businessId && entry.idempotencyKey === idempotencyKey,
+    );
+    return found ? structuredClone(found) : null;
+  }
+
+  async insert(entry: PedidosPaymentJournalEntry): Promise<PedidosPaymentJournalEntry> {
+    this.items.push(structuredClone(entry));
+    return structuredClone(entry);
+  }
+}
+
+function setupOperation() {
+  const base = setupPedidos();
+  const access = new FakeBusinessAccessChecks();
+  const orders = new InMemoryPedidosOrderRepository();
+  const addresses = new InMemoryPedidosAddressRepository();
+  const journal = new InMemoryPedidosPaymentJournalRepository();
+  const writes = new PedidosWrites();
+  const operation = new PedidosOperationService(
+    access,
+    base.directory,
+    base.store,
+    orders,
+    addresses,
+    journal,
+    base.clock,
+    writes,
+    base.profiles,
+    base.scheduleReader,
+  );
+  return { ...base, access, orders, addresses, journal, operation };
+}
+
+function sampleCreateCommand(overrides: Partial<CreateOrderCommand> = {}): CreateOrderCommand {
+  return {
+    customerName: 'Mateo Silva',
+    customerPhone: '+57 311 222 3344',
+    items: [{ name: 'Cappuccino', quantity: 2, unitPrice: 10000 }],
+    shippingFee: 5000,
+    modality: 'delivery',
+    address: { street: 'Carrera 15 # 80-10', city: 'Bogota' },
+    paymentMethod: 'cod',
+    ...overrides,
+  };
+}
+
+describe('PedidosOperationService', () => {
+  it('runs the full delivery lifecycle, auto-saves customer address, and records payment journal', async () => {
+    const { operation } = setupOperation();
+    const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+
+    const created = await operation.createOrder(admin, sampleCreateCommand());
+    assert.equal(created.code, 'P-001');
+    assert.equal(created.version, 1);
+    assert.equal(created.total, 25000);
+    assert.equal(created.stage, 'new');
+
+    const savedAddresses = await operation.listAddresses(admin, '3112223344');
+    assert.equal(savedAddresses.length, 0); // normalizedPhone includes 57 prefix
+    const matchedAddresses = await operation.listAddresses(admin, '+57 311-222-3344');
+    assert.equal(matchedAddresses.length, 1);
+    assert.equal(matchedAddresses[0].address.street, 'Carrera 15 # 80-10');
+
+    const confirmed = await operation.transitionOrder(admin, created.id, { expectedVersion: 1, toStage: 'confirmed' });
+    assert.equal(confirmed.version, 2);
+    const preparing = await operation.transitionOrder(admin, created.id, { expectedVersion: 2, toStage: 'preparing' });
+    const ready = await operation.transitionOrder(admin, created.id, { expectedVersion: 3, toStage: 'ready' });
+    const withLogistics = await operation.updateLogistics(admin, created.id, {
+      expectedVersion: ready.version,
+      carrier: 'own_courier',
+      courierName: 'Juan',
+    });
+    const inTransit = await operation.transitionOrder(admin, created.id, {
+      expectedVersion: withLogistics.version,
+      toStage: 'in_transit',
+    });
+
+    const closed = await operation.closeDelivery(admin, created.id, {
+      expectedVersion: inTransit.version,
+      receivedAmount: 30000,
+    });
+    assert.equal(closed.order.stage, 'delivered');
+    assert.equal(closed.order.paid, true);
+    assert.equal(closed.order.paymentClosing?.changeAmount, 5000);
+    assert.equal(closed.journalEntry.reference, 'COB-0001');
+
+    const workspace = await operation.listWorkspace(admin);
+    assert.equal(workspace.orders.length, 1);
+    assert.equal(workspace.addresses.length, 1);
+    assert.equal(workspace.journal.length, 1);
+  });
+
+  it('replays idempotent requests and throws 409 on payload mismatch for createOrder, closeDelivery, and recordPayment', async () => {
+    const { operation } = setupOperation();
+    const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+    const cmd = sampleCreateCommand({ modality: 'pickup', address: undefined, paymentMethod: 'cash' });
+
+    // Invalid key format rejected with 400
+    await assert.rejects(
+      operation.createOrder(admin, cmd, 'short'),
+      (error: unknown) => error instanceof InvalidPedidosDataError && error.code === 'invalid-pedidos-data',
+    );
+
+    const first = await operation.createOrder(admin, cmd, 'create-order-key-01');
+    const replay = await operation.createOrder(admin, cmd, 'create-order-key-01');
+    assert.equal(replay.id, first.id);
+    assert.equal(replay.code, 'P-001');
+
+    await assert.rejects(
+      operation.createOrder(admin, { ...cmd, customerName: 'Different Name' }, 'create-order-key-01'),
+      (error: unknown) => error instanceof PedidosIdempotencyConflictError && error.code === 'idempotency-key-reused',
+    );
+
+    // Record payment idempotency
+    const payFirst = await operation.recordPayment(
+      admin,
+      first.id,
+      { expectedVersion: 1, paid: true, receivedAmount: 20000 },
+      'pay-order-key-01',
+    );
+    assert.equal(payFirst.journalEntry?.reference, 'COB-0001');
+
+    const payReplay = await operation.recordPayment(
+      admin,
+      first.id,
+      { expectedVersion: 1, paid: true, receivedAmount: 20000 },
+      'pay-order-key-01',
+    );
+    assert.equal(payReplay.journalEntry?.id, payFirst.journalEntry?.id);
+
+    await assert.rejects(
+      operation.recordPayment(
+        admin,
+        first.id,
+        { expectedVersion: 2, paid: true, receivedAmount: 25000 },
+        'pay-order-key-01',
+      ),
+      PedidosIdempotencyConflictError,
+    );
+
+    // Advance pickup order to ready and test closeDelivery idempotency
+    const v3 = await operation.transitionOrder(admin, first.id, { expectedVersion: 2, toStage: 'confirmed' });
+    const v4 = await operation.transitionOrder(admin, first.id, { expectedVersion: v3.version, toStage: 'preparing' });
+    const v5 = await operation.transitionOrder(admin, first.id, { expectedVersion: v4.version, toStage: 'ready' });
+
+    const closeFirst = await operation.closeDelivery(
+      admin,
+      first.id,
+      { expectedVersion: v5.version },
+      'close-order-key-01',
+    );
+    const closeReplay = await operation.closeDelivery(
+      admin,
+      first.id,
+      { expectedVersion: v5.version },
+      'close-order-key-01',
+    );
+    assert.equal(closeReplay.journalEntry.id, closeFirst.journalEntry.id);
+
+    await assert.rejects(
+      operation.closeDelivery(
+        admin,
+        first.id,
+        { expectedVersion: v5.version, recipientName: 'Someone Else' },
+        'close-order-key-01',
+      ),
+      PedidosIdempotencyConflictError,
+    );
+  });
+
+  it('rejects stale versions, isolates businesses, and enforces live operator revocation', async () => {
+    const { service, operation } = setupOperation();
+    const adminA = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+    const adminB = { email: OTHER_BOSS, businessId: OTHER_BUSINESS_ID, role: 'admin' as const };
+
+    const created = await operation.createOrder(adminA, sampleCreateCommand());
+    await operation.transitionOrder(adminA, created.id, { expectedVersion: 1, toStage: 'confirmed' });
+
+    // Stale version conflict
+    await assert.rejects(
+      operation.transitionOrder(adminA, created.id, { expectedVersion: 1, toStage: 'preparing' }),
+      (error: unknown) => error instanceof StalePedidosOrderError && error.code === 'stale-order',
+    );
+
+    // Cross-business isolation
+    await assert.rejects(operation.getOrder(adminB, created.id), PedidosOrderNotFoundError);
+    await assert.rejects(
+      operation.transitionOrder(adminB, created.id, { expectedVersion: 2, toStage: 'preparing' }),
+      PedidosOrderNotFoundError,
+    );
+
+    // Create operator, verify access works, then delete operator from configuration and verify immediate revocation
+    const configWithOp = await service.createOperator(BOSS, BUSINESS_ID, {
+      name: 'Elena Prep',
+      email: 'elena@cafecentral.co',
+      stages: ['preparation'],
+    });
+    const operatorId = configWithOp.created!.id;
+    const opCaller = { email: 'elena@cafecentral.co', businessId: BUSINESS_ID, role: 'operator' as const };
+
+    const preparing = await operation.transitionOrder(opCaller, created.id, {
+      expectedVersion: 2,
+      toStage: 'preparing',
+    });
+    assert.equal(preparing.stage, 'preparing');
+
+    await service.deleteOperator(BOSS, BUSINESS_ID, operatorId);
+
+    await assert.rejects(
+      operation.transitionOrder(opCaller, created.id, { expectedVersion: 3, toStage: 'ready' }),
+      (error: unknown) => error instanceof PedidosOperationForbiddenError && error.code === 'pedidos-operation-forbidden',
+    );
+  });
+
+  it('reads active policy from publishedSnapshot during draft edits and enforces all commercial & cash rules', async () => {
+    const { service, operation, scheduleReader } = setupOperation();
+    const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+
+    // Publish initial food config (delivery/pickup/on_site, fixed shipping 6000, min order 20000, outOfHours=reject)
+    const initial = await service.get(BOSS, BUSINESS_ID);
+    await service.updatePayments(BOSS, BUSINESS_ID, {
+      ...initial.configuration.payments,
+      methods: ['cash_on_delivery', 'bank_transfer'],
+      requirePrepaymentBeforePrep: true,
+      cancellationLimit: 'before_confirmation',
+    });
+    await service.complete(BOSS, BUSINESS_ID);
+
+    // Now make an unpublished draft edit (switch to services profile: on_site only, no delivery!)
+    await service.changeProfile(BOSS, BUSINESS_ID, 'services');
+
+    // Workspace MUST still report the published snapshot policy!
+    const workspace = await operation.listWorkspace(admin);
+    assert.equal(workspace.actor.canCollectCash, true);
+    assert.equal(workspace.policy.usingPublishedSnapshot, true);
+    assert.equal(workspace.policy.profile, 'food');
+    assert.deepEqual(workspace.policy.modalities, ['delivery', 'pickup', 'on_site']);
+    assert.deepEqual(workspace.policy.allowedOrderPaymentMethods, ['cod', 'transfer']);
+    assert.equal(workspace.policy.requirePrepaymentBeforePrep, true);
+    assert.equal(workspace.policy.cancellationLimit, 'before_confirmation');
+    assert.equal(workspace.policy.openNow, true);
+
+    // Disabled payment method ('card') rejected by published policy
+    await assert.rejects(
+      operation.createOrder(admin, sampleCreateCommand({ paymentMethod: 'card' })),
+      (error: unknown) => error instanceof InvalidPedidosDataError && Boolean(error.fields.paymentMethod),
+    );
+
+    // Minimum order enforced for delivery (below 20000 rejected)
+    await assert.rejects(
+      operation.createOrder(
+        admin,
+        sampleCreateCommand({ items: [{ name: 'Espresso', quantity: 1, unitPrice: 8000 }] }),
+      ),
+      (error: unknown) =>
+        error instanceof InvalidPedidosDataError && error.fields.total?.includes('below-minimum-order'),
+    );
+
+    // Out-of-hours rejection when closed
+    scheduleReader.openNow = false;
+    await assert.rejects(
+      operation.createOrder(admin, sampleCreateCommand()),
+      (error: unknown) => error instanceof PedidosOutOfHoursError && error.code === 'out-of-hours',
+    );
+    scheduleReader.openNow = true;
+
+    // Create delivery order with omitted shippingFee -> gets published flatShippingFee (6000)
+    const order = await operation.createOrder(admin, sampleCreateCommand({ shippingFee: undefined }));
+    assert.equal(order.shippingFee, 6000);
+    assert.equal(order.total, 26000);
+
+    // Create operator with confirmation+preparation+dispatch stages and canCollectCash=false
+    const opState = await service.createOperator(BOSS, BUSINESS_ID, {
+      name: 'Diego Op',
+      email: 'diego@cafecentral.co',
+      stages: ['confirmation', 'preparation', 'dispatch'],
+      canCollectCash: false,
+    });
+    const opId = opState.created!.id;
+    const opCaller = { email: 'diego@cafecentral.co', businessId: BUSINESS_ID, role: 'operator' as const };
+
+    const opWorkspace = await operation.listWorkspace(opCaller);
+    assert.equal(opWorkspace.actor.canCollectCash, false);
+
+    // Confirm order
+    const confirmed = await operation.transitionOrder(opCaller, order.id, {
+      expectedVersion: order.version,
+      toStage: 'confirmed',
+    });
+
+    // cancellationLimit='before_confirmation' blocks operator from cancelling confirmed order
+    await assert.rejects(
+      operation.cancelOrder(opCaller, order.id, { expectedVersion: confirmed.version, cause: 'customer_request' }),
+      PedidosOperationForbiddenError,
+    );
+
+    // requirePrepaymentBeforePrep blocks moving unpaid confirmed order to preparing
+    await assert.rejects(
+      operation.transitionOrder(opCaller, order.id, { expectedVersion: confirmed.version, toStage: 'preparing' }),
+      InvalidOrderTransitionError,
+    );
+
+    // Operator without canCollectCash gets 403 on recordPayment
+    await assert.rejects(
+      operation.recordPayment(opCaller, order.id, { expectedVersion: confirmed.version, paid: true }),
+      PedidosOperationForbiddenError,
+    );
+
+    // Admin grants canCollectCash=true -> operator can immediately record payment!
+    await service.updateOperator(BOSS, BUSINESS_ID, opId, {
+      name: 'Diego Op',
+      email: 'diego@cafecentral.co',
+      stages: ['confirmation', 'preparation', 'dispatch'],
+      canCollectCash: true,
+    });
+
+    const paidResult = await operation.recordPayment(opCaller, order.id, {
+      expectedVersion: confirmed.version,
+      paid: true,
+    });
+    assert.equal(paidResult.order.paid, true);
+    assert.equal(paidResult.journalEntry?.authorizedBy, 'diego@cafecentral.co');
+
+    // Now preparing succeeds!
+    const preparing = await operation.transitionOrder(opCaller, order.id, {
+      expectedVersion: paidResult.order.version,
+      toStage: 'preparing',
+    });
+    assert.equal(preparing.stage, 'preparing');
+
+    // Revoke cash permission immediately and verify next unpaid delivery close is blocked with 403
+    await service.updateOperator(BOSS, BUSINESS_ID, opId, {
+      name: 'Diego Op',
+      email: 'diego@cafecentral.co',
+      stages: ['confirmation', 'preparation', 'dispatch'],
+      canCollectCash: false,
+    });
+
+    const secondOrder = await operation.createOrder(admin, sampleCreateCommand({ confirmOnCreate: true }));
+    await operation.recordPayment(admin, secondOrder.id, { expectedVersion: secondOrder.version, paid: true });
+    // Now mark unpaid again after preparing -> ready -> in_transit to test unpaid closeDelivery
+    const sPrep = await operation.transitionOrder(admin, secondOrder.id, { expectedVersion: 2, toStage: 'preparing' });
+    const sReady = await operation.transitionOrder(admin, secondOrder.id, {
+      expectedVersion: sPrep.version,
+      toStage: 'ready',
+    });
+    const sTransit = await operation.transitionOrder(admin, secondOrder.id, {
+      expectedVersion: sReady.version,
+      toStage: 'in_transit',
+    });
+    const sUnpaid = await operation.recordPayment(admin, secondOrder.id, {
+      expectedVersion: sTransit.version,
+      paid: false,
+    });
+
+    await assert.rejects(
+      operation.closeDelivery(opCaller, secondOrder.id, {
+        expectedVersion: sUnpaid.order.version,
+        receivedAmount: 30000,
+      }),
+      PedidosOperationForbiddenError,
+    );
+  });
+});

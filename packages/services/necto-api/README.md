@@ -879,12 +879,12 @@ El **dashboard general** del administrador. No tiene datos propios: lee la confi
 ```
 - **`entry`**: `dashboard` cuando la base está preparada **y** todo módulo asignado que ya se puede configurar tiene su configuración preparada; `setup` mientras falte algo, y `setup.next` dice qué sigue: `{ step: "base" }` o `{ step: "module", moduleId }`.
 - **Solo lo asignado.** `modules` trae únicamente los módulos del negocio. Un módulo asignado que **todavía no tiene configuración** (Reservas, Referidos, Inventario) aparece con `configurable: false`, `operational: false` y `indicators: null`, y **no** impide entrar al dashboard.
-  Pedidos cuenta para `entry` por su configuración. La API todavía no persiste pedidos operativos (`operational: false`, `indicators: null`).
+  Pedidos cuenta para `entry` por su configuración y persiste su operación en MongoDB bajo `/pedidos/businesses/:businessId/operation/:role/*`.
   Agendamiento tiene configuración y operación (`operational: true`). Sus indicadores se consultan en su propia API de operación.
 - **Indicadores reales.** `indicators.turnos` solo existe si Turnos está asignado y su configuración está preparada; se calculan de los turnos y respuestas del día del negocio y de los últimos 30 días (satisfacción). `null` donde no hay datos: nunca se inventa una métrica.
 ## Módulo pedidos
-La API guarda la **configuración** de Pedidos en siete pasos: perfil operativo, modalidades de entrega, despacho y logística, pagos y políticas, tiempos y alertas (SLA), operadores por etapa y revisión final. La operación de Pedidos en la app web sigue como vista previa en memoria. La persistencia de pedidos, tableros de preparación y métricas de entrega queda pendiente.
-Colección propia: `pedidos_configurations` (un documento por negocio, índices `{ businessId }` único y `{ operators.email }`).
+La API guarda la **configuración** de Pedidos en siete pasos (perfil operativo, modalidades de entrega, despacho y logística, pagos y políticas, tiempos y alertas SLA, operadores por etapa y revisión final) y persiste la **operación** en MongoDB: pedidos versionados con códigos consecutivos por negocio, transiciones de etapa con control por rol, logística, programación, intentos fallidos de entrega, cancelaciones, direcciones reutilizables de clientes y libro inmutable de cobros (`COB-0001…`).
+Colecciones propias: `pedidos_configurations` (un documento por negocio, índices `{ businessId }` único y `{ operators.email }`), `pedidos_orders` (pedidos operativos versionados e idempotencia por `{ businessId, idempotencyKey }`), `pedidos_order_counters` (secuencia atómica de códigos `P-001…` y comprobantes `COB-0001…`), `pedidos_customer_addresses` (direcciones de entrega deduplicadas por teléfono y dirección normalizados) y `pedidos_payment_journal` (asientos inmutables de cobro y cierre de entrega).
 
 - **Dos roles, dos controladores.** La configuración (`/pedidos/businesses/:businessId/…`) pertenece al **administrador** del negocio (`@RequiresBusinessModule('pedidos')`: jefe vigente de un negocio activo con Pedidos habilitado). La vista del operador (`/pedidos/businesses/:businessId/operator`) pertenece al **operador** (`@OperatesModule('pedidos')`). Cada petición valida sesión, negocio y rol contra la base; sin token `401`, token de superadmin `403`, negocio ajeno/inexistente/pausado o rol incorrecto `404`, módulo no habilitado `403` con `code: "module-not-enabled"`.
 - **Un documento versionado por negocio.** Modalidades, logística, pagos, SLA, operadores y progreso viven dentro de un único documento (`version` con bloqueo optimista y reintentos; si se agotan, `409 concurrent-change`).
@@ -929,9 +929,9 @@ Colección propia: `pedidos_configurations` (un documento por negocio, índices 
     "outOfHoursAutoReply": true,
     "outOfHoursMessage": "Hola, nuestro horario de atención ha finalizado. Te responderemos a primera hora."
   },
-  "operators": [{ "id": "…", "name": "Camila Ruiz", "email": "camila@example.com", "phone": "+573001234567", "stages": ["confirmation", "preparation", "dispatch"], "createdAt": "…" }],
+  "operators": [{ "id": "…", "name": "Camila Ruiz", "email": "camila@example.com", "phone": "+573001234567", "stages": ["confirmation", "preparation", "dispatch"], "canCollectCash": true, "cashGrant": { "grantedBy": "admin@example.com", "grantedAt": "…" }, "cashRevokedAt": null, "createdAt": "…" }],
   "candidateOperators": [{ "name": "Lucía Gómez", "email": "lucia@example.com", "phone": null, "sources": ["turnos"] }],
-  "progress": { "currentStep": "profile", "visitedSteps": ["profile"], "ready": false, "readyAt": null, "touched": false }
+  "progress": { "currentStep": "profile", "visitedSteps": ["profile"], "ready": false, "readyAt": null, "touched": false, "hasPublishedPolicy": false, "hasUnpublishedDraft": false }
 }
 ```
 
@@ -947,25 +947,25 @@ Cada correo aparece una sola vez y `sources` indica de dónde viene. Una candida
 | `PUT` | `/fulfillment` | Guarda logística propia/transportadoras, recogida, confirmación, WhatsApp, flete, riesgo y monto mínimo. |
 | `PUT` | `/payments` | Guarda medios de pago, comprobante, prepago antes de preparar, vencimiento de confirmación y límite de cancelación. |
 | `PUT` | `/sla` | Guarda tiempos de confirmación, preparación, despacho, alerta de urgencia y atención fuera de horario. |
-| `POST` | `/operators` | Crea un operador (`201`, devuelve el estado completo + `created: { id }`). |
-| `PUT` | `/operators/:operatorId` | Reemplaza nombre, correo, teléfono y etapas (`confirmation`, `preparation`, `dispatch`) de un operador. |
+| `POST` | `/operators` | Crea un operador (`201`, devuelve el estado completo + `created: { id }`); admite `canCollectCash` con auditoría (`cashGrant`). |
+| `PUT` | `/operators/:operatorId` | Reemplaza nombre, correo, teléfono, etapas (`confirmation`, `preparation`, `dispatch`) y `canCollectCash` (registrando `cashGrant` o `cashRevokedAt`). |
 | `DELETE` | `/operators/:operatorId` | Retira la asignación del operador en Pedidos para este negocio (sin borrar su identidad ni otros accesos). |
 | `PUT` | `/progress` | `{ currentStep, visitedSteps }`: recuerda paso actual y pasos visitados sin cambiar `touched` ni `ready`. |
-| `POST` | `/complete` | Valida todas las secciones y marca la configuración como preparada (`ready: true`, `readyAt`, `currentStep: "review"`). |
+| `POST` | `/complete` | Valida todas las secciones, publica una instantánea inmutable (`publishedSnapshot`) para la operación y marca `ready: true`, `readyAt` y `currentStep: "review"`. |
 
 ### Reglas de dominio e invariantes
 - **Modalidades:** al menos una modalidad activa (`delivery`, `pickup` u `on_site`). Si `on_site` está activo, `onSiteMode` es `table_or_zone` o `counter`.
-- **Logística (`fulfillment`):** cuando `delivery` está activo y `hasOwnCourier` es `false`, debe haber al menos una transportadora habilitada; cuando `delivery` está activo y `shippingPricingMode` es `"fixed"` o `"free_from"`, `flatShippingFee >= 0`; si `shippingPricingMode === "free_from"`, además `freeShippingThreshold >= 1`; si `minimumOrderActive` es `true`, `minimumOrderAmount >= 1`; si `riskThresholdActive` es `true` (con `delivery` y confirmación no manual), `maxShippingCostRisk >= 0`. Con `confirmationMode === "agent"`, `whatsappNumber` es obligatorio y debe tener entre 7 y 15 dígitos.
+- **Logística (`fulfillment`):** cuando `delivery` está activo y `hasOwnCourier` es `false`, debe haber al menos una transportadora habilitada entre las 7 canónicas (`servientrega`, `coordinadora`, `interrapidisimo`, `envia`, `tcc`, `deprisa`, `domina`); cuando `delivery` está activo y `shippingPricingMode` es `"fixed"` o `"free_from"`, `flatShippingFee >= 0`; si `shippingPricingMode === "free_from"`, además `freeShippingThreshold >= 1`; si `minimumOrderActive` es `true`, `minimumOrderAmount >= 1`; si `riskThresholdActive` es `true` (con `delivery` y confirmación no manual), `maxShippingCostRisk >= 0`. Con `confirmationMode === "agent"`, `whatsappNumber` es obligatorio y debe tener entre 7 y 15 dígitos.
 - **Pagos y políticas (`payments`):** al menos un método de pago activo (`cash_on_delivery`, `bank_transfer`, `payment_link`, `in_store`). Activar `requirePrepaymentBeforePrep` exige tener habilitado al menos un método de pago anticipado (`bank_transfer` o `payment_link`).
 - **Tiempos y alertas (`sla`):** `preparationMinutes` y `urgencyThresholdMinutes` en `1..10080`; `confirmationMinutes` en `1..1440` cuando la confirmación no es automática; `dispatchMinutes` en `1..10080` cuando `delivery` está activo; si `outOfHoursAutoReply` está activo, `outOfHoursMessage` es obligatorio (hasta 500 caracteres).
-- **Operadores:** opcionales (hasta 50 por negocio). Cada operador requiere nombre (2 a 80 caracteres), correo único en el negocio (normalizado en minúsculas, hasta 254 caracteres), teléfono opcional (7 a 15 dígitos) y al menos una etapa (`confirmation`, `preparation`, `dispatch`). Correo repetido responde `409` con `code: "duplicate-operator-email"` y `fields.email`.
-- **Completar (`POST /complete`):** revalida todas las secciones; si falta algún requisito responde `409` con `code: "pedidos-incomplete"` y `fields`. Repetir `complete` sobre una configuración ya lista conserva `readyAt`. Cualquier cambio posterior de contenido vuelve `ready: false` (navegar con `PUT /progress` no invalida `ready`).
+- **Operadores y permiso de caja:** opcionales (hasta 50 por negocio). Cada operador requiere nombre (2 a 80 caracteres), correo único en el negocio (normalizado en minúsculas, hasta 254 caracteres), teléfono opcional (7 a 15 dígitos) y al menos una etapa (`confirmation`, `preparation`, `dispatch`). `canCollectCash` (por defecto `false`) autoriza explícitamente el cobro en efectivo/registro de pagos y guarda trazabilidad (`cashGrant.grantedBy`, `cashGrant.grantedAt`, `cashRevokedAt`). Correo repetido responde `409` con `code: "duplicate-operator-email"` y `fields.email`.
+- **Borrador paralelo y publicación (`POST /complete`):** revalida todas las secciones; si falta algún requisito responde `409` con `code: "pedidos-incomplete"` y `fields`. Al publicar guarda `publishedSnapshot` para que la operación siga usando la política publicada mientras el administrador edita un borrador (`hasPublishedPolicy: true`, `hasUnpublishedDraft: true` tras editar y antes de volver a publicar). Repetir `complete` sobre una configuración ya lista conserva `readyAt`.
 
 ### Vista del operador: `GET /pedidos/businesses/:businessId/operator`
 ```json
 {
   "business": { "id": "…", "name": "Casa Oliva" },
-  "operator": { "id": "…", "name": "Camila Ruiz", "email": "camila@example.com", "phone": "+573001234567", "stages": ["confirmation", "preparation"] },
+  "operator": { "id": "…", "name": "Camila Ruiz", "email": "camila@example.com", "phone": "+573001234567", "stages": ["confirmation", "preparation"], "canCollectCash": false },
   "schedule": { "timezone": "America/Bogota", "inherit": true, "openNow": true },
   "modalities": ["delivery", "pickup"],
   "confirmationMode": "manual"
@@ -973,13 +973,36 @@ Cada correo aparece una sola vez y `sources` indica de dónde viene. Una candida
 ```
 El operador se identifica únicamente por el **correo de la sesión**; nunca se exponen otros operadores ni reglas administrativas. Es de solo lectura y, si se retira la asignación, se deshabilita Pedidos o se pausa el negocio, responde `404` en la petición siguiente.
 
+### Operación de Pedidos: `/pedidos/businesses/:businessId/operation/:role`
+Compartida por administradores (`role = admin`) y operadores asignados (`role = operator`), protegida por `@BusinessAdminOnly()` con verificación viva de sesión, negocio, módulo, etapas permitidas y `canCollectCash` en `PedidosOperationService`. Todas las respuestas llevan `Cache-Control: no-store`.
+
+| Método | Ruta relativa | Qué hace |
+|--------|---------------|----------|
+| `GET` | `/` | Estado operativo completo (`business`, `actor` con `canCollectCash`, `configVersion`, `configReady`, `modalities`, `onSiteMode`, `fulfillment`, `payments`, `sla`, `policy` efectiva desde `publishedSnapshot` cuando existe, `orders`, `addresses`, `journal`). |
+| `GET` | `/orders` | Lista los pedidos del negocio ordenados por actualización reciente. |
+| `POST` | `/orders` | Crea un pedido recalculando totales en el servidor, validando modalidades, medios de pago permitidos, monto mínimo, tarifas de envío y política fuera de horario (`409 pedidos-out-of-hours` cuando `outOfHoursPolicy === "reject"` sin programación), y asignando código secuencial (`P-001…`). Acepta `Idempotency-Key` (`8..64` caracteres `A-Za-z0-9_-`); con misma clave y mismo cuerpo devuelve el mismo pedido; con distinto cuerpo responde `409 idempotency-key-reused`. Si es domicilio con dirección, actualiza `pedidos_customer_addresses`. |
+| `GET` | `/orders/:orderId` | Devuelve `{ order, journal }` del pedido solicitado. |
+| `PATCH` | `/orders/:orderId/stage` | Transiciona la etapa (`expectedVersion`, `toStage`, `note?`) aplicando la máquina de estados por modalidad, `requirePrepaymentBeforePrep` (al pasar de `confirmed` a `preparing`) y permisos de etapa del actor. |
+| `PATCH` | `/orders/:orderId/logistics` | Actualiza o limpia `carrier`, `courierName` y `trackingNumber` (`expectedVersion`). |
+| `PATCH` | `/orders/:orderId/schedule` | Programa un pedido a una fecha futura (`scheduledFor` ISO-8601) o lo activa en `new` (`scheduledFor: null`) con `expectedVersion`. |
+| `POST` | `/orders/:orderId/delivery-failures` | Registra un intento fallido de entrega (`expectedVersion`, `motive`, `detail?`, `outcome: "retry" \| "cancel"`, `returnStatus?`, conteo de unidades y evidencia). `retry` devuelve a `ready` y marca urgente; `cancel` en `in_transit` requiere rol `admin`. |
+| `POST` | `/orders/:orderId/close-delivery` | Cierra la entrega (`in_transit → delivered` para domicilio, `ready → delivered` para retiro/en sitio), exige permiso de caja (`admin` o `canCollectCash`) cuando el pedido está pendiente de pago, valida el monto recibido en efectivo/contra entrega, calcula cambio, marca `paid: true`, adjunta `paymentClosing` (con `authorizedBy` y `cashCustodian`) y agrega un asiento en `pedidos_payment_journal`. Admite `Idempotency-Key`. |
+| `POST` | `/orders/:orderId/payment` | Registra o revierte el estado de pago (`expectedVersion`, `paid`, `paymentMethod?`, `receivedAmount?`, `cashCustodian?`, `note?`) exigiendo permiso de caja (`admin` o `canCollectCash`), y emite el asiento correspondiente en `pedidos_payment_journal` con `authorizedBy`. Admite `Idempotency-Key`. |
+| `POST` | `/orders/:orderId/cancel` | Cancela un pedido no terminal (`expectedVersion`, `cause`, `reason?`; `reason` obligatorio cuando `cause === "other"`), aplicando `cancellationLimit` para operadores no administradores. Si el pedido está `in_transit` exige rol `admin`; si estaba pagado marca `refundStatus: "pending"`. |
+| `GET` | `/addresses` | Lista las direcciones guardadas del negocio (filtro opcional `?phone=`). |
+| `PUT` | `/addresses` | Crea o actualiza una dirección reutilizable de cliente (`phone`, `customerName`, `address`). |
+| `GET` | `/journal` | Lista el libro de pagos del negocio (filtro opcional `?orderId=`). |
+
+- **Bloqueo optimista (`version`):** cada mutación sobre un pedido exige `expectedVersion` y solo persiste si coincide con la versión vigente en MongoDB; si otro usuario o dispositivo modificó el pedido antes, responde `409` con `code: "stale-order"`.
+- **Serialización por negocio:** las escrituras se coordinan por `businessId` (`PedidosWrites`) para mantener consistentes numeración, idempotencia y cierres de entrega.
+
 ### Integración con login compartido y configuración base (IoC sin ciclos)
 - **Login compartido:** `PedidosOperatorAccessSource` se registra en `MemberAccessRegistry` (`business-access/public`) al iniciar el módulo y solo expone operadores con al menos una etapa asignada en negocios activos con `pedidos` habilitado.
 - **Estado en `business-setup`:** `PedidosSetupStatusSource` se registra en `ModuleSetupStatusRegistry` (`business-setup/public`) y reporta `{ ready, summary: { modalityCount, operatorCount } }` para que el directorio de módulos muestre el estado real desde el servidor.
 - **Puerta pública (`pedidos/public.ts`):** exporta `PedidosModule`, `PEDIDOS_MODULE_ID`, `PEDIDOS_PROFILE_IDS` y `PedidosProfileId`.
 
 ### Errores del módulo
-`400` validación (`code: "invalid-pedidos-data"` y `fields`) · `401` sin token o sesión terminada (`session-expired`) · `403` token de superadmin o `module-not-enabled` · `404` negocio u operador inaccesible · `409` `duplicate-operator-email`, `pedidos-incomplete`, `concurrent-change`.
+`400` validación (`code: "invalid-pedidos-data"` y `fields`) · `401` sin token o sesión terminada (`session-expired`) · `403` token de superadmin, `module-not-enabled` o `pedidos-operation-forbidden` · `404` negocio, operador o pedido inaccesible (`pedidos-order-not-found`) · `409` `duplicate-operator-email`, `pedidos-incomplete`, `concurrent-change`, `stale-order`, `invalid-order-transition`, `pedidos-out-of-hours`, `idempotency-key-reused`.
 
 ## Estructura
 
@@ -1019,7 +1042,7 @@ src/
     ├── business-setup/          Configuración inicial del negocio por su administrador (`business_setups`)
     ├── business-dashboard/      Dashboard general del administrador: módulos asignados, su estado real y los indicadores de los que ya operan (sin datos propios)
     ├── turnos/                  Configuración y operación de Turnos: perfil, filas, reglas, operadores y permisos, turnos, tablero, encuestas y tiempo real (`turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys`)
-    ├── pedidos/                 Configuración de Pedidos: perfil, modalidades, despacho, pagos, SLA y operadores (`pedidos_configurations`)
+    ├── pedidos/                 Configuración y operación de Pedidos: perfil, modalidades, despacho, pagos, SLA, operadores, pedidos versionados, direcciones y libro de cobros (`pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`)
     └── agendamiento/            Profesionales, reglas, operadores, citas, disponibilidad y analítica (`agendamiento_configurations`, `agendamiento_appointments`)
 ```
 
@@ -1038,7 +1061,7 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 | `business-setup` | Configuración inicial del negocio por su administrador: datos, logo, horarios (propios o heredados), tipo y progreso | `business_setups` | `/business-setup/businesses/:businessId/*` |
 | `business-dashboard` | Dashboard general: módulos asignados, su estado y sus indicadores reales | (ninguno) | `/dashboard/businesses/:businessId` |
 | `turnos` | Configuración y operación de Turnos: perfil, filas con campos adicionales, reglas, operadores con vistas y estado; emitir/llamar/atender turnos, tablero, equipo, reporte CSV, pantalla de sala, encuestas y eventos en vivo | `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys` | `/turnos/businesses/:businessId/{operation,insights,…}`, `/turnos/surveys/:token` |
-| `pedidos` | Configuración de Pedidos: perfil operativo, modalidades, logística, pagos/políticas, SLA y operadores (con login compartido y estado en `business-setup`) | `pedidos_configurations` | `/pedidos/businesses/:businessId/*` |
+| `pedidos` | Configuración y operación de Pedidos: perfil operativo, modalidades, logística, pagos/políticas, SLA, operadores y ciclo operativo de pedidos con direcciones y cierres de cobro (con login compartido y estado en `business-setup`) | `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal` | `/pedidos/businesses/:businessId/*`, `/pedidos/businesses/:businessId/operation/:role/*` |
 | `agendamiento` | Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*` |
 
 - **Puertas públicas.** `modules/<módulo>/public.ts` es lo único que otro código puede importar de un módulo. Hoy exporta

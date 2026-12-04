@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChannelIcon } from "./ChannelAvatar";
 import { observer } from "mobx-react-lite";
 import {
   ArrowPathIcon,
@@ -7,12 +8,10 @@ import {
   ChatBubbleLeftRightIcon,
   CheckIcon,
   ClipboardDocumentIcon,
-  ClockIcon,
   EllipsisHorizontalIcon,
   FunnelIcon,
   MagnifyingGlassIcon,
   PlusCircleIcon,
-  ShoppingBagIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { cn } from "@/utils";
@@ -21,14 +20,12 @@ import {
   classifyIntention,
   derivePipelineStage,
   formatRelativeTime,
-  getInitials,
   getLastVisibleMessage,
   INTENTION_META,
   phonesMatch,
   PIPELINE_STAGES,
   stripHtmlTags,
   type Conversation,
-  type ConversationChannel,
   type ConversationIntention,
   type PipelineStageId,
   type PipelineStageMeta,
@@ -44,48 +41,6 @@ export interface PipelineBoardViewProps {
   onOpenFullConsole: (conversationId: string) => void;
   onCreateOrder?: (conv: Conversation) => void;
 }
-
-const CHANNEL_BADGE_STYLES: Record<
-  ConversationChannel,
-  { badge: string; dot: string }
-> = {
-  whatsapp: {
-    badge:
-      "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
-    dot: "bg-[#25D366]",
-  },
-  instagram: {
-    badge:
-      "bg-pink-50 text-pink-700 border-pink-200/80 dark:bg-pink-500/15 dark:text-pink-300 dark:border-pink-500/30",
-    dot: "bg-[#E1306C]",
-  },
-  messenger: {
-    badge:
-      "bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30",
-    dot: "bg-[#0084FF]",
-  },
-  tiktok: {
-    badge:
-      "bg-gray-100 text-gray-800 border-gray-200/80 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700",
-    dot: "bg-gray-900 dark:bg-white",
-  },
-  telegram: {
-    badge:
-      "bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
-    dot: "bg-[#229ED9]",
-  },
-};
-
-const INTENTION_BADGE_STYLES: Record<ConversationIntention, string> = {
-  inquire:
-    "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
-  buy:
-    "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
-  track_order:
-    "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
-  claim:
-    "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
-};
 
 function normalizeSearch(value: string): string {
   return value
@@ -157,7 +112,6 @@ function PipelineCard({
     }
   };
 
-  const channelStyle = CHANNEL_BADGE_STYLES[conv.channel];
   const intentionMeta = INTENTION_META[intention];
   const lastMsg = getLastVisibleMessage(conv);
   const previewText = lastMsg ? stripHtmlTags(lastMsg.text) : "";
@@ -179,67 +133,19 @@ function PipelineCard({
       draggable
       onDragStart={(e) => onDragStart(e, conv.id)}
       onClick={() => onOpenChatDrawer(conv.id)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onOpenChatDrawer(conv.id);
-        }
-      }}
-      className="group relative cursor-grab select-none rounded-2xl border border-gray-200/80 bg-white p-3.5 shadow-theme-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-gray-300 hover:shadow-md active:cursor-grabbing dark:border-white/[0.08] dark:bg-gray-900 dark:hover:border-white/[0.16]"
+      className="relative cursor-grab rounded-lg border border-zinc-200 bg-white p-4 hover:border-zinc-400 active:cursor-grabbing dark:border-gray-700 dark:bg-gray-900"
     >
-      {/* Top row: Avatar + Name + Channel + 3-dot menu */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="relative shrink-0">
-            <div
-              className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs"
-              style={{ backgroundColor: conv.contact.avatarColor }}
-              title={conv.contact.name}
-            >
-              {getInitials(conv.contact.name)}
-            </div>
-            <span
-              className={cn(
-                "absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white dark:ring-gray-900",
-                channelStyle.dot,
-              )}
-              title={`Canal: ${CHANNEL_LABELS[conv.channel]}`}
-            />
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h4 className="truncate text-sm font-semibold text-gray-900 transition-colors group-hover:text-brand-600 dark:text-white dark:group-hover:text-brand-400">
-                {conv.contact.name}
-              </h4>
-              {isManualOverride && (
-                <span
-                  className="inline-block h-2 w-2 shrink-0 rounded-full bg-violet-500 ring-2 ring-violet-200 dark:ring-violet-500/30"
-                  title="Etapa movida manualmente"
-                />
-              )}
-            </div>
-            <div className="mt-0.5 flex items-center gap-1.5">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
-                  channelStyle.badge,
-                )}
-              >
-                <span className={cn("h-1.5 w-1.5 rounded-full", channelStyle.dot)} />
-                {CHANNEL_LABELS[conv.channel]}
-              </span>
-              {conv.needsAttention && (
-                <span className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
-                  Requiere asesor
-                </span>
-              )}
-            </div>
-          </div>
+        <div className="min-w-0">
+          <button type="button" onClick={(event) => { event.stopPropagation(); onOpenChatDrawer(conv.id); }}
+            className="block max-w-full truncate rounded-sm text-left text-base font-semibold text-zinc-900 hover:underline dark:text-white">
+            {conv.contact.name}
+          </button>
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+            <ChannelIcon channel={conv.channel} className="size-3.5 shrink-0" />
+            {CHANNEL_LABELS[conv.channel]} · {formatRelativeTime(conv.lastActivityAt)}
+          </p>
         </div>
-
         {/* 3-dot actions menu */}
         <div className="relative shrink-0" ref={menuRef}>
           <button
@@ -315,86 +221,27 @@ function PipelineCard({
 
       {/* Last message preview */}
       {previewText && (
-        <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+        <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-zinc-700 dark:text-gray-400">
           {previewText}
         </p>
       )}
 
-      {/* Linked order + payment + intention badges */}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        {activeOrder && (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
-            <ShoppingBagIcon className="h-3 w-3" />
-            #{activeOrder.code} · {formatCOP(activeOrder.total)}
-          </span>
-        )}
-
-        {activeOrder && (
-          <span
-            className={cn(
-              "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold",
-              activeOrder.paid
-                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
-            )}
-          >
-            {activeOrder.paid ? "Pagado" : "Pendiente"}
-          </span>
-        )}
-
-        <span
-          className={cn(
-            "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold",
-            INTENTION_BADGE_STYLES[intention],
-          )}
-        >
-          {intentionMeta.label}
-        </span>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+        <span>{conv.needsAttention ? "Requiere asesor" : intentionMeta.label}</span>
+        {conv.unreadCount > 0 && <span className="font-semibold text-necto dark:text-zinc-200">{conv.unreadCount} sin leer</span>}
       </div>
-
-      {/* Progress bar */}
-      <div className="mt-3">
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="font-medium text-gray-400 dark:text-gray-500">
-            {activeOrder
-              ? STAGE_LABELS[activeOrder.stage] ?? activeOrder.stage
-              : "Avance comercial"}
-          </span>
-          <span className="font-semibold text-gray-700 dark:text-gray-300">
-            {progressPct}%
-          </span>
-        </div>
-        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-white/10">
-          <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{
-              width: `${progressPct}%`,
-              backgroundColor: activeOrder?.paid ? "#10B981" : stageMeta.color,
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Footer: Relative time + unread badge */}
-      <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-2.5 text-[11px] text-gray-400 dark:border-white/[0.06] dark:text-gray-500">
-        <span className="inline-flex items-center gap-1">
-          <ClockIcon className="h-3.5 w-3.5" />
-          {formatRelativeTime(conv.lastActivityAt)}
-        </span>
-
-        <div className="flex items-center gap-2">
-          {isManualOverride && (
-            <span className="text-[10px] font-medium text-violet-600 dark:text-violet-400">
-              Manual
-            </span>
-          )}
-          {conv.unreadCount > 0 && (
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[10px] font-bold text-white">
-              {conv.unreadCount}
-            </span>
-          )}
-        </div>
-      </div>
+      <details onClick={(event) => event.stopPropagation()} className="mt-2 text-sm text-zinc-700 dark:text-zinc-300">
+        <summary className="w-fit cursor-pointer rounded-sm py-1 text-xs font-medium">Detalles comerciales</summary>
+        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-zinc-200 pt-2 dark:border-gray-700">
+          {activeOrder && <>
+            <dt>Pedido</dt><dd>#{activeOrder.code} · {formatCOP(activeOrder.total)}</dd>
+            <dt>Pago</dt><dd>{activeOrder.paid ? "Pagado" : "Pendiente"}</dd>
+            <dt>Estado</dt><dd>{STAGE_LABELS[activeOrder.stage] ?? activeOrder.stage}</dd>
+          </>}
+          <dt>Intención</dt><dd>{intentionMeta.label}</dd>
+          <dt>Avance</dt><dd>{progressPct}%{isManualOverride && " · Etapa manual"}</dd>
+        </dl>
+      </details>
     </div>
   );
 }
@@ -433,7 +280,7 @@ function PipelineColumn({
       onDrop={onDrop}
       aria-label={`Columna ${stageMeta.label}`}
       className={cn(
-        "flex h-full min-h-[420px] min-w-[280px] flex-1 flex-col rounded-2xl border p-3 transition-all duration-150",
+        "flex h-full min-h-64 min-w-[min(18rem,92%)] flex-1 flex-col rounded-lg border p-3 transition-all duration-150",
         isDragOver
           ? "border-brand-500 bg-brand-50/40 ring-2 ring-brand-500/20 dark:border-brand-400 dark:bg-brand-950/25"
           : "border-gray-200/80 bg-gray-50/80 dark:border-gray-800 dark:bg-white/[0.02]",
@@ -456,7 +303,7 @@ function PipelineColumn({
           </span>
         </div>
 
-        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
           <span className="truncate text-gray-500 dark:text-gray-400">
             {stageMeta.progress}% avance
           </span>
@@ -663,7 +510,7 @@ export const PipelineBoardView = observer(
     return (
       <div className="flex h-full min-h-0 flex-1 flex-col gap-4">
         {/* Top Toolbar */}
-        <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-theme-xs lg:flex-row lg:items-center lg:justify-between dark:border-gray-800 dark:bg-white/[0.03]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 py-3 dark:border-gray-700">
           {/* Left: Search + Stage Filter + Active Chips */}
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Search input */}
@@ -675,7 +522,7 @@ export const PipelineBoardView = observer(
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar nombre, teléfono o #pedido..."
                 aria-label="Buscar en el embudo comercial"
-                className="h-9 w-full rounded-xl border border-gray-200 bg-gray-50/70 pl-9 pr-8 text-xs text-gray-900 placeholder-gray-400 transition-colors focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-500"
+                className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-8 text-sm text-gray-900 placeholder-gray-400 transition-colors focus:border-brand-500 focus:bg-white focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder-gray-500"
               />
               {search && (
                 <button
@@ -801,7 +648,7 @@ export const PipelineBoardView = observer(
                 <BanknotesIcon className="h-4 w-4" />
               </span>
               <span className="text-gray-500 dark:text-gray-400">
-                Pipeline:
+                Valor en seguimiento
               </span>
               <strong className="font-bold text-gray-900 dark:text-white">
                 {formatCOP(totalPipelineCop)}
@@ -809,7 +656,7 @@ export const PipelineBoardView = observer(
               <span className="h-3.5 w-px bg-gray-200 dark:bg-gray-700" />
               <span className="font-semibold text-gray-700 dark:text-gray-300">
                 {totalActiveLeads}{" "}
-                {totalActiveLeads === 1 ? "lead activo" : "leads activos"}
+                {totalActiveLeads === 1 ? "contacto activo" : "contactos activos"}
               </span>
             </div>
 

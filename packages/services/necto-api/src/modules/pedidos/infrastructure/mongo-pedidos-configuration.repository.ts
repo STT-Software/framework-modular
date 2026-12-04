@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type {
@@ -16,14 +16,86 @@ import type {
   PickupScheduleMode,
   ShippingPricingMode,
 } from '../domain/catalog';
-import type { PedidosConfiguration } from '../domain/configuration';
+import type {
+  FulfillmentSettings,
+  PaymentPoliciesSettings,
+  PedidosConfiguration,
+  PedidosPublishedSnapshot,
+  SlaSettings,
+} from '../domain/configuration';
 import { PedidosConfigurationRepository } from '../domain/pedidos-configuration.repository';
-import { PedidosConfigurationRecord } from './pedidos-configuration.schema';
+import {
+  PedidosConfigurationRecord,
+  type FulfillmentSettingsRecord,
+  type PaymentPoliciesSettingsRecord,
+  type PedidosPublishedSnapshotRecord,
+  type SlaSettingsRecord,
+} from './pedidos-configuration.schema';
 
 type Lean = PedidosConfigurationRecord & { _id: unknown };
 
 function isDuplicateKeyError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
+}
+
+function mapFulfillment(record: FulfillmentSettingsRecord): FulfillmentSettings {
+  return {
+    hasOwnCourier: record.hasOwnCourier,
+    carriers: record.carriers.map((carrier) => ({
+      id: carrier.id as CarrierId,
+      name: carrier.name,
+      enabled: carrier.enabled,
+      isDefault: carrier.isDefault,
+    })),
+    pickupMode: record.pickupMode as PickupScheduleMode,
+    confirmationMode: record.confirmationMode as ConfirmationMode,
+    whatsappNumber: record.whatsappNumber ?? '',
+    riskThresholdActive: record.riskThresholdActive,
+    maxShippingCostRisk: record.maxShippingCostRisk,
+    shippingPricingMode: record.shippingPricingMode as ShippingPricingMode,
+    flatShippingFee: record.flatShippingFee,
+    freeShippingThreshold: record.freeShippingThreshold,
+    minimumOrderActive: record.minimumOrderActive,
+    minimumOrderAmount: record.minimumOrderAmount,
+  };
+}
+
+function mapPayments(record: PaymentPoliciesSettingsRecord): PaymentPoliciesSettings {
+  return {
+    methods: [...(record.methods as PaymentMethodId[])],
+    requireTransferReceipt: record.requireTransferReceipt,
+    requirePrepaymentBeforePrep: record.requirePrepaymentBeforePrep,
+    confirmationExpiryAction: record.confirmationExpiryAction as ConfirmationExpiryAction,
+    cancellationLimit: record.cancellationLimit as CancellationStage,
+  };
+}
+
+function mapSla(record: SlaSettingsRecord): SlaSettings {
+  return {
+    confirmationMinutes: record.confirmationMinutes,
+    preparationMinutes: record.preparationMinutes,
+    dispatchMinutes: record.dispatchMinutes,
+    urgencyThresholdMinutes: record.urgencyThresholdMinutes,
+    outOfHoursPolicy: record.outOfHoursPolicy as OutOfHoursPolicy,
+    outOfHoursAutoReply: record.outOfHoursAutoReply,
+    outOfHoursMessage: record.outOfHoursMessage ?? '',
+  };
+}
+
+function mapPublishedSnapshot(
+  record: PedidosPublishedSnapshotRecord | null | undefined,
+): PedidosPublishedSnapshot | null {
+  if (!record) return null;
+  return {
+    version: record.version,
+    profile: record.profile as PedidosProfileId,
+    modalities: [...(record.modalities as PedidosModality[])],
+    onSiteMode: record.onSiteMode as OnSiteMode,
+    fulfillment: mapFulfillment(record.fulfillment),
+    payments: mapPayments(record.payments),
+    sla: mapSla(record.sla),
+    publishedAt: record.publishedAt,
+  };
 }
 
 function toDomain(record: Lean): PedidosConfiguration {
@@ -34,52 +106,29 @@ function toDomain(record: Lean): PedidosConfiguration {
     touched: record.touched,
     modalities: [...(record.modalities as PedidosModality[])],
     onSiteMode: record.onSiteMode as OnSiteMode,
-    fulfillment: {
-      hasOwnCourier: record.fulfillment.hasOwnCourier,
-      carriers: record.fulfillment.carriers.map((carrier) => ({
-        id: carrier.id as CarrierId,
-        name: carrier.name,
-        enabled: carrier.enabled,
-        isDefault: carrier.isDefault,
-      })),
-      pickupMode: record.fulfillment.pickupMode as PickupScheduleMode,
-      confirmationMode: record.fulfillment.confirmationMode as ConfirmationMode,
-      whatsappNumber: record.fulfillment.whatsappNumber ?? '',
-      riskThresholdActive: record.fulfillment.riskThresholdActive,
-      maxShippingCostRisk: record.fulfillment.maxShippingCostRisk,
-      shippingPricingMode: record.fulfillment.shippingPricingMode as ShippingPricingMode,
-      flatShippingFee: record.fulfillment.flatShippingFee,
-      freeShippingThreshold: record.fulfillment.freeShippingThreshold,
-      minimumOrderActive: record.fulfillment.minimumOrderActive,
-      minimumOrderAmount: record.fulfillment.minimumOrderAmount,
-    },
-    payments: {
-      methods: [...(record.payments.methods as PaymentMethodId[])],
-      requireTransferReceipt: record.payments.requireTransferReceipt,
-      requirePrepaymentBeforePrep: record.payments.requirePrepaymentBeforePrep,
-      confirmationExpiryAction: record.payments.confirmationExpiryAction as ConfirmationExpiryAction,
-      cancellationLimit: record.payments.cancellationLimit as CancellationStage,
-    },
-    sla: {
-      confirmationMinutes: record.sla.confirmationMinutes,
-      preparationMinutes: record.sla.preparationMinutes,
-      dispatchMinutes: record.sla.dispatchMinutes,
-      urgencyThresholdMinutes: record.sla.urgencyThresholdMinutes,
-      outOfHoursPolicy: record.sla.outOfHoursPolicy as OutOfHoursPolicy,
-      outOfHoursAutoReply: record.sla.outOfHoursAutoReply,
-      outOfHoursMessage: record.sla.outOfHoursMessage ?? '',
-    },
+    fulfillment: mapFulfillment(record.fulfillment),
+    payments: mapPayments(record.payments),
+    sla: mapSla(record.sla),
     operators: record.operators.map((operator) => ({
       id: operator.id,
       name: operator.name,
       email: operator.email,
       phone: operator.phone ?? null,
       stages: [...(operator.stages as OperatorStage[])],
+      canCollectCash: Boolean(operator.canCollectCash),
+      cashGrant: operator.cashGrant
+        ? {
+            grantedBy: operator.cashGrant.grantedBy,
+            grantedAt: operator.cashGrant.grantedAt,
+          }
+        : null,
+      cashRevokedAt: operator.cashRevokedAt ?? null,
       createdAt: operator.createdAt,
     })),
     currentStep: (record.currentStep as PedidosStep | null) ?? null,
     visitedSteps: [...(record.visitedSteps as PedidosStep[])],
     readyAt: record.readyAt ?? null,
+    publishedSnapshot: mapPublishedSnapshot(record.publishedSnapshot),
     version: record.version,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -87,9 +136,13 @@ function toDomain(record: Lean): PedidosConfiguration {
 }
 
 @Injectable()
-export class MongoPedidosConfigurationRepository extends PedidosConfigurationRepository {
+export class MongoPedidosConfigurationRepository extends PedidosConfigurationRepository implements OnModuleInit {
   constructor(@InjectModel(PedidosConfigurationRecord.name) private readonly model: Model<PedidosConfigurationRecord>) {
     super();
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.model.init();
   }
 
   async findByBusinessId(businessId: string): Promise<PedidosConfiguration | null> {

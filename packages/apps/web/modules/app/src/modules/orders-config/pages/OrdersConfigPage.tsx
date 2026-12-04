@@ -395,10 +395,6 @@ export const OrdersConfigPage = observer(() => {
         </div>
       </main>
 
-      {/* FOOTER */}
-      <footer className="oc-footer">
-        <span>© 2026 Necto</span>
-      </footer>
       <WorkspaceSupportWidget />
     </section>
   );

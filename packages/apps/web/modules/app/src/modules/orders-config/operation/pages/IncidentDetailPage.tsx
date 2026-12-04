@@ -524,18 +524,6 @@ export const IncidentDetailPage = observer(
               </table>
             </div>
 
-            <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 bg-gray-50/50 px-5 py-3 text-[11.5px] font-medium text-gray-500 dark:border-gray-800 dark:bg-white/[0.02] dark:text-gray-400">
-              <span>
-                {incidents.length} {incidents.length === 1 ? "novedad" : "novedades"} · Orden #
-                {orderCode}
-              </span>
-              {pendingInTracking > 0 && (
-                <span className="font-semibold text-brand-500">
-                  {pendingInTracking}{" "}
-                  {pendingInTracking === 1 ? "pendiente de gestión" : "pendientes de gestión"}
-                </span>
-              )}
-            </footer>
           </div>
         </div>
 

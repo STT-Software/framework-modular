@@ -44,6 +44,8 @@ export interface BusinessAppShellProps {
   /** Si la conexión en vivo está abierta. */
   live?: boolean;
   dataStatus?: string;
+  showFooter?: boolean;
+  className?: string;
   onSignOut: () => void;
   /** El título del documento, para el lector de pantalla y el historial. */
   documentTitle: string;
@@ -72,6 +74,7 @@ export const BusinessAppShell = observer((props: BusinessAppShellProps) => {
     <>
       <PageMeta title={`Necto · ${documentTitle}`} description="Tu negocio en Necto." />
       <BaseAppShell
+        className={props.className}
         sidebar={
           <BusinessSidebar
             businessId={props.businessId}
@@ -106,17 +109,19 @@ export const BusinessAppShell = observer((props: BusinessAppShellProps) => {
           <main className="nd-main" id="nd-main">
             {props.children}
           </main>
-          <NectoFooter
-            variant="compact"
-            statusSlot={
-              props.dataStatus ??
-              (props.live === undefined
-                ? "Datos reales de tu negocio"
-                : props.live
-                  ? "En vivo"
-                  : "Se actualiza al recargar")
-            }
-          />
+          {props.showFooter !== false && (
+            <NectoFooter
+              variant="compact"
+              statusSlot={
+                props.dataStatus ??
+                (props.live === undefined
+                  ? "Datos reales de tu negocio"
+                  : props.live
+                    ? "En vivo"
+                    : "Se actualiza al recargar")
+              }
+            />
+          )}
           <p className="nd-toast" role="status" aria-live="polite" hidden={!toastStore.message}>
             {toastStore.message}
           </p>

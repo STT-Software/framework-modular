@@ -33,6 +33,7 @@ import {
   shortDate,
 } from "../domain/incidentDomain";
 import {
+  CANCELLATION_CAUSE_LABELS,
   canOperatorMoveTo,
   CHANNEL_LABELS,
   formatCOP,
@@ -40,6 +41,8 @@ import {
   MODALITY_LABELS,
   nextStageFor,
   PAYMENT_METHOD_LABELS,
+  REFUND_STATUS_LABELS,
+  RETURN_STATUS_LABELS,
   STAGE_COLORS,
   STAGE_LABELS,
   type Order,
@@ -60,6 +63,8 @@ export interface OrderDetailModalProps {
   businessName: string;
   businessId?: string;
   operatorName: string;
+  isAdmin?: boolean;
+  canCollectCash?: boolean;
   allowedStages: OrderOperatorStage[];
   ordersStore: OrdersStore;
   incidentsStore: IncidentStore;
@@ -149,6 +154,8 @@ export const OrderDetailModal = observer(
     businessName,
     businessId,
     operatorName,
+    isAdmin = true,
+    canCollectCash: canCollectCashProp,
     allowedStages,
     ordersStore,
     incidentsStore,
@@ -170,6 +177,8 @@ export const OrderDetailModal = observer(
     const [timelineExpanded, setTimelineExpanded] = useState(false);
     const [expandedAutomations, setExpandedAutomations] = useState<Record<string, boolean>>({});
     const [copyNotice, setCopyNotice] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [actionBusy, setActionBusy] = useState(false);
     const [now, setNow] = useState(() => new Date());
 
     useEffect(() => {
@@ -189,6 +198,8 @@ export const OrderDetailModal = observer(
         setActiveTab("summary");
         setTimelineExpanded(false);
         setCopyNotice(null);
+        setActionError(null);
+        setActionBusy(false);
       }
     }, [open, liveOrder?.id]);
 
@@ -210,7 +221,18 @@ export const OrderDetailModal = observer(
         canOperatorMoveTo(nextStage, allowedStages),
     );
 
+    const effectiveCanCollectCash =
+      canCollectCashProp ?? (isAdmin || ordersStore.actorCanCollectCash);
     const incidents = incidentsStore.byOrder(liveOrder.code);
+    const deliveryAttempts = liveOrder.deliveryAttempts ?? [];
+    const totalIncidentCount = deliveryAttempts.length + incidents.length;
+    const cancelBlockReason = ordersStore.cancellationBlockReason(liveOrder, isAdmin);
+    const canCancelCurrent = Boolean(onOpenCancel) && cancelBlockReason === null;
+    const prepaymentBlocksPrep = Boolean(
+      ordersStore.requirePrepaymentBeforePrep &&
+        !liveOrder.paid &&
+        liveOrder.stage === "confirmed",
+    );
     const linkedConversation = conversationsStore?.byPhone(liveOrder.customerPhone);
     const recentChatOutbound = linkedConversation
       ? linkedConversation.messages
@@ -230,6 +252,13 @@ export const OrderDetailModal = observer(
         id: "missing-address",
         tone: "error",
         text: "Falta la dirección de entrega para este pedido a domicilio.",
+      });
+    }
+    if (prepaymentBlocksPrep) {
+      alerts.push({
+        id: "prepayment-before-prep",
+        tone: "error",
+        text: "Política activa: debes confirmar el pago antes de pasar este pedido a preparación.",
       });
     }
     if (!liveOrder.paid && liveOrder.stage !== "cancelled") {
@@ -261,25 +290,35 @@ export const OrderDetailModal = observer(
       });
     }
 
-    const persistCarrierAndTracking = (
+    const persistCarrierAndTracking = async (
       nextCarrier = carrierDraft,
       nextTracking = trackingDraft,
     ) => {
-      if (readOnly) return;
+      if (readOnly || actionBusy) return;
       if (
         nextCarrier.trim() === (liveOrder.carrier ?? "") &&
         nextTracking.trim() === (liveOrder.trackingNumber ?? "")
       ) {
         return;
       }
-      ordersStore.updateCarrierAndTracking(
-        liveOrder.id,
-        nextCarrier,
-        nextTracking,
-        operatorName,
-      );
-      setSavedLogisticsFlash(true);
-      window.setTimeout(() => setSavedLogisticsFlash(false), 1800);
+      setActionError(null);
+      setActionBusy(true);
+      try {
+        const res = await ordersStore.updateCarrierAndTracking(
+          liveOrder.id,
+          nextCarrier,
+          nextTracking,
+          operatorName,
+        );
+        if (!res.ok) {
+          setActionError(res.error ?? "No se pudo actualizar la logística.");
+          return;
+        }
+        setSavedLogisticsFlash(true);
+        window.setTimeout(() => setSavedLogisticsFlash(false), 1800);
+      } finally {
+        setActionBusy(false);
+      }
     };
 
     const googleMapsQuery = liveOrder.address
@@ -294,36 +333,84 @@ export const OrderDetailModal = observer(
           .join(", ")
       : "";
 
-    const handleAdvanceClick = () => {
-      if (!nextStage) return;
+    const handleAdvanceClick = async () => {
+      if (!nextStage || actionBusy) return;
       if (nextStage === "delivered" && onOpenDeliver) {
         onOpenDeliver(liveOrder);
         return;
       }
-      const res = ordersStore.advanceOrder(
-        liveOrder.id,
-        operatorName,
-        allowedStages,
-      );
-      if (res.ok && conversationsStore) {
-        const updated = ordersStore.byId(liveOrder.id);
-        if (updated) {
-          conversationsStore.notifyOrderEvent(
-            updated,
-            stageToNotificationEvent(updated.stage),
-            businessName,
-          );
+      if (nextStage === "preparing" && prepaymentBlocksPrep) {
+        setActionError(
+          "Este negocio exige pago confirmado antes de iniciar la preparación.",
+        );
+        return;
+      }
+      setActionError(null);
+      setActionBusy(true);
+      try {
+        const res = await ordersStore.advanceOrder(
+          liveOrder.id,
+          operatorName,
+          isAdmin ? undefined : allowedStages,
+        );
+        if (!res.ok) {
+          setActionError(res.error ?? "No se pudo avanzar el pedido.");
+          return;
         }
+        if (conversationsStore) {
+          const updated = res.order ?? ordersStore.byId(liveOrder.id);
+          if (updated) {
+            conversationsStore.notifyOrderEvent(
+              updated,
+              stageToNotificationEvent(updated.stage),
+              businessName,
+            );
+          }
+        }
+      } finally {
+        setActionBusy(false);
       }
     };
 
-    const handleTogglePaid = () => {
-      ordersStore.togglePaid(liveOrder.id, operatorName);
-      if (conversationsStore) {
-        const updated = ordersStore.byId(liveOrder.id);
-        if (updated?.paid) {
-          conversationsStore.notifyOrderEvent(updated, "paid", businessName);
+    const handleTogglePaid = async () => {
+      if (readOnly || actionBusy) return;
+      if (!effectiveCanCollectCash) {
+        setActionError("Requiere permiso de caja otorgado por el administrador.");
+        return;
+      }
+      setActionError(null);
+      setActionBusy(true);
+      try {
+        const res = await ordersStore.togglePaid(liveOrder.id, operatorName);
+        if (!res.ok) {
+          setActionError(res.error ?? "No se pudo actualizar el estado de pago.");
+          return;
         }
+        if (conversationsStore) {
+          const updated = res.order ?? ordersStore.byId(liveOrder.id);
+          if (updated?.paid) {
+            conversationsStore.notifyOrderEvent(updated, "paid", businessName);
+          }
+        }
+      } finally {
+        setActionBusy(false);
+      }
+    };
+
+    const handleActivateScheduled = async () => {
+      if (actionBusy) return;
+      setActionError(null);
+      setActionBusy(true);
+      try {
+        const res = await ordersStore.activateScheduledOrder(
+          liveOrder.id,
+          operatorName,
+        );
+        if (!res.ok) {
+          setActionError(res.error ?? "No se pudo activar el pedido programado.");
+        }
+      } finally {
+        setActionBusy(false);
       }
     };
 
@@ -460,6 +547,12 @@ export const OrderDetailModal = observer(
                     {liveOrder.code}
                   </h2>
                   <span
+                    title="Versión persistida del pedido"
+                    className="rounded-full bg-gray-100 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                  >
+                    v{liveOrder.version}
+                  </span>
+                  <span
                     className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
                     style={{
                       backgroundColor: `${stageColor}18`,
@@ -519,7 +612,7 @@ export const OrderDetailModal = observer(
                   tab.id === "automations"
                     ? liveOrder.automations.length + recentChatOutbound.length
                     : tab.id === "incidents"
-                      ? incidents.length
+                      ? totalIncidentCount
                       : 0;
                 return (
                   <button
@@ -552,6 +645,25 @@ export const OrderDetailModal = observer(
 
           {/* Body */}
           <div className="min-h-0 flex-1 overflow-y-auto p-6">
+            {actionError && (
+              <div
+                role="alert"
+                className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-300"
+              >
+                <div className="flex items-center gap-2">
+                  <ExclamationTriangleIcon className="size-4 shrink-0" />
+                  <span>{actionError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActionError(null)}
+                  aria-label="Cerrar error"
+                  className="opacity-70 hover:opacity-100 cursor-pointer"
+                >
+                  <XMarkIcon className="size-4" />
+                </button>
+              </div>
+            )}
             {/* TAB 1: RESUMEN (StockFlow BloqueDato 4-card grid + 2-col Destino | Alertas) */}
             {activeTab === "summary" && (
               <div className="space-y-5">
@@ -610,10 +722,22 @@ export const OrderDetailModal = observer(
                       </span>
                       <button
                         type="button"
-                        disabled={readOnly}
-                        onClick={handleTogglePaid}
+                        disabled={
+                          readOnly ||
+                          actionBusy ||
+                          liveOrder.stage === "cancelled" ||
+                          !effectiveCanCollectCash
+                        }
+                        title={
+                          !effectiveCanCollectCash
+                            ? "Requiere permiso de caja otorgado por el administrador."
+                            : undefined
+                        }
+                        onClick={() => void handleTogglePaid()}
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors ${
-                          readOnly ? "cursor-default" : "cursor-pointer"
+                          readOnly || !effectiveCanCollectCash
+                            ? "cursor-not-allowed opacity-70"
+                            : "cursor-pointer"
                         } ${
                           liveOrder.paid
                             ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300"
@@ -626,6 +750,11 @@ export const OrderDetailModal = observer(
                     <div className="mt-0.5 text-[11px] font-bold tabular-nums text-brand-600 dark:text-brand-400">
                       {formatCOP(liveOrder.total)}
                     </div>
+                    {!readOnly && !effectiveCanCollectCash && liveOrder.stage !== "cancelled" && (
+                      <div className="mt-1 text-[10px] text-amber-700 dark:text-amber-300">
+                        Requiere permiso de caja otorgado por el administrador.
+                      </div>
+                    )}
                   </div>
 
                   {/* BloqueDato 3: Fecha / Programación */}
@@ -833,8 +962,9 @@ export const OrderDetailModal = observer(
                         {logisticsDirty && !readOnly && !isClosed && (
                           <button
                             type="button"
-                            onClick={() => persistCarrierAndTracking()}
-                            className="inline-flex items-center gap-1 rounded-lg bg-brand-500 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-brand-600 cursor-pointer"
+                            disabled={actionBusy}
+                            onClick={() => void persistCarrierAndTracking()}
+                            className="inline-flex items-center gap-1 rounded-lg bg-brand-500 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-brand-600 disabled:opacity-60 cursor-pointer"
                           >
                             <CheckIcon className="size-3" />
                             Guardar cambios
@@ -864,11 +994,11 @@ export const OrderDetailModal = observer(
                           disabled={readOnly || isClosed}
                           value={carrierDraft}
                           onChange={(e) => setCarrierDraft(e.target.value)}
-                          onBlur={() => persistCarrierAndTracking()}
+                          onBlur={() => void persistCarrierAndTracking()}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
-                              persistCarrierAndTracking();
+                              void persistCarrierAndTracking();
                               (e.target as HTMLInputElement).blur();
                             }
                           }}
@@ -895,11 +1025,11 @@ export const OrderDetailModal = observer(
                           disabled={readOnly || isClosed}
                           value={trackingDraft}
                           onChange={(e) => setTrackingDraft(e.target.value)}
-                          onBlur={() => persistCarrierAndTracking()}
+                          onBlur={() => void persistCarrierAndTracking()}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
-                              persistCarrierAndTracking();
+                              void persistCarrierAndTracking();
                               (e.target as HTMLInputElement).blur();
                             }
                           }}
@@ -908,6 +1038,97 @@ export const OrderDetailModal = observer(
                         />
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {/* Persisted payment closing receipt in Summary */}
+                {liveOrder.paymentClosing && (
+                  <div className="rounded-2xl border border-emerald-200/90 bg-emerald-50/50 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <CheckCircleIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
+                        <h3 className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                          Comprobante {liveOrder.paymentClosing.receiptReference}
+                        </h3>
+                      </div>
+                      <span className="text-[11px] tabular-nums text-emerald-700 dark:text-emerald-300">
+                        {formatDateTime(liveOrder.paymentClosing.closedAt)}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                          Recibido
+                        </div>
+                        <div className="font-bold tabular-nums text-ink-body dark:text-white">
+                          {formatCOP(liveOrder.paymentClosing.receivedAmount)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                          Cambio
+                        </div>
+                        <div className="font-bold tabular-nums text-ink-body dark:text-white">
+                          {formatCOP(liveOrder.paymentClosing.changeAmount)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                          Recibió
+                        </div>
+                        <div className="truncate font-semibold text-ink-body dark:text-white">
+                          {liveOrder.paymentClosing.recipientName}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                          Cerrado por
+                        </div>
+                        <div className="truncate font-semibold text-ink-body dark:text-white">
+                          {liveOrder.paymentClosing.closedBy}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                          Custodio de caja
+                        </div>
+                        <div className="truncate font-semibold text-ink-body dark:text-white">
+                          {liveOrder.paymentClosing.cashCustodian}
+                        </div>
+                      </div>
+                      {liveOrder.paymentClosing.authorizedBy && (
+                        <div className="sm:col-span-2">
+                          <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                            Autorizado por
+                          </div>
+                          <div className="truncate font-semibold text-ink-body dark:text-white">
+                            {liveOrder.paymentClosing.authorizedBy}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Structured cancellation card in Summary */}
+                {liveOrder.cancellation && (
+                  <div className="rounded-2xl border border-error-200/90 bg-error-50/70 p-4 text-xs dark:border-error-500/30 dark:bg-error-500/10">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-error-700 dark:text-error-300">
+                        Cancelación · {CANCELLATION_CAUSE_LABELS[liveOrder.cancellation.cause]}
+                      </span>
+                      {liveOrder.cancellation.refundStatus === "pending" && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
+                          {REFUND_STATUS_LABELS.pending}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-error-700/90 dark:text-error-200">
+                      {liveOrder.cancellation.reason}
+                    </p>
+                    <p className="mt-1 text-[11px] text-error-600/80 dark:text-error-300/80">
+                      Por {liveOrder.cancellation.cancelledBy} · {formatDateTime(liveOrder.cancellation.cancelledAt)}
+                    </p>
                   </div>
                 )}
               </div>
@@ -1052,10 +1273,22 @@ export const OrderDetailModal = observer(
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={readOnly}
-                        onClick={handleTogglePaid}
+                        disabled={
+                          readOnly ||
+                          actionBusy ||
+                          liveOrder.stage === "cancelled" ||
+                          !effectiveCanCollectCash
+                        }
+                        title={
+                          !effectiveCanCollectCash
+                            ? "Requiere permiso de caja otorgado por el administrador."
+                            : undefined
+                        }
+                        onClick={() => void handleTogglePaid()}
                         className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                          readOnly ? "cursor-default" : "cursor-pointer"
+                          readOnly || !effectiveCanCollectCash
+                            ? "cursor-not-allowed opacity-70"
+                            : "cursor-pointer"
                         } ${
                           liveOrder.paid
                             ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300"
@@ -1093,15 +1326,77 @@ export const OrderDetailModal = observer(
                       </button>
                     </div>
                   </div>
+                  {!readOnly && !effectiveCanCollectCash && liveOrder.stage !== "cancelled" && (
+                    <p className="mt-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      Requiere permiso de caja otorgado por el administrador.
+                    </p>
+                  )}
                   {copyNotice && (
                     <p className="mt-2 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                       {copyNotice}
                     </p>
                   )}
+
+                  {liveOrder.paymentClosing && (
+                    <div className="mt-3 rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3 text-xs dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono font-bold text-emerald-800 dark:text-emerald-200">
+                          Comprobante {liveOrder.paymentClosing.receiptReference}
+                        </span>
+                        <span className="text-[11px] tabular-nums text-emerald-700 dark:text-emerald-300">
+                          {formatDateTime(liveOrder.paymentClosing.closedAt)}
+                        </span>
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div>
+                          <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">
+                            Recibido
+                          </span>
+                          <strong className="tabular-nums text-ink-body dark:text-white">
+                            {formatCOP(liveOrder.paymentClosing.receivedAmount)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">
+                            Cambio
+                          </span>
+                          <strong className="tabular-nums text-ink-body dark:text-white">
+                            {formatCOP(liveOrder.paymentClosing.changeAmount)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">
+                            Receptor
+                          </span>
+                          <strong className="text-ink-body dark:text-white">
+                            {liveOrder.paymentClosing.recipientName}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">
+                            Custodio de caja
+                          </span>
+                          <strong className="text-ink-body dark:text-white">
+                            {liveOrder.paymentClosing.cashCustodian}
+                          </strong>
+                        </div>
+                        {liveOrder.paymentClosing.authorizedBy && (
+                          <div className="sm:col-span-2">
+                            <span className="block text-[10px] uppercase text-gray-500 dark:text-gray-400">
+                              Autorizado por
+                            </span>
+                            <strong className="text-ink-body dark:text-white">
+                              {liveOrder.paymentClosing.authorizedBy}
+                            </strong>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Notes & Cancellation Reason */}
-                {(liveOrder.notes || liveOrder.cancellationReason) && (
+                {(liveOrder.notes || liveOrder.cancellation || liveOrder.cancellationReason) && (
                   <div className="space-y-2 rounded-2xl border border-gray-200/90 bg-gray-50/70 p-4 text-xs dark:border-gray-800 dark:bg-gray-950/50">
                     {liveOrder.notes && (
                       <div>
@@ -1113,12 +1408,30 @@ export const OrderDetailModal = observer(
                         </p>
                       </div>
                     )}
-                    {liveOrder.cancellationReason && (
+                    {liveOrder.cancellation ? (
+                      <div className="space-y-1.5 rounded-xl bg-error-50 px-3 py-2.5 text-error-700 dark:bg-error-500/15 dark:text-error-300">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <strong>
+                            Cancelación ({CANCELLATION_CAUSE_LABELS[liveOrder.cancellation.cause]})
+                          </strong>
+                          {liveOrder.cancellation.refundStatus === "pending" && (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
+                              {REFUND_STATUS_LABELS.pending}
+                            </span>
+                          )}
+                        </div>
+                        <p>{liveOrder.cancellation.reason}</p>
+                        <p className="text-[11px] opacity-80">
+                          Cancelado por {liveOrder.cancellation.cancelledBy} ·{" "}
+                          {formatDateTime(liveOrder.cancellation.cancelledAt)}
+                        </p>
+                      </div>
+                    ) : liveOrder.cancellationReason ? (
                       <div className="rounded-xl bg-error-50 px-3 py-2 text-error-700 dark:bg-error-500/15 dark:text-error-300">
                         <strong>Motivo de cancelación:</strong>{" "}
                         {liveOrder.cancellationReason}
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 )}
 
@@ -1537,7 +1850,62 @@ export const OrderDetailModal = observer(
                   </div>
                 )}
 
-                {incidents.length === 0 ? (
+                {deliveryAttempts.length > 0 && (
+                  <div className="space-y-2.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      Intentos de entrega registrados ({deliveryAttempts.length})
+                    </h3>
+                    {deliveryAttempts.map((attempt) => (
+                      <div
+                        key={attempt.id}
+                        className="rounded-2xl border border-amber-200/90 bg-amber-50/50 p-4 text-xs dark:border-amber-500/30 dark:bg-amber-500/10"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
+                              Intento #{attempt.attemptNumber}
+                            </span>
+                            <span className="font-bold text-ink-body dark:text-white">
+                              {attempt.motiveLabel}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                attempt.outcome === "cancel"
+                                  ? "bg-error-100 text-error-700 dark:bg-error-500/20 dark:text-error-300"
+                                  : "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
+                              }`}
+                            >
+                              {attempt.outcome === "cancel" ? "Cancelado" : "Reintento"}
+                            </span>
+                          </div>
+                          <span className="text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
+                            {formatDateTime(attempt.at)}
+                          </span>
+                        </div>
+                        {attempt.detail && (
+                          <p className="mt-2 text-ink-body dark:text-gray-200">
+                            {attempt.detail}
+                          </p>
+                        )}
+                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500 dark:text-gray-400">
+                          <span>Registrado por {attempt.actor}</span>
+                          <span>·</span>
+                          <span>Retorno: {RETURN_STATUS_LABELS[attempt.returnStatus]}</span>
+                          {attempt.unitsSent !== undefined && (
+                            <>
+                              <span>·</span>
+                              <span>
+                                Unidades: {attempt.unitsRecovered ?? 0}/{attempt.unitsSent} recuperadas
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {totalIncidentCount === 0 ? (
                   <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 py-12 text-center dark:border-gray-800">
                     <ExclamationTriangleIcon className="size-10 text-gray-300 dark:text-gray-600" />
                     <p className="mt-3 text-sm font-semibold text-gray-700 dark:text-gray-300">
@@ -1598,6 +1966,97 @@ export const OrderDetailModal = observer(
                     ))}
                   </div>
                 )}
+
+                {/* Persisted payment closing receipt in Summary */}
+                {liveOrder.paymentClosing && (
+                  <div className="rounded-2xl border border-emerald-200/90 bg-emerald-50/50 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <CheckCircleIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
+                        <h3 className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                          Comprobante {liveOrder.paymentClosing.receiptReference}
+                        </h3>
+                      </div>
+                      <span className="text-[11px] tabular-nums text-emerald-700 dark:text-emerald-300">
+                        {formatDateTime(liveOrder.paymentClosing.closedAt)}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                          Recibido
+                        </div>
+                        <div className="font-bold tabular-nums text-ink-body dark:text-white">
+                          {formatCOP(liveOrder.paymentClosing.receivedAmount)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                          Cambio
+                        </div>
+                        <div className="font-bold tabular-nums text-ink-body dark:text-white">
+                          {formatCOP(liveOrder.paymentClosing.changeAmount)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                          Recibió
+                        </div>
+                        <div className="truncate font-semibold text-ink-body dark:text-white">
+                          {liveOrder.paymentClosing.recipientName}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                          Cerrado por
+                        </div>
+                        <div className="truncate font-semibold text-ink-body dark:text-white">
+                          {liveOrder.paymentClosing.closedBy}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                          Custodio de caja
+                        </div>
+                        <div className="truncate font-semibold text-ink-body dark:text-white">
+                          {liveOrder.paymentClosing.cashCustodian}
+                        </div>
+                      </div>
+                      {liveOrder.paymentClosing.authorizedBy && (
+                        <div className="sm:col-span-2">
+                          <div className="text-[10px] font-bold uppercase text-emerald-700/80 dark:text-emerald-300/80">
+                            Autorizado por
+                          </div>
+                          <div className="truncate font-semibold text-ink-body dark:text-white">
+                            {liveOrder.paymentClosing.authorizedBy}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Structured cancellation card in Summary */}
+                {liveOrder.cancellation && (
+                  <div className="rounded-2xl border border-error-200/90 bg-error-50/70 p-4 text-xs dark:border-error-500/30 dark:bg-error-500/10">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-error-700 dark:text-error-300">
+                        Cancelación · {CANCELLATION_CAUSE_LABELS[liveOrder.cancellation.cause]}
+                      </span>
+                      {liveOrder.cancellation.refundStatus === "pending" && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
+                          {REFUND_STATUS_LABELS.pending}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-error-700/90 dark:text-error-200">
+                      {liveOrder.cancellation.reason}
+                    </p>
+                    <p className="mt-1 text-[11px] text-error-600/80 dark:text-error-300/80">
+                      Por {liveOrder.cancellation.cancelledBy} · {formatDateTime(liveOrder.cancellation.cancelledAt)}
+                    </p>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1632,15 +2091,23 @@ export const OrderDetailModal = observer(
               )}
 
               {!readOnly && !isClosed && onOpenCancel && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  startIcon={<NoSymbolIcon className="size-3.5 text-error-500" />}
-                  onClick={() => onOpenCancel(liveOrder)}
-                  className="text-error-600 hover:bg-error-50 dark:text-error-400"
-                >
-                  Cancelar pedido
-                </Button>
+                <span title={cancelBlockReason ?? undefined} className="inline-flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!canCancelCurrent}
+                    startIcon={<NoSymbolIcon className="size-3.5 text-error-500" />}
+                    onClick={() => onOpenCancel(liveOrder)}
+                    className="text-error-600 hover:bg-error-50 dark:text-error-400"
+                  >
+                    Cancelar pedido
+                  </Button>
+                  {cancelBlockReason && (
+                    <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      {cancelBlockReason}
+                    </span>
+                  )}
+                </span>
               )}
 
               {!readOnly &&
@@ -1663,10 +2130,9 @@ export const OrderDetailModal = observer(
                 <Button
                   size="sm"
                   variant="primary"
+                  disabled={actionBusy}
                   startIcon={<CalendarDaysIcon className="size-3.5" />}
-                  onClick={() =>
-                    ordersStore.activateScheduledOrder(liveOrder.id, operatorName)
-                  }
+                  onClick={() => void handleActivateScheduled()}
                 >
                   Activar en tablero
                 </Button>
@@ -1681,8 +2147,9 @@ export const OrderDetailModal = observer(
                 <Button
                   size="sm"
                   variant="primary"
+                  disabled={actionBusy}
                   endIcon={<ArrowRightIcon className="size-3.5" />}
-                  onClick={handleAdvanceClick}
+                  onClick={() => void handleAdvanceClick()}
                 >
                   Pasar a {nextLabel}
                 </Button>

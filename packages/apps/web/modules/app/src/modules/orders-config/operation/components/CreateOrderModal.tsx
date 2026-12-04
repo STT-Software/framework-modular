@@ -130,9 +130,30 @@ export const CreateOrderModal = observer(
     onGoToDetail,
   }: CreateOrderModalProps) => {
     const enabledModalities = useMemo(() => normalizeModalities(modalities), [modalities]);
+    const policy = ordersStore.policy;
+    const allowedPaymentMethods = ordersStore.allowedPaymentMethods;
+    const defaultPaymentMethod: OrderPaymentMethod = allowedPaymentMethods.includes("transfer")
+      ? "transfer"
+      : (allowedPaymentMethods[0] ?? "transfer");
     const enabledCarriers = ordersStore.enabledCarriers;
     const defaultCarrierName =
       ordersStore.favoriteCarrier?.name ?? enabledCarriers[0]?.name ?? "Envío propio";
+
+    const computePolicyShippingFee = (
+      currentModality: OrderModality,
+      merchandiseTotal: number,
+    ): number | null => {
+      if (currentModality !== "delivery" || !policy) return null;
+      if (policy.shippingPricingMode === "fixed") {
+        return Math.max(0, Math.round(policy.flatShippingFee));
+      }
+      if (policy.shippingPricingMode === "free_from") {
+        return merchandiseTotal >= policy.freeShippingThreshold
+          ? 0
+          : Math.max(0, Math.round(policy.flatShippingFee));
+      }
+      return null;
+    };
 
     // Customer & CRM
     const [phoneDigits, setPhoneDigits] = useState("");
@@ -149,7 +170,11 @@ export const CreateOrderModal = observer(
     const [addressNotes, setAddressNotes] = useState("");
     const [carrier, setCarrier] = useState(defaultCarrierName);
     const [courierName, setCourierName] = useState("");
-    const [shippingFee, setShippingFee] = useState("0");
+    const [shippingFee, setShippingFee] = useState(() => {
+      const initialFee = computePolicyShippingFee(enabledModalities[0], 0);
+      return String(initialFee ?? 0);
+    });
+    const [shippingFeeManual, setShippingFeeManual] = useState(false);
     const [table, setTable] = useState("");
 
     // Catalog & Cart
@@ -169,7 +194,7 @@ export const CreateOrderModal = observer(
     const [extraAmount, setExtraAmount] = useState("");
 
     // Payment & options
-    const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>("transfer");
+    const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>(defaultPaymentMethod);
     const [paid, setPaid] = useState(false);
     const [paidWith, setPaidWith] = useState("");
     const [confirmOnCreate, setConfirmOnCreate] = useState(false);
@@ -180,6 +205,7 @@ export const CreateOrderModal = observer(
 
     // Validation & Post-creation receipt state
     const [error, setError] = useState<string | null>(null);
+    const [submitting, setSubmitting] = useState(false);
     const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
     const [copyNotice, setCopyNotice] = useState<string | null>(null);
     const [receiptSentToChat, setReceiptSentToChat] = useState(false);
@@ -197,7 +223,9 @@ export const CreateOrderModal = observer(
       setAddressNotes("");
       setCarrier(defaultCarrierName);
       setCourierName("");
-      setShippingFee("0");
+      const initialFee = computePolicyShippingFee(enabledModalities[0], 0);
+      setShippingFee(String(initialFee ?? 0));
+      setShippingFeeManual(false);
       setTable("");
       setCatalogQuery("");
       setCatalogDropdownOpen(false);
@@ -210,7 +238,7 @@ export const CreateOrderModal = observer(
       setExtraCharges([]);
       setExtraLabel("");
       setExtraAmount("");
-      setPaymentMethod("transfer");
+      setPaymentMethod(defaultPaymentMethod);
       setPaid(false);
       setPaidWith("");
       setConfirmOnCreate(false);
@@ -219,6 +247,7 @@ export const CreateOrderModal = observer(
       setScheduleModalOpen(false);
       setNotes("");
       setError(null);
+      setSubmitting(false);
       setCreatedOrder(null);
       setCopyNotice(null);
       setReceiptSentToChat(false);
@@ -270,9 +299,52 @@ export const CreateOrderModal = observer(
 
     const subtotal = cart.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
     const extrasTotal = extraCharges.reduce((sum, charge) => sum + charge.amount, 0);
+    const merchandiseTotal = subtotal + extrasTotal;
+
+    useEffect(() => {
+      if (!allowedPaymentMethods.includes(paymentMethod)) {
+        setPaymentMethod(defaultPaymentMethod);
+      }
+    }, [allowedPaymentMethods, defaultPaymentMethod, paymentMethod]);
+
+    useEffect(() => {
+      if (modality !== "delivery") {
+        setShippingFeeManual(false);
+        return;
+      }
+      if (shippingFeeManual) return;
+      const computed = computePolicyShippingFee(modality, merchandiseTotal);
+      if (computed !== null) {
+        setShippingFee(String(computed));
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+      modality,
+      merchandiseTotal,
+      shippingFeeManual,
+      policy?.shippingPricingMode,
+      policy?.flatShippingFee,
+      policy?.freeShippingThreshold,
+    ]);
+
     const parsedShipping =
       modality === "delivery" ? Math.max(0, Math.round(Number(shippingFee) || 0)) : 0;
-    const total = subtotal + extrasTotal + parsedShipping;
+    const total = merchandiseTotal + parsedShipping;
+
+    const isOutOfHoursRejected = Boolean(
+      policy && !policy.openNow && policy.outOfHoursPolicy === "reject" && !scheduledFor,
+    );
+    const isBelowMinimumOrder = Boolean(
+      policy &&
+        policy.minimumOrderActive &&
+        policy.minimumOrderAmount > 0 &&
+        cart.length > 0 &&
+        merchandiseTotal < policy.minimumOrderAmount,
+    );
+    const minimumOrderShortfall =
+      policy && policy.minimumOrderActive
+        ? Math.max(0, policy.minimumOrderAmount - merchandiseTotal)
+        : 0;
 
     const supportsCashCalculator =
       paymentMethod === "cash" || paymentMethod === "cod";
@@ -356,8 +428,9 @@ export const CreateOrderModal = observer(
       setExtraAmount("");
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
+      if (submitting) return;
       if (!customerName.trim()) {
         setError("Ingresa el nombre del cliente.");
         return;
@@ -372,6 +445,22 @@ export const CreateOrderModal = observer(
       }
       if (modality === "delivery" && !street.trim()) {
         setError("Ingresa la dirección de entrega para pedidos a domicilio.");
+        return;
+      }
+      if (isOutOfHoursRejected) {
+        setError(
+          "El negocio se encuentra fuera de horario. Programa el pedido para una fecha futura.",
+        );
+        return;
+      }
+      if (isBelowMinimumOrder && policy) {
+        setError(
+          `El pedido mínimo configurado es de ${formatCOP(policy.minimumOrderAmount)}. Faltan ${formatCOP(minimumOrderShortfall)} en productos.`,
+        );
+        return;
+      }
+      if (!allowedPaymentMethods.includes(paymentMethod)) {
+        setError("El medio de pago seleccionado no está habilitado para este negocio.");
         return;
       }
       if (isPaidWithInsufficient) {
@@ -392,54 +481,65 @@ export const CreateOrderModal = observer(
 
       const ownCarrier = isOwnDeliveryCarrier(carrier);
 
-      const created = ordersStore.createOrder(
-        {
-          customerName: customerName.trim(),
-          customerPhone: fullPhone,
-          items: cart.map((item) => ({
-            productId: item.productId,
-            name: item.name,
-            variant: item.variant.trim() || undefined,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            image: item.image,
-          })),
-          extraCharges: extraCharges.map((c) => ({ label: c.label, amount: c.amount })),
-          shippingFee: parsedShipping,
-          modality,
-          table: modality === "onsite" ? table.trim() || undefined : undefined,
-          address:
-            modality === "delivery"
-              ? {
-                  street: street.trim(),
-                  neighborhood: neighborhood.trim() || undefined,
-                  reference: reference.trim() || undefined,
-                  department: department || undefined,
-                  city: city.trim() || undefined,
-                  notes: addressNotes.trim() || undefined,
-                }
-              : undefined,
-          carrier: modality === "delivery" ? carrier : undefined,
-          courierName:
-            modality === "delivery" && ownCarrier && courierName.trim()
-              ? courierName.trim()
-              : undefined,
-          paymentMethod,
-          paid,
-          paidWith:
-            supportsCashCalculator && parsedPaidWith > 0 ? parsedPaidWith : undefined,
-          channel: "operator",
-          confirmOnCreate,
-          saveAddressToCrm: saveAddressCrm,
-          scheduledFor,
-          urgent,
-          notes: notes.trim() || undefined,
-        },
-        operatorName,
-      );
-
-      setCreatedOrder(created);
+      setSubmitting(true);
       setError(null);
+      try {
+        const res = await ordersStore.createOrder(
+          {
+            customerName: customerName.trim(),
+            customerPhone: fullPhone,
+            items: cart.map((item) => ({
+              productId: item.productId,
+              name: item.name,
+              variant: item.variant.trim() || undefined,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              image: item.image,
+            })),
+            extraCharges: extraCharges.map((c) => ({ label: c.label, amount: c.amount })),
+            shippingFee: parsedShipping,
+            modality,
+            table: modality === "onsite" ? table.trim() || undefined : undefined,
+            address:
+              modality === "delivery"
+                ? {
+                    street: street.trim(),
+                    neighborhood: neighborhood.trim() || undefined,
+                    reference: reference.trim() || undefined,
+                    department: department || undefined,
+                    city: city.trim() || undefined,
+                    notes: addressNotes.trim() || undefined,
+                  }
+                : undefined,
+            carrier: modality === "delivery" ? carrier : undefined,
+            courierName:
+              modality === "delivery" && ownCarrier && courierName.trim()
+                ? courierName.trim()
+                : undefined,
+            paymentMethod,
+            paid,
+            paidWith:
+              supportsCashCalculator && parsedPaidWith > 0 ? parsedPaidWith : undefined,
+            channel: "operator",
+            confirmOnCreate,
+            saveAddressToCrm: saveAddressCrm,
+            scheduledFor,
+            urgent,
+            notes: notes.trim() || undefined,
+          },
+          operatorName,
+        );
+
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+
+        setCreatedOrder(res.order);
+        setError(null);
+      } finally {
+        setSubmitting(false);
+      }
     };
 
     const copyText = async (text: string, label: string) => {
@@ -884,6 +984,28 @@ export const CreateOrderModal = observer(
               <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[1.15fr_1fr]">
                 {/* LEFT COLUMN: Customer + Delivery/Onsite + Payment + Options */}
                 <div className="space-y-5 p-6">
+                  {isOutOfHoursRejected && policy && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200"
+                    >
+                      <ExclamationTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <div className="space-y-1">
+                        <div className="font-bold">
+                          Negocio fuera de horario · Pedidos inmediatos deshabilitados
+                        </div>
+                        <p className="text-[11.5px] leading-relaxed">
+                          {policy.outOfHoursAutoReply && policy.outOfHoursMessage.trim()
+                            ? policy.outOfHoursMessage
+                            : "El negocio no recibe pedidos inmediatos fuera de su horario configurado."}
+                        </p>
+                        <p className="text-[11px] font-semibold">
+                          Usa «Programar entrega para otra fecha» para registrar este pedido.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {/* 1. Customer & CRM */}
                   <section className="space-y-3">
                     <h2 className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -1116,7 +1238,7 @@ export const CreateOrderModal = observer(
                       )}
 
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="w-44">
+                        <div className="w-56">
                           <label className="block text-[11.5px] font-bold text-ink-body dark:text-gray-200">
                             Valor flete / envío (COP)
                           </label>
@@ -1125,9 +1247,23 @@ export const CreateOrderModal = observer(
                             min={0}
                             step={500}
                             value={shippingFee}
-                            onChange={(e) => setShippingFee(e.target.value)}
+                            onChange={(e) => {
+                              setShippingFeeManual(true);
+                              setShippingFee(e.target.value);
+                            }}
                             className={`mt-1 ${INPUT_CLASS}`}
                           />
+                          {policy && (
+                            <p className="mt-1 text-[10.5px] text-gray-500 dark:text-gray-400">
+                              {policy.shippingPricingMode === "fixed"
+                                ? `Tarifa fija configurada: ${formatCOP(policy.flatShippingFee)}`
+                                : policy.shippingPricingMode === "free_from"
+                                  ? merchandiseTotal >= policy.freeShippingThreshold
+                                    ? `Envío gratis aplicado (desde ${formatCOP(policy.freeShippingThreshold)})`
+                                    : `Tarifa ${formatCOP(policy.flatShippingFee)} · gratis desde ${formatCOP(policy.freeShippingThreshold)}`
+                                  : "Tarifa de envío por confirmar (manual)"}
+                            </p>
+                          )}
                         </div>
 
                         <label className="mt-4 inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-300">
@@ -1200,7 +1336,7 @@ export const CreateOrderModal = observer(
                     </h2>
 
                     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                      {(["transfer", "cash", "card", "cod"] as const).map((method) => (
+                      {allowedPaymentMethods.map((method) => (
                         <button
                           key={method}
                           type="button"
@@ -1800,6 +1936,19 @@ export const CreateOrderModal = observer(
 
                   {/* Submit CTA inside Right Column */}
                   <div className="space-y-2.5 pt-2">
+                    {isBelowMinimumOrder && policy && (
+                      <p
+                        role="alert"
+                        className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
+                      >
+                        <ExclamationTriangleIcon className="size-4 shrink-0" />
+                        <span>
+                          Pedido mínimo: {formatCOP(policy.minimumOrderAmount)} (faltan{" "}
+                          {formatCOP(minimumOrderShortfall)} en productos).
+                        </span>
+                      </p>
+                    )}
+
                     {error && (
                       <p className="flex items-center gap-1.5 rounded-xl border border-error-200 bg-error-50 px-3 py-2 text-xs font-medium text-error-600 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-400">
                         <ExclamationTriangleIcon className="size-4 shrink-0" />
@@ -1812,6 +1961,7 @@ export const CreateOrderModal = observer(
                         variant="outline"
                         size="md"
                         type="button"
+                        disabled={submitting}
                         onClick={onClose}
                         className="shrink-0"
                       >
@@ -1819,11 +1969,22 @@ export const CreateOrderModal = observer(
                       </Button>
                       <button
                         type="submit"
-                        disabled={isPaidWithInsufficient}
+                        disabled={
+                          submitting ||
+                          isPaidWithInsufficient ||
+                          isOutOfHoursRejected ||
+                          isBelowMinimumOrder
+                        }
                         className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#FF3F1A] px-4 text-xs font-bold text-white shadow-theme-xs transition-colors hover:bg-[#e53614] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                       >
                         <span>
-                          {scheduledFor ? "Programar pedido" : "Registrar pedido"}
+                          {submitting
+                            ? scheduledFor
+                              ? "Programando…"
+                              : "Registrando…"
+                            : scheduledFor
+                              ? "Programar pedido"
+                              : "Registrar pedido"}
                         </span>
                         <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] tabular-nums">
                           {formatCOP(total)}

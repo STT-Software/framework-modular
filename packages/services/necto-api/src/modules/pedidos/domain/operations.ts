@@ -6,7 +6,11 @@ import {
   type PedidosProfileId,
   type PedidosStep,
 } from './catalog';
-import { defaultsForProfile, type PedidosConfiguration } from './configuration';
+import {
+  defaultsForProfile,
+  type PedidosConfiguration,
+  type PedidosPublishedSnapshot,
+} from './configuration';
 import {
   DuplicatePedidosOperatorError,
   InvalidPedidosDataError,
@@ -35,6 +39,25 @@ function hasErrors(errors: Record<string, string[]>): boolean {
 
 function edited(config: PedidosConfiguration, now: Date): PedidosConfiguration {
   return { ...config, touched: true, readyAt: null, updatedAt: now };
+}
+
+function buildPublishedSnapshot(config: PedidosConfiguration, publishedAt: Date): PedidosPublishedSnapshot {
+  return {
+    version: config.version + 1,
+    profile: config.profile,
+    modalities: [...config.modalities],
+    onSiteMode: config.onSiteMode,
+    fulfillment: {
+      ...config.fulfillment,
+      carriers: config.fulfillment.carriers.map((carrier) => ({ ...carrier })),
+    },
+    payments: {
+      ...config.payments,
+      methods: [...config.payments.methods],
+    },
+    sla: { ...config.sla },
+    publishedAt,
+  };
 }
 
 /**
@@ -134,6 +157,7 @@ export function addOperator(
   input: PedidosOperatorInput,
   now: Date,
   ids: IdGenerator = randomUUID,
+  actorEmail = 'system',
 ): PedidosConfiguration {
   if (config.operators.length >= PEDIDOS_LIMITS.maxOperators) {
     throw new InvalidPedidosDataError({
@@ -147,6 +171,9 @@ export function addOperator(
     throw new DuplicatePedidosOperatorError(result.value.email);
   }
 
+  const canCollectCash = result.value.canCollectCash === true;
+  const normalizedActor = normalizeEmail(actorEmail) || 'system';
+
   return edited(
     {
       ...config,
@@ -158,6 +185,9 @@ export function addOperator(
           email: result.value.email,
           phone: result.value.phone,
           stages: result.value.stages,
+          canCollectCash,
+          cashGrant: canCollectCash ? { grantedBy: normalizedActor, grantedAt: now } : null,
+          cashRevokedAt: null,
           createdAt: now,
         },
       ],
@@ -171,6 +201,7 @@ export function updateOperator(
   operatorId: string,
   input: PedidosOperatorInput,
   now: Date,
+  actorEmail = 'system',
 ): PedidosConfiguration {
   if (!config.operators.some((operator) => operator.id === operatorId)) {
     throw new PedidosOperatorNotFoundError();
@@ -185,20 +216,38 @@ export function updateOperator(
     throw new DuplicatePedidosOperatorError(result.value.email);
   }
 
+  const normalizedActor = normalizeEmail(actorEmail) || 'system';
+
   return edited(
     {
       ...config,
-      operators: config.operators.map((operator) =>
-        operator.id === operatorId
-          ? {
-              ...operator,
-              name: result.value.name,
-              email: result.value.email,
-              phone: result.value.phone,
-              stages: result.value.stages,
-            }
-          : operator,
-      ),
+      operators: config.operators.map((operator) => {
+        if (operator.id !== operatorId) return operator;
+
+        const nextCanCollectCash =
+          result.value.canCollectCash === undefined ? operator.canCollectCash : result.value.canCollectCash;
+        let cashGrant = operator.cashGrant;
+        let cashRevokedAt = operator.cashRevokedAt;
+
+        if (!operator.canCollectCash && nextCanCollectCash) {
+          cashGrant = { grantedBy: normalizedActor, grantedAt: now };
+          cashRevokedAt = null;
+        } else if (operator.canCollectCash && !nextCanCollectCash) {
+          cashGrant = null;
+          cashRevokedAt = now;
+        }
+
+        return {
+          ...operator,
+          name: result.value.name,
+          email: result.value.email,
+          phone: result.value.phone,
+          stages: result.value.stages,
+          canCollectCash: nextCanCollectCash,
+          cashGrant,
+          cashRevokedAt,
+        };
+      }),
     },
     now,
   );
@@ -262,18 +311,27 @@ export function saveProgress(
 }
 
 /**
- * Validates the entire configuration and marks it ready. Idempotent when already ready (keeps the original `readyAt`).
+ * Validates the entire configuration, marks it ready, and captures an immutable `publishedSnapshot`.
+ * Idempotent when already ready with a snapshot (keeps the original `readyAt` and snapshot).
  */
 export function completeConfiguration(config: PedidosConfiguration, now: Date): PedidosConfiguration {
   const problems = validateReadiness(config);
   if (hasErrors(problems)) throw new PedidosIncompleteError(problems);
-  if (config.readyAt !== null) return config;
+  if (config.readyAt !== null) {
+    if (config.publishedSnapshot !== null) return config;
+    return {
+      ...config,
+      publishedSnapshot: buildPublishedSnapshot(config, config.readyAt),
+      updatedAt: now,
+    };
+  }
   const visitedSteps = config.visitedSteps.includes('review')
     ? config.visitedSteps
     : [...config.visitedSteps, 'review' as PedidosStep];
   return {
     ...config,
     readyAt: now,
+    publishedSnapshot: buildPublishedSnapshot(config, now),
     currentStep: 'review',
     visitedSteps,
     updatedAt: now,

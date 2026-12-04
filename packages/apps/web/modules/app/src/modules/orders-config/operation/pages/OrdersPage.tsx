@@ -59,6 +59,7 @@ export interface OrdersPageProps {
   businessId?: string;
   operatorName: string;
   isAdmin?: boolean;
+  canCollectCash?: boolean;
   selected: string;
   setSelected: (id: string) => void;
   ordersStore: OrdersStore;
@@ -147,6 +148,7 @@ export const OrdersPage = observer(
     businessId,
     operatorName,
     isAdmin = true,
+    canCollectCash: canCollectCashProp,
     selected,
     setSelected,
     ordersStore,
@@ -235,14 +237,15 @@ export const OrdersPage = observer(
     // 1-second interval checking scheduled orders activation
     useEffect(() => {
       const interval = window.setInterval(() => {
-        const activated = ordersStore.tickScheduledOrders();
-        if (activated > 0) {
-          showToast(
-            activated === 1
-              ? "1 pedido programado se activó automáticamente en Nuevo."
-              : `${activated} pedidos programados se activaron automáticamente en Nuevo.`,
-          );
-        }
+        void ordersStore.tickScheduledOrders().then((activated) => {
+          if (activated > 0) {
+            showToast(
+              activated === 1
+                ? "1 pedido programado se activó automáticamente en Nuevo."
+                : `${activated} pedidos programados se activaron automáticamente en Nuevo.`,
+            );
+          }
+        });
       }, 1000);
       return () => window.clearInterval(interval);
     }, [ordersStore]);
@@ -362,6 +365,8 @@ export const OrdersPage = observer(
     }, [filtersMenuOpen, openColMenuId]);
 
     // Permission gates
+    const effectiveCanCollectCash =
+      canCollectCashProp ?? (isAdmin || ordersStore.actorCanCollectCash);
     const canCancel =
       isAdmin ||
       stages.includes("confirmation") ||
@@ -519,20 +524,43 @@ export const OrdersPage = observer(
     };
 
     // Order actions
-    const handleTogglePaid = (order: Order) => {
-      ordersStore.togglePaid(order.id, operatorName);
-      const updated = ordersStore.byId(order.id);
+    const handleTogglePaid = async (order: Order) => {
+      if (!effectiveCanCollectCash) {
+        showToast("Requiere permiso de caja otorgado por el administrador.", "error");
+        return;
+      }
+      const res = await ordersStore.togglePaid(order.id, operatorName);
+      if (!res.ok) {
+        showToast(res.error ?? "No se pudo actualizar el estado de pago.", "error");
+        return;
+      }
+      const updated = res.order ?? ordersStore.byId(order.id);
       if (updated?.paid) {
         conversationsStore?.notifyOrderEvent(updated, "paid", businessName);
+        showToast(`Pago registrado para ${order.code}.`);
+      } else {
+        showToast(`${order.code} marcado como pendiente de pago.`);
       }
     };
 
-    const handleAdvanceOrder = (order: Order, nextStage: OrderStage) => {
+    const handleAdvanceOrder = async (order: Order, nextStage: OrderStage) => {
       if (nextStage === "delivered") {
         setDeliverTarget(order);
         return;
       }
-      const res = ordersStore.moveOrder(
+      if (
+        nextStage === "preparing" &&
+        ordersStore.requirePrepaymentBeforePrep &&
+        !order.paid &&
+        order.stage === "confirmed"
+      ) {
+        showToast(
+          "Este negocio exige pago confirmado antes de iniciar la preparación.",
+          "error",
+        );
+        return;
+      }
+      const res = await ordersStore.moveOrder(
         order.id,
         nextStage,
         operatorName,
@@ -542,7 +570,7 @@ export const OrdersPage = observer(
         showToast(res.error ?? "No se pudo avanzar el pedido.", "error");
         return;
       }
-      const updated = ordersStore.byId(order.id);
+      const updated = res.order ?? ordersStore.byId(order.id);
       if (updated) {
         conversationsStore?.notifyOrderEvent(
           updated,
@@ -557,7 +585,10 @@ export const OrdersPage = observer(
       showToast(`${order.code} movido a ${colLabel}.`);
     };
 
-    const handleDropOnColumn = (e: React.DragEvent, targetColumn: OrderColumn) => {
+    const handleDropOnColumn = async (
+      e: React.DragEvent,
+      targetColumn: OrderColumn,
+    ) => {
       e.preventDefault();
       const orderId = e.dataTransfer.getData("text/plain") || draggedOrderId;
       setDraggedOrderId(null);
@@ -575,7 +606,20 @@ export const OrdersPage = observer(
         return;
       }
 
-      const res = ordersStore.moveOrder(
+      if (
+        targetColumn.id === "preparing" &&
+        ordersStore.requirePrepaymentBeforePrep &&
+        !order.paid &&
+        order.stage === "confirmed"
+      ) {
+        showToast(
+          "Este negocio exige pago confirmado antes de iniciar la preparación.",
+          "error",
+        );
+        return;
+      }
+
+      const res = await ordersStore.moveOrder(
         order.id,
         targetColumn.id,
         operatorName,
@@ -586,7 +630,7 @@ export const OrdersPage = observer(
         return;
       }
 
-      const updated = ordersStore.byId(order.id);
+      const updated = res.order ?? ordersStore.byId(order.id);
       if (updated) {
         conversationsStore?.notifyOrderEvent(
           updated,
@@ -601,6 +645,16 @@ export const OrdersPage = observer(
         1200,
       );
       showToast(`${order.code} movido a ${targetColumn.label}.`);
+    };
+
+    const handleRefreshFromServer = async () => {
+      await ordersStore.loadFromServer();
+      await ordersStore.tickScheduledOrders();
+      if (ordersStore.error) {
+        showToast(ordersStore.error, "error");
+      } else {
+        showToast("Pedidos actualizados.");
+      }
     };
 
     const handleDownloadCsv = () => {
@@ -642,6 +696,19 @@ export const OrdersPage = observer(
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Subtle server refresh button */}
+            <button
+              type="button"
+              disabled={ordersStore.loading}
+              onClick={() => void handleRefreshFromServer()}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 shadow-theme-xs transition-colors hover:bg-gray-50 disabled:opacity-60 cursor-pointer dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
+            >
+              <ArrowPathIcon
+                className={`size-4 ${ordersStore.loading ? "animate-spin" : ""}`}
+              />
+              <span>Actualizar</span>
+            </button>
+
             {/* Purple Programados pill ONLY when scheduledOrders.length > 0 */}
             {scheduledCount > 0 && (
               <button
@@ -785,8 +852,7 @@ export const OrdersPage = observer(
             aria-label="Restablecer filtros"
             onClick={() => {
               resetFilters();
-              ordersStore.tickScheduledOrders();
-              showToast("Tablero actualizado.");
+              void handleRefreshFromServer();
             }}
             className="flex size-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 shadow-theme-xs transition-colors hover:bg-gray-50 cursor-pointer dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
           >
@@ -1316,43 +1382,55 @@ export const OrdersPage = observer(
             canSchedule={canSchedule}
             canReportIncident={canReportIncident}
             onSelect={(o) => setSelected(o.id)}
-            onTogglePaid={handleTogglePaid}
-            onAdvance={handleAdvanceOrder}
+            onTogglePaid={(o) => void handleTogglePaid(o)}
+            onAdvance={(o, next) => void handleAdvanceOrder(o, next)}
             onActivateScheduled={(o) => {
-              ordersStore.activateScheduledOrder(o.id, operatorName);
-              showToast(`Pedido ${o.code} activado en el tablero.`);
+              void ordersStore.activateScheduledOrder(o.id, operatorName).then((res) => {
+                if (!res.ok) {
+                  showToast(res.error ?? "No se pudo activar el pedido.", "error");
+                } else {
+                  showToast(`Pedido ${o.code} activado en el tablero.`);
+                }
+              });
             }}
             onReschedule={(o) => setScheduleTarget(o)}
             onReportIncident={(o) => setIncidentTarget(o)}
             onRetryDelivery={(o) => {
-              const res = ordersStore.moveOrder(
-                o.id,
-                "ready",
-                operatorName,
-                isAdmin ? undefined : stages,
-              );
-              if (!res.ok) {
-                showToast(
-                  res.error ?? "No se pudo reintentar la entrega.",
-                  "error",
-                );
-              } else {
-                const updated = ordersStore.byId(o.id);
-                if (updated) {
-                  conversationsStore?.notifyOrderEvent(
-                    updated,
-                    "ready",
-                    businessName,
-                  );
-                }
-                showToast(
-                  `${o.code} devuelto a Listo para reintento de entrega.`,
-                );
+              if (o.stage === "in_transit") {
+                setIncidentTarget(o);
+                return;
               }
+              void ordersStore
+                .moveOrder(o.id, "ready", operatorName, isAdmin ? undefined : stages)
+                .then((res) => {
+                  if (!res.ok) {
+                    showToast(
+                      res.error ?? "No se pudo reintentar la entrega.",
+                      "error",
+                    );
+                  } else {
+                    const updated = res.order ?? ordersStore.byId(o.id);
+                    if (updated) {
+                      conversationsStore?.notifyOrderEvent(
+                        updated,
+                        "ready",
+                        businessName,
+                      );
+                    }
+                    showToast(
+                      `${o.code} devuelto a Listo para reintento de entrega.`,
+                    );
+                  }
+                });
             }}
             onUnassignCarrier={(o) => {
-              ordersStore.unassignCarrier(o.id, operatorName);
-              showToast(`Transportadora desasignada de ${o.code}.`);
+              void ordersStore.unassignCarrier(o.id, operatorName).then((res) => {
+                if (!res.ok) {
+                  showToast(res.error ?? "No se pudo desasignar la transportadora.", "error");
+                } else {
+                  showToast(`Transportadora desasignada de ${o.code}.`);
+                }
+              });
             }}
             onCancel={(o) => setCancelTarget(o)}
             onBulkCancel={(ids) => setBulkCancelIds(ids)}
@@ -1396,6 +1474,8 @@ export const OrdersPage = observer(
           businessName={businessName}
           businessId={businessId}
           operatorName={operatorName}
+          isAdmin={isAdmin}
+          canCollectCash={effectiveCanCollectCash}
           allowedStages={
             isAdmin ? ["confirmation", "preparation", "dispatch"] : stages
           }
@@ -1432,8 +1512,14 @@ export const OrdersPage = observer(
           onClose={() => setScheduleTarget(null)}
           onConfirm={(iso) => {
             if (scheduleTarget) {
-              ordersStore.scheduleOrder(scheduleTarget.id, iso, operatorName);
-              showToast(`Pedido ${scheduleTarget.code} programado correctamente.`);
+              const target = scheduleTarget;
+              void ordersStore.scheduleOrder(target.id, iso, operatorName).then((res) => {
+                if (!res.ok) {
+                  showToast(res.error ?? "No se pudo programar el pedido.", "error");
+                } else {
+                  showToast(`Pedido ${target.code} programado correctamente.`);
+                }
+              });
             }
             setScheduleTarget(null);
           }}
@@ -1480,14 +1566,26 @@ export const OrdersPage = observer(
           open={Boolean(cancelTarget) || bulkCancelIds.length > 0}
           order={cancelTarget}
           bulkCount={bulkCancelIds.length}
+          isAdmin={isAdmin}
+          blockedReason={
+            cancelTarget
+              ? ordersStore.cancellationBlockReason(cancelTarget, isAdmin)
+              : null
+          }
+          busy={ordersStore.saving}
           onClose={() => {
             setCancelTarget(null);
             setBulkCancelIds([]);
           }}
-          onConfirm={(reason) => {
+          onConfirm={async (payload) => {
             if (cancelTarget) {
-              ordersStore.cancelOrder(cancelTarget.id, reason, operatorName);
-              const updated = ordersStore.byId(cancelTarget.id);
+              const target = cancelTarget;
+              const res = await ordersStore.cancelOrder(target.id, payload, operatorName);
+              if (!res.ok) {
+                showToast(res.error ?? "No se pudo cancelar el pedido.", "error");
+                return;
+              }
+              const updated = res.order ?? ordersStore.byId(target.id);
               if (updated) {
                 conversationsStore?.notifyOrderEvent(
                   updated,
@@ -1495,13 +1593,16 @@ export const OrdersPage = observer(
                   businessName,
                 );
               }
-              showToast(`Pedido ${cancelTarget.code} cancelado.`);
+              showToast(`Pedido ${target.code} cancelado.`);
               setCancelTarget(null);
             } else if (bulkCancelIds.length > 0) {
               const idsToNotify = [...bulkCancelIds];
-              const count = idsToNotify.length;
-              ordersStore.bulkCancelOrders(idsToNotify, reason, operatorName);
-              for (const id of idsToNotify) {
+              const result = await ordersStore.bulkCancelOrders(
+                idsToNotify,
+                payload,
+                operatorName,
+              );
+              for (const id of result.cancelledIds) {
                 const updated = ordersStore.byId(id);
                 if (updated) {
                   conversationsStore?.notifyOrderEvent(
@@ -1511,9 +1612,14 @@ export const OrdersPage = observer(
                   );
                 }
               }
-              showToast(
-                `${count} ${count === 1 ? "pedido cancelado" : "pedidos cancelados"}.`,
-              );
+              if (result.errors.length > 0) {
+                showToast(result.errors[0], "error");
+              } else {
+                const count = result.cancelledIds.length;
+                showToast(
+                  `${count} ${count === 1 ? "pedido cancelado" : "pedidos cancelados"}.`,
+                );
+              }
               setBulkCancelIds([]);
             }
           }}
@@ -1522,32 +1628,48 @@ export const OrdersPage = observer(
         <DeliverOrderModal
           open={Boolean(deliverTarget)}
           order={deliverTarget}
+          canCollectCash={effectiveCanCollectCash}
+          busy={ordersStore.saving}
           onClose={() => setDeliverTarget(null)}
-          onConfirm={() => {
-            if (deliverTarget) {
-              ordersStore.deliverOrder(deliverTarget.id, operatorName);
-              const updated = ordersStore.byId(deliverTarget.id);
-              if (updated) {
-                conversationsStore?.notifyOrderEvent(
-                  updated,
-                  "delivered",
-                  businessName,
-                );
-              }
-              showToast(`Pedido ${deliverTarget.code} marcado como entregado.`);
-              if (selected === deliverTarget.id) setSelected("");
+          onConfirm={async (payload) => {
+            if (!deliverTarget) return;
+            const target = deliverTarget;
+            const res = await ordersStore.deliverOrder(target.id, operatorName, {
+              recipientName: payload.recipientName,
+              receivedAmount: payload.receivedAmount,
+              markPaid: payload.markPaid,
+            });
+            if (!res.ok) {
+              showToast(res.error ?? "No se pudo confirmar la entrega.", "error");
+              return;
             }
+            const updated = res.order ?? ordersStore.byId(target.id);
+            if (updated) {
+              conversationsStore?.notifyOrderEvent(
+                updated,
+                "delivered",
+                businessName,
+              );
+            }
+            const refSuffix = res.journalEntry?.reference
+              ? ` (${res.journalEntry.reference})`
+              : "";
+            showToast(`Pedido ${target.code} entregado${refSuffix}.`);
+            if (selected === target.id) setSelected("");
             setDeliverTarget(null);
           }}
         />
 
         <ColumnFormModal
-          open={columnModal.open}
+          open={isAdmin && columnModal.open}
           mode={columnModal.mode}
           initialLabel={columnModal.initialLabel}
           initialColor={columnModal.initialColor}
           onClose={() => setColumnModal((prev) => ({ ...prev, open: false }))}
           onSubmit={(label, color) => {
+            if (!isAdmin) {
+              return { ok: false, error: "Solo el administrador puede modificar columnas del tablero." };
+            }
             if (columnModal.mode === "create") {
               const res = ordersStore.addColumn(label, color);
               if (res.ok) showToast(`Columna «${label}» creada.`);

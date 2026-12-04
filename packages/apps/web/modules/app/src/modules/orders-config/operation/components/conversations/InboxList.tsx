@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
-  classifyIntention,
+
   formatChatListTime,
   getLastVisibleMessage,
   matchesDateFilter,
-  phonesMatch,
+
   stripHtmlTags,
   type Conversation,
-  type ConversationIntention,
+
   type ConversationViewTab,
   type DateFilter,
   type InboxFilter,
 } from "../../domain/conversationsDomain";
-import type { Order } from "../../domain/order";
 import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
-import { BotIcon, ChannelAvatar, HeadsetIcon, WhatsAppIcon } from "./ChannelAvatar";
+import { InboxIcon } from "@heroicons/react/24/outline";
+import { ChannelAvatar } from "./ChannelAvatar";
 
 export interface InboxListProps {
   store: ConversationsStore;
@@ -45,32 +45,6 @@ const STATUS_FILTER_OPTIONS: ReadonlyArray<{ value: InboxFilter; label: string }
   { value: "unread", label: "Solo no leídas" },
   { value: "closed", label: "Resueltas" },
 ];
-
-const INTENTION_BADGE_META: Record<
-  ConversationIntention,
-  { label: string; className: string }
-> = {
-  inquire: {
-    label: "Consulta",
-    className:
-      "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300",
-  },
-  buy: {
-    label: "Venta",
-    className:
-      "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
-  },
-  track_order: {
-    label: "Seguimiento",
-    className:
-      "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
-  },
-  claim: {
-    label: "Reclamo",
-    className:
-      "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
-  },
-};
 
 function matchesStatusFilter(
   conv: Conversation,
@@ -106,16 +80,6 @@ function matchesStatusFilter(
     default:
       return true;
   }
-}
-
-function getLinkedOrdersForContact(conv: Conversation, orders: Order[]): Order[] {
-  return orders
-    .filter(
-      (order) =>
-        phonesMatch(order.customerPhone, conv.contact.phone) ||
-        conv.messages.some((msg) => msg.orderId === order.id),
-    )
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export const InboxList = observer(
@@ -193,16 +157,11 @@ export const InboxList = observer(
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <h2 className="truncate text-sm font-bold text-gray-900 dark:text-white">
-                Bandeja
+                Bandeja de entrada
               </h2>
               <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gray-100 px-1.5 text-[11px] font-bold tabular-nums text-gray-600 dark:bg-white/10 dark:text-gray-300">
                 {conversations.length}
               </span>
-              {store.unreadTotal > 0 && (
-                <span className="inline-flex h-5 items-center rounded-full bg-[#FF3F1A]/10 px-1.5 text-[10px] font-bold text-[#FF3F1A] dark:bg-[#FF3F1A]/20 dark:text-[#FF7A59]">
-                  {store.unreadTotal} sin leer
-                </span>
-              )}
             </div>
 
             {/* Filters + Refresh buttons */}
@@ -360,7 +319,7 @@ export const InboxList = observer(
               value={store.searchQuery}
               onChange={(e) => store.setSearch(e.target.value)}
               placeholder="Buscar chat, teléfono o LID..."
-              className="h-9 w-full rounded-xl border border-gray-200 bg-gray-100/70 py-1.5 pl-9 pr-8 text-xs text-gray-900 placeholder:text-gray-400 transition-colors focus:border-[#FF3F1A]/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF3F1A]/15 dark:border-gray-800 dark:bg-gray-800/70 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-[#FF3F1A]/50 dark:focus:bg-gray-800"
+              className="h-10 w-full rounded-lg border border-gray-200 bg-gray-100/70 py-1.5 pl-9 pr-8 text-sm text-gray-900 placeholder:text-zinc-500 transition-colors focus:border-[#FF3F1A]/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF3F1A]/15 dark:border-gray-800 dark:bg-gray-800/70 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-[#FF3F1A]/50 dark:focus:bg-gray-800"
             />
             {store.searchQuery && (
               <button
@@ -386,6 +345,15 @@ export const InboxList = observer(
               </button>
             )}
           </div>
+          <div aria-label="Filtros rápidos" className="mt-2 flex gap-1 text-xs">
+            {([["all", "Todos"], ["unread", "Sin leer"], ["needs_attention", "En espera"]] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={store.inboxFilter === value}
+                onClick={() => store.setInboxFilter(value)}
+                className="rounded-md px-2 py-1 text-zinc-600 aria-pressed:bg-zinc-100 aria-pressed:text-zinc-900 dark:text-zinc-300 dark:aria-pressed:bg-gray-700 dark:aria-pressed:text-white">
+                {label}{value === "unread" && store.unreadTotal > 0 ? ` · ${store.unreadTotal}` : ""}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Conversation rows list */}
@@ -393,7 +361,7 @@ export const InboxList = observer(
           {conversations.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
-                <WhatsAppIcon className="h-6 w-6" />
+                <InboxIcon className="h-6 w-6" />
               </div>
               <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">
                 No se encontraron conversaciones
@@ -430,16 +398,6 @@ export const InboxList = observer(
             <div className="space-y-1">
               {conversations.map((conv) => {
                 const isSelected = store.selectedId === conv.id;
-                const linkedOrders = getLinkedOrdersForContact(
-                  conv,
-                  ordersStore.orders,
-                );
-                const activeOrder = linkedOrders.find(
-                  (order) =>
-                    order.stage !== "delivered" && order.stage !== "cancelled",
-                );
-                const intention = classifyIntention(conv, linkedOrders);
-                const intentionMeta = INTENTION_BADGE_META[intention];
                 const lastMessage = getLastVisibleMessage(conv);
                 const previewText = lastMessage
                   ? stripHtmlTags(lastMessage.text)
@@ -453,11 +411,12 @@ export const InboxList = observer(
                   <button
                     key={conv.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => handleRowClick(conv.id)}
-                    className={`group flex w-full cursor-pointer items-center gap-3 rounded-xl p-2.5 text-left transition-colors ${
+                    className={`group flex w-full cursor-pointer items-center gap-3 rounded-md border-l-2 px-2.5 py-3 text-left transition-colors ${
                       isSelected
-                        ? "bg-[#FF3F1A]/10 dark:bg-[#FF3F1A]/15"
-                        : "hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                        ? "border-[#ed163c] bg-zinc-100 dark:bg-gray-800"
+                        : "border-transparent hover:bg-gray-50 dark:hover:bg-gray-800/60"
                     }`}
                   >
                     <ChannelAvatar
@@ -465,94 +424,17 @@ export const InboxList = observer(
                       channel={conv.channel}
                       avatarColor={conv.contact.avatarColor}
                       size="md"
-                      online={
-                        conv.status === "open" || conv.status === "attended"
-                      }
                     />
 
                     <div className="min-w-0 flex-1">
-                      {/* Row 1: Name + star + order chip + intention + waiting + time */}
-                      <div className="flex items-start justify-between gap-1.5">
-                        <div className="flex min-w-0 flex-wrap items-center gap-1">
-                          <span
-                            className={`inline-flex max-w-[140px] items-center gap-1 truncate text-xs font-bold ${
-                              isSelected
-                                ? "text-[#FF3F1A] dark:text-[#FF7A59]"
-                                : "text-gray-900 dark:text-white/95"
-                            }`}
-                          >
-                            <span className="truncate">{conv.contact.name}</span>
-                            {conv.starred && (
-                              <span
-                                className="shrink-0 text-amber-500"
-                                title="Conversación destacada"
-                              >
-                                ★
-                              </span>
-                            )}
-                          </span>
-
-                          {activeOrder && (
-                            <span className="rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-gray-700 dark:bg-white/10 dark:text-gray-200">
-                              #{activeOrder.code}
-                            </span>
-                          )}
-
-                          <span
-                            className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${intentionMeta.className}`}
-                          >
-                            {intentionMeta.label}
-                          </span>
-
-                          {showWaitingBadge && (
-                            <span
-                              className="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
-                              title="Requiere atención de un asesor"
-                            >
-                              En espera
-                            </span>
-                          )}
-                        </div>
-
-                        <span className="shrink-0 pt-0.5 text-[11px] font-normal tabular-nums text-gray-400 dark:text-gray-500">
-                          {formattedTime}
-                        </span>
+                      <div className="flex items-center gap-2">
+                        <span className="flex-1 truncate text-sm font-semibold">{conv.contact.name}</span>
+                        {showWaitingBadge && <span title="En espera" aria-label="En espera" className="size-1.5 rounded-full bg-amber-500" />}
+                        <time className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{formattedTime}</time>
                       </div>
-
-                      {/* Row 2: Sender pill + phone + last visible message + unread pill */}
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <p className="flex min-w-0 items-center gap-1 truncate text-xs text-gray-500 dark:text-gray-400">
-                          {lastMessage?.author === "bot" && (
-                            <span
-                              className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
-                              title="Último mensaje enviado por el Bot IA"
-                            >
-                              <BotIcon className="h-2.5 w-2.5" />
-                              <span>Bot</span>
-                            </span>
-                          )}
-                          {lastMessage?.author === "agent" && (
-                            <span
-                              className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#FF3F1A]/15 px-1 py-0.5 text-[10px] font-semibold text-[#FF3F1A] dark:bg-[#FF3F1A]/20 dark:text-[#FF7A59]"
-                              title="Último mensaje enviado por un operador"
-                            >
-                              <HeadsetIcon className="h-2.5 w-2.5" />
-                              <span>Operador</span>
-                            </span>
-                          )}
-                          <span className="truncate">
-                            {conv.contact.phone
-                              ? `${conv.contact.phone} · `
-                              : ""}
-                            {previewText}
-                          </span>
-                        </p>
-
-                        {conv.unreadCount > 0 && (
-                          <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-[#FF3F1A] px-1 text-[10px] font-bold text-white shadow-xs">
-                            {conv.unreadCount}
-                          </span>
-                        )}
+                      <div className="mt-1 flex items-center gap-2">
+                        <p className="flex-1 truncate text-sm leading-5 text-zinc-600 dark:text-zinc-400">{previewText}</p>
+                        {conv.unreadCount > 0 && <span aria-label={`${conv.unreadCount} sin leer`} className="text-xs font-semibold">{conv.unreadCount}</span>}
                       </div>
                     </div>
                   </button>

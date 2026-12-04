@@ -156,15 +156,17 @@ export const CheckoutGlobalPayPage: React.FC = () => {
         const ordersStore = new OrdersStore(businessId);
         const found = ordersStore.byCode(reference) ?? ordersStore.byId(reference);
         if (found) {
-          if (!found.paid) {
-            ordersStore.togglePaid(found.id, "GlobalPay Redeban");
-          }
-          if (found.stage === "new") {
-            ordersStore.moveOrder(found.id, "confirmed", "GlobalPay Redeban");
-          }
-          const updated = ordersStore.byId(found.id) ?? found;
-          const convStore = new ConversationsStore(businessId, ordersStore.orders);
-          convStore.notifyOrderEvent(updated, "paid", businessName);
+          void (async () => {
+            let updated = found;
+            if (!found.paid) {
+              const res = await ordersStore.togglePaid(found.id, "GlobalPay Redeban");
+              if (res.ok && res.order) {
+                updated = res.order;
+              }
+            }
+            const convStore = new ConversationsStore(businessId, ordersStore.orders);
+            convStore.notifyOrderEvent(updated, "paid", businessName);
+          })();
         }
       }
     }, 1200);

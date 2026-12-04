@@ -1,3 +1,27 @@
+.orders-operation-shell .necto-panel {
+  padding: clamp(.625rem, 1.2vw, 1rem);
+}
+
+.orders-operation-shell .nd-embedded .nd-main {
+  padding: 0;
+}
+
+.orders-operation-shell:has(.orders-live-chat) > .flex-1 {
+  height: 100dvh;
+  min-height: 0;
+}
+
+.orders-operation-shell:has(.orders-live-chat) :is(.necto-panel, main:has(> .necto-panel)) {
+  min-height: 0;
+}
+
+.orders-operation-shell:has(.orders-live-chat) :is(.nd-main, .is-workspace-shell, .sales-workspace) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .sales-workspace { display: grid; align-content: start; gap: 1.1rem; min-width: 0; color: var(--color-gray-900); }
 .dark .sales-workspace { color: white; }
 .sales-workspace h1 { font-size: clamp(1.4rem, 2vw, 1.9rem); font-weight: 700; letter-spacing: -.025em; }
@@ -30,15 +54,10 @@
 .sales-bar { display: grid; grid-template-columns: 8rem 1fr 2rem; gap: .8rem; align-items: center; margin: .75rem 0; font-size: .85rem; }
 .sales-bar progress { width: 100%; accent-color: #ff3f1a; }
 
-.conv-chat-canvas {
-  background-color: #efeae2;
-  background-image: radial-gradient(rgba(25, 0, 136, 0.055) 1px, transparent 1px);
-  background-size: 18px 18px;
+.orders-operation-shell:has(.orders-live-chat .conv-chat-canvas) .ws-support-launcher[aria-expanded="false"] {
+  display: none;
 }
-.dark .conv-chat-canvas {
-  background-color: #0b141a;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-}
+
 .custom-scrollbar { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.45) transparent; }
 .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }

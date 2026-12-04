@@ -116,6 +116,16 @@ export class SlaSettingsRecord {
 const SlaSettingsSchema = SchemaFactory.createForClass(SlaSettingsRecord);
 
 @Schema({ _id: false })
+export class PedidosCashGrantRecord {
+  @Prop({ type: String, required: true })
+  grantedBy: string;
+
+  @Prop({ type: Date, required: true })
+  grantedAt: Date;
+}
+const PedidosCashGrantSchema = SchemaFactory.createForClass(PedidosCashGrantRecord);
+
+@Schema({ _id: false })
 export class PedidosOperatorRecord {
   @Prop({ type: String, required: true })
   id: string;
@@ -133,10 +143,47 @@ export class PedidosOperatorRecord {
   @Prop({ type: [String], enum: OPERATOR_STAGES, default: [] })
   stages: string[];
 
+  @Prop({ type: Boolean, required: true, default: false })
+  canCollectCash: boolean;
+
+  @Prop({ type: PedidosCashGrantSchema, default: null })
+  cashGrant: PedidosCashGrantRecord | null;
+
+  @Prop({ type: Date, default: null })
+  cashRevokedAt: Date | null;
+
   @Prop({ type: Date, required: true })
   createdAt: Date;
 }
 const PedidosOperatorSchema = SchemaFactory.createForClass(PedidosOperatorRecord);
+
+@Schema({ _id: false })
+export class PedidosPublishedSnapshotRecord {
+  @Prop({ type: Number, required: true })
+  version: number;
+
+  @Prop({ type: String, required: true, enum: PEDIDOS_PROFILE_IDS })
+  profile: string;
+
+  @Prop({ type: [String], enum: PEDIDOS_MODALITIES, default: [] })
+  modalities: string[];
+
+  @Prop({ type: String, required: true, enum: ON_SITE_MODES })
+  onSiteMode: string;
+
+  @Prop({ type: FulfillmentSettingsSchema, required: true })
+  fulfillment: FulfillmentSettingsRecord;
+
+  @Prop({ type: PaymentPoliciesSettingsSchema, required: true })
+  payments: PaymentPoliciesSettingsRecord;
+
+  @Prop({ type: SlaSettingsSchema, required: true })
+  sla: SlaSettingsRecord;
+
+  @Prop({ type: Date, required: true })
+  publishedAt: Date;
+}
+const PedidosPublishedSnapshotSchema = SchemaFactory.createForClass(PedidosPublishedSnapshotRecord);
 
 /**
  * MongoDB document of the Pedidos configuration of a business (collection `pedidos_configurations`).
@@ -182,6 +229,9 @@ export class PedidosConfigurationRecord {
 
   @Prop({ type: Date, default: null })
   readyAt: Date | null;
+
+  @Prop({ type: PedidosPublishedSnapshotSchema, default: null })
+  publishedSnapshot: PedidosPublishedSnapshotRecord | null;
 
   @Prop({ type: Number, required: true, default: 1 })
   version: number;

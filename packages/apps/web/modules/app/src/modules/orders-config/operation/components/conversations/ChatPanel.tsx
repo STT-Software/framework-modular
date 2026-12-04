@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
+import { openSupportWidget } from "@/modules/workspace/public";
 import { NectoLogo } from "@/brand/NectoLogo";
-import { AiIcon, PanelToggleIcon } from "@/icons";
+import { InboxIcon, IdentificationIcon } from "@heroicons/react/24/outline";
+import { AiIcon } from "@/icons";
 import {
   formatHour,
-  formatRelativeTime,
+  CHANNEL_LABELS,
   getInitials,
-  phonesMatch,
   type Conversation,
   type ConversationMessage,
   type MessageTraceability,
 } from "../../domain/conversationsDomain";
 import {
   formatCOP,
-  MODALITY_LABELS,
   STAGE_COLORS,
   STAGE_LABELS,
   type Order,
@@ -27,6 +27,7 @@ import {
   HeadsetIcon,
   UserPlusIcon,
 } from "./ChannelAvatar";
+import { ConversationOrders } from "./ConversationOrders";
 import { FormattedMessageText } from "./FormattedMessageText";
 
 export interface ChatPanelProps {
@@ -36,13 +37,13 @@ export interface ChatPanelProps {
   businessName: string;
   currentOperatorId: string;
   currentOperatorName: string;
+  canCollectCash?: boolean;
   operators: Array<{ id: string; name: string; email?: string }>;
   hideHeader?: boolean;
   inboxOpen?: boolean;
   infoOpen?: boolean;
-  activeTab?: "conversation" | "orders";
-  onActiveTabChange?: (tab: "conversation" | "orders") => void;
   onToggleInbox?: () => void;
+  onShowOrders?: () => void;
   onToggleInfo?: () => void;
   onCreateOrder?: (conv: Conversation) => void;
   onOpenOrderDetail?: (order: Order) => void;
@@ -50,8 +51,6 @@ export interface ChatPanelProps {
 }
 
 type ChatViewTab = "conversation" | "orders";
-
-const WHATSAPP_BG_PATTERN = `url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%239C9279' fill-opacity='0.075' fill-rule='evenodd'%3E%3Cpath d='M11 11h6v6h-6zm40 0h6v6h-6zm-20 20h6v6h-6zm-20 20h6v6h-6zm40 0h6v6h-6zm-20 20h6v6h-6zM32 14a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm40 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM12 34a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm40 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM32 54a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm40 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM12 74a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm40 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'/%3E%3C/g%3E%3C/svg%3E")`;
 
 function getScrollBehavior(): ScrollBehavior {
   if (
@@ -84,28 +83,13 @@ function getFallbackTraceability(msg: ConversationMessage): MessageTraceability 
 
 function EmptyConversationCanvas() {
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col items-center justify-between overflow-hidden bg-[#FAF9F5] font-sans transition-colors dark:bg-[#0E131F]/90">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 select-none opacity-80 dark:opacity-50"
-        style={{
-          backgroundImage: WHATSAPP_BG_PATTERN,
-          backgroundRepeat: "repeat",
-        }}
-      />
-
-      <div className="z-10 flex w-full justify-center px-4 pt-4 sm:pt-6">
-        <div className="flex items-center justify-center rounded-xl border border-amber-200/90 bg-[#FFF7D6] px-5 py-2 text-center text-xs font-normal text-amber-950 shadow-xs dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200">
-          Esta empresa usa un servicio seguro de Meta para administrar este chat
-        </div>
-      </div>
-
+    <div className="relative flex min-h-0 flex-1 flex-col items-center justify-between overflow-hidden bg-zinc-50 font-sans transition-colors dark:bg-[#0E131F]/90">
       <div className="z-10 my-auto flex flex-col items-center justify-center px-4 py-8 text-center">
         <div className="mb-4 flex items-center justify-center [&_path[fill='#190088']]:dark:fill-white">
           <NectoLogo width={186} height={27} />
         </div>
         <h2 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white/90 sm:text-xl">
-          ¡Aún no has seleccionado una conversación!
+          Selecciona una conversación
         </h2>
         <p className="mt-1.5 max-w-sm text-xs text-gray-500 dark:text-gray-400">
           Elige un chat de la bandeja izquierda para responder mensajes, revisar
@@ -113,9 +97,6 @@ function EmptyConversationCanvas() {
         </p>
       </div>
 
-      <div className="z-10 pb-4 text-[11px] text-gray-400 dark:text-gray-500">
-        Mensajería omnicanal conectada con Pedidos
-      </div>
     </div>
   );
 }
@@ -136,7 +117,7 @@ function EmbeddedOrderCard({
   const stageColor = STAGE_COLORS[order.stage] ?? "#64748B";
 
   return (
-    <div className="mt-3 w-full rounded-xl border border-white/20 bg-white/95 p-3 text-gray-800 shadow-xs dark:border-gray-700 dark:bg-gray-900/95 dark:text-white">
+    <div className="relative z-10 mt-3 w-full rounded-xl border border-white/20 bg-white/95 p-3 text-gray-800 shadow-xs dark:border-gray-700 dark:bg-gray-900/95 dark:text-white">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-mono text-xs font-bold tabular-nums text-gray-900 dark:text-white">
@@ -198,6 +179,7 @@ function AssignmentDropdown({
   store: ConversationsStore;
   currentOperatorId: string;
   currentOperatorName: string;
+  canCollectCash?: boolean;
   operators: Array<{ id: string; name: string; email?: string }>;
 }) {
   const [open, setOpen] = useState(false);
@@ -260,7 +242,7 @@ function AssignmentDropdown({
         ) : (
           <UserPlusIcon className="h-3.5 w-3.5 shrink-0 text-gray-500 dark:text-gray-400" />
         )}
-        <span className="max-w-[130px] truncate">
+        <span className="hidden max-w-[110px] truncate 2xl:inline">
           {isHumanAssigned
             ? conversation.assignedOperatorName || "Asignado"
             : "Asignar conversación"}
@@ -279,7 +261,7 @@ function AssignmentDropdown({
       </button>
 
       {open && (
-        <div className="absolute left-0 z-50 mt-2 w-72 origin-top-left rounded-2xl border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        <div className="absolute left-0 z-50 mt-2 w-60 max-w-[75vw] origin-top-left rounded-2xl border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-800 dark:bg-gray-900">
           <div className="border-b border-gray-100 px-3 py-2 dark:border-gray-800">
             <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
               Asignación de atención
@@ -427,60 +409,6 @@ function InteractionActions({
 
   return (
     <div className="flex items-center gap-1" ref={menuRef}>
-      {/* Call */}
-      <button
-        type="button"
-        onClick={handleCall}
-        title={`Llamar a ${conversation.contact.phone}`}
-        aria-label={`Llamar a ${conversation.contact.phone}`}
-        className="flex h-8 w-8 items-center justify-center rounded-xl text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white cursor-pointer"
-      >
-        <svg
-          className="h-4 w-4"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-        </svg>
-      </button>
-
-      {/* Star / Favorite */}
-      <button
-        type="button"
-        onClick={() => store.toggleStar(conversation.id)}
-        title={
-          conversation.starred
-            ? "Quitar de destacados"
-            : "Marcar conversación como destacada"
-        }
-        aria-label={
-          conversation.starred
-            ? "Quitar de destacados"
-            : "Marcar conversación como destacada"
-        }
-        className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors cursor-pointer ${
-          conversation.starred
-            ? "bg-amber-50 text-amber-500 dark:bg-amber-950/40"
-            : "text-gray-500 hover:bg-gray-100 hover:text-amber-500 dark:text-gray-400 dark:hover:bg-gray-800"
-        }`}
-      >
-        <svg
-          className="h-4 w-4"
-          viewBox="0 0 24 24"
-          fill={conversation.starred ? "currentColor" : "none"}
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-        </svg>
-      </button>
-
       {/* 3-dot Menu */}
       <div className="relative">
         <button
@@ -512,6 +440,17 @@ function InteractionActions({
 
         {menuOpen && (
           <div className="absolute right-0 z-50 mt-2 w-56 origin-top-right rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-800 dark:bg-gray-900">
+            <button type="button" onClick={() => { setMenuOpen(false); openSupportWidget("home"); }}
+              className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-zinc-100 dark:hover:bg-gray-800">
+              Soporte Necto
+            </button>
+            <button type="button" onClick={handleCall} className="block w-full rounded-md px-3 py-2 text-left text-xs hover:bg-zinc-100 dark:hover:bg-gray-800">
+              Llamar al contacto
+            </button>
+            <button type="button" onClick={() => { store.toggleStar(conversation.id); setMenuOpen(false); }}
+              className="block w-full rounded-md px-3 py-2 text-left text-xs hover:bg-zinc-100 dark:hover:bg-gray-800">
+              {conversation.starred ? "Quitar de destacados" : "Marcar como destacada"}
+            </button>
             <button
               type="button"
               onClick={handleCopyPhone}
@@ -528,7 +467,7 @@ function InteractionActions({
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
               </svg>
               <span>
-                {copied ? "¡Teléfono copiado!" : "Copiar número de WhatsApp"}
+                {copied ? "¡Teléfono copiado!" : "Copiar teléfono del contacto"}
               </span>
             </button>
 
@@ -630,23 +569,22 @@ export const ChatPanel = observer(
     businessName,
     currentOperatorId,
     currentOperatorName,
+    canCollectCash: canCollectCashProp,
     operators,
     hideHeader = false,
     inboxOpen = true,
     infoOpen = false,
-    activeTab: controlledTab,
-    onActiveTabChange,
     onToggleInbox,
     onToggleInfo,
+    onShowOrders,
     onCreateOrder,
     onOpenOrderDetail,
     onOpenInOrders,
   }: ChatPanelProps) => {
-    const [internalTab, setInternalTab] = useState<ChatViewTab>("conversation");
-    const activeTab = controlledTab ?? internalTab;
-    const setActiveTab = (next: ChatViewTab) => {
-      setInternalTab(next);
-      onActiveTabChange?.(next);
+    const [activeTab, setActiveTab] = useState<ChatViewTab>("conversation");
+    const showOrders = () => {
+      if (onShowOrders) onShowOrders();
+      else setActiveTab("orders");
     };
     const [messageLimit, setMessageLimit] = useState(25);
     const [showScrollBottom, setShowScrollBottom] = useState(false);
@@ -656,7 +594,7 @@ export const ChatPanel = observer(
     } | null>(null);
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
-    const messagesEndRef = useRef<HTMLDivElement>(null);
+
 
     const conversation = conversationId ? store.byId(conversationId) : undefined;
     const timeline = conversation ? store.timelineOf(conversation.id) : [];
@@ -672,26 +610,16 @@ export const ChatPanel = observer(
     // Auto-scroll to bottom on new message or conversation change
     useEffect(() => {
       if (activeTab !== "conversation") return;
-      messagesEndRef.current?.scrollIntoView({ behavior: getScrollBehavior() });
+      const canvas = scrollContainerRef.current;
+      canvas?.scrollTo({ top: canvas.scrollHeight, behavior: getScrollBehavior() });
     }, [conversationId, timeline.length, activeTab]);
 
     if (!conversation) {
       return <EmptyConversationCanvas />;
     }
 
-    const contactOrders = ordersStore.orders
-      .filter(
-        (order) =>
-          phonesMatch(order.customerPhone, conversation.contact.phone) ||
-          conversation.messages.some((msg) => msg.orderId === order.id),
-      )
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-    const activeOrder = contactOrders.find(
-      (o) => o.stage !== "delivered" && o.stage !== "cancelled",
-    );
-
     const visibleItems = timeline.slice(-messageLimit);
+    const formatDay = (iso: string) => new Date(iso).toLocaleDateString("es-CO", { dateStyle: "long" });
     const hiddenCount = Math.max(0, timeline.length - messageLimit);
 
     const handleScroll = () => {
@@ -703,23 +631,8 @@ export const ChatPanel = observer(
     };
 
     const scrollToBottom = () => {
-      messagesEndRef.current?.scrollIntoView({ behavior: getScrollBehavior() });
-    };
-
-    const resolveStageLabel = (stage: string): string => {
-      const col = ordersStore.columns.find((c) => c.id === stage);
-      return col?.label ?? STAGE_LABELS[stage] ?? stage;
-    };
-
-    const resolveStageColor = (stage: string): string => {
-      const col = ordersStore.columns.find((c) => c.id === stage);
-      return col?.color ?? STAGE_COLORS[stage] ?? "#64748B";
-    };
-
-    const handleConfirmOrderPayment = (order: Order) => {
-      if (order.paid) return;
-      ordersStore.togglePaid(order.id, currentOperatorName);
-      store.notifyOrderEvent(order, "paid", businessName);
+      const canvas = scrollContainerRef.current;
+      canvas?.scrollTo({ top: canvas.scrollHeight, behavior: getScrollBehavior() });
     };
 
     const traceLinkedOrder = selectedTrace?.traceability.orderId
@@ -731,8 +644,8 @@ export const ChatPanel = observer(
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white font-sans text-gray-800 dark:bg-gray-900 dark:text-white/90">
         {/* Sticky Header (hidden inside ChatDrawer) */}
         {!hideHeader && (
-          <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-2 border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900 sm:px-5">
-            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+          <div className="@container sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-gray-200 bg-white px-2 py-2 dark:border-gray-800 dark:bg-gray-900 sm:px-5">
+            <div className="flex min-w-[min(100%,13rem)] flex-1 items-center gap-2">
               {onToggleInbox && (
                 <button
                   type="button"
@@ -753,7 +666,7 @@ export const ChatPanel = observer(
                       : "border-gray-200 bg-white text-gray-500 hover:bg-gray-50 hover:text-gray-800 dark:border-gray-800 dark:bg-white/[0.03] dark:text-gray-400 dark:hover:text-white"
                   }`}
                 >
-                  <PanelToggleIcon filled={inboxOpen} size={18} />
+                  <InboxIcon className="size-4" aria-hidden="true" />
                 </button>
               )}
 
@@ -761,24 +674,20 @@ export const ChatPanel = observer(
                 name={conversation.contact.name}
                 channel={conversation.channel}
                 avatarColor={conversation.contact.avatarColor}
-                size="lg"
-                online={
-                  conversation.status === "open" ||
-                  conversation.status === "attended"
-                }
+                size="sm"
+
               />
 
               <div className="min-w-0">
-                <h4 className="truncate text-sm font-bold text-gray-900 dark:text-white">
+                <h4 className="truncate text-base font-semibold text-gray-900 dark:text-white">
                   {conversation.contact.name}
                 </h4>
-                <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
-                  {activeOrder ? `#${activeOrder.code} · ` : ""}
-                  {conversation.contact.phone}
+                <span className="block truncate text-xs text-gray-500 dark:text-gray-400" title={conversation.contact.phone}>
+                  {CHANNEL_LABELS[conversation.channel]} · {conversation.status === "closed" ? "Resuelta" : conversation.attentionMode === "human" ? "Atención humana" : store.channelConfig.masterAutoReply ? "IA activa" : "IA pausada"}
                 </span>
               </div>
 
-              <div className="ml-1 hidden md:block">
+              <div className="ml-1 hidden xl:block">
                 <AssignmentDropdown
                   conversation={conversation}
                   store={store}
@@ -789,8 +698,8 @@ export const ChatPanel = observer(
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              <div className="md:hidden">
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              <div className="xl:hidden">
                 <AssignmentDropdown
                   conversation={conversation}
                   store={store}
@@ -800,6 +709,13 @@ export const ChatPanel = observer(
                 />
               </div>
 
+              {conversation.status !== "closed" && conversation.attentionMode === "bot" && (
+                <button type="button" title="Tomar conversación" aria-label="Tomar conversación"
+                  onClick={() => store.takeOver(conversation.id, currentOperatorId, currentOperatorName)}
+                  className="inline-flex h-8 items-center gap-1 rounded-md border border-zinc-200 px-2 text-xs dark:border-gray-700">
+                  <HeadsetIcon className="size-4" /><span className="hidden 2xl:inline">Tomar conversación</span>
+                </button>
+              )}
               <InteractionActions
                 conversation={conversation}
                 store={store}
@@ -811,7 +727,7 @@ export const ChatPanel = observer(
                   type="button"
                   onClick={() => onCreateOrder(conversation)}
                   title="Crear un nuevo pedido para este contacto"
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#FF3F1A] px-2.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#e5351a] active:scale-95 cursor-pointer"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#cf1234] px-2.5 text-xs font-semibold text-white transition-all hover:bg-[#e5351a] active:scale-95 cursor-pointer"
                 >
                   <svg
                     width="13"
@@ -825,7 +741,7 @@ export const ChatPanel = observer(
                     <line x1="12" y1="5" x2="12" y2="19" />
                     <line x1="5" y1="12" x2="19" y2="12" />
                   </svg>
-                  <span className="hidden lg:inline">Crear pedido</span>
+                  <span className="hidden @[16rem]:inline">Crear pedido</span>
                 </button>
               )}
 
@@ -849,65 +765,26 @@ export const ChatPanel = observer(
                       : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                   }`}
                 >
-                  <PanelToggleIcon filled={infoOpen} size={15} />
-                  <span className="hidden xl:inline">Info</span>
+                  <IdentificationIcon className="size-4" aria-hidden="true" />
+                  <span className="hidden 2xl:inline">Información</span>
                 </button>
               )}
             </div>
           </div>
         )}
 
-        {/* Context Tabs: Conversación | Historial de pedidos */}
-        <div
-          role="tablist"
-          aria-label="Vistas de la conversación"
-          className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-gray-200 px-3 py-2 dark:border-gray-800 sm:px-5"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "conversation"}
-            onClick={() => setActiveTab("conversation")}
-            className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs transition-colors cursor-pointer ${
-              activeTab === "conversation"
-                ? "bg-[#FF3F1A] font-semibold text-white shadow-xs"
-                : "font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white"
-            }`}
-          >
-            Conversación
+        {hideHeader && (
+          <button type="button" onClick={() => setActiveTab(activeTab === "orders" ? "conversation" : "orders")}
+            className="border-b border-zinc-200 px-4 py-2 text-left text-xs font-medium dark:border-gray-700">
+            {activeTab === "orders" ? "Volver al chat" : "Historial de pedidos"}
           </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "orders"}
-            onClick={() => setActiveTab("orders")}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs transition-colors cursor-pointer ${
-              activeTab === "orders"
-                ? "bg-[#FF3F1A] font-semibold text-white shadow-xs"
-                : "font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white"
-            }`}
-          >
-            <span>Historial de pedidos</span>
-            {contactOrders.length > 0 && (
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
-                  activeTab === "orders"
-                    ? "bg-white text-[#FF3F1A]"
-                    : "bg-gray-200/80 text-gray-700 dark:bg-white/10 dark:text-gray-300"
-                }`}
-              >
-                {contactOrders.length}
-              </span>
-            )}
-          </button>
-        </div>
+        )}
 
         {/* Body: Conversation vs Orders History */}
         {activeTab === "conversation" ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* Bot / Human / Closed Status Banner */}
-            {conversation.status === "closed" ? (
+            {hideHeader && (conversation.status === "closed" ? (
               <div className="flex w-full shrink-0 flex-wrap items-center justify-center gap-2 border-b border-gray-200 bg-gray-100 px-4 py-2 text-center text-xs font-semibold text-gray-700 dark:border-gray-800 dark:bg-gray-800/80 dark:text-gray-300">
                 <span>Conversación resuelta</span>
                 <button
@@ -964,19 +841,15 @@ export const ChatPanel = observer(
                   <BotIcon className="h-3.5 w-3.5" />
                 </button>
               </div>
-            )}
+            ))}
 
             {/* Message Canvas */}
             <div
-              role="tabpanel"
+              role="region"
               aria-label="Conversación"
               ref={scrollContainerRef}
               onScroll={handleScroll}
-              style={{
-                backgroundImage: WHATSAPP_BG_PATTERN,
-                backgroundRepeat: "repeat",
-              }}
-              className="conv-chat-canvas relative flex-1 space-y-5 overflow-y-auto bg-[#efeae2]/50 px-4 py-5 dark:bg-[#0b141a] sm:px-6 sm:py-6"
+              className="conv-chat-canvas relative flex-1 space-y-6 overflow-y-auto bg-[#fafafa] px-4 py-5 dark:bg-gray-950 sm:px-6 sm:py-6"
             >
               {hiddenCount > 0 && (
                 <div className="flex justify-center py-1">
@@ -1003,7 +876,7 @@ export const ChatPanel = observer(
                     return (
                       <div key={item.id} className="my-2 flex justify-center">
                         <span
-                          className="rounded-full bg-gray-200/80 px-3 py-1 text-center text-[11px] font-medium text-gray-600 dark:bg-white/10 dark:text-gray-300"
+                          className="px-2 py-1 text-center text-xs text-zinc-600 dark:text-zinc-400"
                           title={formatHour(item.createdAt)}
                         >
                           • {item.text} · {formatHour(item.createdAt)}
@@ -1012,7 +885,7 @@ export const ChatPanel = observer(
                     );
                   }
 
-                  // 2. Customer message (left, dark slate #1e293b)
+                  // 2. Customer message
                   if (item.author === "customer") {
                     return (
                       <div
@@ -1028,13 +901,13 @@ export const ChatPanel = observer(
                           />
                         </div>
                         <div className="flex max-w-[84%] flex-col items-start sm:max-w-lg lg:max-w-xl">
-                          <div className="w-fit max-w-full rounded-2xl rounded-tl-xs bg-[#1e293b] px-4 py-3 text-sm leading-relaxed text-white shadow-xs">
-                            <p className="mb-1 text-xs font-semibold text-blue-400">
+                          <div className="w-fit max-w-full rounded-lg border border-zinc-200 bg-white dark:border-gray-700 dark:bg-gray-800 px-4 py-3 text-base leading-relaxed text-zinc-900 dark:text-gray-100">
+                            <p className="mb-1 text-xs font-semibold text-zinc-600 dark:text-gray-300">
                               {item.authorName || conversation.contact.name}
                             </p>
-                            <FormattedMessageText text={item.text} inverted />
+                            <FormattedMessageText text={item.text} />
                           </div>
-                          <div className="mt-1 pl-1 text-[11px] text-gray-400 dark:text-gray-500">
+                          <div className="mt-1 pl-1 text-xs text-zinc-600 dark:text-zinc-400">
                             {formatHour(item.createdAt)}
                           </div>
                         </div>
@@ -1088,7 +961,7 @@ export const ChatPanel = observer(
                     );
                   }
 
-                  // 4. Bot IA message (right, deep navy #190088)
+                  // 4. Bot IA message
                   if (item.author === "bot") {
                     const traceability = getFallbackTraceability(item);
                     const linkedOrder = item.orderId
@@ -1102,40 +975,12 @@ export const ChatPanel = observer(
                         className="flex items-start justify-end gap-2.5 sm:gap-3"
                       >
                         <div className="flex max-w-[82%] flex-col items-end sm:max-w-lg lg:max-w-xl">
-                          <div className="w-fit min-w-0 max-w-full rounded-2xl rounded-tr-xs bg-[#190088] px-4 py-3 text-sm leading-relaxed text-white shadow-xs">
-                            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[#97D6DF]/30 pb-1.5 text-white/95">
-                              <div className="flex shrink-0 items-center gap-1.5">
-                                <span
-                                  className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-white/20 text-white"
-                                  title="Respuesta automática del Bot IA"
-                                >
-                                  <BotIcon className="h-3.5 w-3.5" />
-                                </span>
-                                <span className="text-xs font-semibold">
-                                  Chatbot Necto
-                                </span>
-                                <span className="inline-flex items-center rounded-full border border-white/30 bg-white/20 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                                  BOT · IA
-                                </span>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSelectedTrace({
-                                    message: item,
-                                    traceability,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-white/85 transition-colors hover:bg-white/20 hover:text-white cursor-pointer"
-                                title="Inspeccionar trazabilidad técnica IA"
-                              >
-                                <AiIcon className="h-3 w-3" />
-                                <span>Trazabilidad</span>
-                              </button>
-                            </div>
-
-                            <FormattedMessageText text={item.text} inverted />
+                          <div className="relative w-fit min-w-0 max-w-full rounded-lg [&_a]:relative [&_a]:z-10 bg-[#edeaf7] dark:bg-[#312b45] px-4 py-3 text-base leading-relaxed text-zinc-900 dark:text-gray-100">
+                            <button type="button" onClick={() => setSelectedTrace({ message: item, traceability })}
+                              title="Ver trazabilidad de este mensaje" className="after:absolute after:inset-0 mb-1 flex items-center gap-1.5 text-xs font-semibold hover:underline">
+                              <AiIcon className="size-3.5" /> Necto IA
+                            </button>
+                            <FormattedMessageText text={item.text} />
 
                             {linkedOrder && (
                               <EmbeddedOrderCard
@@ -1145,49 +990,22 @@ export const ChatPanel = observer(
                                   if (onOpenOrderDetail) {
                                     onOpenOrderDetail(linkedOrder);
                                   } else {
-                                    setActiveTab("orders");
+                                    showOrders();
                                   }
                                 }}
                               />
                             )}
 
-                            <div className="mt-2 flex items-center justify-end gap-1.5 text-[11px] text-white/80">
-                              <span
-                                className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px]"
-                                title={item.wamid || "Identificador WhatsApp API"}
-                              >
-                                wamid
-                              </span>
-                              <span>{formatHour(item.createdAt)}</span>
-                            </div>
                           </div>
-
-                          <div className="mt-1 flex items-center justify-end gap-1 pr-1 text-[11px] text-gray-400 dark:text-gray-500">
-                            <svg
-                              className="h-3.5 w-3.5 opacity-80"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                            >
-                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                              <circle cx="12" cy="12" r="3" />
-                            </svg>
-                            <span className="font-medium">Visto</span>
-                          </div>
-                        </div>
-
-                        <div
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#190088] text-white shadow-xs ring-2 ring-white dark:ring-gray-900"
-                          title="Bot Inteligente Necto"
-                        >
-                          <BotIcon className="h-4 w-4" />
+                          <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                            {formatHour(item.createdAt)}{item.read && " · Visto"}
+                          </p>
                         </div>
                       </div>
                     );
                   }
 
-                  // 5. Human Operator message (right, orange brand #FF3F1A)
+                  // 5. Human Operator message
                   const agentOrder = item.orderId
                     ? ordersStore.byId(item.orderId) ??
                       ordersStore.byCode(item.orderId)
@@ -1199,23 +1017,9 @@ export const ChatPanel = observer(
                       className="flex items-start justify-end gap-2.5 sm:gap-3"
                     >
                       <div className="flex max-w-[82%] flex-col items-end sm:max-w-lg lg:max-w-xl">
-                        <div className="w-fit max-w-full rounded-2xl rounded-tr-xs bg-[#FF3F1A] px-4 py-3 text-left text-sm leading-relaxed text-white shadow-xs">
-                          <div className="mb-2 flex items-center justify-between gap-3 border-b border-white/25 pb-1.5 text-xs font-semibold text-white">
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-white/20 text-white"
-                                title="Atendido por un operador humano"
-                              >
-                                <HeadsetIcon className="h-3.5 w-3.5" />
-                              </span>
-                              <span>{item.authorName || "Operador"}</span>
-                            </div>
-                            <span className="inline-flex items-center rounded-full border border-white/30 bg-white/20 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                              HUMANO
-                            </span>
-                          </div>
-
-                          <FormattedMessageText text={item.text} inverted />
+                        <div className="w-fit max-w-full rounded-lg bg-zinc-100 dark:bg-gray-800 px-4 py-3 text-left text-base leading-relaxed text-zinc-900 dark:text-gray-100">
+                          <p className="mb-1 text-xs font-semibold">{item.authorName || "Operador"}</p>
+                          <FormattedMessageText text={item.text} />
 
                           {agentOrder && (
                             <EmbeddedOrderCard
@@ -1225,29 +1029,30 @@ export const ChatPanel = observer(
                                 if (onOpenOrderDetail) {
                                   onOpenOrderDetail(agentOrder);
                                 } else {
-                                  setActiveTab("orders");
+                                  showOrders();
                                 }
                               }}
                             />
                           )}
                         </div>
-                        <p className="mt-1 pr-1 text-right text-[11px] text-gray-400 dark:text-gray-500">
+                        <p className="mt-1 pr-1 text-right text-xs text-zinc-600 dark:text-zinc-400">
                           {formatHour(item.createdAt)}
                         </p>
                       </div>
 
-                      <div
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF3F1A] text-white shadow-xs ring-2 ring-white dark:ring-gray-900"
-                        title={item.authorName || "Operador"}
-                      >
-                        <HeadsetIcon className="h-4 w-4" />
-                      </div>
                     </div>
                   );
+                }).flatMap((message, index) => {
+                  const day = formatDay(visibleItems[index].createdAt);
+                  if (index > 0 && day === formatDay(visibleItems[index - 1].createdAt)) return [message];
+                  return [
+                    <p key={`date-${visibleItems[index].id}`} className="text-center text-xs text-zinc-500 dark:text-zinc-400">{day}</p>,
+                    message,
+                  ];
                 })
               )}
 
-              <div ref={messagesEndRef} />
+
 
               {/* Floating Scroll-to-Bottom Pill */}
               {showScrollBottom && (
@@ -1262,193 +1067,13 @@ export const ChatPanel = observer(
                 </div>
               )}
 
-              {/* Floating Bottom-Right "Detalle del Pedido" button */}
-              {!hideHeader && onToggleInfo && (
-                <div className="pointer-events-none sticky bottom-1 z-10 flex justify-end pr-1">
-                  <button
-                    type="button"
-                    onClick={onToggleInfo}
-                    title={
-                      infoOpen
-                        ? "Ocultar detalle del pedido"
-                        : "Ver detalle del pedido"
-                    }
-                    className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg border border-gray-200/90 bg-white/95 px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm backdrop-blur-xs transition-all hover:bg-gray-50 hover:text-gray-900 active:scale-95 dark:border-gray-700/80 dark:bg-gray-800/95 dark:text-gray-200 dark:hover:bg-gray-700 cursor-pointer"
-                  >
-                    <svg
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="text-gray-500 dark:text-gray-400"
-                    >
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                      <polyline points="14 2 14 8 20 8" />
-                      <line x1="16" y1="13" x2="8" y2="13" />
-                      <line x1="16" y1="17" x2="8" y2="17" />
-                      <polyline points="10 9 9 9 8 9" />
-                    </svg>
-                    <span>Detalle del Pedido</span>
-                  </button>
-                </div>
-              )}
             </div>
           </div>
         ) : (
           /* Context Tab: Historial de pedidos */
-          <div
-            role="tabpanel"
-            aria-label="Historial de pedidos"
-            className="flex min-h-0 flex-1 flex-col overflow-hidden"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-3 dark:border-gray-800">
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-gray-900 dark:text-white">
-                  Pedidos de {conversation.contact.name}
-                </p>
-                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {contactOrders.length === 0
-                    ? "Sin pedidos registrados"
-                    : `${contactOrders.length} ${contactOrders.length === 1 ? "pedido" : "pedidos"} · el más reciente primero`}
-                </p>
-              </div>
-
-              {onCreateOrder && (
-                <button
-                  type="button"
-                  onClick={() => onCreateOrder(conversation)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF3F1A] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#e5351a] cursor-pointer"
-                >
-                  <span>+ Crear pedido</span>
-                </button>
-              )}
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-              {contactOrders.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-gray-300 p-5 text-center text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                  {conversation.contact.name} todavía no tiene pedidos asociados
-                  a este número ({conversation.contact.phone}).
-                </div>
-              ) : (
-                <ul className="space-y-3">
-                  {contactOrders.map((order) => {
-                    const isCancelled = order.stage === "cancelled";
-                    const isTerminal =
-                      order.stage === "cancelled" ||
-                      order.stage === "delivered";
-                    const needsPayment = !order.paid && !isTerminal;
-
-                    return (
-                      <li
-                        key={order.id}
-                        className={`rounded-xl border p-3.5 transition-all ${
-                          isCancelled
-                            ? "border-gray-200/70 bg-gray-50/50 opacity-70 dark:border-gray-800/50 dark:bg-white/[0.01]"
-                            : "border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-gray-900/70"
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-sm font-bold tabular-nums text-gray-900 dark:text-white">
-                              #{order.code}
-                            </span>
-
-                            <span
-                              className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold text-white"
-                              style={{
-                                backgroundColor: resolveStageColor(order.stage),
-                              }}
-                            >
-                              {resolveStageLabel(order.stage)}
-                            </span>
-
-                            {!isCancelled && (
-                              <span
-                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                  order.paid
-                                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
-                                    : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
-                                }`}
-                              >
-                                {order.paid ? "Pagado" : "Sin pagar"}
-                              </span>
-                            )}
-
-                            {order.urgent && !isTerminal && (
-                              <span className="inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-500/20 dark:text-red-300">
-                                Urgente
-                              </span>
-                            )}
-                          </div>
-
-                          <span className="text-sm font-bold tabular-nums text-gray-900 dark:text-white">
-                            {formatCOP(order.total)}
-                          </span>
-                        </div>
-
-                        <p className="mt-2 truncate text-xs text-gray-600 dark:text-gray-300">
-                          {order.items
-                            .map((it) => `${it.quantity}× ${it.name}`)
-                            .join(", ")}
-                        </p>
-
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2.5 dark:border-gray-800">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-400 dark:text-gray-500">
-                            <span>{MODALITY_LABELS[order.modality]}</span>
-                            <span>·</span>
-                            <span>
-                              {order.channel === "whatsapp"
-                                ? "Entró por WhatsApp"
-                                : "Creado por operador"}
-                            </span>
-                            <span>·</span>
-                            <span>{formatRelativeTime(order.createdAt)}</span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {needsPayment && (
-                              <button
-                                type="button"
-                                onClick={() => handleConfirmOrderPayment(order)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-600 hover:text-white dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white cursor-pointer"
-                              >
-                                <span>✓ Confirmar pago</span>
-                              </button>
-                            )}
-
-                            {onOpenOrderDetail && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenOrderDetail(order)}
-                                className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 cursor-pointer"
-                              >
-                                Ver detalle
-                              </button>
-                            )}
-
-                            {onOpenInOrders && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenInOrders(order.id)}
-                                className="rounded-lg border border-[#190088]/25 bg-[#190088]/5 px-2.5 py-1 text-[11px] font-semibold text-[#190088] transition-colors hover:bg-[#190088] hover:text-white dark:border-[#97D6DF]/30 dark:bg-[#97D6DF]/10 dark:text-[#97D6DF] dark:hover:bg-[#97D6DF] dark:hover:text-gray-900 cursor-pointer"
-                              >
-                                Abrir en Pedidos
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          </div>
+          <ConversationOrders conversation={conversation} store={store} ordersStore={ordersStore}
+            currentOperatorName={currentOperatorName} businessName={businessName} canCollectCash={canCollectCashProp}
+            onCreateOrder={onCreateOrder} onOpenOrderDetail={onOpenOrderDetail} onOpenInOrders={onOpenInOrders} />
         )}
 
         {/* AI Traceability Modal */}
@@ -1476,6 +1101,9 @@ export const ChatPanel = observer(
               </div>
 
               <div className="mt-4 space-y-3.5 text-xs">
+                {selectedTrace.message.wamid && (
+                  <p className="break-all text-gray-500">ID del mensaje · {selectedTrace.message.wamid}</p>
+                )}
                 <div>
                   <span className="font-semibold text-gray-800 dark:text-gray-200">
                     Flujo de ejecución e intención
@@ -1548,7 +1176,7 @@ export const ChatPanel = observer(
                   type="button"
                   onClick={() => {
                     setSelectedTrace(null);
-                    setActiveTab("orders");
+                    showOrders();
                   }}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF3F1A] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#e5351a] cursor-pointer"
                 >

@@ -23,7 +23,7 @@ import {
 } from "../../domain/conversationsDomain";
 import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
-import { BotIcon, WhatsAppIcon } from "./ChannelAvatar";
+import { BotIcon } from "./ChannelAvatar";
 
 export interface ChatComposerProps {
   conversation: Conversation;
@@ -32,6 +32,7 @@ export interface ChatComposerProps {
   catalogProducts: CatalogProduct[];
   currentOperatorId: string;
   currentOperatorName: string;
+  simulation?: boolean;
   onOpenConfig?: () => void;
 }
 
@@ -68,9 +69,10 @@ export const ChatComposer = observer(
     currentOperatorId,
     currentOperatorName,
     onOpenConfig,
+    simulation = false,
   }: ChatComposerProps) => {
     const [text, setText] = useState("");
-    const [mode, setMode] = useState<ComposerMode>("client");
+    const [mode, setMode] = useState<ComposerMode>(simulation ? "simulate" : "client");
     const [suggestingAi, setSuggestingAi] = useState(false);
     const [templatesOpen, setTemplatesOpen] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -156,7 +158,7 @@ export const ChatComposer = observer(
       );
     }
 
-    const isChannelDisconnected = !store.channelConfig.whatsappConnected;
+    const isChannelDisconnected = !store.isChannelAvailable(conversation.channel);
     const isReadOnlyClientMode = isChannelDisconnected && mode === "client";
     const isBotMode = conversation.attentionMode === "bot";
     const isExceeded = text.length > MAX_LENGTH;
@@ -289,7 +291,7 @@ export const ChatComposer = observer(
         ? "bg-amber-600 hover:bg-amber-700"
         : mode === "simulate"
           ? "bg-emerald-600 hover:bg-emerald-700"
-          : "bg-[#FF3F1A] hover:bg-[#e5351a]";
+          : "bg-[#cb1535] hover:bg-[#a7102a]";
 
     return (
       <div
@@ -300,7 +302,7 @@ export const ChatComposer = observer(
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/90 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
             <div className="flex items-center gap-2 font-semibold">
               <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>Canales desconectados · Modo solo lectura</span>
+              <span>WhatsApp desconectado · Modo solo lectura</span>
               <span className="hidden font-normal text-amber-800/80 dark:text-amber-300/80 sm:inline">
                 (aún puedes dejar notas internas)
               </span>
@@ -320,26 +322,28 @@ export const ChatComposer = observer(
 
         {/* Top row: mode selector pills + hints */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-gray-100 p-0.5 text-xs dark:bg-white/5">
+          {!simulation && <div className="flex items-center gap-1 text-sm">
             <button
               type="button"
               onClick={() => setMode("client")}
+              aria-pressed={mode === "client"}
               className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition-all ${
                 mode === "client"
                   ? "bg-white font-semibold text-gray-900 shadow-xs dark:bg-gray-800 dark:text-white"
                   : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
               }`}
             >
-              Mensaje al cliente
+              Responder
             </button>
 
             <button
               type="button"
               onClick={() => setMode("note")}
+              aria-pressed={mode === "note"}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-all ${
                 mode === "note"
-                  ? "bg-amber-500 font-semibold text-white shadow-xs"
-                  : "text-amber-800 hover:text-amber-950 dark:text-amber-300 dark:hover:text-amber-200"
+                  ? "bg-amber-100 font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                  : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
               }`}
             >
               <svg
@@ -354,31 +358,17 @@ export const ChatComposer = observer(
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
               </svg>
-              <span>Nota interna (equipo)</span>
+              <span>Nota interna</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setMode("simulate")}
-              title="Envía un mensaje como si fuera el cliente para probar las respuestas del Bot IA"
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-all ${
-                mode === "simulate"
-                  ? "bg-emerald-600 font-semibold text-white shadow-xs"
-                  : "text-emerald-700 hover:text-emerald-900 dark:text-emerald-400 dark:hover:text-emerald-200"
-              }`}
-            >
-              <span>Simular cliente</span>
-            </button>
-          </div>
+          </div>}
 
           <div className="flex items-center gap-2 text-xs">
             {isBotMode && mode === "client" && !isReadOnlyClientMode && (
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#190088] dark:text-[#97D6DF]">
+              <span className="inline-flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
                 <BotIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>
-                  {store.channelConfig.masterAutoReply
-                    ? "Bot activo · Al enviar tomarás el chat"
-                    : "Bot pausado · Al enviar tomarás el chat"}
+                  Al responder, tomarás el chat
                 </span>
               </span>
             )}
@@ -488,19 +478,12 @@ export const ChatComposer = observer(
           className="flex items-end gap-2.5"
         >
           <div
-            className={`flex flex-1 items-center gap-2 rounded-2xl border px-3 py-1.5 transition-all ${
+            className={`flex flex-1 items-center gap-2 min-w-0 rounded-lg border px-3 py-1.5 transition-all ${
               isReadOnlyClientMode
                 ? "border-gray-200 bg-gray-100/80 opacity-65 dark:border-gray-800 dark:bg-gray-800/40"
                 : "border-gray-200 bg-gray-50/90 focus-within:border-[#FF3F1A] focus-within:ring-2 focus-within:ring-[#FF3F1A]/20 dark:border-gray-700/80 dark:bg-gray-800/80"
             }`}
           >
-            <div
-              className="shrink-0 text-[#25D366]"
-              title="Canal de mensajería activo"
-            >
-              <WhatsAppIcon className="h-4.5 w-4.5" />
-            </div>
-
             {/* Attachment button */}
             {mode !== "simulate" && (
               <button
@@ -534,9 +517,9 @@ export const ChatComposer = observer(
                       ? "Escribe un mensaje como si fueras el cliente..."
                       : attachment
                         ? "Agrega un comentario opcional para el adjunto..."
-                        : "Escribe un mensaje... (Enter para enviar, Shift+Enter salto de línea)"
+                        : "Escribe un mensaje…"
               }
-              className="max-h-28 min-h-[34px] w-full resize-none border-0 bg-transparent py-1.5 text-sm font-normal text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0 disabled:cursor-not-allowed dark:text-white dark:placeholder:text-gray-500"
+              className="max-h-28 min-h-[34px] w-full resize-none border-0 bg-transparent py-1.5 text-base font-normal text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0 disabled:cursor-not-allowed dark:text-white dark:placeholder:text-gray-500"
             />
 
             {/* Client mode actions: Templates popover + AI Suggestion */}
@@ -568,11 +551,11 @@ export const ChatComposer = observer(
                     >
                       <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                     </svg>
-                    <span className="hidden sm:inline">Plantillas</span>
+                    <span className="sr-only">Plantillas</span>
                   </button>
 
                   {templatesOpen && !isReadOnlyClientMode && (
-                    <div className="absolute bottom-full right-0 z-50 mb-2 w-80 rounded-2xl border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-800 dark:bg-gray-900">
+                    <div className="absolute bottom-full right-0 z-50 mb-2 w-64 max-w-[70vw] rounded-lg border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-800 dark:bg-gray-900">
                       <div className="border-b border-gray-100 px-2.5 pb-2 pt-1 dark:border-gray-800">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
                           Plantillas rápidas
@@ -655,7 +638,7 @@ export const ChatComposer = observer(
                   : "Enviar mensaje"
             }
             aria-busy={store.sending}
-            className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-white shadow-md transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${sendButtonTone}`}
+            className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${sendButtonTone}`}
           >
             {store.sending ? (
               <svg

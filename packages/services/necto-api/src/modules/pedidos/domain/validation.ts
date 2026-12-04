@@ -81,6 +81,7 @@ export interface PedidosOperatorInput {
   email: string;
   phone?: string | null;
   stages: readonly string[];
+  canCollectCash?: boolean;
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -462,7 +463,7 @@ export function validateSla(
 }
 
 export function validateOperatorInput(input: PedidosOperatorInput): {
-  value: { name: string; email: string; phone: string | null; stages: OperatorStage[] };
+  value: { name: string; email: string; phone: string | null; stages: OperatorStage[]; canCollectCash?: boolean };
   errors: FieldErrors;
 } {
   const errors: FieldErrors = {};
@@ -503,7 +504,20 @@ export function validateOperatorInput(input: PedidosOperatorInput): {
     addError(errors, 'stages', 'At least one operational stage is required');
   }
 
-  return { value: { name, email, phone, stages }, errors };
+  if (input.canCollectCash !== undefined && typeof input.canCollectCash !== 'boolean') {
+    addError(errors, 'canCollectCash', 'canCollectCash must be true or false');
+  }
+
+  return {
+    value: {
+      name,
+      email,
+      phone,
+      stages,
+      ...(input.canCollectCash !== undefined ? { canCollectCash: input.canCollectCash } : {}),
+    },
+    errors,
+  };
 }
 
 function mergePrefixed(target: FieldErrors, prefix: string, source: FieldErrors): void {

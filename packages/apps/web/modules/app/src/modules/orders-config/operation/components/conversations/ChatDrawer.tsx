@@ -23,6 +23,7 @@ export interface ChatDrawerProps {
   businessName: string;
   currentOperatorId: string;
   currentOperatorName: string;
+  canCollectCash?: boolean;
   operators: Array<{ id: string; name: string; email?: string }>;
   onClose: () => void;
   onOpenFullConsole?: (conversationId: string) => void;
@@ -55,6 +56,7 @@ export const ChatDrawer = observer(
     businessName,
     currentOperatorId,
     currentOperatorName,
+    canCollectCash,
     operators,
     onClose,
     onOpenFullConsole,
@@ -335,6 +337,7 @@ export const ChatDrawer = observer(
                 businessName={businessName}
                 currentOperatorId={currentOperatorId}
                 currentOperatorName={currentOperatorName}
+                canCollectCash={canCollectCash}
                 operators={operators}
                 hideHeader
                 onOpenOrderDetail={onOpenOrderDetail}
@@ -355,7 +358,7 @@ export const ChatDrawer = observer(
                 <div className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/90 bg-amber-50 px-3 py-2 text-left text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
                   <div className="flex items-center gap-2 font-semibold">
                     <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span>Canales desconectados · Modo solo lectura</span>
+                    <span>WhatsApp desconectado · Modo solo lectura</span>
                   </div>
                   {onOpenConfig && (
                     <button

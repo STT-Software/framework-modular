@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import { useSearchParams } from "react-router";
 import {
-  ChatBubbleLeftRightIcon,
-  ChartBarIcon,
-  ClockIcon,
+  InboxIcon,
   Cog6ToothIcon,
   ViewColumnsIcon,
 } from "@heroicons/react/24/outline";
+import { Button } from "@/elements/ui/button";
+import { ConversationOrders } from "../components/conversations/ConversationOrders";
 import { PageMeta } from "@/shell/meta";
 import type { CatalogProduct } from "../domain/catalogDomain";
-import type { Conversation, ConversationViewTab } from "../domain/conversationsDomain";
+import { CHANNEL_LABELS, type Conversation, type ConversationViewTab } from "../domain/conversationsDomain";
 import type { Order } from "../domain/order";
 import type { ConversationsStore } from "../stores/ConversationsStore";
 import type { OrdersStore } from "../stores/OrdersStore";
@@ -20,8 +20,6 @@ import { ChatComposer } from "../components/conversations/ChatComposer";
 import { OrderContextPanel } from "../components/conversations/OrderContextPanel";
 import { ChatDrawer } from "../components/conversations/ChatDrawer";
 import { PipelineBoardView } from "../components/conversations/PipelineBoardView";
-import { SupportHistoryView } from "../components/conversations/SupportHistoryView";
-import { ConversationsAnalyticsView } from "../components/conversations/ConversationsAnalyticsView";
 import { ChannelConfigView } from "../components/conversations/ChannelConfigView";
 
 export interface ConversationsPageProps {
@@ -31,6 +29,7 @@ export interface ConversationsPageProps {
   businessName: string;
   currentOperatorId: string;
   currentOperatorName: string;
+  canCollectCash?: boolean;
   operators: Array<{ id: string; name: string; email?: string }>;
   initialConversationId?: string;
   onSelectRouteId?: (id: string | undefined) => void;
@@ -43,19 +42,15 @@ const VIEW_TABS: Array<{
   id: ConversationViewTab;
   label: string;
   query: string;
-  Icon: typeof ChatBubbleLeftRightIcon;
+  Icon: typeof InboxIcon;
 }> = [
-  { id: "chats", label: "Chat en vivo", query: "chats", Icon: ChatBubbleLeftRightIcon },
+  { id: "chats", label: "Bandeja", query: "chats", Icon: InboxIcon },
   { id: "pipeline", label: "Seguimiento", query: "seguimiento", Icon: ViewColumnsIcon },
-  { id: "history", label: "Historial", query: "historial", Icon: ClockIcon },
-  { id: "analytics", label: "Analítica", query: "analitica", Icon: ChartBarIcon },
   { id: "config", label: "Configuración", query: "config", Icon: Cog6ToothIcon },
 ];
 
 function parseViewParam(raw: string | null): ConversationViewTab {
   if (raw === "seguimiento" || raw === "pipeline") return "pipeline";
-  if (raw === "historial" || raw === "history") return "history";
-  if (raw === "analitica" || raw === "analytics") return "analytics";
   if (raw === "config" || raw === "configuracion") return "config";
   return "chats";
 }
@@ -67,6 +62,7 @@ export const ConversationsPage = observer(({
   businessName,
   currentOperatorId,
   currentOperatorName,
+  canCollectCash,
   operators,
   initialConversationId,
   onSelectRouteId,
@@ -79,7 +75,8 @@ export const ConversationsPage = observer(({
 
   const [inboxOpen, setInboxOpen] = useState(true);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [chatTab, setChatTab] = useState<"conversation" | "orders">("conversation");
+  const [showOrders, setShowOrders] = useState(false);
+  const [testContactId, setTestContactId] = useState("");
   const [pipelineDrawerConvId, setPipelineDrawerConvId] = useState<string | null>(null);
 
   // Sync URL conversation ID only on initial mount or genuine external prop changes
@@ -94,6 +91,7 @@ export const ConversationsPage = observer(({
       lastAppliedRouteIdRef.current = targetId;
       if (targetId && store.byId(targetId)) {
         store.select(targetId);
+        if (window.innerWidth < 640) setInboxOpen(false);
       }
       return;
     }
@@ -102,6 +100,7 @@ export const ConversationsPage = observer(({
       lastAppliedRouteIdRef.current = initialConversationId;
       if (initialConversationId && store.byId(initialConversationId)) {
         store.select(initialConversationId);
+        if (window.innerWidth < 640) setInboxOpen(false);
       }
     }
     // Intentionally omit searchParams after initial mount so view switching or deselect never re-selects
@@ -110,7 +109,8 @@ export const ConversationsPage = observer(({
 
   // Reset chat sub-tab when switching conversations
   useEffect(() => {
-    setChatTab("conversation");
+    setShowOrders(false);
+    setInfoOpen(false);
   }, [store.selectedId]);
 
   const setView = (nextView: ConversationViewTab) => {
@@ -153,93 +153,57 @@ export const ConversationsPage = observer(({
 
   const handleSendQuickTemplate = (text: string) => {
     if (!selected || selected.status === "closed") return;
-    if (!store.channelConfig.whatsappConnected) return;
+    if (!store.isChannelAvailable(selected.channel)) return;
     store.sendAgentMessage(selected.id, text, currentOperatorId, currentOperatorName);
   };
 
-  const handleSwitchToOrdersTab = () => {
-    setChatTab("orders");
-    if (typeof window !== "undefined" && window.innerWidth < 1024) {
-      setInfoOpen(false);
-    }
-  };
+  const testContact = store.byId(testContactId);
+  useEffect(() => {
+    if (!infoOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) setInfoOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [infoOpen]);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={`flex min-w-0 flex-col gap-3 ${activeView === "chats" ? "orders-live-chat min-h-0 flex-1" : ""}`}>
       <PageMeta
         title={`Necto · Conversaciones (${VIEW_TABS.find((t) => t.id === activeView)?.label ?? "Chat en vivo"})`}
       />
 
-      {/* Single clean top sub-navigation bar for all 5 Conversations views */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200/80 bg-white px-4 py-3 shadow-xs dark:border-white/10 dark:bg-gray-900/80">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white">
-              Conversaciones
-            </h1>
-            {store.needsAttentionCount > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
-                <span className="size-1.5 animate-pulse rounded-full bg-amber-500" />
-                {store.needsAttentionCount} en espera
-              </span>
-            )}
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                store.channelConfig.masterAutoReply
-                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                  : "bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300"
-              }`}
+      <nav aria-label="Vistas de conversaciones" className="inline-flex min-w-0 max-w-full shrink-0 self-start flex-wrap items-center gap-1 rounded-xl border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
+        {VIEW_TABS.map(({ id, label, Icon }) => {
+          const isActive = activeView === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setView(id)}
+              aria-current={isActive ? "page" : undefined}
+              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 sm:px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-necto ${isActive
+                ? "bg-white text-necto shadow-theme-xs dark:bg-gray-800 dark:text-white"
+                : "text-gray-600 hover:text-ink-body dark:text-gray-400 dark:hover:text-gray-200"}`}
             >
-              <span
-                className={`size-1.5 rounded-full ${
-                  store.channelConfig.masterAutoReply ? "bg-emerald-500" : "bg-gray-400"
-                }`}
-              />
-              {store.channelConfig.masterAutoReply
-                ? "Asistente IA activo"
-                : "Asistente IA pausado"}
-            </span>
-          </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            Atención omnicanal, seguimiento comercial, historial, analítica y configuración del asistente.
-          </p>
-        </div>
+              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{label}</span>
+              {id === "chats" && store.unreadTotal > 0 && (
+                <span className="ml-0.5 rounded-full bg-zinc-100 text-zinc-700 dark:bg-gray-700 dark:text-white px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
+                  {store.unreadTotal}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
 
-        <nav
-          aria-label="Vistas de Conversaciones"
-          className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-gray-100 p-1 dark:bg-white/5"
-        >
-          {VIEW_TABS.map(({ id, label, Icon }) => {
-            const isActive = activeView === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setView(id)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                  isActive
-                    ? "bg-white text-gray-900 shadow-xs dark:bg-gray-800 dark:text-white"
-                    : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
-                }`}
-              >
-                <Icon className="size-4 shrink-0" />
-                <span>{label}</span>
-                {id === "chats" && store.unreadTotal > 0 && (
-                  <span className="ml-0.5 rounded-full bg-[#FF3F1A] px-1.5 py-0.2 text-[10px] font-bold tabular-nums text-white">
-                    {store.unreadTotal}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
 
       {/* View 1: Live 2/3-Pane Console */}
       {activeView === "chats" && (
-        <div className="relative flex h-[calc(100vh-14.5rem)] min-h-[560px] overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
+        <div className="relative flex min-h-72 flex-1 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-white/10 dark:bg-gray-900">
           {inboxOpen && (
-            <div className="flex min-h-0 w-full shrink-0 flex-col border-r border-gray-200/80 dark:border-white/10 sm:w-[320px] xl:w-[350px]">
+            <div className="flex min-h-0 w-full shrink-0 flex-col border-r border-gray-200/80 dark:border-white/10 sm:w-60 xl:w-72">
               <InboxList
                 store={store}
                 ordersStore={ordersStore}
@@ -262,14 +226,14 @@ export const ConversationsPage = observer(({
                 businessName={businessName}
                 currentOperatorId={currentOperatorId}
                 currentOperatorName={currentOperatorName}
+                canCollectCash={canCollectCash}
                 operators={operators}
                 inboxOpen={inboxOpen}
                 infoOpen={infoOpen}
-                activeTab={chatTab}
-                onActiveTabChange={setChatTab}
+                onShowOrders={() => { setShowOrders(true); setInfoOpen(true); }}
                 onToggleInbox={() => setInboxOpen((prev) => !prev)}
-                onToggleInfo={() => setInfoOpen((prev) => !prev)}
-                onCreateOrder={(conv) => onCreateOrderForContact?.(conv)}
+                onToggleInfo={() => { setShowOrders(false); setInfoOpen((prev) => !prev); }}
+                onCreateOrder={onCreateOrderForContact}
                 onOpenOrderDetail={onOpenOrderDetail}
                 onOpenInOrders={onOpenInOrders}
               />
@@ -277,6 +241,7 @@ export const ConversationsPage = observer(({
 
             {selected && (
               <ChatComposer
+                key={selected.id}
                 conversation={selected}
                 store={store}
                 ordersStore={ordersStore}
@@ -288,54 +253,30 @@ export const ConversationsPage = observer(({
             )}
           </div>
 
-          {/* Docked context panel on lg+ screens */}
           {infoOpen && selected && (
-            <div className="custom-scrollbar hidden min-h-0 w-72 shrink-0 overflow-y-auto border-l border-gray-200/80 dark:border-white/10 lg:flex lg:flex-col 2xl:w-80">
-              <OrderContextPanel
-                conversation={selected}
-                store={store}
-                ordersStore={ordersStore}
-                onCreateOrder={(conv) => onCreateOrderForContact?.(conv)}
-                onOpenOrderDetail={onOpenOrderDetail}
-                onSendTemplate={handleSendQuickTemplate}
-                onSwitchToOrdersTab={handleSwitchToOrdersTab}
-                onClose={() => setInfoOpen(false)}
-              />
-            </div>
-          )}
-
-          {/* Slide-over overlay context panel on < lg screens */}
-          {infoOpen && selected && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Contexto de ${selected.contact.name}`}
-              className="fixed inset-0 z-50 flex justify-end lg:hidden"
-            >
-              <div
-                aria-hidden="true"
-                onClick={() => setInfoOpen(false)}
-                className="absolute inset-0 bg-gray-900/40 backdrop-blur-[1px]"
-              />
-              <div className="relative z-10 flex h-full w-full max-w-sm flex-col border-l border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900">
-                <OrderContextPanel
-                  conversation={selected}
-                  store={store}
-                  ordersStore={ordersStore}
-                  onCreateOrder={(conv) => {
-                    setInfoOpen(false);
-                    onCreateOrderForContact?.(conv);
-                  }}
-                  onOpenOrderDetail={(order) => {
-                    setInfoOpen(false);
-                    onOpenOrderDetail?.(order);
-                  }}
-                  onSendTemplate={handleSendQuickTemplate}
-                  onSwitchToOrdersTab={handleSwitchToOrdersTab}
-                  onClose={() => setInfoOpen(false)}
-                />
-              </div>
-            </div>
+            <>
+              <button type="button" aria-label="Cerrar información" onClick={() => setInfoOpen(false)}
+                className="absolute inset-0 z-20 bg-black/25 xl:hidden" />
+              <aside aria-label={`Información de ${selected.contact.name}`}
+                className="absolute inset-y-0 right-0 z-30 flex w-full max-w-80 flex-col border-l border-zinc-200 bg-white dark:border-gray-700 dark:bg-gray-900 xl:static xl:w-72">
+                {showOrders ? (
+                  <>
+                    <div className="flex justify-between border-b border-zinc-200 p-2 dark:border-gray-700">
+                      <Button variant="outline" size="sm" onClick={() => setShowOrders(false)}>Volver al contacto</Button>
+                      <Button variant="outline" size="sm" onClick={() => setInfoOpen(false)}>Cerrar</Button>
+                    </div>
+                    <ConversationOrders key={selected.id} conversation={selected} store={store} ordersStore={ordersStore}
+                      businessName={businessName} currentOperatorName={currentOperatorName} canCollectCash={canCollectCash}
+                      onOpenOrderDetail={onOpenOrderDetail} onOpenInOrders={onOpenInOrders} />
+                  </>
+                ) : (
+                  <OrderContextPanel conversation={selected} store={store} ordersStore={ordersStore}
+                    onOpenOrderDetail={onOpenOrderDetail}
+                    onSendTemplate={handleSendQuickTemplate} onSwitchToOrdersTab={() => setShowOrders(true)}
+                    onClose={() => setInfoOpen(false)} />
+                )}
+              </aside>
+            </>
           )}
         </div>
       )}
@@ -359,6 +300,7 @@ export const ConversationsPage = observer(({
             businessName={businessName}
             currentOperatorId={currentOperatorId}
             currentOperatorName={currentOperatorName}
+            canCollectCash={canCollectCash}
             operators={operators}
             onClose={() => setPipelineDrawerConvId(null)}
             onOpenFullConsole={openInLiveConsole}
@@ -371,33 +313,28 @@ export const ConversationsPage = observer(({
         </>
       )}
 
-      {/* View 3: Historial de atención */}
-      {activeView === "history" && (
-        <SupportHistoryView
-          store={store}
-          ordersStore={ordersStore}
-          currentOperatorName={currentOperatorName}
-          onOpenConversation={openInLiveConsole}
-        />
-      )}
-
-      {/* View 4: Analítica de conversaciones */}
-      {activeView === "analytics" && (
-        <ConversationsAnalyticsView
-          store={store}
-          ordersStore={ordersStore}
-          onOpenConversation={openInLiveConsole}
-        />
-      )}
-
-      {/* View 5: Configuración de canal y asistente IA */}
+      {/* View 3: Configuración de canal y asistente IA */}
       {activeView === "config" && (
         <ChannelConfigView
           store={store}
           ordersStore={ordersStore}
           catalogProducts={catalogProducts}
           businessName={businessName}
-        />
+        >
+          <details className="mt-6 rounded-lg border border-zinc-200 px-4 py-3 text-sm dark:border-gray-700">
+            <summary className="cursor-pointer font-medium">Herramientas de prueba · Simular cliente</summary>
+            <label className="my-3 flex flex-wrap items-center gap-2">Conversación de prueba
+              <select value={testContactId} onChange={(event) => setTestContactId(event.target.value)}
+                className="rounded-md border border-zinc-300 bg-white p-1.5 dark:border-gray-700 dark:bg-gray-900">
+                <option value="">Selecciona un contacto</option>
+                {store.conversations.map((conv) => <option key={conv.id} value={conv.id}>{conv.contact.name} · {CHANNEL_LABELS[conv.channel]} · {conv.contact.phone}</option>)}
+              </select>
+            </label>
+            {testContact && <ChatComposer key={testContact.id} simulation conversation={testContact} store={store}
+              ordersStore={ordersStore} catalogProducts={catalogProducts} currentOperatorId={currentOperatorId}
+              currentOperatorName={currentOperatorName} />}
+          </details>
+        </ChannelConfigView>
       )}
     </div>
   );

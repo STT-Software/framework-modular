@@ -114,6 +114,7 @@ export class PedidosOperationStore {
             operator: {
               id: "admin", name: admin?.name ?? adminAccessStore.access?.personName ?? "Administrador",
               email: adminAccessStore.email, phone: admin?.phone ?? null, stages: [...ALL_OPERATOR_STAGES],
+              canCollectCash: true,
             },
             schedule: config.schedule, modalities: config.modalities, confirmationMode: config.fulfillment.confirmationMode,
           },
@@ -214,6 +215,7 @@ export class PedidosOperationStore {
           email: validation.value.email,
           phone: validation.value.phone ?? null,
           stages: validation.value.stages,
+          ...(input.canCollectCash !== undefined ? { canCollectCash: Boolean(input.canCollectCash) } : {}),
         }),
       );
       if (requestId !== this.loadRequestId) return { ok: false, message: "La operación fue cancelada." };
@@ -240,6 +242,9 @@ function mapOperators(operators: PedidosApiOperator[]): OrderOperator[] {
     email: operator.email,
     phone: operator.phone ?? undefined,
     stages: [...operator.stages],
+    canCollectCash: Boolean(operator.canCollectCash),
+    cashGrant: operator.cashGrant ?? null,
+    cashRevokedAt: operator.cashRevokedAt ?? null,
     role: "operator",
   }));
 }

@@ -4,9 +4,9 @@ import {
   ArrowLeftIcon,
   ArrowPathIcon,
   BeakerIcon,
-  BoltIcon,
+  PowerIcon,
   BookOpenIcon,
-  BriefcaseIcon,
+  ShoppingBagIcon,
   CheckCircleIcon,
   ClockIcon,
   CpuChipIcon,
@@ -17,12 +17,16 @@ import {
   PencilSquareIcon,
   PlusIcon,
   SparklesIcon,
-  Squares2X2Icon,
+  QrCodeIcon,
+  MagnifyingGlassIcon,
+  XMarkIcon,
+  CheckIcon,
+  ArrowUturnLeftIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
 import { Alert } from "@/elements/ui/alert";
 import { Button } from "@/elements/ui/button";
-import { WhatsAppIcon } from "./ChannelAvatar";
+import { Input } from "@/elements/form/input";
 import { cn } from "@/utils";
 import type { CatalogProduct } from "../../domain/catalogDomain";
 import {
@@ -40,6 +44,7 @@ import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
 
 export interface ChannelConfigViewProps {
+  navigation?: React.ReactNode;
   store: ConversationsStore;
   ordersStore: OrdersStore;
   catalogProducts: CatalogProduct[];
@@ -74,14 +79,14 @@ const CONFIG_SECTIONS: SectionMeta[] = [
     label: "Interruptor maestro",
     shortDescription: "Activa o pausa el bot globalmente",
     description: "Control global de respuestas automáticas del asistente IA.",
-    icon: BoltIcon,
+    icon: PowerIcon,
   },
   {
     id: "qr",
     label: "Conexión WhatsApp",
     shortDescription: "Sesión activa, número y código QR",
     description: "Estado de sesión, número vinculado y escaneo de código QR.",
-    icon: WhatsAppIcon,
+    icon: QrCodeIcon,
   },
   {
     id: "modelo",
@@ -109,7 +114,7 @@ const CONFIG_SECTIONS: SectionMeta[] = [
     label: "Catálogo y servicios",
     shortDescription: "Cotización automática y notas comerciales",
     description: "Controla cómo el asistente cotiza productos del catálogo y servicios de entrega.",
-    icon: BriefcaseIcon,
+    icon: ShoppingBagIcon,
   },
   {
     id: "horario",
@@ -244,8 +249,11 @@ export const ChannelConfigView = observer(
     catalogProducts,
     businessName = "Tu tienda",
     children,
+    navigation,
   }: ChannelConfigViewProps) => {
     const [activeView, setActiveView] = useState<ActiveConfigView>("hub");
+    const [sectionSearch, setSectionSearch] = useState("");
+    const searchRef = useRef<HTMLDivElement>(null);
     // Initialize draft ONCE on mount — NEVER overwrite unsaved form edits when masterAutoReply / whatsappConnected toggle!
     const [draft, setDraft] = useState<ChannelConfigState>(() =>
       cloneConfig(store.channelConfig),
@@ -525,6 +533,20 @@ export const ChannelConfigView = observer(
         ? null
         : CONFIG_SECTIONS.find((s) => s.id === activeView) ?? CONFIG_SECTIONS[0];
 
+    const SectionIcon = currentSectionMeta?.icon;
+    const normalizeSearch = (value: string) => value
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const searchTerms = normalizeSearch(sectionSearch).split(/\s+/).filter(Boolean);
+    const filteredSections = CONFIG_SECTIONS.filter((section) => {
+      const content = normalizeSearch(`${section.label} ${section.shortDescription} ${section.description}`);
+      return searchTerms.every((term) => content.includes(term));
+    });
+    const clearSectionSearch = () => {
+      setSectionSearch("");
+      setActiveView("hub");
+      searchRef.current?.querySelector("input")?.focus();
+    };
+
     const sectionCanSave =
       activeView === "modelo" ||
       activeView === "personalidad" ||
@@ -549,7 +571,7 @@ export const ChannelConfigView = observer(
     };
 
     return (
-      <div className="relative space-y-4">
+      <div className="conv-config relative min-w-0 space-y-4">
         {/* Toast feedback */}
         {toastMessage && (
           <div
@@ -562,32 +584,28 @@ export const ChannelConfigView = observer(
           </div>
         )}
 
-        <div className="@container py-5 sm:py-7">
-          <div className="grid min-w-0 gap-5 @[48rem]:grid-cols-[clamp(12rem,20%,17rem)_minmax(0,1fr)] @[48rem]:gap-7">
-            <aside className="min-w-0 @[48rem]:border-r @[48rem]:border-zinc-200 @[48rem]:pr-4 dark:@[48rem]:border-gray-700">
-              <label className="block text-sm font-semibold text-zinc-600 dark:text-zinc-400 @[48rem]:hidden">
-                Canal y asistente IA
-                <select className="mt-2 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                  value={activeView} onChange={(event) => setActiveView(event.target.value as ActiveConfigView)}>
-                  <option value="hub">Resumen general</option>
-                  {CONFIG_SECTIONS.map((section) => <option key={section.id} value={section.id}>{section.label}</option>)}
-                </select>
-              </label>
-              <nav aria-label="Secciones de configuración" className="hidden @[48rem]:block">
-                <p className="mb-3 px-3 text-sm font-semibold text-zinc-500 dark:text-zinc-400">Canal y asistente IA</p>
-                {[{ id: "hub" as const, label: "Resumen general", icon: Squares2X2Icon }, ...CONFIG_SECTIONS].map(({ id, label, icon: Icon }) => (
-                  <button key={id} type="button" onClick={() => setActiveView(id)}
-                    aria-current={activeView === id ? "page" : undefined}
-                    className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-zinc-700 hover:bg-zinc-50 aria-[current=page]:bg-rose-50 aria-[current=page]:font-semibold aria-[current=page]:text-rose-700 dark:text-zinc-300 dark:hover:bg-gray-800 dark:aria-[current=page]:bg-rose-950 dark:aria-[current=page]:text-rose-200">
-                    <Icon className="size-4 shrink-0" aria-hidden="true" />
-                    <span>{label}</span>
-                    {id === "qr" && <span title={store.channelConfig.whatsappConnected ? "Conectado" : "Desconectado"}
-                      className={cn("ml-auto size-2 shrink-0 rounded-full", store.channelConfig.whatsappConnected ? "bg-emerald-500" : "bg-amber-500")} />}
-                  </button>
-                ))}
-              </nav>
-            </aside>
+        <div className="conv-config-toolbar">
+          {navigation}
+          <div ref={searchRef} role="search" aria-label="Buscar secciones de configuración"
+            className="conv-config-search relative">
+            <MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 size-5 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
+            <Input type="search" value={sectionSearch}
+              onChange={(event) => { setSectionSearch(event.target.value); setActiveView("hub"); }}
+              aria-label="Buscar en configuración"
+              placeholder="Buscar en configuración"
+              autoComplete="off"
+              className="pl-10 pr-11 text-base shadow-none [&::-webkit-search-cancel-button]:hidden" />
+            {sectionSearch && (
+              <button type="button" onClick={clearSectionSearch}
+                aria-label="Limpiar búsqueda de configuración"
+                className="absolute right-1 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-necto dark:text-zinc-400 dark:hover:bg-gray-800">
+                <XMarkIcon className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
 
+        <div className="@container min-w-0 py-4">
           <div className="min-w-0">
             {/* CONFIG HUB OVERVIEW */}
             {activeView === "hub" ? (
@@ -625,8 +643,15 @@ export const ChannelConfigView = observer(
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 @[34rem]:grid-cols-2 @[63rem]:grid-cols-3">
-                  {CONFIG_SECTIONS.map((section) => {
+                <p role="status" aria-live="polite"
+                  className={searchTerms.length ? "mb-3 text-sm text-zinc-600 dark:text-zinc-400" : "sr-only"}>
+                  {filteredSections.length} {filteredSections.length === 1 ? "sección" : "secciones"}
+                </p>
+
+                <div className="grid grid-cols-1 gap-3 @[34rem]:grid-cols-2 @[63rem]:grid-cols-3"
+                  aria-label="Secciones de configuración">
+
+                  {filteredSections.map((section) => {
                     const Icon = section.icon;
                     const status = getSectionStatus(section.id);
                     return (
@@ -646,6 +671,19 @@ export const ChannelConfigView = observer(
                     );
                   })}
                 </div>
+                {filteredSections.length === 0 && (
+                  <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-200 px-5 py-10 text-center dark:border-gray-700">
+                    <MagnifyingGlassIcon className="size-7 text-zinc-400" aria-hidden="true" />
+                    <h3 className="text-base font-semibold text-zinc-900 dark:text-white">No encontramos secciones</h3>
+                    <p className="max-w-md text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                      Prueba con otra palabra, como WhatsApp, horario o personalidad.
+                    </p>
+                    <Button variant="outline" size="sm" onClick={clearSectionSearch}
+                      startIcon={<XMarkIcon className="size-4" aria-hidden="true" />}>
+                      Limpiar búsqueda
+                    </Button>
+                  </div>
+                )}
               </section>
             ) : (
               <section>
@@ -660,7 +698,8 @@ export const ChannelConfigView = observer(
                       <ArrowLeftIcon className="h-3 w-3" />
                       <span>Volver al resumen</span>
                     </button>
-                    <h2 className="text-xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-2xl">
+                    <h2 className="flex items-center gap-3 text-xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-2xl">
+                      {SectionIcon && <SectionIcon className="size-6 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />}
                       {currentSectionMeta?.label}
                     </h2>
                     <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
@@ -673,10 +712,11 @@ export const ChannelConfigView = observer(
                         variant="outline"
                         size="sm"
                         onClick={handleDiscardDraft}
+                        startIcon={<ArrowUturnLeftIcon className="size-4" aria-hidden="true" />}
                       >
                         Descartar
                       </Button>
-                      <Button size="sm" onClick={handleSaveDraft}>
+                      <Button size="sm" onClick={handleSaveDraft} startIcon={<CheckIcon className="size-4" aria-hidden="true" />}>
                         Guardar cambios
                       </Button>
                     </div>
@@ -1086,7 +1126,7 @@ export const ChannelConfigView = observer(
                         <span className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
                           Trato al cliente
                         </span>
-                        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
+                        <div className="necto-view-switcher grid grid-cols-2 gap-1.5 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
                           {(
                             [
                               { id: "tu", label: "Tú" },
@@ -1102,10 +1142,11 @@ export const ChannelConfigView = observer(
                                   treatment: opt.id,
                                 }))
                               }
+                              aria-pressed={draft.treatment === opt.id}
                               className={cn(
                                 "cursor-pointer rounded-lg py-1.5 text-xs font-semibold transition-all",
                                 draft.treatment === opt.id
-                                  ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                                  ? "necto-view-active"
                                   : "text-gray-500 hover:text-gray-800 dark:text-gray-400",
                               )}
                             >
@@ -1119,7 +1160,7 @@ export const ChannelConfigView = observer(
                         <span className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
                           Estilo de respuesta
                         </span>
-                        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
+                        <div className="necto-view-switcher grid grid-cols-2 gap-1.5 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
                           {(
                             [
                               { id: "guided", label: "Amable y guiado" },
@@ -1135,10 +1176,11 @@ export const ChannelConfigView = observer(
                                   responseStyle: opt.id,
                                 }))
                               }
+                              aria-pressed={draft.responseStyle === opt.id}
                               className={cn(
                                 "cursor-pointer rounded-lg px-2 py-1.5 text-xs font-semibold transition-all",
                                 draft.responseStyle === opt.id
-                                  ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                                  ? "necto-view-active"
                                   : "text-gray-500 hover:text-gray-800 dark:text-gray-400",
                               )}
                             >
@@ -1727,7 +1769,7 @@ export const ChannelConfigView = observer(
                     <div
                       role="tablist"
                       aria-label="Herramientas de prueba y plantillas"
-                      className="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-gray-800"
+                      className="necto-view-switcher inline-flex rounded-xl bg-gray-100 p-1 dark:bg-gray-800"
                     >
                       <button
                         type="button"
@@ -1737,7 +1779,7 @@ export const ChannelConfigView = observer(
                         className={cn(
                           "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
                           probarSubTab === "sandbox"
-                            ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                            ? "necto-view-active"
                             : "text-gray-500 hover:text-gray-800 dark:text-gray-400",
                         )}
                       >
@@ -1751,7 +1793,7 @@ export const ChannelConfigView = observer(
                         className={cn(
                           "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
                           probarSubTab === "templates"
-                            ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                            ? "necto-view-active"
                             : "text-gray-500 hover:text-gray-800 dark:text-gray-400",
                         )}
                       >
@@ -1968,7 +2010,6 @@ export const ChannelConfigView = observer(
               </section>
             )}
             {children}
-          </div>
           </div>
         </div>
       </div>

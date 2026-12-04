@@ -276,7 +276,7 @@ export const InboxList = observer(
               <button
                 type="button"
                 onClick={handleReload}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 shadow-xs transition-colors hover:bg-gray-50 hover:text-gray-900 active:scale-95 dark:border-gray-800 dark:bg-gray-800/80 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 shadow-xs transition-colors hover:bg-gray-50 hover:text-gray-900 active:scale-95 dark:border-gray-800 dark:bg-gray-800/80 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
                 title="Recargar conversaciones"
                 aria-label="Recargar conversaciones"
               >
@@ -320,7 +320,7 @@ export const InboxList = observer(
               onChange={(e) => store.setSearch(e.target.value)}
               placeholder="Buscar conversación"
               aria-label="Buscar conversación"
-              className="conv-inbox-search h-11 w-full rounded-lg border border-gray-200 bg-gray-50 py-1.5 pl-9 pr-8 text-sm text-gray-900 placeholder:text-zinc-500 transition-colors focus:border-[#FF3F1A]/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF3F1A]/15 dark:border-gray-800 dark:bg-gray-800/70 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-[#FF3F1A]/50 dark:focus:bg-gray-800"
+              className="conv-inbox-search h-10 w-full rounded-full border border-gray-200 bg-gray-50 py-1.5 pl-9 pr-8 text-sm text-gray-900 placeholder:text-zinc-500 transition-colors focus:border-[#FF3F1A]/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF3F1A]/15 dark:border-gray-800 dark:bg-gray-800/70 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-[#FF3F1A]/50 dark:focus:bg-gray-800"
             />
             {store.searchQuery && (
               <button
@@ -346,11 +346,11 @@ export const InboxList = observer(
               </button>
             )}
           </div>
-          <div aria-label="Filtros rápidos" className="mt-3 flex gap-1 text-sm">
+          <div aria-label="Filtros rápidos" className="mt-3 flex flex-wrap gap-1.5 text-sm">
             {([["all", "Todos"], ["unread", "Sin leer"], ["needs_attention", "En espera"]] as const).map(([value, label]) => (
               <button key={value} type="button" aria-pressed={store.inboxFilter === value}
                 onClick={() => store.setInboxFilter(value)}
-                className="rounded-md px-2 py-1 text-zinc-600 aria-pressed:bg-zinc-100 aria-pressed:text-zinc-900 dark:text-zinc-300 dark:aria-pressed:bg-gray-700 dark:aria-pressed:text-white">
+                className="cursor-pointer rounded-full px-3 py-1 text-zinc-600 transition-colors hover:bg-zinc-100/80 aria-pressed:bg-zinc-100 aria-pressed:font-medium aria-pressed:text-zinc-900 dark:text-zinc-300 dark:hover:bg-gray-800 dark:aria-pressed:bg-gray-700 dark:aria-pressed:text-white">
                 {label}{value === "unread" && store.unreadTotal > 0 ? ` · ${store.unreadTotal}` : ""}
               </button>
             ))}
@@ -414,10 +414,10 @@ export const InboxList = observer(
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => handleRowClick(conv.id)}
-                    className={`conv-inbox-row group flex w-full cursor-pointer items-center gap-3 rounded-lg border-l-2 px-3 py-4 text-left transition-colors ${
+                    className={`conv-inbox-row group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-3.5 text-left transition-colors ${
                       isSelected
-                        ? "border-[#190088] bg-zinc-100/70 dark:border-[#97d6df] dark:bg-gray-800"
-                        : "border-transparent hover:bg-gray-50 dark:hover:bg-gray-800/60"
+                        ? "bg-zinc-100/90 dark:bg-gray-800"
+                        : "hover:bg-gray-50 dark:hover:bg-gray-800/60"
                     }`}
                   >
                     <ChannelAvatar

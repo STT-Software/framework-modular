@@ -598,7 +598,7 @@ export const ChatComposer = observer(
                       : "Enviar mensaje"
                 }
                 aria-busy={store.sending}
-                className={`conv-send-button flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${sendButtonTone}`}
+                className={`conv-send-button flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${sendButtonTone}`}
               >
                 {store.sending ? (
                   <svg

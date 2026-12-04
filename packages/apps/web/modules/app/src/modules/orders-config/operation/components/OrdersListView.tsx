@@ -490,7 +490,7 @@ export const OrdersListView = observer(
           <div
             role="tablist"
             aria-label="Grupos de pedidos"
-            className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-gray-200/80 bg-gray-50/80 p-1.5 dark:border-gray-800 dark:bg-gray-900/70"
+            className="necto-view-switcher flex flex-wrap items-center gap-1.5 rounded-2xl border border-gray-200/80 bg-gray-50/80 p-1.5 dark:border-gray-800 dark:bg-gray-900/70"
           >
             {groupTabs.map((tab) => {
               const active = activeGroup === tab.id;
@@ -503,15 +503,15 @@ export const OrdersListView = observer(
                   onClick={() => handleGroupSelect(tab.id)}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                     active
-                      ? "bg-white text-ink-title shadow-theme-xs ring-1 ring-gray-200/80 dark:bg-gray-800 dark:text-white dark:ring-gray-700"
+                      ? "necto-view-active"
                       : "text-gray-600 hover:text-ink-body dark:text-gray-400 dark:hover:text-gray-200"
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10.5px] font-bold tabular-nums ${
+                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums ${
                       active
-                        ? "bg-brand-500 text-white"
+                        ? "bg-black/10 text-inherit"
                         : "bg-gray-200/80 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                     }`}
                   >

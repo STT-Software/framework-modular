@@ -168,7 +168,7 @@ export const ConversationsPage = observer(({
   }, [infoOpen]);
 
   const viewNavigation = (
-      <nav aria-label="Vistas de conversaciones" className="inline-flex min-w-0 max-w-full shrink-0 self-start items-center gap-1 rounded-xl border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
+      <nav aria-label="Vistas de conversaciones" className="necto-view-switcher inline-flex min-w-0 max-w-full shrink-0 self-start items-center gap-1 rounded-full border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
         {VIEW_TABS.map(({ id, label, Icon }) => {
           const isActive = activeView === id;
           return (
@@ -177,8 +177,8 @@ export const ConversationsPage = observer(({
               type="button"
               onClick={() => setView(id)}
               aria-current={isActive ? "page" : undefined}
-              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 sm:px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-necto ${isActive
-                ? "bg-white text-necto shadow-theme-xs dark:bg-gray-800 dark:text-white"
+              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 sm:px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-necto ${isActive
+                ? "necto-view-active"
                 : "text-gray-600 hover:text-ink-body dark:text-gray-400 dark:hover:text-gray-200"}`}
             >
               <Icon className="size-3.5 shrink-0" aria-hidden="true" />
@@ -195,14 +195,14 @@ export const ConversationsPage = observer(({
         title={`Necto · Conversaciones (${VIEW_TABS.find((t) => t.id === activeView)?.label ?? "Chat en vivo"})`}
       />
 
-      {activeView !== "pipeline" && viewNavigation}
+      {activeView === "chats" && viewNavigation}
 
 
-      {/* View 1: Live 2/3-Pane Console */}
+      {/* View 1: Live 2/3-Pane Console (independent floating rounded panels) */}
       {activeView === "chats" && (
-        <div className="conv-workspace relative flex min-h-72 flex-1 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-white/10 dark:bg-gray-900">
+        <div className="conv-workspace relative flex min-h-72 flex-1 gap-3">
           {inboxOpen && (
-            <div className="conv-inbox flex min-h-0 w-full shrink-0 flex-col border-r border-gray-200/80 dark:border-white/10 sm:w-64 xl:w-80">
+            <div className="conv-inbox flex min-h-0 w-full shrink-0 flex-col overflow-hidden rounded-3xl border border-zinc-200/90 bg-white shadow-xs dark:border-white/10 dark:bg-[#131a2b] sm:w-64 xl:w-80">
               <InboxList
                 store={store}
                 ordersStore={ordersStore}
@@ -213,7 +213,7 @@ export const ConversationsPage = observer(({
           )}
 
           <div
-            className={`min-h-0 min-w-0 flex-1 flex-col ${
+            className={`conv-chat-shell min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-zinc-200/90 bg-white shadow-xs dark:border-white/10 dark:bg-[#131a2b] ${
               inboxOpen ? "hidden sm:flex" : "flex"
             }`}
           >
@@ -255,9 +255,9 @@ export const ConversationsPage = observer(({
           {infoOpen && selected && (
             <>
               <button type="button" aria-label="Cerrar información" onClick={() => setInfoOpen(false)}
-                className="absolute inset-0 z-20 bg-black/25 xl:hidden" />
+                className="absolute inset-0 z-20 rounded-3xl bg-black/25 xl:hidden" />
               <aside aria-label={`Información de ${selected.contact.name}`}
-                className="absolute inset-y-0 right-0 z-30 flex w-full max-w-80 flex-col border-l border-zinc-200 bg-white dark:border-gray-700 dark:bg-gray-900 xl:static xl:w-72">
+                className="absolute inset-y-0 right-0 z-30 flex w-full max-w-80 flex-col overflow-hidden rounded-3xl border border-zinc-200/90 bg-white shadow-xl dark:border-white/10 dark:bg-[#131a2b] xl:static xl:w-72 xl:shadow-xs">
                 {showOrders ? (
                   <>
                     <div className="flex justify-between border-b border-zinc-200 p-2 dark:border-gray-700">
@@ -316,6 +316,7 @@ export const ConversationsPage = observer(({
       {/* View 3: Configuración de canal y asistente IA */}
       {activeView === "config" && (
         <ChannelConfigView
+          navigation={viewNavigation}
           store={store}
           ordersStore={ordersStore}
           catalogProducts={catalogProducts}

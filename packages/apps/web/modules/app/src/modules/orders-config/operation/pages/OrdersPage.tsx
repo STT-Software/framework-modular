@@ -769,14 +769,14 @@ export const OrdersPage = observer(
         {/* Compact StockFlow Toolbar */}
         <div className="flex flex-wrap items-center gap-2">
           {/* View Toggle: Inicio (Kanban) / Lista */}
-          <div className="inline-flex items-center gap-1 rounded-xl border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
+          <div className="necto-view-switcher inline-flex items-center gap-1 rounded-xl border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
             <button
               type="button"
               aria-pressed={viewMode === "kanban"}
               onClick={() => setViewMode("kanban")}
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all cursor-pointer ${
                 viewMode === "kanban"
-                  ? "bg-white text-ink-title shadow-theme-xs dark:bg-gray-800 dark:text-white"
+                  ? "necto-view-active"
                   : "text-gray-600 hover:text-ink-body dark:text-gray-400 dark:hover:text-gray-200"
               }`}
             >
@@ -789,7 +789,7 @@ export const OrdersPage = observer(
               onClick={() => setViewMode("lista")}
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all cursor-pointer ${
                 viewMode === "lista"
-                  ? "bg-white text-ink-title shadow-theme-xs dark:bg-gray-800 dark:text-white"
+                  ? "necto-view-active"
                   : "text-gray-600 hover:text-ink-body dark:text-gray-400 dark:hover:text-gray-200"
               }`}
             >

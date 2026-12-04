@@ -569,14 +569,15 @@ export const CatalogPage = observer(({
               )}
             </div>
 
-            <div className="inline-flex h-9 shrink-0 items-center self-end rounded-2xl border border-black/[0.04] bg-[#EEEEEE] p-1 sm:h-10 md:self-auto dark:border-white/[0.06] dark:bg-white/[0.08]">
+            <div className="necto-view-switcher inline-flex h-9 shrink-0 items-center self-end rounded-2xl border border-black/[0.04] bg-[#EEEEEE] p-1 sm:h-10 md:self-auto dark:border-white/[0.06] dark:bg-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setViewMode("grid")}
                 title="Vista en cuadrícula"
+                aria-pressed={viewMode === "grid"}
                 className={`flex h-full items-center gap-1.5 rounded-xl px-3 text-xs transition-all duration-200 cursor-pointer sm:px-3.5 ${
                   viewMode === "grid"
-                    ? "bg-white font-bold text-gray-900 shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:bg-[#1C1C1F] dark:text-white"
+                    ? "necto-view-active font-bold"
                     : "font-medium text-gray-400 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-200"
                 }`}
               >
@@ -587,9 +588,10 @@ export const CatalogPage = observer(({
                 type="button"
                 onClick={() => setViewMode("list")}
                 title="Vista en tabla / lista"
+                aria-pressed={viewMode === "list"}
                 className={`flex h-full items-center gap-1.5 rounded-xl px-3 text-xs transition-all duration-200 cursor-pointer sm:px-3.5 ${
                   viewMode === "list"
-                    ? "bg-white font-bold text-gray-900 shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:bg-[#1C1C1F] dark:text-white"
+                    ? "necto-view-active font-bold"
                     : "font-medium text-gray-400 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-200"
                 }`}
               >

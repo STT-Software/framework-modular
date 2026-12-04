@@ -87,7 +87,7 @@ function EmptyConversationCanvas() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col items-center justify-between overflow-hidden bg-zinc-50 font-sans transition-colors dark:bg-[#0E131F]/90">
       <div className="z-10 my-auto flex flex-col items-center justify-center px-4 py-8 text-center">
-        <div className="mb-4 flex items-center justify-center [&_path[fill='#190088']]:dark:fill-white">
+        <div className="conv-empty-logo mb-4 flex items-center justify-center [&_path[fill='#190088']]:dark:fill-white">
           <NectoLogo width={186} height={27} />
         </div>
         <h2 className="text-2xl font-bold tracking-tight text-[#190088] dark:text-white">

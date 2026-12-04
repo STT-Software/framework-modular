@@ -112,13 +112,16 @@
 .oc-root .sa-art-mark path,
 .oc-sidebar-note>span svg,
 .oc-access-symbol svg,
-.oc-root .oc-dash-motion-center svg {
+.oc-root .oc-dash-motion-center svg,
+.oc-root svg[aria-label="Necto, grow together"] {
   fill: revert;
   stroke: none !important;
 }
 
-.oc-root .oc-dash-motion-center svg path {
+.oc-root .oc-dash-motion-center svg path,
+.oc-root svg[aria-label="Necto, grow together"] path {
   stroke: none !important;
+  stroke-width: 0 !important;
 }
 
 .oc-root .oc-logo svg {

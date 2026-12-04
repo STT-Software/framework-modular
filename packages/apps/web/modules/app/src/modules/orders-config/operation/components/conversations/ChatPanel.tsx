@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import { openSupportWidget } from "@/modules/workspace/public";
 import { NectoLogo } from "@/brand/NectoLogo";
-import { InboxIcon, IdentificationIcon } from "@heroicons/react/24/outline";
+import {
+  InboxIcon, IdentificationIcon, EllipsisHorizontalIcon, ChevronDownIcon,
+  ClipboardDocumentListIcon, PlusIcon, PhoneIcon, StarIcon, ClipboardDocumentIcon, EnvelopeIcon,
+  CheckCircleIcon, ArrowPathIcon, QuestionMarkCircleIcon,
+} from "@heroicons/react/24/outline";
 import { AiIcon } from "@/icons";
 import {
   formatHour,
@@ -14,7 +18,6 @@ import {
 } from "../../domain/conversationsDomain";
 import {
   formatCOP,
-  STAGE_COLORS,
   STAGE_LABELS,
   type Order,
 } from "../../domain/order";
@@ -23,9 +26,8 @@ import type { OrdersStore } from "../../stores/OrdersStore";
 import { Modal } from "../Dialog";
 import {
   BotIcon,
-  ChannelAvatar,
+  ChannelIcon,
   HeadsetIcon,
-  UserPlusIcon,
 } from "./ChannelAvatar";
 import { ConversationOrders } from "./ConversationOrders";
 import { FormattedMessageText } from "./FormattedMessageText";
@@ -88,12 +90,11 @@ function EmptyConversationCanvas() {
         <div className="mb-4 flex items-center justify-center [&_path[fill='#190088']]:dark:fill-white">
           <NectoLogo width={186} height={27} />
         </div>
-        <h2 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white/90 sm:text-xl">
+        <h2 className="text-2xl font-bold tracking-tight text-[#190088] dark:text-white">
           Selecciona una conversación
         </h2>
-        <p className="mt-1.5 max-w-sm text-xs text-gray-500 dark:text-gray-400">
-          Elige un chat de la bandeja izquierda para responder mensajes, revisar
-          pedidos o tomar el control del Bot IA.
+        <p className="mt-3 max-w-sm text-base leading-relaxed text-zinc-600 dark:text-zinc-300">
+          Elige un contacto de la bandeja para leer y responder sus mensajes.
         </p>
       </div>
 
@@ -114,52 +115,19 @@ function EmbeddedOrderCard({
   onViewOrder: () => void;
 }) {
   const stageLabel = STAGE_LABELS[order.stage] ?? order.stage;
-  const stageColor = STAGE_COLORS[order.stage] ?? "#64748B";
 
   return (
-    <div className="relative z-10 mt-3 w-full rounded-xl border border-white/20 bg-white/95 p-3 text-gray-800 shadow-xs dark:border-gray-700 dark:bg-gray-900/95 dark:text-white">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono text-xs font-bold tabular-nums text-gray-900 dark:text-white">
-            #{order.code}
-          </span>
-          <span
-            className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
-            style={{ backgroundColor: stageColor }}
-          >
-            {stageLabel}
-          </span>
-          {order.stage !== "cancelled" && (
-            <span
-              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                order.paid
-                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
-                  : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
-              }`}
-            >
-              {order.paid ? "Pagado" : "Pendiente"}
-            </span>
-          )}
-        </div>
-        <span className="text-xs font-bold tabular-nums text-gray-900 dark:text-white">
-          {formatCOP(order.total)}
-        </span>
-      </div>
-
-      <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-gray-100 pt-2 dark:border-gray-800">
-        <span className="text-[11px] text-gray-500 dark:text-gray-400">
-          {order.items.length}{" "}
-          {order.items.length === 1 ? "artículo" : "artículos"}
-        </span>
-        <button
-          type="button"
-          onClick={onViewOrder}
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-[#FF3F1A] transition-colors hover:text-[#d93212] dark:text-[#FF7A59] cursor-pointer"
-        >
-          <span>Ver pedido</span>
-          <span aria-hidden="true">→</span>
+    <div className="relative z-10 mt-4 border-t border-zinc-300/70 pt-3 dark:border-gray-600">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <button type="button" onClick={onViewOrder} className="font-semibold underline underline-offset-4">
+          Ver pedido #{order.code}
         </button>
+        <span className="tabular-nums">{formatCOP(order.total)}</span>
       </div>
+      <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
+        {stageLabel}{order.stage !== "cancelled" && ` · ${order.paid ? "Pagado" : "Pendiente de pago"}`}
+        {" · "}{order.items.length} {order.items.length === 1 ? "artículo" : "artículos"}
+      </p>
     </div>
   );
 }
@@ -225,45 +193,30 @@ function AssignmentDropdown({
   );
 
   return (
-    <div className="relative inline-block text-left" ref={dropdownRef}>
+    <div className="relative min-w-0 text-left" ref={dropdownRef}>
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold shadow-xs transition-all cursor-pointer ${
-          isHumanAssigned
-            ? "border-[#97D6DF]/50 bg-[#97D6DF]/20 text-[#190088] hover:bg-[#97D6DF]/30 dark:border-[#190088]/60 dark:bg-[#190088]/40 dark:text-[#97D6DF]"
-            : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-        }`}
-        title="Asignar conversación a un operador o al Bot"
+        className="conv-assignment"
+        title={`${CHANNEL_LABELS[conversation.channel]} · Cambiar responsable de la conversación`}
+        aria-label="Asignar conversación"
         aria-expanded={open}
       >
-        {isHumanAssigned ? (
-          <HeadsetIcon className="h-3.5 w-3.5 shrink-0" />
-        ) : (
-          <UserPlusIcon className="h-3.5 w-3.5 shrink-0 text-gray-500 dark:text-gray-400" />
-        )}
-        <span className="hidden max-w-[110px] truncate 2xl:inline">
-          {isHumanAssigned
-            ? conversation.assignedOperatorName || "Asignado"
-            : "Asignar conversación"}
+        <ChannelIcon channel={conversation.channel} className="size-3.5 shrink-0" />
+        <span className="truncate">
+          <span className="hidden lg:inline">{CHANNEL_LABELS[conversation.channel]} · </span>{conversation.status === "closed"
+            ? "Resuelta"
+            : conversation.attentionMode === "human"
+              ? conversation.assignedOperatorName || "Atención humana"
+              : store.channelConfig.masterAutoReply ? "Atención IA" : "IA pausada"}
         </span>
-        <svg
-          className={`h-3.5 w-3.5 text-gray-400 transition-transform ${
-            open ? "rotate-180" : ""
-          }`}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-        >
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
+        <ChevronDownIcon className="size-3 shrink-0" aria-hidden="true" />
       </button>
 
       {open && (
-        <div className="absolute left-0 z-50 mt-2 w-60 max-w-[75vw] origin-top-left rounded-2xl border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-800 dark:bg-gray-900">
+        <div className="absolute left-0 z-50 mt-2 w-64 max-w-[70vw] origin-top-left rounded-lg border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-800 dark:bg-gray-900">
           <div className="border-b border-gray-100 px-3 py-2 dark:border-gray-800">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+            <p className="text-xs font-semibold text-gray-400">
               Asignación de atención
             </p>
           </div>
@@ -275,7 +228,7 @@ function AssignmentDropdown({
                 store.assign(conversation.id, null);
                 setOpen(false);
               }}
-              className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+              className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
                 !isHumanAssigned
                   ? "bg-[#97D6DF]/20 font-semibold text-[#190088] dark:bg-[#190088]/40 dark:text-[#97D6DF]"
                   : "text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
@@ -289,7 +242,7 @@ function AssignmentDropdown({
                   <p className="font-semibold text-gray-900 dark:text-white">
                     Bot Inteligente
                   </p>
-                  <p className="text-[11px] text-gray-400">
+                  <p className="text-xs text-gray-400">
                     Atención automática activa
                   </p>
                 </div>
@@ -303,7 +256,7 @@ function AssignmentDropdown({
           <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
 
           <div className="px-3 py-1">
-            <p className="text-[11px] font-medium text-gray-400 dark:text-gray-500">
+            <p className="text-xs font-medium text-gray-400 dark:text-gray-500">
               Operadores del equipo ({operatorList.length})
             </p>
           </div>
@@ -321,14 +274,14 @@ function AssignmentDropdown({
                     store.assign(conversation.id, op.id, op.name);
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
                     selected
                       ? "bg-[#FF3F1A]/10 font-semibold text-[#FF3F1A] dark:bg-[#FF3F1A]/15 dark:text-[#FF7A59]"
                       : "text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#190088]/10 text-[11px] font-bold text-[#190088] dark:bg-[#97D6DF]/15 dark:text-[#97D6DF]">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#190088]/10 text-xs font-bold text-[#190088] dark:bg-[#97D6DF]/15 dark:text-[#97D6DF]">
                       {getInitials(op.name)}
                     </div>
                     <div className="min-w-0">
@@ -336,7 +289,7 @@ function AssignmentDropdown({
                         {op.name}
                         {isMe ? " (Tú)" : ""}
                       </p>
-                      <p className="truncate text-[10px] text-gray-400">
+                      <p className="truncate text-xs text-gray-400">
                         {op.email || "Asesor de pedidos"}
                       </p>
                     </div>
@@ -361,27 +314,29 @@ function AssignmentDropdown({
 // ---------------------------------------------------------------------------
 
 function InteractionActions({
-  conversation,
-  store,
-  currentOperatorName,
+  conversation, store, currentOperatorId, currentOperatorName, onCreateOrder,
 }: {
   conversation: Conversation;
   store: ConversationsStore;
+  currentOperatorId: string;
   currentOperatorName: string;
+  onCreateOrder?: (conversation: Conversation) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener("mousedown", handleOutside);
     window.addEventListener("keydown", handleKey);
@@ -391,168 +346,63 @@ function InteractionActions({
     };
   }, [menuOpen]);
 
-  const handleCall = () => {
-    const cleanPhone = conversation.contact.phone.replace(/[^\d+]/g, "");
-    window.open(`tel:${cleanPhone}`, "_self");
-  };
-
-  const handleCopyPhone = async () => {
-    try {
-      await navigator.clipboard.writeText(conversation.contact.phone);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-      setMenuOpen(false);
-    } catch {
-      // Ignore clipboard failures
-    }
-  };
+  const actions = [
+    ...(onCreateOrder ? [{
+      label: "Crear pedido", Icon: PlusIcon, run: () => onCreateOrder(conversation),
+    }] : []),
+    ...(conversation.status !== "closed" && conversation.attentionMode === "bot" ? [{
+      label: "Tomar conversación", Icon: HeadsetIcon,
+      run: () => store.takeOver(conversation.id, currentOperatorId, currentOperatorName),
+    }] : []),
+    {
+      label: "Reactivar Bot en este chat", Icon: BotIcon,
+      run: () => store.returnToBot(conversation.id),
+    },
+    {
+      label: conversation.status === "closed" ? "Reabrir conversación" : "Cerrar conversación",
+      Icon: conversation.status === "closed" ? ArrowPathIcon : CheckCircleIcon,
+      run: () => conversation.status === "closed"
+        ? store.reopenConversation(conversation.id)
+        : store.closeConversation(conversation.id, currentOperatorName),
+    },
+    { label: "Marcar como no leído", Icon: EnvelopeIcon, run: () => store.markUnread(conversation.id) },
+    {
+      label: conversation.starred ? "Quitar de destacados" : "Marcar como destacada",
+      Icon: StarIcon, run: () => store.toggleStar(conversation.id),
+    },
+    {
+      label: copied ? "Teléfono copiado" : "Copiar teléfono", Icon: ClipboardDocumentIcon,
+      run: async () => {
+        try {
+          await navigator.clipboard.writeText(conversation.contact.phone);
+          setCopied(true);
+        } catch { /* Clipboard access may be unavailable. */ }
+      },
+    },
+    {
+      label: "Llamar al contacto", Icon: PhoneIcon,
+      run: () => { window.open('tel:' + conversation.contact.phone.replace(/[^\d+]/g, ""), "_self"); },
+    },
+    { label: "Soporte Necto", Icon: QuestionMarkCircleIcon, run: () => openSupportWidget("home") },
+  ];
 
   return (
-    <div className="flex items-center gap-1" ref={menuRef}>
-      {/* 3-dot Menu */}
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => setMenuOpen((prev) => !prev)}
-          title="Más opciones de interacción"
-          aria-label="Más opciones de interacción"
-          aria-expanded={menuOpen}
-          className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors cursor-pointer ${
-            menuOpen
-              ? "bg-gray-200 text-gray-900 dark:bg-gray-700 dark:text-white"
-              : "text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
-          }`}
-        >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="5" r="1" />
-            <circle cx="12" cy="12" r="1" />
-            <circle cx="12" cy="19" r="1" />
-          </svg>
-        </button>
-
-        {menuOpen && (
-          <div className="absolute right-0 z-50 mt-2 w-56 origin-top-right rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-800 dark:bg-gray-900">
-            <button type="button" onClick={() => { setMenuOpen(false); openSupportWidget("home"); }}
-              className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-zinc-100 dark:hover:bg-gray-800">
-              Soporte Necto
+    <div className="relative shrink-0" ref={menuRef}>
+      <button ref={triggerRef} type="button" onClick={() => setMenuOpen(!menuOpen)}
+        className="conv-icon-button" aria-label="Más opciones de interacción"
+        title="Más opciones de interacción" aria-expanded={menuOpen}>
+        <EllipsisHorizontalIcon className="size-5" aria-hidden="true" />
+      </button>
+      {menuOpen && (
+        <div className="conv-actions-menu" role="group" aria-label="Acciones de conversación">
+          {actions.map(({ label, Icon, run }) => (
+            <button key={label} type="button" onClick={() => { run(); setMenuOpen(false); triggerRef.current?.focus(); }}>
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
+              <span>{label}</span>
             </button>
-            <button type="button" onClick={handleCall} className="block w-full rounded-md px-3 py-2 text-left text-xs hover:bg-zinc-100 dark:hover:bg-gray-800">
-              Llamar al contacto
-            </button>
-            <button type="button" onClick={() => { store.toggleStar(conversation.id); setMenuOpen(false); }}
-              className="block w-full rounded-md px-3 py-2 text-left text-xs hover:bg-zinc-100 dark:hover:bg-gray-800">
-              {conversation.starred ? "Quitar de destacados" : "Marcar como destacada"}
-            </button>
-            <button
-              type="button"
-              onClick={handleCopyPhone}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer"
-            >
-              <svg
-                className="h-3.5 w-3.5 text-gray-400"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
-              <span>
-                {copied ? "¡Teléfono copiado!" : "Copiar teléfono del contacto"}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                store.markUnread(conversation.id);
-                setMenuOpen(false);
-              }}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer"
-            >
-              <svg
-                className="h-3.5 w-3.5 text-gray-400"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                <polyline points="22,6 12,13 2,6" />
-              </svg>
-              <span>Marcar como no leído</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                store.returnToBot(conversation.id);
-                setMenuOpen(false);
-              }}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#190088] transition-colors hover:bg-[#190088]/5 dark:text-[#97D6DF] dark:hover:bg-[#190088]/30 cursor-pointer"
-            >
-              <BotIcon className="h-3.5 w-3.5" />
-              <span>Reactivar Bot en este chat</span>
-            </button>
-
-            <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
-
-            {conversation.status === "closed" ? (
-              <button
-                type="button"
-                onClick={() => {
-                  store.reopenConversation(conversation.id);
-                  setMenuOpen(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/30 cursor-pointer"
-              >
-                <svg
-                  className="h-3.5 w-3.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <polyline points="23 4 23 10 17 10" />
-                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                </svg>
-                <span>Reabrir conversación</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  store.closeConversation(conversation.id, currentOperatorName);
-                  setMenuOpen(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30 cursor-pointer"
-              >
-                <svg
-                  className="h-3.5 w-3.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="15" y1="9" x2="9" y2="15" />
-                  <line x1="9" y1="9" x2="15" y2="15" />
-                </svg>
-                <span>Cerrar conversación</span>
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -597,7 +447,9 @@ export const ChatPanel = observer(
 
 
     const conversation = conversationId ? store.byId(conversationId) : undefined;
-    const timeline = conversation ? store.timelineOf(conversation.id) : [];
+    const allItems = conversation ? store.timelineOf(conversation.id) : [];
+    const timeline = allItems.filter((item) => item.kind === "message");
+    const activity = allItems.filter((item) => item.kind === "event");
 
     // Reset tab and pagination when switching conversations
     useEffect(() => {
@@ -641,216 +493,78 @@ export const ChatPanel = observer(
       : undefined;
 
     return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white font-sans text-gray-800 dark:bg-gray-900 dark:text-white/90">
-        {/* Sticky Header (hidden inside ChatDrawer) */}
+      <div className="conv-chat-panel flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* A single quiet header keeps secondary actions on demand. */}
         {!hideHeader && (
-          <div className="@container sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-gray-200 bg-white px-2 py-2 dark:border-gray-800 dark:bg-gray-900 sm:px-5">
-            <div className="flex min-w-[min(100%,13rem)] flex-1 items-center gap-2">
-              {onToggleInbox && (
-                <button
-                  type="button"
-                  onClick={onToggleInbox}
-                  title={
-                    inboxOpen
-                      ? "Ocultar panel de chats"
-                      : "Mostrar panel de chats"
-                  }
-                  aria-label={
-                    inboxOpen
-                      ? "Ocultar panel de chats"
-                      : "Mostrar panel de chats"
-                  }
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-all cursor-pointer ${
-                    inboxOpen
-                      ? "border-[#190088]/30 bg-[#190088]/10 text-[#190088] dark:border-[#97D6DF]/30 dark:bg-[#97D6DF]/15 dark:text-[#97D6DF]"
-                      : "border-gray-200 bg-white text-gray-500 hover:bg-gray-50 hover:text-gray-800 dark:border-gray-800 dark:bg-white/[0.03] dark:text-gray-400 dark:hover:text-white"
-                  }`}
-                >
-                  <InboxIcon className="size-4" aria-hidden="true" />
-                </button>
-              )}
-
-              <ChannelAvatar
-                name={conversation.contact.name}
-                channel={conversation.channel}
-                avatarColor={conversation.contact.avatarColor}
-                size="sm"
-
-              />
-
-              <div className="min-w-0">
-                <h4 className="truncate text-base font-semibold text-gray-900 dark:text-white">
-                  {conversation.contact.name}
-                </h4>
-                <span className="block truncate text-xs text-gray-500 dark:text-gray-400" title={conversation.contact.phone}>
-                  {CHANNEL_LABELS[conversation.channel]} · {conversation.status === "closed" ? "Resuelta" : conversation.attentionMode === "human" ? "Atención humana" : store.channelConfig.masterAutoReply ? "IA activa" : "IA pausada"}
-                </span>
-              </div>
-
-              <div className="ml-1 hidden xl:block">
-                <AssignmentDropdown
-                  conversation={conversation}
-                  store={store}
-                  currentOperatorId={currentOperatorId}
-                  currentOperatorName={currentOperatorName}
-                  operators={operators}
-                />
-              </div>
+          <header className="conv-chat-header">
+            {onToggleInbox && (
+              <button type="button" onClick={onToggleInbox} className="conv-icon-button"
+                aria-label={inboxOpen ? "Ocultar panel de chats" : "Mostrar panel de chats"}
+                title={inboxOpen ? "Ocultar panel de chats" : "Mostrar panel de chats"}
+                aria-expanded={inboxOpen}>
+                <InboxIcon className="size-5" aria-hidden="true" />
+              </button>
+            )}
+            <div className="min-w-0 flex-1">
+              <h2 className="conv-contact-name" title={conversation.contact.name}>{conversation.contact.name}</h2>
+              <AssignmentDropdown conversation={conversation} store={store}
+                currentOperatorId={currentOperatorId} currentOperatorName={currentOperatorName} operators={operators} />
             </div>
-
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
-              <div className="xl:hidden">
-                <AssignmentDropdown
-                  conversation={conversation}
-                  store={store}
-                  currentOperatorId={currentOperatorId}
-                  currentOperatorName={currentOperatorName}
-                  operators={operators}
-                />
-              </div>
-
-              {conversation.status !== "closed" && conversation.attentionMode === "bot" && (
-                <button type="button" title="Tomar conversación" aria-label="Tomar conversación"
-                  onClick={() => store.takeOver(conversation.id, currentOperatorId, currentOperatorName)}
-                  className="inline-flex h-8 items-center gap-1 rounded-md border border-zinc-200 px-2 text-xs dark:border-gray-700">
-                  <HeadsetIcon className="size-4" /><span className="hidden 2xl:inline">Tomar conversación</span>
-                </button>
-              )}
-              <InteractionActions
-                conversation={conversation}
-                store={store}
-                currentOperatorName={currentOperatorName}
-              />
-
-              {onCreateOrder && (
-                <button
-                  type="button"
-                  onClick={() => onCreateOrder(conversation)}
-                  title="Crear un nuevo pedido para este contacto"
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#cf1234] px-2.5 text-xs font-semibold text-white transition-all hover:bg-[#e5351a] active:scale-95 cursor-pointer"
-                >
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                  >
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                  <span className="hidden @[16rem]:inline">Crear pedido</span>
-                </button>
-              )}
-
+            <div className="flex shrink-0 items-center gap-1">
               {onToggleInfo && (
-                <button
-                  type="button"
-                  onClick={onToggleInfo}
-                  title={
-                    infoOpen
-                      ? "Ocultar panel de información"
-                      : "Mostrar panel de información"
-                  }
-                  aria-label={
-                    infoOpen
-                      ? "Ocultar panel de información"
-                      : "Mostrar panel de información"
-                  }
-                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold shadow-xs transition-all cursor-pointer ${
-                    infoOpen
-                      ? "border-[#190088] bg-[#190088]/10 text-[#190088] dark:border-[#97D6DF]/40 dark:bg-[#97D6DF]/15 dark:text-[#97D6DF]"
-                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-                  }`}
-                >
-                  <IdentificationIcon className="size-4" aria-hidden="true" />
-                  <span className="hidden 2xl:inline">Información</span>
+                <button type="button" onClick={onToggleInfo} className="conv-icon-button"
+                  aria-label={infoOpen ? "Ocultar panel de información" : "Mostrar panel de información"}
+                  title={infoOpen ? "Ocultar panel de información" : "Mostrar panel de información"}
+                  aria-expanded={infoOpen}>
+                  <IdentificationIcon className="size-5" aria-hidden="true" />
                 </button>
               )}
+              <InteractionActions conversation={conversation} store={store} currentOperatorId={currentOperatorId}
+                currentOperatorName={currentOperatorName} onCreateOrder={onCreateOrder} />
             </div>
-          </div>
+          </header>
         )}
 
         {hideHeader && (
-          <button type="button" onClick={() => setActiveTab(activeTab === "orders" ? "conversation" : "orders")}
-            className="border-b border-zinc-200 px-4 py-2 text-left text-xs font-medium dark:border-gray-700">
-            {activeTab === "orders" ? "Volver al chat" : "Historial de pedidos"}
-          </button>
+          <div className="conv-drawer-toolbar">
+            <div className="min-w-0 flex-1">
+              <AssignmentDropdown conversation={conversation} store={store}
+                currentOperatorId={currentOperatorId} currentOperatorName={currentOperatorName} operators={operators} />
+            </div>
+            <button type="button" onClick={() => setActiveTab(activeTab === "orders" ? "conversation" : "orders")}
+              className="conv-icon-button" aria-pressed={activeTab === "orders"}
+              aria-label={activeTab === "orders" ? "Volver al chat" : "Historial de pedidos"}
+              title={activeTab === "orders" ? "Volver al chat" : "Historial de pedidos"}>
+              <ClipboardDocumentListIcon className="size-5" aria-hidden="true" />
+            </button>
+            <InteractionActions conversation={conversation} store={store}
+              currentOperatorId={currentOperatorId} currentOperatorName={currentOperatorName} onCreateOrder={onCreateOrder} />
+          </div>
         )}
 
-        {/* Body: Conversation vs Orders History */}
         {activeTab === "conversation" ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {/* Bot / Human / Closed Status Banner */}
-            {hideHeader && (conversation.status === "closed" ? (
-              <div className="flex w-full shrink-0 flex-wrap items-center justify-center gap-2 border-b border-gray-200 bg-gray-100 px-4 py-2 text-center text-xs font-semibold text-gray-700 dark:border-gray-800 dark:bg-gray-800/80 dark:text-gray-300">
-                <span>Conversación resuelta</span>
-                <button
-                  type="button"
-                  onClick={() => store.reopenConversation(conversation.id)}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#190088] px-2.5 py-0.5 text-[11px] font-bold text-white transition-colors hover:bg-[#190088]/90 cursor-pointer"
-                >
-                  Reabrir
-                </button>
-              </div>
-            ) : conversation.attentionMode === "bot" ? (
-              <div
-                className={`flex w-full shrink-0 flex-wrap items-center justify-center gap-2 border-b px-4 py-2 text-center text-xs font-semibold ${
-                  store.channelConfig.masterAutoReply
-                    ? "border-[#97D6DF]/40 bg-[#97D6DF]/20 text-[#190088] dark:border-[#190088]/60 dark:bg-[#190088]/30 dark:text-[#97D6DF]"
-                    : "border-amber-200/80 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200"
-                }`}
-              >
-                <BotIcon className="h-4 w-4 shrink-0" />
-                <span>
-                  {store.channelConfig.masterAutoReply
-                    ? "El bot está activo · Responde automáticamente"
-                    : "Bot pausado globalmente · Respuestas automáticas desactivadas"}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    store.takeOver(
-                      conversation.id,
-                      currentOperatorId,
-                      currentOperatorName,
-                    )
-                  }
-                  className="ml-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FF3F1A] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs transition-colors hover:bg-[#e5351a]"
-                >
-                  <HeadsetIcon className="h-3 w-3" />
-                  <span>Tomar conversación</span>
-                </button>
-              </div>
-            ) : (
-              <div className="flex w-full shrink-0 flex-wrap items-center justify-center gap-2 border-b border-amber-200 bg-amber-100 px-4 py-2 text-center text-xs font-semibold text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                <HeadsetIcon className="h-4 w-4 shrink-0 text-amber-800 dark:text-amber-300" />
-                <span>
-                  Atendido por{" "}
-                  {conversation.assignedOperatorName || "un asesor humano"} ·{" "}
-                  <span className="font-normal opacity-85">Bot pausado</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => store.returnToBot(conversation.id)}
-                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-[#FF3F1A] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs transition-colors hover:bg-[#e5351a] cursor-pointer"
-                >
-                  <span>Reactivar bot</span>
-                  <BotIcon className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
-
             {/* Message Canvas */}
             <div
               role="region"
               aria-label="Conversación"
               ref={scrollContainerRef}
               onScroll={handleScroll}
-              className="conv-chat-canvas relative flex-1 space-y-6 overflow-y-auto bg-[#fafafa] px-4 py-5 dark:bg-gray-950 sm:px-6 sm:py-6"
+              className="conv-chat-canvas relative min-h-0 flex-1 overflow-y-auto"
             >
+              {activity.length > 0 && (
+                <details key={conversation.id} className="conv-activity">
+                  <summary>Actividad del chat · {activity.length}</summary>
+                  <ol>
+                    {activity.map((event) => (
+                      <li key={event.id}>
+                        <p>{event.text}</p>
+                        <time dateTime={event.createdAt}>{formatDay(event.createdAt)} · {formatHour(event.createdAt)}</time>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
               {hiddenCount > 0 && (
                 <div className="flex justify-center py-1">
                   <button
@@ -871,20 +585,6 @@ export const ChatPanel = observer(
                 </div>
               ) : (
                 visibleItems.map((item) => {
-                  // 1. System Event
-                  if (item.kind === "event") {
-                    return (
-                      <div key={item.id} className="my-2 flex justify-center">
-                        <span
-                          className="px-2 py-1 text-center text-xs text-zinc-600 dark:text-zinc-400"
-                          title={formatHour(item.createdAt)}
-                        >
-                          • {item.text} · {formatHour(item.createdAt)}
-                        </span>
-                      </div>
-                    );
-                  }
-
                   // 2. Customer message
                   if (item.author === "customer") {
                     return (
@@ -892,22 +592,11 @@ export const ChatPanel = observer(
                         key={item.id}
                         className="flex items-start gap-2.5 sm:gap-3"
                       >
-                        <div className="shrink-0">
-                          <ChannelAvatar
-                            name={conversation.contact.name}
-                            channel={conversation.channel}
-                            avatarColor={conversation.contact.avatarColor}
-                            size="sm"
-                          />
-                        </div>
-                        <div className="flex max-w-[84%] flex-col items-start sm:max-w-lg lg:max-w-xl">
-                          <div className="w-fit max-w-full rounded-lg border border-zinc-200 bg-white dark:border-gray-700 dark:bg-gray-800 px-4 py-3 text-base leading-relaxed text-zinc-900 dark:text-gray-100">
-                            <p className="mb-1 text-xs font-semibold text-zinc-600 dark:text-gray-300">
-                              {item.authorName || conversation.contact.name}
-                            </p>
+                        <div className="conv-message conv-message-incoming">
+                          <div className="conv-bubble">
                             <FormattedMessageText text={item.text} />
                           </div>
-                          <div className="mt-1 pl-1 text-xs text-zinc-600 dark:text-zinc-400">
+                          <div className="conv-message-meta">
                             {formatHour(item.createdAt)}
                           </div>
                         </div>
@@ -919,9 +608,9 @@ export const ChatPanel = observer(
                   if (item.isInternalNote) {
                     return (
                       <div key={item.id} className="my-2 flex justify-center">
-                        <div className="w-full max-w-xl rounded-xl border border-amber-300/80 bg-amber-50/95 p-3.5 shadow-xs dark:border-amber-500/30 dark:bg-amber-950/30">
-                          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/80 pb-1 text-xs dark:border-amber-500/20">
-                            <div className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-300">
+                        <div className="conv-internal-note">
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex flex-wrap items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-300">
                               <svg
                                 className="h-3.5 w-3.5"
                                 viewBox="0 0 24 24"
@@ -941,7 +630,7 @@ export const ChatPanel = observer(
                                 />
                                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                               </svg>
-                              <span>Nota interna del equipo</span>
+                              <span>Nota interna</span>
                               {item.authorName && (
                                 <span className="font-normal text-amber-800/80 dark:text-amber-300/80">
                                   · {item.authorName}
@@ -953,7 +642,7 @@ export const ChatPanel = observer(
                               {formatHour(item.createdAt)}
                             </span>
                           </div>
-                          <div className="text-sm leading-relaxed text-amber-950 dark:text-amber-100">
+                          <div className="text-base leading-relaxed text-amber-950 dark:text-amber-100">
                             <FormattedMessageText text={item.text} />
                           </div>
                         </div>
@@ -974,12 +663,11 @@ export const ChatPanel = observer(
                         key={item.id}
                         className="flex items-start justify-end gap-2.5 sm:gap-3"
                       >
-                        <div className="flex max-w-[82%] flex-col items-end sm:max-w-lg lg:max-w-xl">
-                          <div className="relative w-fit min-w-0 max-w-full rounded-lg [&_a]:relative [&_a]:z-10 bg-[#edeaf7] dark:bg-[#312b45] px-4 py-3 text-base leading-relaxed text-zinc-900 dark:text-gray-100">
-                            <button type="button" onClick={() => setSelectedTrace({ message: item, traceability })}
-                              title="Ver trazabilidad de este mensaje" className="after:absolute after:inset-0 mb-1 flex items-center gap-1.5 text-xs font-semibold hover:underline">
-                              <AiIcon className="size-3.5" /> Necto IA
-                            </button>
+                        <div className="conv-message conv-message-outgoing">
+                          <div className="conv-bubble conv-bubble-ai relative [&_a]:relative [&_a]:z-10"
+                            onClick={(event) => {
+                              if (!(event.target as HTMLElement).closest("a, button")) setSelectedTrace({ message: item, traceability });
+                            }}>
                             <FormattedMessageText text={item.text} />
 
                             {linkedOrder && (
@@ -997,9 +685,14 @@ export const ChatPanel = observer(
                             )}
 
                           </div>
-                          <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                            {formatHour(item.createdAt)}{item.read && " · Visto"}
-                          </p>
+                          <div className="conv-message-meta">
+                            <button type="button" onClick={() => setSelectedTrace({ message: item, traceability })}
+                              className="inline-flex items-center gap-1 hover:underline"
+                              title="Ver trazabilidad de este mensaje" aria-label="Ver trazabilidad de este mensaje">
+                              <AiIcon className="size-3.5" aria-hidden="true" /> IA
+                            </button>
+                            <span>· {formatHour(item.createdAt)}{item.read && " · Visto"}</span>
+                          </div>
                         </div>
                       </div>
                     );
@@ -1016,9 +709,8 @@ export const ChatPanel = observer(
                       key={item.id}
                       className="flex items-start justify-end gap-2.5 sm:gap-3"
                     >
-                      <div className="flex max-w-[82%] flex-col items-end sm:max-w-lg lg:max-w-xl">
-                        <div className="w-fit max-w-full rounded-lg bg-zinc-100 dark:bg-gray-800 px-4 py-3 text-left text-base leading-relaxed text-zinc-900 dark:text-gray-100">
-                          <p className="mb-1 text-xs font-semibold">{item.authorName || "Operador"}</p>
+                      <div className="conv-message conv-message-outgoing">
+                        <div className="conv-bubble">
                           <FormattedMessageText text={item.text} />
 
                           {agentOrder && (
@@ -1035,8 +727,8 @@ export const ChatPanel = observer(
                             />
                           )}
                         </div>
-                        <p className="mt-1 pr-1 text-right text-xs text-zinc-600 dark:text-zinc-400">
-                          {formatHour(item.createdAt)}
+                        <p className="conv-message-meta">
+                          {item.authorName || "Operador"} · {formatHour(item.createdAt)}
                         </p>
                       </div>
 
@@ -1046,7 +738,7 @@ export const ChatPanel = observer(
                   const day = formatDay(visibleItems[index].createdAt);
                   if (index > 0 && day === formatDay(visibleItems[index - 1].createdAt)) return [message];
                   return [
-                    <p key={`date-${visibleItems[index].id}`} className="text-center text-xs text-zinc-500 dark:text-zinc-400">{day}</p>,
+                    <p key={`date-${visibleItems[index].id}`} className="conv-date text-center text-xs">{day}</p>,
                     message,
                   ];
                 })
@@ -1060,7 +752,7 @@ export const ChatPanel = observer(
                   <button
                     type="button"
                     onClick={scrollToBottom}
-                    className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-[#FF3F1A] px-4 py-1.5 text-xs font-semibold text-white shadow-lg transition-all hover:scale-105 hover:bg-[#e5351a] active:scale-95 cursor-pointer"
+                    className="pointer-events-auto rounded-full border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-700 shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
                   >
                     ↓ Nuevos mensajes
                   </button>

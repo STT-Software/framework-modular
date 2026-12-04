@@ -11,6 +11,7 @@ import {
   DocumentIcon,
   ExclamationTriangleIcon,
   PaperClipIcon,
+  PlusIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { AiIcon } from "@/icons";
@@ -23,7 +24,6 @@ import {
 } from "../../domain/conversationsDomain";
 import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
-import { BotIcon } from "./ChannelAvatar";
 
 export interface ChatComposerProps {
   conversation: Conversation;
@@ -75,6 +75,8 @@ export const ChatComposer = observer(
     const [mode, setMode] = useState<ComposerMode>(simulation ? "simulate" : "client");
     const [suggestingAi, setSuggestingAi] = useState(false);
     const [templatesOpen, setTemplatesOpen] = useState(false);
+    const [toolsOpen, setToolsOpen] = useState(false);
+    const toolsRef = useRef<HTMLDivElement>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [attachment, setAttachment] = useState<PendingAttachment | null>(null);
 
@@ -97,6 +99,7 @@ export const ChatComposer = observer(
     useEffect(() => {
       setErrorMessage(null);
       setTemplatesOpen(false);
+      setToolsOpen(false);
       clearAttachment();
     }, [conversation.id]);
 
@@ -109,17 +112,19 @@ export const ChatComposer = observer(
     }, []);
 
     useEffect(() => {
-      if (!templatesOpen) return;
+      if (!toolsOpen) return;
       const handleOutside = (e: MouseEvent) => {
-        if (
-          templatesRef.current &&
-          !templatesRef.current.contains(e.target as Node)
-        ) {
+        if (!toolsRef.current?.contains(e.target as Node)) {
           setTemplatesOpen(false);
+          setToolsOpen(false);
         }
       };
       const handleKey = (e: KeyboardEvent | globalThis.KeyboardEvent) => {
-        if (e.key === "Escape") setTemplatesOpen(false);
+        if (e.key === "Escape") {
+          setTemplatesOpen(false);
+          setToolsOpen(false);
+          toolsRef.current?.querySelector("button")?.focus();
+        }
       };
       document.addEventListener("mousedown", handleOutside);
       window.addEventListener("keydown", handleKey);
@@ -127,7 +132,7 @@ export const ChatComposer = observer(
         document.removeEventListener("mousedown", handleOutside);
         window.removeEventListener("keydown", handleKey);
       };
-    }, [templatesOpen]);
+    }, [toolsOpen]);
 
     const linkedOrders = ordersStore.orders
       .filter(
@@ -295,7 +300,7 @@ export const ChatComposer = observer(
 
     return (
       <div
-        className={`shrink-0 border-t px-4 py-3 font-sans text-gray-800 transition-colors dark:text-white/90 sm:px-5 ${containerTone}`}
+        className={`conv-composer shrink-0 border-t ${containerTone}`}
       >
         {/* Disconnected channels read-only banner (StockFlow parity) */}
         {isChannelDisconnected && (
@@ -320,78 +325,18 @@ export const ChatComposer = observer(
           </div>
         )}
 
-        {/* Top row: mode selector pills + hints */}
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          {!simulation && <div className="flex items-center gap-1 text-sm">
-            <button
-              type="button"
-              onClick={() => setMode("client")}
-              aria-pressed={mode === "client"}
-              className={`cursor-pointer rounded-md px-2.5 py-1 font-medium transition-all ${
-                mode === "client"
-                  ? "bg-white font-semibold text-gray-900 shadow-xs dark:bg-gray-800 dark:text-white"
-                  : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
-              }`}
-            >
-              Responder
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMode("note")}
-              aria-pressed={mode === "note"}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-all ${
-                mode === "note"
-                  ? "bg-amber-100 font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                  : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
-              }`}
-            >
-              <svg
-                className="h-3 w-3"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-              <span>Nota interna</span>
-            </button>
-
-          </div>}
-
-          <div className="flex items-center gap-2 text-xs">
-            {isBotMode && mode === "client" && !isReadOnlyClientMode && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
-                <BotIcon className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  Al responder, tomarás el chat
-                </span>
-              </span>
-            )}
-            {mode === "simulate" && (
-              <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                {isBotMode && store.channelConfig.masterAutoReply
-                  ? "Modo prueba · El Bot IA responderá automáticamente"
-                  : "Modo prueba · Llegará como mensaje entrante"}
-              </span>
-            )}
-            {(text.length > 3000 || isExceeded) && (
-              <span
-                className={`text-[11px] font-semibold tabular-nums ${
-                  isExceeded
-                    ? "text-red-600 dark:text-red-400"
-                    : "text-gray-400 dark:text-gray-500"
-                }`}
-              >
-                {text.length} / {MAX_LENGTH}
-              </span>
-            )}
-          </div>
-        </div>
+        {mode === "simulate" && (
+          <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-300">
+            {isBotMode && store.channelConfig.masterAutoReply
+              ? "Modo prueba · La IA responderá automáticamente"
+              : "Modo prueba · Llegará como mensaje entrante"}
+          </p>
+        )}
+        {isBotMode && mode === "client" && !isReadOnlyClientMode && (text.trim() || attachment) && (
+          <p id="conversation-reply-hint" className="mb-2 text-xs text-zinc-600 dark:text-zinc-300">
+            Al enviar, tomarás la conversación y se pausará la IA en este chat.
+          </p>
+        )}
 
         {/* Simulation quick prompts */}
         {mode === "simulate" && (
@@ -469,131 +414,141 @@ export const ChatComposer = observer(
           aria-hidden="true"
         />
 
-        {/* Composer Form */}
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSend();
-          }}
-          className="flex items-end gap-2.5"
+          onSubmit={(e) => { e.preventDefault(); handleSend(); }}
+          className="conv-composer-form"
+          data-mode={mode}
         >
-          <div
-            className={`flex flex-1 items-center gap-2 min-w-0 rounded-lg border px-3 py-1.5 transition-all ${
+          <textarea
+            ref={textareaRef}
+            rows={2}
+            value={text}
+            disabled={isReadOnlyClientMode}
+            aria-label={mode === "note" ? "Nota interna" : mode === "simulate" ? "Mensaje de prueba" : "Mensaje al cliente"}
+            aria-describedby={isBotMode && mode === "client" && !isReadOnlyClientMode && (text.trim() || attachment) ? "conversation-reply-hint" : undefined}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (errorMessage) setErrorMessage(null);
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder={
               isReadOnlyClientMode
-                ? "border-gray-200 bg-gray-100/80 opacity-65 dark:border-gray-800 dark:bg-gray-800/40"
-                : "border-gray-200 bg-gray-50/90 focus-within:border-[#FF3F1A] focus-within:ring-2 focus-within:ring-[#FF3F1A]/20 dark:border-gray-700/80 dark:bg-gray-800/80"
-            }`}
-          >
-            {/* Attachment button */}
-            {mode !== "simulate" && (
-              <button
-                type="button"
-                disabled={isReadOnlyClientMode}
-                onClick={() => fileInputRef.current?.click()}
-                title="Adjuntar imagen o archivo"
-                aria-label="Adjuntar imagen o archivo"
-                className="shrink-0 cursor-pointer rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-200/70 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-gray-700 dark:hover:text-white"
-              >
-                <PaperClipIcon className="h-4 w-4" />
-              </button>
-            )}
+                ? "Conecta WhatsApp en Configuración para enviar mensajes al cliente..."
+                : mode === "note"
+                  ? "Escribe una nota para el equipo…"
+                  : mode === "simulate"
+                    ? "Escribe un mensaje como si fueras el cliente..."
+                    : attachment
+                      ? "Agrega un comentario opcional para el adjunto..."
+                      : "Escribe un mensaje…"
+            }
+            className="conv-composer-input"
+          />
 
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={text}
-              disabled={isReadOnlyClientMode}
-              onChange={(e) => {
-                setText(e.target.value);
-                if (errorMessage) setErrorMessage(null);
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder={
-                isReadOnlyClientMode
-                  ? "Conecta WhatsApp en Configuración para enviar mensajes al cliente..."
-                  : mode === "note"
-                    ? "Escribe una nota interna para el equipo... (Shift+Enter nueva línea)"
-                    : mode === "simulate"
-                      ? "Escribe un mensaje como si fueras el cliente..."
-                      : attachment
-                        ? "Agrega un comentario opcional para el adjunto..."
-                        : "Escribe un mensaje…"
-              }
-              className="max-h-28 min-h-[34px] w-full resize-none border-0 bg-transparent py-1.5 text-base font-normal text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0 disabled:cursor-not-allowed dark:text-white dark:placeholder:text-gray-500"
-            />
 
-            {/* Client mode actions: Templates popover + AI Suggestion */}
-            {mode === "client" && (
-              <div className="flex shrink-0 items-center gap-1">
-                {/* Templates Popover */}
-                <div className="relative" ref={templatesRef}>
-                  <button
-                    type="button"
-                    disabled={isReadOnlyClientMode}
-                    onClick={() => setTemplatesOpen((prev) => !prev)}
-                    title="Plantillas rápidas"
-                    aria-label="Plantillas rápidas"
-                    aria-expanded={templatesOpen}
-                    className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                      templatesOpen
-                        ? "bg-[#190088]/10 text-[#190088] dark:bg-[#97D6DF]/15 dark:text-[#97D6DF]"
-                        : "text-gray-500 hover:bg-gray-200/70 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
-                    }`}
-                  >
-                    <svg
-                      className="h-3.5 w-3.5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                    </svg>
-                    <span className="sr-only">Plantillas</span>
+          <div className="conv-composer-toolbar">
+            <div className="flex min-w-0 items-center gap-1">
+              {!simulation && (
+                <select aria-label="Tipo de mensaje" value={mode}
+                  onChange={(event) => { setMode(event.target.value as ComposerMode); textareaRef.current?.focus(); }}
+                  className="conv-composer-mode">
+                  <option value="client">Responder</option>
+                  <option value="note">Nota interna</option>
+                </select>
+              )}
+              {mode !== "simulate" && (
+                <div className="static" ref={toolsRef}>
+                  <button type="button" className="conv-icon-button" aria-label="Herramientas del mensaje"
+                    title="Herramientas del mensaje" aria-expanded={toolsOpen}
+                    onClick={() => { setToolsOpen(!toolsOpen); setTemplatesOpen(false); }}>
+                    <PlusIcon className="size-5" aria-hidden="true" />
                   </button>
+                  {toolsOpen && (
+                    <div className="conv-composer-tools">
+                      {/* Attachment button */}
+                      <button
+                        type="button"
+                        disabled={isReadOnlyClientMode}
+                        onClick={() => { fileInputRef.current?.click(); setToolsOpen(false); }}
+                        title="Adjuntar imagen o archivo"
+                        aria-label="Adjuntar imagen o archivo"
+                        className="shrink-0 cursor-pointer rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-200/70 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-gray-700 dark:hover:text-white"
+                      >
+                        <PaperClipIcon className="h-4 w-4" /><span>Adjuntar archivo</span>
+                      </button>
 
-                  {templatesOpen && !isReadOnlyClientMode && (
-                    <div className="absolute bottom-full right-0 z-50 mb-2 w-64 max-w-[70vw] rounded-lg border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-800 dark:bg-gray-900">
-                      <div className="border-b border-gray-100 px-2.5 pb-2 pt-1 dark:border-gray-800">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                          Plantillas rápidas
-                        </p>
-                      </div>
-                      <div className="mt-1 max-h-64 space-y-1 overflow-y-auto">
-                        {store.channelConfig.templates.map((tpl) => (
-                          <div
-                            key={tpl.id}
-                            className="group rounded-xl border border-transparent p-2 transition-colors hover:border-gray-200 hover:bg-gray-50 dark:hover:border-gray-700 dark:hover:bg-gray-800/70"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <button
-                                type="button"
-                                onClick={() => handleInsertTemplate(tpl)}
-                                className="flex-1 cursor-pointer text-left text-xs font-semibold text-gray-900 dark:text-white"
-                              >
-                                {tpl.label}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSendTemplateNow(tpl)}
-                                title="Enviar plantilla inmediatamente"
-                                className="cursor-pointer rounded-md bg-[#FF3F1A]/10 px-2 py-0.5 text-[10px] font-bold text-[#FF3F1A] transition-colors hover:bg-[#FF3F1A] hover:text-white"
-                              >
-                                Enviar
-                              </button>
-                            </div>
+                      {/* Client mode actions: Templates popover + AI Suggestion */}
+                      {mode === "client" && (
+                        <div className="contents">
+                          {/* Templates Popover */}
+                          <div className="static" ref={templatesRef}>
                             <button
                               type="button"
-                              onClick={() => handleInsertTemplate(tpl)}
-                              className="mt-1 block w-full cursor-pointer text-left text-[11px] leading-snug text-gray-500 line-clamp-2 dark:text-gray-400"
+                              disabled={isReadOnlyClientMode}
+                              onClick={() => setTemplatesOpen((prev) => !prev)}
+                              title="Plantillas rápidas"
+                              aria-label="Plantillas rápidas"
+                              aria-expanded={templatesOpen}
+                              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                                templatesOpen
+                                  ? "bg-[#190088]/10 text-[#190088] dark:bg-[#97D6DF]/15 dark:text-[#97D6DF]"
+                                  : "text-gray-500 hover:bg-gray-200/70 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
+                              }`}
                             >
-                              {tpl.text}
+                              <svg
+                                className="h-3.5 w-3.5"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                              </svg>
+                              <span>Plantillas rápidas</span>
                             </button>
-                          </div>
-                        ))}
-                      </div>
+
+                            {templatesOpen && !isReadOnlyClientMode && (
+                              <div className="absolute bottom-0 left-0 z-50 w-full rounded-lg border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-800 dark:bg-gray-900">
+                                <div className="border-b border-gray-100 px-2.5 pb-2 pt-1 dark:border-gray-800">
+                                  <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+                                    Plantillas rápidas
+                                  </p>
+                                </div>
+                                <div className="mt-1 max-h-[35dvh] space-y-1 overflow-y-auto">
+                                  {store.channelConfig.templates.map((tpl) => (
+                                    <div
+                                      key={tpl.id}
+                                      className="group rounded-xl border border-transparent p-2 transition-colors hover:border-gray-200 hover:bg-gray-50 dark:hover:border-gray-700 dark:hover:bg-gray-800/70"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => { handleInsertTemplate(tpl); setToolsOpen(false); }}
+                                          className="flex-1 cursor-pointer text-left text-sm font-semibold text-gray-900 dark:text-white"
+                                        >
+                                          {tpl.label}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => { handleSendTemplateNow(tpl); setToolsOpen(false); }}
+                                          title="Enviar plantilla inmediatamente"
+                                          className="cursor-pointer rounded-md px-2 py-1 text-xs font-semibold text-[#190088] hover:bg-zinc-100 dark:text-white dark:hover:bg-gray-700"
+                                        >
+                                          Enviar
+                                        </button>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => { handleInsertTemplate(tpl); setToolsOpen(false); }}
+                                        className="mt-1 block w-full cursor-pointer text-left text-sm leading-relaxed text-gray-500 line-clamp-2 dark:text-gray-400"
+                                      >
+                                        {tpl.text}
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
                     </div>
                   )}
                 </div>
@@ -601,7 +556,7 @@ export const ChatComposer = observer(
                 {/* AI Suggestion button */}
                 <button
                   type="button"
-                  onClick={handleSuggestAi}
+                  onClick={() => { handleSuggestAi(); setToolsOpen(false); }}
                   disabled={suggestingAi || isReadOnlyClientMode}
                   title="Sugerir respuesta con IA"
                   aria-label="Sugerir respuesta con IA"
@@ -611,71 +566,78 @@ export const ChatComposer = observer(
                       : "text-gray-400 hover:bg-[#190088]/10 hover:text-[#190088] dark:text-gray-400 dark:hover:bg-[#97D6DF]/15 dark:hover:text-[#97D6DF]"
                   }`}
                 >
-                  <AiIcon className="h-4 w-4" />
+                  <AiIcon className="h-4 w-4" /><span>Sugerir respuesta</span>
                 </button>
               </div>
             )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {text.length > 3000 && <span className="text-xs tabular-nums">{text.length}/{MAX_LENGTH}</span>}
+              {/* Send action */}
+              <button
+                type="submit"
+                disabled={!canSend}
+                title={
+                  mode === "note"
+                    ? "Guardar nota interna"
+                    : mode === "simulate"
+                      ? "Enviar como cliente"
+                      : isReadOnlyClientMode
+                        ? "Conecta WhatsApp para enviar mensajes"
+                        : "Enviar mensaje"
+                }
+                aria-label={
+                  mode === "note"
+                    ? "Guardar nota interna"
+                    : mode === "simulate"
+                      ? "Enviar como cliente"
+                      : "Enviar mensaje"
+                }
+                aria-busy={store.sending}
+                className={`conv-send-button flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${sendButtonTone}`}
+              >
+                {store.sending ? (
+                  <svg
+                    className="h-4 w-4 animate-spin"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    />
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                    />
+                  </svg>
+                ) : (
+                  <svg
+                    className="ml-0.5 h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                  </svg>
+                )}
+              </button>
+            </div>
           </div>
-
-          {/* Circular Send Button */}
-          <button
-            type="submit"
-            disabled={!canSend}
-            title={
-              mode === "note"
-                ? "Guardar nota interna"
-                : mode === "simulate"
-                  ? "Enviar como cliente"
-                  : isReadOnlyClientMode
-                    ? "Conecta WhatsApp para enviar mensajes"
-                    : "Enviar mensaje"
-            }
-            aria-label={
-              mode === "note"
-                ? "Guardar nota interna"
-                : mode === "simulate"
-                  ? "Enviar como cliente"
-                  : "Enviar mensaje"
-            }
-            aria-busy={store.sending}
-            className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${sendButtonTone}`}
-          >
-            {store.sending ? (
-              <svg
-                className="h-4 w-4 animate-spin"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                />
-              </svg>
-            ) : (
-              <svg
-                className="ml-0.5 h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <line x1="22" y1="2" x2="11" y2="13" />
-                <polygon points="22 2 15 22 11 13 2 9 22 2" />
-              </svg>
-            )}
-          </button>
         </form>
       </div>
     );

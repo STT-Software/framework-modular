@@ -167,13 +167,8 @@ export const ConversationsPage = observer(({
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [infoOpen]);
 
-  return (
-    <div className={`flex min-w-0 flex-col gap-3 ${activeView === "chats" ? "orders-live-chat min-h-0 flex-1" : ""}`}>
-      <PageMeta
-        title={`Necto · Conversaciones (${VIEW_TABS.find((t) => t.id === activeView)?.label ?? "Chat en vivo"})`}
-      />
-
-      <nav aria-label="Vistas de conversaciones" className="inline-flex min-w-0 max-w-full shrink-0 self-start flex-wrap items-center gap-1 rounded-xl border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
+  const viewNavigation = (
+      <nav aria-label="Vistas de conversaciones" className="inline-flex min-w-0 max-w-full shrink-0 self-start items-center gap-1 rounded-xl border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
         {VIEW_TABS.map(({ id, label, Icon }) => {
           const isActive = activeView === id;
           return (
@@ -182,28 +177,32 @@ export const ConversationsPage = observer(({
               type="button"
               onClick={() => setView(id)}
               aria-current={isActive ? "page" : undefined}
-              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 sm:px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-necto ${isActive
+              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 sm:px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-necto ${isActive
                 ? "bg-white text-necto shadow-theme-xs dark:bg-gray-800 dark:text-white"
                 : "text-gray-600 hover:text-ink-body dark:text-gray-400 dark:hover:text-gray-200"}`}
             >
               <Icon className="size-3.5 shrink-0" aria-hidden="true" />
               <span>{label}</span>
-              {id === "chats" && store.unreadTotal > 0 && (
-                <span className="ml-0.5 rounded-full bg-zinc-100 text-zinc-700 dark:bg-gray-700 dark:text-white px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
-                  {store.unreadTotal}
-                </span>
-              )}
             </button>
           );
         })}
       </nav>
+  );
+
+  return (
+    <div className={`flex min-w-0 flex-col gap-3 ${activeView === "chats" ? "orders-live-chat min-h-0 flex-1" : ""}`}>
+      <PageMeta
+        title={`Necto · Conversaciones (${VIEW_TABS.find((t) => t.id === activeView)?.label ?? "Chat en vivo"})`}
+      />
+
+      {activeView !== "pipeline" && viewNavigation}
 
 
       {/* View 1: Live 2/3-Pane Console */}
       {activeView === "chats" && (
-        <div className="relative flex min-h-72 flex-1 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-white/10 dark:bg-gray-900">
+        <div className="conv-workspace relative flex min-h-72 flex-1 overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-white/10 dark:bg-gray-900">
           {inboxOpen && (
-            <div className="flex min-h-0 w-full shrink-0 flex-col border-r border-gray-200/80 dark:border-white/10 sm:w-60 xl:w-72">
+            <div className="conv-inbox flex min-h-0 w-full shrink-0 flex-col border-r border-gray-200/80 dark:border-white/10 sm:w-64 xl:w-80">
               <InboxList
                 store={store}
                 ordersStore={ordersStore}
@@ -285,6 +284,7 @@ export const ConversationsPage = observer(({
       {activeView === "pipeline" && (
         <>
           <PipelineBoardView
+            navigation={viewNavigation}
             store={store}
             ordersStore={ordersStore}
             onOpenChatDrawer={(convId) => setPipelineDrawerConvId(convId)}

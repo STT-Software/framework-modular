@@ -157,9 +157,9 @@ export const InboxList = observer(
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <h2 className="truncate text-sm font-bold text-gray-900 dark:text-white">
-                Bandeja de entrada
+                Mensajes
               </h2>
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gray-100 px-1.5 text-[11px] font-bold tabular-nums text-gray-600 dark:bg-white/10 dark:text-gray-300">
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gray-100 px-1.5 text-xs font-bold tabular-nums text-gray-600 dark:bg-white/10 dark:text-gray-300">
                 {conversations.length}
               </span>
             </div>
@@ -206,7 +206,7 @@ export const InboxList = observer(
 
                 {filtersOpen && (
                   <div className="absolute right-0 z-50 mt-2 max-h-96 w-60 overflow-y-auto rounded-2xl border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-800 dark:bg-gray-900">
-                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                    <div className="px-2.5 py-1 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
                       Filtrar por fecha
                     </div>
                     <div className="mb-2 space-y-0.5">
@@ -217,20 +217,20 @@ export const InboxList = observer(
                             key={opt.value}
                             type="button"
                             onClick={() => store.setDateFilter(opt.value)}
-                            className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                            className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors ${
                               selected
                                 ? "bg-[#FF3F1A]/10 font-bold text-[#FF3F1A] dark:bg-[#FF3F1A]/15 dark:text-[#FF7A59]"
                                 : "font-normal text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
                             }`}
                           >
                             <span>{opt.label}</span>
-                            {selected && <span className="text-[11px]">✓</span>}
+                            {selected && <span className="text-xs">✓</span>}
                           </button>
                         );
                       })}
                     </div>
 
-                    <div className="border-t border-gray-100 px-2.5 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:border-gray-800">
+                    <div className="border-t border-gray-100 px-2.5 pb-1 pt-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300 dark:border-gray-800">
                       Filtrar por estado
                     </div>
                     <div className="space-y-0.5">
@@ -241,14 +241,14 @@ export const InboxList = observer(
                             key={opt.value}
                             type="button"
                             onClick={() => store.setInboxFilter(opt.value)}
-                            className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                            className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors ${
                               selected
                                 ? "bg-[#FF3F1A]/10 font-bold text-[#FF3F1A] dark:bg-[#FF3F1A]/15 dark:text-[#FF7A59]"
                                 : "font-normal text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
                             }`}
                           >
                             <span>{opt.label}</span>
-                            {selected && <span className="text-[11px]">✓</span>}
+                            {selected && <span className="text-xs">✓</span>}
                           </button>
                         );
                       })}
@@ -318,8 +318,9 @@ export const InboxList = observer(
               type="text"
               value={store.searchQuery}
               onChange={(e) => store.setSearch(e.target.value)}
-              placeholder="Buscar chat, teléfono o LID..."
-              className="h-10 w-full rounded-lg border border-gray-200 bg-gray-100/70 py-1.5 pl-9 pr-8 text-sm text-gray-900 placeholder:text-zinc-500 transition-colors focus:border-[#FF3F1A]/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF3F1A]/15 dark:border-gray-800 dark:bg-gray-800/70 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-[#FF3F1A]/50 dark:focus:bg-gray-800"
+              placeholder="Buscar conversación"
+              aria-label="Buscar conversación"
+              className="conv-inbox-search h-11 w-full rounded-lg border border-gray-200 bg-gray-50 py-1.5 pl-9 pr-8 text-sm text-gray-900 placeholder:text-zinc-500 transition-colors focus:border-[#FF3F1A]/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF3F1A]/15 dark:border-gray-800 dark:bg-gray-800/70 dark:text-white/90 dark:placeholder:text-gray-500 dark:focus:border-[#FF3F1A]/50 dark:focus:bg-gray-800"
             />
             {store.searchQuery && (
               <button
@@ -345,7 +346,7 @@ export const InboxList = observer(
               </button>
             )}
           </div>
-          <div aria-label="Filtros rápidos" className="mt-2 flex gap-1 text-xs">
+          <div aria-label="Filtros rápidos" className="mt-3 flex gap-1 text-sm">
             {([["all", "Todos"], ["unread", "Sin leer"], ["needs_attention", "En espera"]] as const).map(([value, label]) => (
               <button key={value} type="button" aria-pressed={store.inboxFilter === value}
                 onClick={() => store.setInboxFilter(value)}
@@ -357,7 +358,7 @@ export const InboxList = observer(
         </div>
 
         {/* Conversation rows list */}
-        <div className="flex-1 overflow-y-auto px-2 py-2 sm:px-2.5">
+        <div className="conv-inbox-rows flex-1 overflow-y-auto p-2">
           {conversations.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
@@ -367,11 +368,11 @@ export const InboxList = observer(
                 No se encontraron conversaciones
               </p>
               {store.searchQuery.trim() ? (
-                <p className="mt-1 max-w-[220px] text-[11px] text-gray-500 dark:text-gray-400">
+                <p className="mt-1 max-w-[220px] text-xs text-gray-500 dark:text-gray-400">
                   Ningún chat coincide con &ldquo;{store.searchQuery}&rdquo;.
                 </p>
               ) : (
-                <p className="mt-1 max-w-[220px] text-[11px] text-gray-500 dark:text-gray-400">
+                <p className="mt-1 max-w-[220px] text-xs text-gray-500 dark:text-gray-400">
                   Ajusta tus filtros o restaura las conversaciones de demostración.
                 </p>
               )}
@@ -413,9 +414,9 @@ export const InboxList = observer(
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => handleRowClick(conv.id)}
-                    className={`group flex w-full cursor-pointer items-center gap-3 rounded-md border-l-2 px-2.5 py-3 text-left transition-colors ${
+                    className={`conv-inbox-row group flex w-full cursor-pointer items-center gap-3 rounded-lg border-l-2 px-3 py-4 text-left transition-colors ${
                       isSelected
-                        ? "border-[#ed163c] bg-zinc-100 dark:bg-gray-800"
+                        ? "border-[#190088] bg-zinc-100/70 dark:border-[#97d6df] dark:bg-gray-800"
                         : "border-transparent hover:bg-gray-50 dark:hover:bg-gray-800/60"
                     }`}
                   >
@@ -424,11 +425,12 @@ export const InboxList = observer(
                       channel={conv.channel}
                       avatarColor={conv.contact.avatarColor}
                       size="md"
+                      muted
                     />
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="flex-1 truncate text-sm font-semibold">{conv.contact.name}</span>
+                        <span className="flex-1 truncate text-base font-medium">{conv.contact.name}</span>
                         {showWaitingBadge && <span title="En espera" aria-label="En espera" className="size-1.5 rounded-full bg-amber-500" />}
                         <time className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{formattedTime}</time>
                       </div>

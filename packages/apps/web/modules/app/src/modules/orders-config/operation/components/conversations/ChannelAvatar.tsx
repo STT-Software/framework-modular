@@ -126,6 +126,7 @@ export interface ChannelAvatarProps {
   avatarColor?: string;
   size?: ChannelAvatarSize;
   online?: boolean;
+  muted?: boolean;
   className?: string;
 }
 
@@ -178,6 +179,7 @@ export const ChannelAvatar: React.FC<ChannelAvatarProps> = ({
   avatarColor,
   size = "md",
   online,
+  muted = false,
   className = "",
 }) => {
   const initials = getInitials(name || "Cliente");
@@ -189,8 +191,8 @@ export const ChannelAvatar: React.FC<ChannelAvatarProps> = ({
       className={`relative inline-flex shrink-0 items-center justify-center rounded-full font-sans select-none ${SIZE_CLASSES[size]} ${className}`}
     >
       <div
-        className="flex h-full w-full items-center justify-center rounded-full font-bold tracking-tight text-white shadow-xs"
-        style={{ backgroundColor: avatarColor || "#334155" }}
+        className={`flex h-full w-full items-center justify-center rounded-full font-medium tracking-tight ${muted ? "bg-zinc-100 text-zinc-600 dark:bg-gray-800 dark:text-zinc-300" : "text-white"}`}
+        style={muted ? undefined : { backgroundColor: avatarColor || "#334155" }}
         title={`${name} (${channelLabel})`}
       >
         <span>{initials}</span>

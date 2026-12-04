@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChannelIcon } from "./ChannelAvatar";
 import { observer } from "mobx-react-lite";
 import {
@@ -35,6 +35,7 @@ import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
 
 export interface PipelineBoardViewProps {
+  navigation?: ReactNode;
   store: ConversationsStore;
   ordersStore: OrdersStore;
   onOpenChatDrawer: (conversationId: string) => void;
@@ -349,6 +350,7 @@ function PipelineColumn({
 
 export const PipelineBoardView = observer(
   ({
+    navigation,
     store,
     ordersStore,
     onOpenChatDrawer,
@@ -508,13 +510,15 @@ export const PipelineBoardView = observer(
     };
 
     return (
-      <div className="flex h-full min-h-0 flex-1 flex-col gap-4">
+      <div className="conv-pipeline flex h-full min-h-0 min-w-0 flex-1 flex-col gap-4">
         {/* Top Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 py-3 dark:border-gray-700">
-          {/* Left: Search + Stage Filter + Active Chips */}
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="conv-pipeline-toolbar"
+          role="group" aria-label="Controles de seguimiento">
+          {navigation}
+          {/* Search and stage filter share the view navigation row. */}
+          <div className="conv-pipeline-filters">
             {/* Search input */}
-            <div className="relative w-full sm:w-64">
+            <div className="conv-pipeline-search relative">
               <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
@@ -555,7 +559,7 @@ export const PipelineBoardView = observer(
               </button>
 
               {filterMenuOpen && (
-                <div className="absolute left-0 top-full z-40 mt-1.5 w-64 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-700 dark:bg-gray-900">
+                <div className="absolute right-0 top-full z-40 mt-1.5 w-64 max-w-[calc(100vw-3rem)] rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-700 dark:bg-gray-900">
                   <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
                     Filtrar etapas del embudo
                   </div>
@@ -614,6 +618,48 @@ export const PipelineBoardView = observer(
               )}
             </div>
 
+          </div>
+
+          {/* Pipeline summary and reset stay at the end of the toolbar. */}
+          <div className="conv-pipeline-actions">
+            <div className="conv-pipeline-summary inline-flex h-9 items-center gap-2 rounded-xl border border-gray-200 bg-gray-50/80 px-3 text-xs dark:border-gray-700 dark:bg-gray-900"
+              title={`Valor en seguimiento: ${formatCOP(totalPipelineCop)} · ${totalActiveLeads} contactos activos`}>
+              <span className="conv-pipeline-summary-icon flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                <BanknotesIcon className="h-4 w-4" />
+              </span>
+              <span className="conv-pipeline-summary-label text-gray-500 dark:text-gray-400">
+                Valor en seguimiento
+              </span>
+              <strong className="font-bold text-gray-900 dark:text-white">
+                {formatCOP(totalPipelineCop)}
+              </strong>
+              <span className="h-3.5 w-px bg-gray-200 dark:bg-gray-700" />
+              <span className="font-semibold text-gray-700 dark:text-gray-300">
+                {totalActiveLeads}{" "}
+                {totalActiveLeads === 1 ? "contacto activo" : "contactos activos"}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleResetStages}
+              title="Restablecer etapas automáticas y filtros"
+              aria-label="Restablecer etapas"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
+            >
+              <ArrowPathIcon className="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
+              <span className="conv-pipeline-reset-label">Restablecer etapas</span>
+              {overrideCount > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-violet-100 px-1 text-[10px] font-bold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
+                  {overrideCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {selectedStages.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2" aria-label="Etapas seleccionadas">
             {/* Active stage filter chips */}
             {selectedStages.map((stageId) => {
               const meta = PIPELINE_STAGES.find((s) => s.id === stageId);
@@ -640,42 +686,7 @@ export const PipelineBoardView = observer(
               );
             })}
           </div>
-
-          {/* Right: Pipeline COP metric + Active leads + Reset button */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex h-9 items-center gap-2.5 rounded-xl border border-gray-200 bg-gray-50/80 px-3 text-xs dark:border-gray-700 dark:bg-gray-900">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
-                <BanknotesIcon className="h-4 w-4" />
-              </span>
-              <span className="text-gray-500 dark:text-gray-400">
-                Valor en seguimiento
-              </span>
-              <strong className="font-bold text-gray-900 dark:text-white">
-                {formatCOP(totalPipelineCop)}
-              </strong>
-              <span className="h-3.5 w-px bg-gray-200 dark:bg-gray-700" />
-              <span className="font-semibold text-gray-700 dark:text-gray-300">
-                {totalActiveLeads}{" "}
-                {totalActiveLeads === 1 ? "contacto activo" : "contactos activos"}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleResetStages}
-              title="Restablecer etapas automáticas y filtros"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
-            >
-              <ArrowPathIcon className="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
-              <span>Restablecer etapas</span>
-              {overrideCount > 0 && (
-                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-violet-100 px-1 text-[10px] font-bold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
-                  {overrideCount}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
+        )}
 
         {/* 5-Column Kanban Board */}
         <div className="flex min-h-0 flex-1 gap-3.5 overflow-x-auto pb-2">

@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useMemo } from "react";
+import { BuildingOfficeIcon, Squares2X2Icon } from "@heroicons/react/24/outline";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { adminAccessStore } from "@/modules/business-access/public";
 import { BusinessAppShell, Empty, type NavItem } from "@/modules/business-dashboard/public";
@@ -64,9 +65,18 @@ const PedidosOperationPage = observer(() => {
     canAccessPedidosSection(item.id, store.isAdmin, view.operator.stages),
   );
   const title = authorized ? (selected?.name ?? "Inicio de Pedidos") : "Acceso restringido";
+  const sectionNav: NavItem[] = authorizedSalesSections.map(item => ({
+    to: base + "/" + item.id,
+    label: item.name,
+    icon: <item.Icon className="size-5" aria-hidden="true" />,
+    group: item.group,
+    current: item === selected,
+  }));
   const nav: NavItem[] = [
-    { to: base + "/dashboard", label: "Inicio", icon: "grid", current: !selected },
-    ...authorizedSalesSections.map(item => ({ to: base + "/" + item.id, label: item.name, icon: item.icon, current: item === selected })),
+    { to: base + "/dashboard", label: "Inicio", icon: <Squares2X2Icon className="size-5" aria-hidden="true" />, current: !selected },
+    ...sectionNav.filter(item => item.group !== "Administración"),
+    { to: "/business/access", label: "Negocios", icon: <BuildingOfficeIcon className="size-5" aria-hidden="true" />, group: "Administración" },
+    ...sectionNav.filter(item => item.group === "Administración"),
   ];
   const signOut = async () => {
     ordersStore.clear();

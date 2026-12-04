@@ -1,13 +1,14 @@
+import { BellIcon, ChartBarIcon, ChatBubbleLeftIcon, ClipboardDocumentListIcon, CubeIcon, TruckIcon, UsersIcon } from "@heroicons/react/24/outline";
 import type { OrderOperatorStage } from "../types";
 
 export const salesSections = [
-  { id: "orders", name: "Gestión de pedidos", icon: "tickets" },
-  { id: "incidents", name: "Gestión de novedades", icon: "bell" },
-  { id: "carriers", name: "Transportadoras", icon: "queue" },
-  { id: "catalog", name: "Catálogo", icon: "grid" },
-  { id: "conversations", name: "Conversaciones", icon: "message" },
-  { id: "analytics", name: "Analítica", icon: "activity" },
-  { id: "operators", name: "Operadores", icon: "users" },
+  { id: "conversations", name: "Conversaciones", group: "Operación", Icon: ChatBubbleLeftIcon },
+  { id: "orders", name: "Pedidos", group: "Operación", Icon: ClipboardDocumentListIcon },
+  { id: "incidents", name: "Novedades", group: "Operación", Icon: BellIcon },
+  { id: "carriers", name: "Transportadoras", group: "Operación", Icon: TruckIcon },
+  { id: "catalog", name: "Catálogo", group: "Comercial", Icon: CubeIcon },
+  { id: "analytics", name: "Analítica", group: "Comercial", Icon: ChartBarIcon },
+  { id: "operators", name: "Operadores", group: "Administración", Icon: UsersIcon },
 ] as const;
 
 export type SalesSection = (typeof salesSections)[number]["id"];

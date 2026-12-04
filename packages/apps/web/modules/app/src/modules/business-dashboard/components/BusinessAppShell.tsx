@@ -9,15 +9,8 @@ import "../styles/business-app.css";
 import { AppDialog } from "./AppDialog";
 import { BusinessSidebar, type SidebarItem } from "./BusinessSidebar";
 import { BusinessTopbar } from "./BusinessTopbar";
-import type { IconName } from "./icons";
 import { Icon, elapsed } from "./ui";
-export interface NavItem {
-  to: string;
-  label: string;
-  icon: IconName;
-  current?: boolean;
-  count?: number;
-}
+export type NavItem = SidebarItem;
 export interface ActivityItem {
   text: string;
   at: string;

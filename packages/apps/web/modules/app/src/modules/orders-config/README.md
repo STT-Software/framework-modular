@@ -14,6 +14,8 @@
 
 El administrador entra al asistente desde «Mis módulos». El operador entra con el código enviado a su correo y aterriza en el inicio de Pedidos. El servidor consulta su asignación en cada petición para confirmar el acceso y hacer cumplir sus etapas autorizadas. [Acceso por correo](../business-access/README.md)
 
+La navegación lateral mantiene **Inicio** independiente. Después presenta **Operación** (Conversaciones, Pedidos, Novedades y Transportadoras), **Negocio** (Catálogo y Analítica) y **Administración** (Negocios y Operadores). Usa Heroicons y el mismo orden en escritorio, móvil y el desplegable contraído del módulo. Cada perfil ve sus opciones autorizadas, sin grupos vacíos; **Negocios** conserva el acceso al selector de negocios.
+
 ## Configuración y equipo
 
 Los siete paneles del asistente cubren perfil, modalidades de entrega, confirmación, envíos y tiempos, pagos y políticas, operadores y revisión. [`wizard.ts`](wizard.ts) vincula los pasos de la interfaz con los identificadores de progreso de la API. Al publicar (`POST /complete`), el servidor congela una instantánea (`publishedSnapshot`) para la operación en curso mientras permite editar borradores en paralelo (`hasPublishedPolicy`, `hasUnpublishedDraft`).

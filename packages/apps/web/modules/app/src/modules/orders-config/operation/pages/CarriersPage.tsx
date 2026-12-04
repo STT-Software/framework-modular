@@ -382,7 +382,7 @@ export const CarriersPage = observer(({
         </div>
       </div>
 
-      <div className="necto-view-switcher flex items-center gap-2 border-b border-[#ECECEC] dark:border-white/10">
+      <div className="necto-view-switcher inline-flex w-fit items-center gap-1 rounded-xl border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
         {TYPES.map((t) => {
           const active = kind === t.key;
           return (
@@ -391,10 +391,10 @@ export const CarriersPage = observer(({
               type="button"
               onClick={() => setType(t.key)}
               aria-pressed={active}
-              className={`-mb-px rounded-t-xl border border-b-0 px-5 py-2 text-theme-xs font-bold transition-colors cursor-pointer ${
+              className={`inline-flex h-8 items-center rounded-lg px-4 text-theme-xs transition-all cursor-pointer ${
                 active
-                  ? "necto-view-active border-transparent"
-                  : "border-transparent text-[#212121]/55 hover:text-[#212121] dark:text-white/50 dark:hover:text-white"
+                  ? "necto-view-active"
+                  : "text-gray-600 hover:text-ink-body dark:text-gray-400 dark:hover:text-gray-200"
               }`}
             >
               {t.label}

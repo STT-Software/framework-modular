@@ -511,7 +511,7 @@ export const OrdersListView = observer(
                   <span
                     className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums ${
                       active
-                        ? "bg-black/10 text-inherit"
+                        ? "bg-white/20 text-white"
                         : "bg-gray-200/80 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                     }`}
                   >

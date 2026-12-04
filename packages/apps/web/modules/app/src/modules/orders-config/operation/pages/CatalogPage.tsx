@@ -420,7 +420,7 @@ export const CatalogPage = observer(({
                   onClick={() => setAddMenuOpen((prev) => !prev)}
                   aria-expanded={addMenuOpen}
                   aria-haspopup="menu"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gray-900 px-3.5 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-gray-800 cursor-pointer dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-500 px-3.5 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-brand-600 cursor-pointer"
                 >
                   <PlusIcon className="size-4" aria-hidden="true" />
                   <span>Agregar productos</span>
@@ -550,15 +550,16 @@ export const CatalogPage = observer(({
               </div>
 
               {categories.length > 1 && (
-                <div className="scrollbar-none flex flex-1 items-center gap-1.5 overflow-x-auto pb-0.5">
+                <div className="necto-view-switcher scrollbar-none flex flex-1 items-center gap-1.5 overflow-x-auto pb-0.5">
                   {categories.map((cat) => (
                     <button
                       key={cat}
                       type="button"
+                      aria-pressed={activeCategory === cat}
                       onClick={() => setActiveCategory(cat)}
                       className={`whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
                         activeCategory === cat
-                          ? "bg-[#190088] text-white shadow-2xs dark:bg-white dark:text-gray-900"
+                          ? "necto-view-active"
                           : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"
                       }`}
                     >
@@ -660,7 +661,7 @@ export const CatalogPage = observer(({
                   <button
                     type="button"
                     onClick={openNewProduct}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gray-900 px-3.5 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-gray-800 cursor-pointer dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-500 px-3.5 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-brand-600 cursor-pointer"
                   >
                     <PlusIcon className="size-4" aria-hidden="true" />
                     Crear producto

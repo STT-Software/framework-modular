@@ -15,6 +15,7 @@ import {
 } from "../components/HelpIcons";
 import { HelpBackdrop, HelpCategoryArt, HelpKnowledgeArt } from "../components/HelpSceneArt";
 import { MarkdownRenderer } from "../components/MarkdownRenderer";
+import { ArticleTutorial } from "../components/ArticleTutorial";
 import {
   HELP_CATEGORIES,
   SUPPORT_EMAIL,
@@ -120,6 +121,8 @@ function ExpandableArticleCard({
           </div>
 
           <MarkdownRenderer blocks={article.blocks} />
+
+          <ArticleTutorial articleId={article.id} />
 
           <div className="hkb-feedback-bar" role="region" aria-label="Valoración del artículo">
             {!feedback ? (

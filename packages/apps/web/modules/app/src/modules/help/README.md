@@ -82,4 +82,6 @@ Texto introductorio con **énfasis**, `etiquetas de interfaz` y [enlaces interno
 
 ## Canales de soporte
 
+Los artículos de documentos legales, preferencias de cookies, registro, seguridad de cuenta, Negocios y Accesos incluyen videotutoriales con capturas reales. Los MP4, las portadas y los subtítulos disponibles viven en `public/help/tutorials/`. El componente `ArticleTutorial` asocia cada archivo con su artículo y muestra un reproductor adaptable. Los pasos escritos siguen disponibles en cada artículo.
+
 Los datos de contacto (WhatsApp, correo, horarios y tiempos de respuesta) viven en una única fuente de verdad en [`src/brand/supportChannels.ts`](../../brand/supportChannels.ts), compartida con el footer y el widget de soporte del workspace.

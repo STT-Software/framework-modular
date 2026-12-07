@@ -2147,3 +2147,19 @@
     transition: none !important;
   }
 }
+.hkb-article-tutorial {
+  margin: 1.5rem 0;
+}
+
+.hkb-article-tutorial figcaption {
+  margin-bottom: 0.625rem;
+  font-weight: 700;
+}
+
+.hkb-article-tutorial video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.75rem;
+  background: #190088;
+}

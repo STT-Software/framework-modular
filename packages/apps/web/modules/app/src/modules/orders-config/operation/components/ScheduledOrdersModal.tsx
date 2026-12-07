@@ -23,6 +23,8 @@ export interface ScheduledOrdersModalProps {
   open: boolean;
   ordersStore: OrdersStore;
   operatorName: string;
+  canSchedule: boolean;
+  canCancelOrder: (order: Order) => boolean;
   onClose: () => void;
   onSelectOrder: (order: Order) => void;
   onReschedule: (order: Order) => void;
@@ -51,6 +53,8 @@ export const ScheduledOrdersModal = observer(
     open,
     ordersStore,
     operatorName,
+    canSchedule,
+    canCancelOrder,
     onClose,
     onSelectOrder,
     onReschedule,
@@ -60,9 +64,13 @@ export const ScheduledOrdersModal = observer(
     const [search, setSearch] = useState("");
     const [modalityFilter, setModalityFilter] = useState<OrderModality | "all">("all");
     const [now, setNow] = useState(() => new Date());
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [activatingId, setActivatingId] = useState<string | null>(null);
 
     useEffect(() => {
       if (!open) return;
+      setActionError(null);
+      setActivatingId(null);
       const timer = window.setInterval(() => setNow(new Date()), 15_000);
       return () => window.clearInterval(timer);
     }, [open]);
@@ -162,6 +170,22 @@ export const ScheduledOrdersModal = observer(
 
           {/* List */}
           <div className="min-h-0 flex-1 overflow-y-auto p-6">
+            {actionError && (
+              <div
+                role="alert"
+                className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs font-medium text-error-700 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-300"
+              >
+                <span>{actionError}</span>
+                <button
+                  type="button"
+                  onClick={() => setActionError(null)}
+                  aria-label="Cerrar error"
+                  className="opacity-70 hover:opacity-100 cursor-pointer"
+                >
+                  <XMarkIcon className="size-4" />
+                </button>
+              </div>
+            )}
             {filtered.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 py-12 text-center dark:border-gray-800">
                 <CalendarDaysIcon className="size-10 text-gray-300 dark:text-gray-600" />
@@ -230,26 +254,42 @@ export const ScheduledOrdersModal = observer(
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-                        <Button
+                        {canSchedule && <Button
                           size="sm"
                           variant="primary"
+                          disabled={activatingId === order.id}
                           startIcon={<PlayIcon className="size-3.5" />}
-                          onClick={() => {
-                            ordersStore.activateScheduledOrder(order.id, operatorName);
-                            onActivated?.(order);
+                          onClick={async () => {
+                            setActionError(null);
+                            setActivatingId(order.id);
+                            try {
+                              const res = await ordersStore.activateScheduledOrder(
+                                order.id,
+                                operatorName,
+                              );
+                              if (!res.ok) {
+                                setActionError(
+                                  res.error ?? "No se pudo activar el pedido programado.",
+                                );
+                                return;
+                              }
+                              onActivated?.(res.order ?? order);
+                            } finally {
+                              setActivatingId(null);
+                            }
                           }}
                         >
-                          Activar ahora
-                        </Button>
+                          {activatingId === order.id ? "Activando…" : "Activar ahora"}
+                        </Button>}
 
-                        <button
+                        {canSchedule && <button
                           type="button"
                           onClick={() => onReschedule(order)}
                           className="inline-flex h-9 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 cursor-pointer dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                         >
                           <CalendarDaysIcon className="size-3.5" />
                           Reprogramar
-                        </button>
+                        </button>}
 
                         <button
                           type="button"
@@ -264,7 +304,7 @@ export const ScheduledOrdersModal = observer(
                           <EyeIcon className="size-4" />
                         </button>
 
-                        <button
+                        {canCancelOrder(order) && <button
                           type="button"
                           onClick={() => onCancelOrder(order)}
                           title="Cancelar pedido"
@@ -272,7 +312,7 @@ export const ScheduledOrdersModal = observer(
                           className="flex size-9 items-center justify-center rounded-lg border border-error-200 bg-error-50/60 text-error-600 transition-colors hover:bg-error-100 cursor-pointer dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
                         >
                           <NoSymbolIcon className="size-4" />
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   );

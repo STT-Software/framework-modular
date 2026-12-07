@@ -21,6 +21,94 @@ export type OrderPaymentMethod = "cash" | "transfer" | "card" | "cod";
 
 export type OrderChannel = "whatsapp" | "operator";
 
+export const CANCELLATION_CAUSES = [
+  "customer_request",
+  "unavailable",
+  "capture_error",
+  "undeliverable",
+  "other",
+] as const;
+
+export type CancellationCause = (typeof CANCELLATION_CAUSES)[number];
+
+export type ReturnStatus =
+  | "pending_return"
+  | "returned_intact"
+  | "partial_return"
+  | "lost_or_destroyed";
+
+export type RefundStatus = "none" | "pending";
+
+export type OrderDeliveryFailureMotive =
+  | "no_answer"
+  | "wrong_address"
+  | "rejected"
+  | "incomplete_info"
+  | "other";
+
+export type OrderDeliveryFailureOutcome = "retry" | "cancel";
+
+export interface OrderDeliveryAttempt {
+  id: string;
+  attemptNumber: number;
+  motive: OrderDeliveryFailureMotive;
+  motiveLabel: string;
+  detail?: string;
+  outcome: OrderDeliveryFailureOutcome;
+  returnStatus: ReturnStatus;
+  unitsSent?: number;
+  unitsRecovered?: number;
+  unitsMissing?: number;
+  evidence?: string;
+  actor: string;
+  at: string;
+}
+
+export interface OrderPaymentClosing {
+  receiptReference: string;
+  expectedAmount: number;
+  receivedAmount: number;
+  changeAmount: number;
+  balance: number;
+  currency: string;
+  recipientName: string;
+  closedBy: string;
+  authorizedBy?: string;
+  cashCustodian: string;
+  closedAt: string;
+}
+
+export interface OrderCancellation {
+  cause: CancellationCause;
+  reason: string;
+  cancelledBy: string;
+  cancelledAt: string;
+  refundStatus: RefundStatus;
+}
+
+export interface PaymentJournalEntry {
+  id: string;
+  reference: string;
+  businessId: string;
+  orderId: string;
+  orderCode: string;
+  orderVersion: number;
+  direction: "in" | "out";
+  instrument: OrderPaymentMethod;
+  currency: string;
+  expectedAmount: number;
+  receivedAmount: number;
+  changeAmount: number;
+  netAmount: number;
+  balanceAfter: number;
+  recipientName: string;
+  actorName: string;
+  actorEmail: string;
+  authorizedBy?: string;
+  cashCustodian: string;
+  createdAt: string;
+}
+
 export interface OrderItem {
   id: string;
   productId?: string;
@@ -48,10 +136,13 @@ export interface OrderAddress {
 
 export interface OrderStatusEvent {
   id: string;
+  fromStage?: OrderStage;
   stage: OrderStage;
   label: string;
   at: string;
   operator: string;
+  actorId?: string;
+  role?: "admin" | "operator";
   note?: string;
 }
 
@@ -67,6 +158,7 @@ export interface OrderAutomationMessage {
 export interface OrderOperatorAudit {
   id: string;
   operator: string;
+  actorId?: string;
   action: string;
   at: string;
 }
@@ -89,6 +181,9 @@ export interface SavedCustomerAddress {
 export interface Order {
   id: string;
   code: string;
+  version: number;
+  configVersion?: number;
+  currency?: string;
   customerName: string;
   customerPhone: string;
   items: OrderItem[];
@@ -105,11 +200,14 @@ export interface Order {
   paymentMethod: OrderPaymentMethod;
   paid: boolean;
   paidWith?: number;
+  paymentClosing?: OrderPaymentClosing;
   channel: OrderChannel;
   stage: OrderStage;
   scheduledFor?: string | null;
   notes?: string;
   cancellationReason?: string;
+  cancellation?: OrderCancellation;
+  deliveryAttempts: OrderDeliveryAttempt[];
   urgent?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -200,6 +298,26 @@ export const PAYMENT_METHOD_LABELS: Record<OrderPaymentMethod, string> = {
 export const CHANNEL_LABELS: Record<OrderChannel, string> = {
   whatsapp: "WhatsApp",
   operator: "Operador",
+};
+
+export const CANCELLATION_CAUSE_LABELS: Record<CancellationCause, string> = {
+  customer_request: "Solicitud del cliente",
+  unavailable: "Sin disponibilidad",
+  capture_error: "Error de captura",
+  undeliverable: "Imposible de entregar",
+  other: "Otro motivo",
+};
+
+export const RETURN_STATUS_LABELS: Record<ReturnStatus, string> = {
+  pending_return: "Pendiente de retorno",
+  returned_intact: "Retornado intacto",
+  partial_return: "Retorno parcial",
+  lost_or_destroyed: "Perdido o dañado",
+};
+
+export const REFUND_STATUS_LABELS: Record<RefundStatus, string> = {
+  none: "Sin reembolso",
+  pending: "Reembolso pendiente de revisión",
 };
 
 export const COLOMBIA_DEPARTMENTS: string[] = [
@@ -474,6 +592,8 @@ function buildSeedOrder(spec: SeedOrderSpec, now: Date): Order {
   return {
     id: spec.id,
     code: spec.code,
+    version: 1,
+    currency: "COP",
     customerName: spec.customerName,
     customerPhone: spec.customerPhone,
     items: spec.items,
@@ -495,6 +615,7 @@ function buildSeedOrder(spec: SeedOrderSpec, now: Date): Order {
     scheduledFor,
     notes: spec.notes,
     cancellationReason: spec.cancellationReason,
+    deliveryAttempts: [],
     urgent: spec.urgent,
     createdAt,
     updatedAt,

@@ -132,6 +132,7 @@ export interface OperatorBody {
   email: string;
   phone: string | null;
   stages: OrderOperatorStage[];
+  canCollectCash?: boolean;
 }
 
 export interface ProgressBody {

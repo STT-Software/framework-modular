@@ -418,7 +418,7 @@ export const AnalyticsPage = observer(function AnalyticsPage({
           <div
             role="tablist"
             aria-label="Vistas de analítica"
-            className="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-gray-800"
+            className="necto-view-switcher inline-flex rounded-xl bg-gray-100 p-1 dark:bg-gray-800"
           >
             <button
               type="button"
@@ -428,7 +428,7 @@ export const AnalyticsPage = observer(function AnalyticsPage({
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-all",
                 activeTab === "metrics"
-                  ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                  ? "necto-view-active"
                   : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200",
               )}
             >
@@ -443,7 +443,7 @@ export const AnalyticsPage = observer(function AnalyticsPage({
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-all",
                 activeTab === "history"
-                  ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                  ? "necto-view-active"
                   : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200",
               )}
             >
@@ -528,17 +528,18 @@ export const AnalyticsPage = observer(function AnalyticsPage({
                 <div
                   role="group"
                   aria-label="Atajos de periodo"
-                  className="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800"
+                  className="necto-view-switcher inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800"
                 >
                   {QUICK_PILLS.map((pill) => (
                     <button
                       key={pill.id}
                       type="button"
                       onClick={() => setRange(presetToRange(pill.id))}
+                      aria-pressed={activePreset === pill.id}
                       className={cn(
                         "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                         activePreset === pill.id
-                          ? "bg-white text-gray-900 shadow-xs dark:bg-gray-700 dark:text-white"
+                          ? "necto-view-active"
                           : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200",
                       )}
                     >

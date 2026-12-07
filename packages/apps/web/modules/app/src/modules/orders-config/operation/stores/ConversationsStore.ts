@@ -10,6 +10,8 @@ import {
   formatOrderNotificationMessage,
   generateLocalBotReply,
   matchesDateFilter,
+  isConversationChannel,
+  type ConversationChannel,
   phonesMatch,
   type ChannelConfigState,
   type Conversation,
@@ -103,15 +105,17 @@ export class ConversationsStore {
   searchQuery = "";
 
   private readonly businessId: string;
+  private inactiveThreads: unknown[] = [];
   private seedOrders: Order[];
 
   constructor(businessId: string, seedOrders: Order[] = []) {
     this.businessId = businessId || "default";
     this.seedOrders = seedOrders;
 
-    makeAutoObservable<ConversationsStore, "businessId" | "seedOrders">(this, {
+    makeAutoObservable<ConversationsStore, "businessId" | "seedOrders" | "inactiveThreads">(this, {
       businessId: false,
       seedOrders: false,
+      inactiveThreads: false,
     });
 
     this.load();
@@ -138,7 +142,8 @@ export class ConversationsStore {
       this.conversationsKey,
     );
     if (Array.isArray(storedConversations)) {
-      this.conversations = storedConversations;
+      this.conversations = storedConversations.filter((thread) => isConversationChannel(thread?.channel));
+      this.inactiveThreads = storedConversations.filter((thread) => !isConversationChannel(thread?.channel));
     } else {
       this.conversations = createSeedConversations(this.seedOrders);
       writeStorage(this.conversationsKey, this.conversations);
@@ -164,88 +169,98 @@ export class ConversationsStore {
       writeStorage(this.crmOverridesKey, this.crmOverrides);
     }
 
-    const storedConfig = readStorage<Partial<ChannelConfigState>>(
-      this.configKey,
-    );
+    const storedConfig = readStorage<
+      Partial<ChannelConfigState> & { apiKey?: unknown }
+    >(this.configKey);
     if (storedConfig && typeof storedConfig === "object") {
       const defaults = cloneDefaultChannelConfig();
+      const hasLegacyApiKey = Object.prototype.hasOwnProperty.call(
+        storedConfig,
+        "apiKey",
+      );
+      const { apiKey: _discardedApiKey, ...safeStoredConfig } = storedConfig;
+      void _discardedApiKey;
       this.channelConfig = {
         ...defaults,
-        ...storedConfig,
-        apiKey:
-          typeof storedConfig.apiKey === "string"
-            ? storedConfig.apiKey
-            : defaults.apiKey,
+        ...safeStoredConfig,
         temperature:
-          typeof storedConfig.temperature === "number" &&
-          Number.isFinite(storedConfig.temperature)
-            ? storedConfig.temperature
+          typeof safeStoredConfig.temperature === "number" &&
+          Number.isFinite(safeStoredConfig.temperature)
+            ? safeStoredConfig.temperature
             : defaults.temperature,
         maxTokens:
-          typeof storedConfig.maxTokens === "number" &&
-          Number.isFinite(storedConfig.maxTokens)
-            ? storedConfig.maxTokens
+          typeof safeStoredConfig.maxTokens === "number" &&
+          Number.isFinite(safeStoredConfig.maxTokens)
+            ? safeStoredConfig.maxTokens
             : defaults.maxTokens,
         assistantName:
-          typeof storedConfig.assistantName === "string" &&
-          storedConfig.assistantName.trim()
-            ? storedConfig.assistantName
+          typeof safeStoredConfig.assistantName === "string" &&
+          safeStoredConfig.assistantName.trim()
+            ? safeStoredConfig.assistantName
             : defaults.assistantName,
         treatment:
-          storedConfig.treatment === "usted" || storedConfig.treatment === "tu"
-            ? storedConfig.treatment
+          safeStoredConfig.treatment === "usted" ||
+          safeStoredConfig.treatment === "tu"
+            ? safeStoredConfig.treatment
             : defaults.treatment,
         responseStyle:
-          storedConfig.responseStyle === "direct" ||
-          storedConfig.responseStyle === "guided"
-            ? storedConfig.responseStyle
+          safeStoredConfig.responseStyle === "direct" ||
+          safeStoredConfig.responseStyle === "guided"
+            ? safeStoredConfig.responseStyle
             : defaults.responseStyle,
         useEmojis:
-          typeof storedConfig.useEmojis === "boolean"
-            ? storedConfig.useEmojis
+          typeof safeStoredConfig.useEmojis === "boolean"
+            ? safeStoredConfig.useEmojis
             : defaults.useEmojis,
         autoEscalateClaims:
-          typeof storedConfig.autoEscalateClaims === "boolean"
-            ? storedConfig.autoEscalateClaims
+          typeof safeStoredConfig.autoEscalateClaims === "boolean"
+            ? safeStoredConfig.autoEscalateClaims
             : defaults.autoEscalateClaims,
         welcomeMessage:
-          typeof storedConfig.welcomeMessage === "string"
-            ? storedConfig.welcomeMessage
+          typeof safeStoredConfig.welcomeMessage === "string"
+            ? safeStoredConfig.welcomeMessage
             : defaults.welcomeMessage,
         handoffRules:
-          typeof storedConfig.handoffRules === "string"
-            ? storedConfig.handoffRules
+          typeof safeStoredConfig.handoffRules === "string"
+            ? safeStoredConfig.handoffRules
             : defaults.handoffRules,
         guardrails:
-          typeof storedConfig.guardrails === "string"
-            ? storedConfig.guardrails
+          typeof safeStoredConfig.guardrails === "string"
+            ? safeStoredConfig.guardrails
             : defaults.guardrails,
-        faqs: Array.isArray(storedConfig.faqs)
-          ? storedConfig.faqs.map((faq) => ({ ...faq }))
+        faqs: Array.isArray(safeStoredConfig.faqs)
+          ? safeStoredConfig.faqs.map((faq) => ({ ...faq }))
           : defaults.faqs,
         autoQuoteServices:
-          typeof storedConfig.autoQuoteServices === "boolean"
-            ? storedConfig.autoQuoteServices
+          typeof safeStoredConfig.autoQuoteServices === "boolean"
+            ? safeStoredConfig.autoQuoteServices
             : defaults.autoQuoteServices,
         servicesNote:
-          typeof storedConfig.servicesNote === "string"
-            ? storedConfig.servicesNote
+          typeof safeStoredConfig.servicesNote === "string"
+            ? safeStoredConfig.servicesNote
             : defaults.servicesNote,
-        workDays: Array.isArray(storedConfig.workDays)
-          ? [...storedConfig.workDays]
+        workDays: Array.isArray(safeStoredConfig.workDays)
+          ? [...safeStoredConfig.workDays]
           : defaults.workDays,
-        templates: Array.isArray(storedConfig.templates)
-          ? storedConfig.templates.map((tpl) => ({ ...tpl }))
+        templates: Array.isArray(safeStoredConfig.templates)
+          ? safeStoredConfig.templates.map((tpl) => ({ ...tpl }))
           : defaults.templates,
       };
+      if (hasLegacyApiKey) {
+        writeStorage(this.configKey, this.channelConfig);
+      }
     } else {
       this.channelConfig = cloneDefaultChannelConfig();
       writeStorage(this.configKey, this.channelConfig);
     }
   }
 
+  isChannelAvailable(channel: ConversationChannel): boolean {
+    return channel !== "whatsapp" || this.channelConfig.whatsappConnected;
+  }
+
   private persistConversations(): void {
-    writeStorage(this.conversationsKey, this.conversations);
+    writeStorage(this.conversationsKey, [...this.conversations, ...this.inactiveThreads]);
   }
 
   private persistOverrides(): void {
@@ -1044,17 +1059,21 @@ export class ConversationsStore {
   }
 
   updateChannelConfig(patch: Partial<ChannelConfigState>): void {
+    const safePatch = { ...patch } as Partial<ChannelConfigState> & {
+      apiKey?: unknown;
+    };
+    delete safePatch.apiKey;
     this.channelConfig = {
       ...this.channelConfig,
-      ...patch,
-      workDays: patch.workDays
-        ? [...patch.workDays]
+      ...safePatch,
+      workDays: safePatch.workDays
+        ? [...safePatch.workDays]
         : this.channelConfig.workDays,
-      templates: patch.templates
-        ? patch.templates.map((tpl) => ({ ...tpl }))
+      templates: safePatch.templates
+        ? safePatch.templates.map((tpl) => ({ ...tpl }))
         : this.channelConfig.templates,
-      faqs: patch.faqs
-        ? patch.faqs.map((faq) => ({ ...faq }))
+      faqs: safePatch.faqs
+        ? safePatch.faqs.map((faq) => ({ ...faq }))
         : this.channelConfig.faqs,
     };
     this.persistConfig();

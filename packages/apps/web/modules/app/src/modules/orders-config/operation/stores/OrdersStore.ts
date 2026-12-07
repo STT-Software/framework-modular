@@ -1,6 +1,20 @@
-import { makeAutoObservable } from "mobx";
-import type { OrderOperatorStage, OrdersProfileId } from "../../types";
-import type { Carrier } from "../domain/carrierDirectory";
+import { makeAutoObservable, runInAction } from "mobx";
+import { getOrderPermissions } from "../domain/permissions";
+import { AccessError } from "@/modules/business-access/public";
+import type {
+  CancellationStage,
+  OrderOperatorStage,
+  OrdersProfileId,
+  OutOfHoursPolicy,
+} from "../../types";
+import {
+  pedidosOperationApi,
+  PedidosOperationApiError,
+  type PedidosOperationApi,
+  type PedidosOperationPolicy,
+  type PedidosOperationRole,
+} from "../../api/pedidosOperationApi";
+import { CARRIERS, type Carrier } from "../domain/carrierDirectory";
 import {
   getProfilePreset,
   readActiveBusinessProfile,
@@ -18,27 +32,116 @@ import {
   type DeliveryFailureOutcome,
 } from "../domain/incidentDomain";
 import {
+  CANCELLATION_CAUSE_LABELS,
   canOperatorMoveTo,
-  createSeedOrders,
   DEFAULT_ACTIVE_COLUMNS,
   formatCOP,
   nextStageFor,
   STAGE_LABELS,
+  type CancellationCause,
   type CreateOrderInput,
+  type DefaultOrderStage,
   type Order,
   type OrderAddress,
   type OrderColumn,
+  type OrderDeliveryAttempt,
+  type OrderDeliveryFailureMotive,
   type OrderExtraCharge,
   type OrderItem,
+  type OrderPaymentMethod,
   type OrderStage,
+  type PaymentJournalEntry,
+  type ReturnStatus,
   type SavedCustomerAddress,
 } from "../domain/order";
+
+const BACKEND_STAGES = new Set<DefaultOrderStage>([
+  "new",
+  "confirmed",
+  "preparing",
+  "ready",
+  "in_transit",
+  "delivered",
+  "cancelled",
+]);
+
+const CUSTOM_COLUMN_COLORS = [
+  "#0EA5E9",
+  "#EC4899",
+  "#14B8A6",
+  "#6366F1",
+  "#F97316",
+  "#84CC16",
+];
+
+export interface OrdersStoreServerContext {
+  role: PedidosOperationRole;
+  getToken?: () => string | null;
+  withToken?: <T>(call: (token: string) => Promise<T>) => Promise<T>;
+  api?: PedidosOperationApi;
+}
+
+export interface DeliverOrderOptions {
+  recipientName?: string;
+  receivedAmount?: number;
+  cashCustodian?: string;
+  note?: string;
+  markPaid?: boolean;
+}
+
+export interface CancelOrderInputPayload {
+  cause: CancellationCause;
+  reason?: string;
+}
+
+export interface DeliveryFailureInputPayload {
+  motive: OrderDeliveryFailureMotive;
+  motiveLabel?: string;
+  detail?: string;
+  outcome: DeliveryFailureOutcome;
+  returnStatus?: ReturnStatus;
+  unitsSent?: number;
+  unitsRecovered?: number;
+  unitsMissing?: number;
+  evidence?: string;
+}
+
+export interface TogglePaidOptions {
+  receivedAmount?: number;
+  paymentMethod?: OrderPaymentMethod;
+  cashCustodian?: string;
+  note?: string;
+}
+
+export type CreateOrderResult =
+  | { ok: true; order: Order }
+  | { ok: false; error: string };
+
+export type OrderMutationResult = {
+  ok: boolean;
+  error?: string;
+  order?: Order;
+  journalEntry?: PaymentJournalEntry;
+};
+
+export type BulkCancelResult = {
+  ok: boolean;
+  cancelledIds: string[];
+  errors: string[];
+};
 
 function makeId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `${prefix}-${crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function makeIdempotencyKey(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
 }
 
 function normalizePhone(phone: string): string {
@@ -65,52 +168,229 @@ function writeStorage(key: string, value: unknown): void {
   }
 }
 
-function seedAddressesFromOrders(orders: Order[]): SavedCustomerAddress[] {
-  const seen = new Set<string>();
-  const results: SavedCustomerAddress[] = [];
-  for (const order of orders) {
-    if (order.modality !== "delivery" || !order.address?.street) continue;
-    const key = `${normalizePhone(order.customerPhone)}|${order.address.street.trim().toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    results.push({
-      id: `addr-seed-${results.length + 1}`,
-      phone: order.customerPhone,
-      customerName: order.customerName,
-      address: { ...order.address },
-      updatedAt: order.updatedAt,
-    });
-  }
-  return results;
+function columnsStorageKey(businessId: string): string {
+  return `necto.pedidos.columns.${businessId || "default"}`;
 }
 
-const CUSTOM_COLUMN_COLORS = [
-  "#0EA5E9",
-  "#EC4899",
-  "#14B8A6",
-  "#6366F1",
-  "#F97316",
-  "#84CC16",
-];
+/**
+ * Updates only the locally stored Kanban column labels to match a business profile
+ * without instantiating a full `OrdersStore` or seeding operational data.
+ */
+export function applyProfileLabelsToStoredColumns(
+  businessId: string,
+  profile: OrdersProfileId,
+): void {
+  const key = columnsStorageKey(businessId);
+  const stored = readStorage<OrderColumn[]>(key);
+  const columns =
+    Array.isArray(stored) && stored.length > 0
+      ? stored.map((col) => ({ ...col }))
+      : DEFAULT_ACTIVE_COLUMNS.map((col) => ({ ...col }));
+
+  const stageLabels = getProfilePreset(profile).stageLabels;
+  let changed = false;
+  for (const column of columns) {
+    if (!column.isDefault) continue;
+    if (
+      column.id === "preparing" ||
+      column.id === "ready" ||
+      column.id === "in_transit"
+    ) {
+      const nextLabel = stageLabels[column.id];
+      if (nextLabel && column.label !== nextLabel) {
+        column.label = nextLabel;
+        changed = true;
+      }
+    }
+  }
+  if (changed || !Array.isArray(stored) || stored.length === 0) {
+    writeStorage(key, columns);
+  }
+}
+
+function isBackendStage(stage: OrderStage): stage is DefaultOrderStage {
+  return BACKEND_STAGES.has(stage as DefaultOrderStage);
+}
+
+function translateForbiddenError(error: PedidosOperationApiError): string {
+  const msg = error.message.toLowerCase();
+  if (msg.includes("cash permission")) {
+    return "Requiere permiso de caja otorgado por el administrador.";
+  }
+  if (msg.includes("before confirmation")) {
+    return "La política actual solo permite a operadores cancelar pedidos antes de confirmarlos.";
+  }
+  if (msg.includes("before preparation")) {
+    return "La política actual solo permite a operadores cancelar pedidos antes de iniciar la preparación.";
+  }
+  if (msg.includes("cancellation policy")) {
+    return "Según la política del negocio, solo el administrador puede cancelar pedidos.";
+  }
+  if (msg.includes("administrator") && msg.includes("cancel")) {
+    return "Solo el administrador puede cancelar un pedido en camino.";
+  }
+  if (msg.includes("revoked")) {
+    return "Tu acceso operativo a Pedidos fue revocado.";
+  }
+  if (msg.includes("dispatch")) {
+    return "Necesitas permiso en la etapa de Despacho para realizar esta acción.";
+  }
+  if (msg.includes("confirmation")) {
+    return "Necesitas permiso en la etapa de Confirmación para realizar esta acción.";
+  }
+  if (msg.includes("preparation")) {
+    return "Necesitas permiso en la etapa de Preparación para realizar esta acción.";
+  }
+  return "No tienes permiso para realizar esta operación.";
+}
+
+function translateTransitionError(error: PedidosOperationApiError): string {
+  const msg = error.message.toLowerCase();
+  if (msg.includes("prepayment")) {
+    return "Este negocio exige pago confirmado antes de iniciar la preparación.";
+  }
+  if (msg.includes("terminal")) {
+    return "Este pedido ya está cerrado y no se puede modificar.";
+  }
+  if (msg.includes("delivery failure")) {
+    return "Para devolver un pedido en camino a Listo debes reportar una novedad de entrega.";
+  }
+  if (msg.includes("delivery closing")) {
+    return "Los pedidos a domicilio en camino deben cerrarse desde Confirmar entrega.";
+  }
+  if (msg.includes("only delivery orders")) {
+    return "Solo los pedidos a domicilio pasan por la etapa En camino.";
+  }
+  if (msg.includes("already in transit")) {
+    return "No puedes reprogramar un pedido que ya está en camino.";
+  }
+  if (msg.includes("cancelled order")) {
+    return "No se puede registrar pago sobre un pedido cancelado.";
+  }
+  return "Este cambio de estado no está permitido para el pedido actual.";
+}
+
+function translateValidationError(error: PedidosOperationApiError): string {
+  const fields = error.fields;
+  if (fields.receivedAmount?.length) {
+    return "El monto recibido debe ser mayor o igual al total del pedido.";
+  }
+  if (fields.scheduledFor?.length) {
+    return "La fecha y hora programada debe ser futura.";
+  }
+  if (fields.reason?.length) {
+    return "Describe el motivo de la cancelación para continuar.";
+  }
+  if (fields["address.street"]?.length) {
+    return "Los pedidos a domicilio requieren una dirección de entrega.";
+  }
+  if (fields.customerPhone?.length || fields.phone?.length) {
+    return "Ingresa un número de teléfono válido (mínimo 7 dígitos).";
+  }
+  if (fields.customerName?.length) {
+    return "Ingresa un nombre de cliente válido (mínimo 2 caracteres).";
+  }
+  if (fields.items?.length) {
+    return "Agrega al menos un producto válido al pedido.";
+  }
+  return "Revisa los datos ingresados e inténtalo de nuevo.";
+}
+
+function translateOperationError(error: unknown): string {
+  if (error instanceof PedidosOperationApiError) {
+    if (error.kind === "timeout" || error.kind === "network") {
+      return "No pudimos conectar con el servidor de Pedidos. Inténtalo de nuevo.";
+    }
+    if (error.kind === "session-expired" || error.status === 401) {
+      return "Tu sesión expiró. Vuelve a iniciar sesión para continuar.";
+    }
+    if (error.status === 403 || error.code === "pedidos-operation-forbidden") {
+      return translateForbiddenError(error);
+    }
+    if (error.status === 404 || error.code === "pedidos-order-not-found") {
+      return "El pedido ya no existe o no está disponible.";
+    }
+    if (error.status === 409) {
+      if (error.code === "stale-order" || error.code === "concurrent-change") {
+        return "El pedido cambió en otro dispositivo. Actualizamos la vista.";
+      }
+      if (error.code === "invalid-order-transition") {
+        return translateTransitionError(error);
+      }
+      if (error.code === "pedidos-out-of-hours") {
+        return "El negocio se encuentra fuera de horario. Programa el pedido para una fecha futura.";
+      }
+      if (error.code === "idempotency-key-reused") {
+        return "Esta operación ya fue procesada con otros datos. Actualiza la vista.";
+      }
+      return "Hubo un conflicto al actualizar el pedido. Actualiza la vista e inténtalo de nuevo.";
+    }
+    if (error.status === 400 || error.code === "invalid-pedidos-data") {
+      return translateValidationError(error);
+    }
+    return "No pudimos completar la operación en el servidor. Inténtalo de nuevo.";
+  }
+  if (error instanceof AccessError) {
+    if (error.kind === "session-expired") {
+      return "Tu sesión expiró. Vuelve a iniciar sesión para continuar.";
+    }
+    if (error.kind === "network" || error.kind === "timeout") {
+      return "No pudimos conectar con el servidor de Pedidos. Inténtalo de nuevo.";
+    }
+    return "No tienes acceso para realizar esta acción.";
+  }
+  return "Ocurrió un error inesperado al comunicarse con el servidor.";
+}
 
 export class OrdersStore {
   orders: Order[] = [];
   columns: OrderColumn[] = [];
   savedAddresses: SavedCustomerAddress[] = [];
+  paymentJournal: PaymentJournalEntry[] = [];
+  policy: PedidosOperationPolicy | null = null;
+  actorCanCollectCash = false;
+  actorStages: OrderOperatorStage[] = [];
   carrierPreferences: CarrierPreferences;
+  loading = false;
+  saving = false;
+  error: string | null = null;
+  loaded = false;
 
   private readonly businessId: string;
+  private readonly serverContext?: OrdersStoreServerContext;
+  private loadRequestId = 0;
+  private readonly activatingOrderIds = new Set<string>();
 
-  constructor(businessId: string, profile?: OrdersProfileId) {
+  constructor(
+    businessId: string,
+    profile?: OrdersProfileId,
+    serverContext?: OrdersStoreServerContext,
+  ) {
     this.businessId = businessId || "default";
+    this.serverContext = serverContext;
+    this.actorCanCollectCash = !serverContext || serverContext.role === "admin";
     this.carrierPreferences = loadCarrierPreferences(this.businessId);
 
-    makeAutoObservable<OrdersStore, "businessId">(this, {
+    makeAutoObservable<
+      OrdersStore,
+      "businessId" | "serverContext" | "loadRequestId" | "activatingOrderIds"
+    >(this, {
       businessId: false,
+      serverContext: false,
+      loadRequestId: false,
+      activatingOrderIds: false,
     });
 
     this.load();
     this.applyProfileLabels(profile ?? readActiveBusinessProfile(this.businessId));
+  }
+
+  get isServerBacked(): boolean {
+    return Boolean(this.serverContext);
+  }
+
+  get permissions() {
+    return getOrderPermissions(this.serverContext?.role !== "operator", this.actorStages, this.actorCanCollectCash);
   }
 
   applyProfileLabels(profile: OrdersProfileId): void {
@@ -135,16 +415,57 @@ export class OrdersStore {
     }
   }
 
+  clear(): void {
+    this.loadRequestId += 1;
+    this.activatingOrderIds.clear();
+    this.orders = [];
+    this.savedAddresses = [];
+    this.paymentJournal = [];
+    this.policy = null;
+    this.actorCanCollectCash = false;
+    this.actorStages = [];
+    this.loading = false;
+    this.saving = false;
+    this.error = null;
+    this.loaded = false;
+  }
+
   private get ordersKey(): string {
     return `necto.pedidos.orders.${this.businessId}`;
   }
 
   private get columnsKey(): string {
-    return `necto.pedidos.columns.${this.businessId}`;
+    return columnsStorageKey(this.businessId);
   }
 
   private get addressesKey(): string {
     return `necto.pedidos.addresses.${this.businessId}`;
+  }
+
+  private get api(): PedidosOperationApi {
+    return this.serverContext?.api ?? pedidosOperationApi;
+  }
+
+  private async runWithToken<T>(call: (token: string) => Promise<T>): Promise<T> {
+    if (!this.serverContext) {
+      throw new PedidosOperationApiError(
+        "session-expired",
+        401,
+        "No server transport configured",
+      );
+    }
+    if (this.serverContext.withToken) {
+      return this.serverContext.withToken(call);
+    }
+    const token = this.serverContext.getToken?.();
+    if (!token) {
+      throw new PedidosOperationApiError(
+        "session-expired",
+        401,
+        "No active access token",
+      );
+    }
+    return call(token);
   }
 
   private load(): void {
@@ -154,28 +475,81 @@ export class OrdersStore {
         ? storedColumns
         : DEFAULT_ACTIVE_COLUMNS.map((col) => ({ ...col }));
 
-    const storedOrders = readStorage<Order[]>(this.ordersKey);
-    if (Array.isArray(storedOrders)) {
-      this.orders = storedOrders;
-    } else {
-      this.orders = createSeedOrders();
-      writeStorage(this.ordersKey, this.orders);
-    }
-
-    const storedAddresses = readStorage<SavedCustomerAddress[]>(this.addressesKey);
-    if (Array.isArray(storedAddresses)) {
-      this.savedAddresses = storedAddresses;
-    } else {
-      this.savedAddresses = seedAddressesFromOrders(this.orders);
-      writeStorage(this.addressesKey, this.savedAddresses);
-    }
-
     if (!Array.isArray(storedColumns) || storedColumns.length === 0) {
       writeStorage(this.columnsKey, this.columns);
+    }
+
+    if (this.serverContext) {
+      this.orders = [];
+      this.savedAddresses = [];
+      this.paymentJournal = [];
+      return;
+    }
+
+    const storedOrders = readStorage<Order[]>(this.ordersKey);
+    this.orders = Array.isArray(storedOrders)
+      ? storedOrders.map((order) => ({
+          ...order,
+          version: typeof order.version === "number" ? order.version : 1,
+          deliveryAttempts: Array.isArray(order.deliveryAttempts)
+            ? order.deliveryAttempts
+            : [],
+          automations: Array.isArray(order.automations) ? order.automations : [],
+        }))
+      : [];
+
+    const storedAddresses = readStorage<SavedCustomerAddress[]>(this.addressesKey);
+    this.savedAddresses = Array.isArray(storedAddresses) ? storedAddresses : [];
+    this.paymentJournal = [];
+  }
+
+  async loadFromServer(): Promise<void> {
+    if (!this.serverContext) {
+      runInAction(() => {
+        this.loaded = true;
+      });
+      return;
+    }
+
+    const requestId = ++this.loadRequestId;
+    runInAction(() => {
+      this.loading = true;
+      this.error = null;
+    });
+
+    try {
+      const role = this.serverContext.role;
+      const workspace = await this.runWithToken((token) =>
+        this.api.getWorkspace(token, this.businessId, role),
+      );
+      if (requestId !== this.loadRequestId) return;
+      runInAction(() => {
+        this.orders = workspace.orders;
+        this.savedAddresses = workspace.addresses;
+        this.paymentJournal = workspace.journal;
+        this.policy = workspace.policy ?? null;
+        this.actorCanCollectCash =
+          workspace.actor.role === "admin" || Boolean(workspace.actor.canCollectCash);
+        this.actorStages = [...workspace.actor.stages];
+        this.loaded = true;
+        this.error = null;
+      });
+    } catch (error) {
+      if (requestId !== this.loadRequestId) return;
+      runInAction(() => {
+        this.error = translateOperationError(error);
+      });
+    } finally {
+      if (requestId === this.loadRequestId) {
+        runInAction(() => {
+          this.loading = false;
+        });
+      }
     }
   }
 
   private persistOrders(): void {
+    if (this.serverContext) return;
     writeStorage(this.ordersKey, this.orders);
   }
 
@@ -184,7 +558,61 @@ export class OrdersStore {
   }
 
   private persistAddresses(): void {
+    if (this.serverContext) return;
     writeStorage(this.addressesKey, this.savedAddresses);
+  }
+
+  private replaceOrder(updated: Order): void {
+    const idx = this.orders.findIndex((o) => o.id === updated.id);
+    if (idx >= 0) {
+      const existingAutomations = this.orders[idx].automations;
+      this.orders[idx] = {
+        ...updated,
+        automations:
+          updated.automations.length > 0 ? updated.automations : existingAutomations,
+      };
+    } else {
+      this.orders.unshift(updated);
+    }
+  }
+
+  private prependJournalEntry(entry?: PaymentJournalEntry): void {
+    if (!entry) return;
+    if (this.paymentJournal.some((existing) => existing.id === entry.id)) return;
+    this.paymentJournal.unshift(entry);
+  }
+
+  private upsertLocalAddressRecord(record: SavedCustomerAddress): void {
+    const normalized = normalizePhone(record.phone);
+    const street = record.address.street.trim().toLowerCase();
+    const existingIndex = this.savedAddresses.findIndex(
+      (entry) =>
+        entry.id === record.id ||
+        (normalizePhone(entry.phone) === normalized &&
+          entry.address.street.trim().toLowerCase() === street),
+    );
+    if (existingIndex >= 0) {
+      this.savedAddresses.splice(existingIndex, 1);
+    }
+    this.savedAddresses.unshift(record);
+  }
+
+  private handleServerMutationError(error: unknown): { ok: false; error: string } {
+    if (
+      error instanceof PedidosOperationApiError &&
+      error.status === 409 &&
+      (error.code === "stale-order" || error.code === "concurrent-change")
+    ) {
+      void this.loadFromServer();
+      return {
+        ok: false,
+        error: "El pedido cambió en otro dispositivo. Actualizamos la vista.",
+      };
+    }
+    return {
+      ok: false,
+      error: translateOperationError(error),
+    };
   }
 
   private nextOrderCode(): string {
@@ -257,16 +685,126 @@ export class OrdersStore {
     );
   }
 
+  private get policyCarrierPreferences(): CarrierPreferences | null {
+    if (!this.policy) return null;
+    const enabledSet = new Set<string>();
+    if (this.policy.hasOwnCourier) {
+      enabledSet.add("propio");
+    }
+    let favoriteId: string | null = null;
+    for (const carrier of this.policy.carriers) {
+      if (carrier.enabled) {
+        enabledSet.add(carrier.id);
+        if (carrier.isDefault && favoriteId === null) {
+          favoriteId = carrier.id;
+        }
+      }
+    }
+    const enabledIds = CARRIERS.filter((carrier) => enabledSet.has(carrier.id)).map(
+      (carrier) => carrier.id,
+    );
+    return {
+      enabledIds,
+      favoriteId: favoriteId && enabledSet.has(favoriteId) ? favoriteId : null,
+    };
+  }
+
+  get effectiveCarrierPreferences(): CarrierPreferences {
+    return this.policyCarrierPreferences ?? this.carrierPreferences;
+  }
+
   get enabledCarriers(): Carrier[] {
+    const policyPrefs = this.policyCarrierPreferences;
+    if (policyPrefs) {
+      const enabledSet = new Set(policyPrefs.enabledIds);
+      const filtered = CARRIERS.filter((carrier) => enabledSet.has(carrier.id));
+      return filtered.length > 0 ? filtered : [...CARRIERS];
+    }
     return getEnabledCarriers(this.carrierPreferences);
   }
 
   get favoriteCarrier(): Carrier | null {
+    const policyPrefs = this.policyCarrierPreferences;
+    if (policyPrefs) {
+      return getFavoriteCarrier(policyPrefs);
+    }
     return getFavoriteCarrier(this.carrierPreferences);
   }
 
   get defaultCarrier(): Carrier {
+    const policyPrefs = this.policyCarrierPreferences;
+    if (policyPrefs) {
+      return getDefaultCarrier(policyPrefs);
+    }
     return getDefaultCarrier(this.carrierPreferences);
+  }
+
+  get allowedPaymentMethods(): OrderPaymentMethod[] {
+    if (this.policy && this.policy.allowedOrderPaymentMethods.length > 0) {
+      return [...this.policy.allowedOrderPaymentMethods];
+    }
+    return ["transfer", "cash", "card", "cod"];
+  }
+
+  get requirePrepaymentBeforePrep(): boolean {
+    return Boolean(this.policy?.requirePrepaymentBeforePrep);
+  }
+
+  get cancellationLimit(): CancellationStage {
+    return this.policy?.cancellationLimit ?? "before_dispatch";
+  }
+
+  get outOfHoursPolicy(): OutOfHoursPolicy {
+    return this.policy?.outOfHoursPolicy ?? "schedule";
+  }
+
+  get isBusinessOpen(): boolean {
+    return this.policy ? this.policy.openNow : true;
+  }
+
+  canOperatorCancel(order: Pick<Order, "stage">, isAdmin: boolean, stages: readonly OrderOperatorStage[] = this.actorStages): boolean {
+    if (order.stage === "delivered" || order.stage === "cancelled") {
+      return false;
+    }
+    if (isAdmin) {
+      return true;
+    }
+    if (!stages.includes("confirmation")) return false;
+    if (order.stage === "in_transit") {
+      return false;
+    }
+    switch (this.cancellationLimit) {
+      case "never":
+        return false;
+      case "before_confirmation":
+        return order.stage === "new";
+      case "before_preparation":
+        return order.stage === "new" || order.stage === "confirmed";
+      case "before_dispatch":
+      default:
+        return true;
+    }
+  }
+
+  cancellationBlockReason(order: Pick<Order, "stage">, isAdmin: boolean, stages: readonly OrderOperatorStage[] = this.actorStages): string | null {
+    if (this.canOperatorCancel(order, isAdmin, stages)) return null;
+    if (order.stage === "delivered" || order.stage === "cancelled") {
+      return "Este pedido ya está cerrado y no se puede cancelar.";
+    }
+    if (order.stage === "in_transit") {
+      return "Solo el administrador puede cancelar un pedido en camino.";
+    }
+    if (!isAdmin && !stages.includes("confirmation")) return "Necesitas la etapa de Confirmación para cancelar pedidos.";
+    switch (this.cancellationLimit) {
+      case "never":
+        return "Según la política del negocio, solo el administrador puede cancelar pedidos.";
+      case "before_confirmation":
+        return "La política actual solo permite a operadores cancelar pedidos antes de confirmarlos.";
+      case "before_preparation":
+        return "La política actual solo permite a operadores cancelar pedidos antes de iniciar la preparación.";
+      default:
+        return "No tienes permiso para cancelar este pedido en su etapa actual.";
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -286,7 +824,119 @@ export class OrdersStore {
   // Order mutations
   // -------------------------------------------------------------------------
 
-  createOrder(input: CreateOrderInput, operatorName: string): Order {
+  async createOrder(
+    input: CreateOrderInput,
+    operatorName: string,
+  ): Promise<CreateOrderResult> {
+    if (!this.permissions.canCreateOrder) return { ok: false, error: "Necesitas la etapa de Confirmación para crear pedidos." };
+    if (input.paid && !this.actorCanCollectCash) return { ok: false, error: "Necesitas permiso de Caja para crear un pedido pagado." };
+    const cleanAddress =
+      input.modality === "delivery" && input.address?.street?.trim()
+        ? {
+            street: input.address.street.trim(),
+            neighborhood: input.address.neighborhood?.trim() || undefined,
+            reference: input.address.reference?.trim() || undefined,
+            department: input.address.department?.trim() || undefined,
+            city: input.address.city?.trim() || undefined,
+            notes: input.address.notes?.trim() || undefined,
+          }
+        : undefined;
+
+    const scheduledFor =
+      input.scheduledFor && !Number.isNaN(new Date(input.scheduledFor).getTime())
+        ? new Date(input.scheduledFor).toISOString()
+        : null;
+
+    if (this.serverContext) {
+      const role = this.serverContext.role;
+      const items = input.items.map((item) => ({
+        ...(item.id ? { id: item.id } : {}),
+        ...(item.productId ? { productId: item.productId } : {}),
+        name: item.name.trim(),
+        ...(item.variant?.trim() ? { variant: item.variant.trim() } : {}),
+        quantity: Math.max(1, Math.round(item.quantity)),
+        unitPrice: Math.max(0, Math.round(item.unitPrice)),
+        // Generated placeholders can exceed the API's optional image URL limit.
+        ...(item.image?.trim() && item.image.trim().length <= 500 ? { image: item.image.trim() } : {}),
+      }));
+      const extraCharges = (input.extraCharges ?? [])
+        .filter((charge) => charge.label.trim().length > 0 && charge.amount !== 0)
+        .map((charge) => ({
+          ...(charge.id ? { id: charge.id } : {}),
+          label: charge.label.trim(),
+          amount: Math.round(charge.amount),
+        }));
+
+      runInAction(() => {
+        this.saving = true;
+      });
+      try {
+        const created = await this.runWithToken((token) =>
+          this.api.createOrder(
+            token,
+            this.businessId,
+            role,
+            {
+              customerName: input.customerName.trim(),
+              customerPhone: input.customerPhone.trim(),
+              items,
+              ...(extraCharges.length > 0 ? { extraCharges } : {}),
+              shippingFee:
+                input.modality === "delivery"
+                  ? Math.max(0, Math.round(input.shippingFee ?? 0))
+                  : 0,
+              modality: input.modality,
+              table: input.modality === "onsite" ? input.table?.trim() || undefined : undefined,
+              address: cleanAddress,
+              carrier:
+                input.modality === "delivery" ? input.carrier?.trim() || undefined : undefined,
+              courierName:
+                input.modality === "delivery" ? input.courierName?.trim() || undefined : undefined,
+              trackingNumber:
+                input.modality === "delivery"
+                  ? input.trackingNumber?.trim() || undefined
+                  : undefined,
+              paymentMethod: input.paymentMethod,
+              paid: Boolean(input.paid),
+              paidWith:
+                (input.paymentMethod === "cash" || input.paymentMethod === "cod") &&
+                input.paidWith &&
+                input.paidWith > 0
+                  ? Math.round(input.paidWith)
+                  : undefined,
+              channel: input.channel ?? "operator",
+              scheduledFor,
+              urgent: Boolean(input.urgent),
+              notes: input.notes?.trim() || undefined,
+              confirmOnCreate: Boolean(input.confirmOnCreate),
+            },
+            makeIdempotencyKey("ord"),
+          ),
+        );
+
+        runInAction(() => {
+          this.replaceOrder(created);
+          if (cleanAddress && created.customerPhone && input.saveAddressToCrm !== false) {
+            this.upsertLocalAddressRecord({
+              id: makeId("addr"),
+              phone: created.customerPhone,
+              customerName: created.customerName,
+              address: cleanAddress,
+              updatedAt: created.updatedAt,
+            });
+          }
+        });
+        return { ok: true, order: created };
+      } catch (error) {
+        return this.handleServerMutationError(error);
+      } finally {
+        runInAction(() => {
+          this.saving = false;
+        });
+      }
+    }
+
+    // Local fallback (unauthenticated storefront / unit tests without serverContext)
     const nowIso = new Date().toISOString();
     const code = this.nextOrderCode();
     const id = makeId("ord");
@@ -317,12 +967,7 @@ export class OrdersStore {
       0,
     );
     const extrasTotal = extraCharges.reduce((sum, charge) => sum + charge.amount, 0);
-    const total = subtotal + shippingFee + extrasTotal;
-
-    const scheduledFor =
-      input.scheduledFor && !Number.isNaN(new Date(input.scheduledFor).getTime())
-        ? new Date(input.scheduledFor).toISOString()
-        : null;
+    const total = Math.max(0, subtotal + shippingFee + extrasTotal);
 
     const initialStage: OrderStage = scheduledFor
       ? "new"
@@ -377,21 +1022,11 @@ export class OrdersStore {
       },
     ];
 
-    const cleanAddress =
-      input.modality === "delivery" && input.address?.street?.trim()
-        ? {
-            street: input.address.street.trim(),
-            neighborhood: input.address.neighborhood?.trim() || undefined,
-            reference: input.address.reference?.trim() || undefined,
-            department: input.address.department?.trim() || undefined,
-            city: input.address.city?.trim() || undefined,
-            notes: input.address.notes?.trim() || undefined,
-          }
-        : undefined;
-
     const order: Order = {
       id,
       code,
+      version: 1,
+      currency: "COP",
       customerName: input.customerName.trim(),
       customerPhone: input.customerPhone.trim(),
       items,
@@ -410,13 +1045,16 @@ export class OrdersStore {
       paymentMethod: input.paymentMethod,
       paid: Boolean(input.paid),
       paidWith:
-        input.paymentMethod === "cash" && input.paidWith && input.paidWith > 0
+        (input.paymentMethod === "cash" || input.paymentMethod === "cod") &&
+        input.paidWith &&
+        input.paidWith > 0
           ? Math.round(input.paidWith)
           : undefined,
       channel,
       stage: initialStage,
       scheduledFor,
       notes: input.notes?.trim() || undefined,
+      deliveryAttempts: [],
       urgent: Boolean(input.urgent),
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -425,22 +1063,24 @@ export class OrdersStore {
       operatorTrail,
     };
 
-    this.orders.unshift(order);
-    this.persistOrders();
+    runInAction(() => {
+      this.orders.unshift(order);
+      this.persistOrders();
+    });
 
     if (cleanAddress && order.customerPhone && input.saveAddressToCrm !== false) {
-      this.saveCustomerAddress(order.customerPhone, order.customerName, cleanAddress);
+      await this.saveCustomerAddress(order.customerPhone, order.customerName, cleanAddress);
     }
 
-    return order;
+    return { ok: true, order };
   }
 
-  moveOrder(
+  async moveOrder(
     orderId: string,
     toStage: OrderStage,
     operatorName: string,
     allowedStages?: OrderOperatorStage[],
-  ): { ok: boolean; error?: string } {
+  ): Promise<OrderMutationResult> {
     const order = this.byId(orderId);
     if (!order) {
       return { ok: false, error: "El pedido ya no existe." };
@@ -454,56 +1094,91 @@ export class OrdersStore {
     }
 
     if (order.stage === toStage && !order.scheduledFor) {
-      return { ok: true };
+      return { ok: true, order };
+    }
+
+    if (this.serverContext) {
+      if (!isBackendStage(toStage)) {
+        return {
+          ok: false,
+          error: "Solo las etapas estándar del flujo se sincronizan con el servidor.",
+        };
+      }
+      const role = this.serverContext.role;
+      runInAction(() => {
+        this.saving = true;
+      });
+      try {
+        const updated = await this.runWithToken((token) =>
+          this.api.transitionOrder(token, this.businessId, role, orderId, {
+            expectedVersion: order.version,
+            toStage,
+          }),
+        );
+        runInAction(() => {
+          this.replaceOrder(updated);
+        });
+        return { ok: true, order: updated };
+      } catch (error) {
+        return this.handleServerMutationError(error);
+      } finally {
+        runInAction(() => {
+          this.saving = false;
+        });
+      }
     }
 
     const nowIso = new Date().toISOString();
     const actor = operatorName.trim() || "Operador";
     const label = this.stageLabel(toStage);
 
-    order.stage = toStage;
-    order.scheduledFor = null;
-    order.updatedAt = nowIso;
-    if (toStage === "delivered") {
-      order.deliveredAt = nowIso;
-    }
+    runInAction(() => {
+      order.stage = toStage;
+      order.scheduledFor = null;
+      order.version += 1;
+      order.updatedAt = nowIso;
+      if (toStage === "delivered") {
+        order.deliveredAt = nowIso;
+      }
 
-    order.statusHistory.push({
-      id: makeId("ev"),
-      stage: toStage,
-      label,
-      at: nowIso,
-      operator: actor,
-    });
-
-    order.operatorTrail.push({
-      id: makeId("aud"),
-      operator: actor,
-      action: `Movido a ${label}`,
-      at: nowIso,
-    });
-
-    const autoMsg = this.buildAutomationForStage(order, toStage);
-    if (autoMsg) {
-      order.automations.push({
-        id: makeId("wa"),
-        channel: "whatsapp",
-        event: label,
-        message: autoMsg,
-        sentAt: nowIso,
-        status: "sent",
+      order.statusHistory.push({
+        id: makeId("ev"),
+        stage: toStage,
+        label,
+        at: nowIso,
+        operator: actor,
       });
-    }
 
-    this.persistOrders();
-    return { ok: true };
+      order.operatorTrail.push({
+        id: makeId("aud"),
+        operator: actor,
+        action: `Movido a ${label}`,
+        at: nowIso,
+      });
+
+      const autoMsg = this.buildAutomationForStage(order, toStage);
+      if (autoMsg) {
+        order.automations.push({
+          id: makeId("wa"),
+          channel: "whatsapp",
+          event: label,
+          message: autoMsg,
+          sentAt: nowIso,
+          status: "sent",
+        });
+      }
+
+      this.persistOrders();
+    });
+
+    return { ok: true, order };
   }
 
-  advanceOrder(
+  async advanceOrder(
     orderId: string,
     operatorName: string,
     allowedStages?: OrderOperatorStage[],
-  ): { ok: boolean; error?: string } {
+  ): Promise<OrderMutationResult> {
     const order = this.byId(orderId);
     if (!order) {
       return { ok: false, error: "El pedido ya no existe." };
@@ -520,253 +1195,666 @@ export class OrdersStore {
     return this.moveOrder(orderId, next, operatorName, allowedStages);
   }
 
-  togglePaid(orderId: string, operatorName: string): void {
+  async togglePaid(
+    orderId: string,
+    operatorName: string,
+    options?: TogglePaidOptions,
+  ): Promise<OrderMutationResult> {
     const order = this.byId(orderId);
-    if (!order) return;
+    if (!order) {
+      return { ok: false, error: "El pedido ya no existe." };
+    }
+
+    if (this.serverContext) {
+      const role = this.serverContext.role;
+      const nextPaid = !order.paid;
+      runInAction(() => {
+        this.saving = true;
+      });
+      try {
+        const result = await this.runWithToken((token) =>
+          this.api.recordPayment(
+            token,
+            this.businessId,
+            role,
+            orderId,
+            {
+              expectedVersion: order.version,
+              paid: nextPaid,
+              ...(options?.paymentMethod ? { paymentMethod: options.paymentMethod } : {}),
+              ...(options?.receivedAmount !== undefined
+                ? { receivedAmount: options.receivedAmount }
+                : {}),
+              ...(options?.cashCustodian ? { cashCustodian: options.cashCustodian } : {}),
+              ...(options?.note ? { note: options.note } : {}),
+            },
+            makeIdempotencyKey("pay"),
+          ),
+        );
+        runInAction(() => {
+          this.replaceOrder(result.order);
+          this.prependJournalEntry(result.journalEntry);
+        });
+        return { ok: true, order: result.order, journalEntry: result.journalEntry };
+      } catch (error) {
+        return this.handleServerMutationError(error);
+      } finally {
+        runInAction(() => {
+          this.saving = false;
+        });
+      }
+    }
 
     const nowIso = new Date().toISOString();
     const actor = operatorName.trim() || "Operador";
-    order.paid = !order.paid;
-    order.updatedAt = nowIso;
-    order.operatorTrail.push({
-      id: makeId("aud"),
-      operator: actor,
-      action: order.paid ? "Marcado como pagado" : "Marcado como pendiente de pago",
-      at: nowIso,
+    runInAction(() => {
+      order.paid = !order.paid;
+      order.version += 1;
+      order.updatedAt = nowIso;
+      order.operatorTrail.push({
+        id: makeId("aud"),
+        operator: actor,
+        action: order.paid ? "Marcado como pagado" : "Marcado como pendiente de pago",
+        at: nowIso,
+      });
+      this.persistOrders();
     });
-    this.persistOrders();
+    return { ok: true, order };
   }
 
-  updateCarrierAndTracking(
+  async updateCarrierAndTracking(
     orderId: string,
     carrier: string,
     trackingNumber: string,
     operatorName: string,
     courierName?: string,
-  ): void {
+  ): Promise<OrderMutationResult> {
+    if (!this.permissions.canEditLogistics) return { ok: false, error: "Necesitas la etapa de Despacho para editar la logística." };
     const order = this.byId(orderId);
-    if (!order) return;
+    if (!order) {
+      return { ok: false, error: "El pedido ya no existe." };
+    }
 
-    const nowIso = new Date().toISOString();
-    const actor = operatorName.trim() || "Operador";
     const cleanCarrier = carrier.trim();
     const cleanTracking = trackingNumber.trim();
     const cleanCourier = courierName !== undefined ? courierName.trim() : undefined;
+    const clearCourierForThirdParty =
+      courierName === undefined &&
+      cleanCarrier.length > 0 &&
+      cleanCarrier.toLowerCase() !== "envío propio" &&
+      cleanCarrier.toLowerCase() !== "envio propio";
 
-    order.carrier = cleanCarrier || undefined;
-    order.trackingNumber = cleanTracking || undefined;
-    if (courierName !== undefined) {
-      order.courierName = cleanCourier || undefined;
-    } else if (cleanCarrier && cleanCarrier.toLowerCase() !== "envío propio" && cleanCarrier.toLowerCase() !== "envio propio") {
-      order.courierName = undefined;
+    if (this.serverContext) {
+      const role = this.serverContext.role;
+      runInAction(() => {
+        this.saving = true;
+      });
+      try {
+        const updated = await this.runWithToken((token) =>
+          this.api.updateLogistics(token, this.businessId, role, orderId, {
+            expectedVersion: order.version,
+            carrier: cleanCarrier || null,
+            trackingNumber: cleanTracking || null,
+            ...(courierName !== undefined
+              ? { courierName: cleanCourier || null }
+              : clearCourierForThirdParty
+                ? { courierName: null }
+                : {}),
+          }),
+        );
+        runInAction(() => {
+          this.replaceOrder(updated);
+        });
+        return { ok: true, order: updated };
+      } catch (error) {
+        return this.handleServerMutationError(error);
+      } finally {
+        runInAction(() => {
+          this.saving = false;
+        });
+      }
     }
-    order.updatedAt = nowIso;
 
-    const details = [
-      `Transportadora actualizada: ${cleanCarrier || "Sin definir"}`,
-      order.courierName ? `Domiciliario ${order.courierName}` : null,
-      cleanTracking ? `Guía ${cleanTracking}` : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    const nowIso = new Date().toISOString();
+    const actor = operatorName.trim() || "Operador";
+    runInAction(() => {
+      order.carrier = cleanCarrier || undefined;
+      order.trackingNumber = cleanTracking || undefined;
+      if (courierName !== undefined) {
+        order.courierName = cleanCourier || undefined;
+      } else if (clearCourierForThirdParty) {
+        order.courierName = undefined;
+      }
+      order.version += 1;
+      order.updatedAt = nowIso;
 
-    order.operatorTrail.push({
-      id: makeId("aud"),
-      operator: actor,
-      action: details,
-      at: nowIso,
+      const details = [
+        `Transportadora actualizada: ${cleanCarrier || "Sin definir"}`,
+        order.courierName ? `Domiciliario ${order.courierName}` : null,
+        cleanTracking ? `Guía ${cleanTracking}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+      order.operatorTrail.push({
+        id: makeId("aud"),
+        operator: actor,
+        action: details,
+        at: nowIso,
+      });
+      this.persistOrders();
     });
-    this.persistOrders();
+    return { ok: true, order };
   }
 
-  unassignCarrier(orderId: string, operatorName: string): void {
+  async unassignCarrier(
+    orderId: string,
+    operatorName: string,
+  ): Promise<OrderMutationResult> {
     const order = this.byId(orderId);
-    if (!order) return;
+    if (!order) {
+      return { ok: false, error: "El pedido ya no existe." };
+    }
+
+    if (this.serverContext) {
+      const role = this.serverContext.role;
+      runInAction(() => {
+        this.saving = true;
+      });
+      try {
+        const updated = await this.runWithToken((token) =>
+          this.api.updateLogistics(token, this.businessId, role, orderId, {
+            expectedVersion: order.version,
+            carrier: null,
+            courierName: null,
+            trackingNumber: null,
+          }),
+        );
+        runInAction(() => {
+          this.replaceOrder(updated);
+        });
+        return { ok: true, order: updated };
+      } catch (error) {
+        return this.handleServerMutationError(error);
+      } finally {
+        runInAction(() => {
+          this.saving = false;
+        });
+      }
+    }
 
     const nowIso = new Date().toISOString();
     const actor = operatorName.trim() || "Operador";
     const previous = order.carrier;
 
-    order.carrier = undefined;
-    order.courierName = undefined;
-    order.trackingNumber = undefined;
-    order.updatedAt = nowIso;
-    order.operatorTrail.push({
-      id: makeId("aud"),
-      operator: actor,
-      action: previous
-        ? `Desasignada transportadora ${previous} y guía`
-        : "Transportadora y guía desasignadas",
-      at: nowIso,
+    runInAction(() => {
+      order.carrier = undefined;
+      order.courierName = undefined;
+      order.trackingNumber = undefined;
+      order.version += 1;
+      order.updatedAt = nowIso;
+      order.operatorTrail.push({
+        id: makeId("aud"),
+        operator: actor,
+        action: previous
+          ? `Desasignada transportadora ${previous} y guía`
+          : "Transportadora y guía desasignadas",
+        at: nowIso,
+      });
+      this.persistOrders();
     });
-    this.persistOrders();
+    return { ok: true, order };
   }
 
-  scheduleOrder(
+  async scheduleOrder(
     orderId: string,
     scheduledForIso: string,
     operatorName: string,
-  ): void {
+  ): Promise<OrderMutationResult> {
+    if (!this.permissions.canSchedule) return { ok: false, error: "Necesitas la etapa de Confirmación para programar pedidos." };
     const order = this.byId(orderId);
-    if (!order) return;
+    if (!order) {
+      return { ok: false, error: "El pedido ya no existe." };
+    }
     const parsed = new Date(scheduledForIso);
-    if (Number.isNaN(parsed.getTime())) return;
+    if (Number.isNaN(parsed.getTime())) {
+      return { ok: false, error: "La fecha programada no es válida." };
+    }
 
-    const nowIso = new Date().toISOString();
-    const actor = operatorName.trim() || "Operador";
     const iso = parsed.toISOString();
 
-    order.scheduledFor = iso;
-    order.stage = "new";
-    order.updatedAt = nowIso;
-    order.operatorTrail.push({
-      id: makeId("aud"),
-      operator: actor,
-      action: `Reprogramado para ${parsed.toLocaleString("es-CO")}`,
-      at: nowIso,
-    });
-    this.persistOrders();
-  }
-
-  activateScheduledOrder(orderId: string, operatorName: string): void {
-    const order = this.byId(orderId);
-    if (!order || !order.scheduledFor) return;
-
-    const nowIso = new Date().toISOString();
-    const actor = operatorName.trim() || "Operador";
-
-    order.scheduledFor = null;
-    order.stage = "new";
-    order.updatedAt = nowIso;
-    order.statusHistory.push({
-      id: makeId("ev"),
-      stage: "new",
-      label: this.stageLabel("new"),
-      at: nowIso,
-      operator: actor,
-      note: "Activado desde pedidos programados",
-    });
-    order.operatorTrail.push({
-      id: makeId("aud"),
-      operator: actor,
-      action: "Pedido programado activado manualmente en el tablero",
-      at: nowIso,
-    });
-    this.persistOrders();
-  }
-
-  cancelOrder(orderId: string, reason: string, operatorName: string): void {
-    const order = this.byId(orderId);
-    if (!order) return;
-
-    const nowIso = new Date().toISOString();
-    const actor = operatorName.trim() || "Operador";
-    const cleanReason = reason.trim() || "Cancelado por operador";
-
-    order.stage = "cancelled";
-    order.scheduledFor = null;
-    order.cancellationReason = cleanReason;
-    order.updatedAt = nowIso;
-
-    order.statusHistory.push({
-      id: makeId("ev"),
-      stage: "cancelled",
-      label: STAGE_LABELS.cancelled,
-      at: nowIso,
-      operator: actor,
-      note: cleanReason,
-    });
-
-    order.operatorTrail.push({
-      id: makeId("aud"),
-      operator: actor,
-      action: `Pedido cancelado: ${cleanReason}`,
-      at: nowIso,
-    });
-
-    const autoMsg = this.buildAutomationForStage(order, "cancelled");
-    if (autoMsg) {
-      order.automations.push({
-        id: makeId("wa"),
-        channel: "whatsapp",
-        event: "Pedido cancelado",
-        message: autoMsg,
-        sentAt: nowIso,
-        status: "sent",
+    if (this.serverContext) {
+      const role = this.serverContext.role;
+      runInAction(() => {
+        this.saving = true;
       });
+      try {
+        const updated = await this.runWithToken((token) =>
+          this.api.scheduleOrder(token, this.businessId, role, orderId, {
+            expectedVersion: order.version,
+            scheduledFor: iso,
+          }),
+        );
+        runInAction(() => {
+          this.replaceOrder(updated);
+        });
+        return { ok: true, order: updated };
+      } catch (error) {
+        return this.handleServerMutationError(error);
+      } finally {
+        runInAction(() => {
+          this.saving = false;
+        });
+      }
     }
 
-    this.persistOrders();
+    const nowIso = new Date().toISOString();
+    const actor = operatorName.trim() || "Operador";
+
+    runInAction(() => {
+      order.scheduledFor = iso;
+      order.stage = "new";
+      order.version += 1;
+      order.updatedAt = nowIso;
+      order.operatorTrail.push({
+        id: makeId("aud"),
+        operator: actor,
+        action: `Reprogramado para ${parsed.toLocaleString("es-CO")}`,
+        at: nowIso,
+      });
+      this.persistOrders();
+    });
+    return { ok: true, order };
   }
 
-  bulkCancelOrders(
-    orderIds: string[],
-    reason: string,
-    operatorName: string,
-  ): void {
-    const uniqueIds = Array.from(new Set(orderIds));
-    for (const id of uniqueIds) {
-      this.cancelOrder(id, reason, operatorName);
-    }
-  }
-
-  deliverOrder(orderId: string, operatorName: string): void {
-    this.moveOrder(orderId, "delivered", operatorName);
-  }
-
-  recordDeliveryFailure(
+  async activateScheduledOrder(
     orderId: string,
-    motiveLabel: string,
-    detail: string,
-    outcome: DeliveryFailureOutcome,
     operatorName: string,
-  ): Order | undefined {
+  ): Promise<OrderMutationResult> {
+    if (!this.permissions.canSchedule) return { ok: false, error: "Necesitas la etapa de Confirmación para activar pedidos." };
     const order = this.byId(orderId);
-    if (!order) return undefined;
+    if (!order || !order.scheduledFor) {
+      return { ok: false, error: "El pedido no está programado." };
+    }
+
+    if (this.serverContext) {
+      const role = this.serverContext.role;
+      runInAction(() => {
+        this.saving = true;
+      });
+      try {
+        const updated = await this.runWithToken((token) =>
+          this.api.scheduleOrder(token, this.businessId, role, orderId, {
+            expectedVersion: order.version,
+            scheduledFor: null,
+          }),
+        );
+        runInAction(() => {
+          this.replaceOrder(updated);
+        });
+        return { ok: true, order: updated };
+      } catch (error) {
+        return this.handleServerMutationError(error);
+      } finally {
+        runInAction(() => {
+          this.saving = false;
+        });
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const actor = operatorName.trim() || "Operador";
+
+    runInAction(() => {
+      order.scheduledFor = null;
+      order.stage = "new";
+      order.version += 1;
+      order.updatedAt = nowIso;
+      order.statusHistory.push({
+        id: makeId("ev"),
+        stage: "new",
+        label: this.stageLabel("new"),
+        at: nowIso,
+        operator: actor,
+        note: "Activado desde pedidos programados",
+      });
+      order.operatorTrail.push({
+        id: makeId("aud"),
+        operator: actor,
+        action: "Pedido programado activado manualmente en el tablero",
+        at: nowIso,
+      });
+      this.persistOrders();
+    });
+    return { ok: true, order };
+  }
+
+  async cancelOrder(
+    orderId: string,
+    reasonOrPayload: string | CancelOrderInputPayload,
+    operatorName: string,
+  ): Promise<OrderMutationResult> {
+    const order = this.byId(orderId);
+    if (!order) {
+      return { ok: false, error: "El pedido ya no existe." };
+    }
+    const cancelReason = this.cancellationBlockReason(order, this.serverContext?.role !== "operator");
+    if (cancelReason) return { ok: false, error: cancelReason };
+
+    const payload: CancelOrderInputPayload =
+      typeof reasonOrPayload === "string"
+        ? {
+            cause: reasonOrPayload.trim() ? "other" : "customer_request",
+            reason: reasonOrPayload.trim() || undefined,
+          }
+        : {
+            cause: reasonOrPayload.cause,
+            reason: reasonOrPayload.reason?.trim() || undefined,
+          };
+
+    if (this.serverContext) {
+      const role = this.serverContext.role;
+      runInAction(() => {
+        this.saving = true;
+      });
+      try {
+        const updated = await this.runWithToken((token) =>
+          this.api.cancelOrder(token, this.businessId, role, orderId, {
+            expectedVersion: order.version,
+            cause: payload.cause,
+            ...(payload.reason ? { reason: payload.reason } : {}),
+          }),
+        );
+        runInAction(() => {
+          this.replaceOrder(updated);
+        });
+        return { ok: true, order: updated };
+      } catch (error) {
+        return this.handleServerMutationError(error);
+      } finally {
+        runInAction(() => {
+          this.saving = false;
+        });
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const actor = operatorName.trim() || "Operador";
+    const cleanReason =
+      payload.reason || CANCELLATION_CAUSE_LABELS[payload.cause] || "Cancelado por operador";
+
+    runInAction(() => {
+      order.stage = "cancelled";
+      order.scheduledFor = null;
+      order.cancellationReason = cleanReason;
+      order.cancellation = {
+        cause: payload.cause,
+        reason: cleanReason,
+        cancelledBy: actor,
+        cancelledAt: nowIso,
+        refundStatus: order.paid ? "pending" : "none",
+      };
+      order.version += 1;
+      order.updatedAt = nowIso;
+
+      order.statusHistory.push({
+        id: makeId("ev"),
+        stage: "cancelled",
+        label: STAGE_LABELS.cancelled,
+        at: nowIso,
+        operator: actor,
+        note: cleanReason,
+      });
+
+      order.operatorTrail.push({
+        id: makeId("aud"),
+        operator: actor,
+        action: `Pedido cancelado: ${cleanReason}`,
+        at: nowIso,
+      });
+
+      const autoMsg = this.buildAutomationForStage(order, "cancelled");
+      if (autoMsg) {
+        order.automations.push({
+          id: makeId("wa"),
+          channel: "whatsapp",
+          event: "Pedido cancelado",
+          message: autoMsg,
+          sentAt: nowIso,
+          status: "sent",
+        });
+      }
+
+      this.persistOrders();
+    });
+    return { ok: true, order };
+  }
+
+  async bulkCancelOrders(
+    orderIds: string[],
+    reasonOrPayload: string | CancelOrderInputPayload,
+    operatorName: string,
+  ): Promise<BulkCancelResult> {
+    const uniqueIds = Array.from(new Set(orderIds));
+    const cancelledIds: string[] = [];
+    const errors: string[] = [];
+
+    for (const id of uniqueIds) {
+      const res = await this.cancelOrder(id, reasonOrPayload, operatorName);
+      if (res.ok) {
+        cancelledIds.push(id);
+      } else if (res.error) {
+        errors.push(res.error);
+      }
+    }
+
+    return {
+      ok: errors.length === 0,
+      cancelledIds,
+      errors,
+    };
+  }
+
+  async deliverOrder(
+    orderId: string,
+    operatorName: string,
+    options?: DeliverOrderOptions,
+  ): Promise<OrderMutationResult> {
+    const order = this.byId(orderId);
+    if (!order) {
+      return { ok: false, error: "El pedido ya no existe." };
+    }
+
+    if (this.serverContext) {
+      const role = this.serverContext.role;
+      runInAction(() => {
+        this.saving = true;
+      });
+      try {
+        const result = await this.runWithToken((token) =>
+          this.api.closeDelivery(
+            token,
+            this.businessId,
+            role,
+            orderId,
+            {
+              expectedVersion: order.version,
+              ...(options?.receivedAmount !== undefined
+                ? { receivedAmount: options.receivedAmount }
+                : {}),
+              ...(options?.recipientName?.trim()
+                ? { recipientName: options.recipientName.trim() }
+                : {}),
+              ...(options?.cashCustodian?.trim()
+                ? { cashCustodian: options.cashCustodian.trim() }
+                : {}),
+              ...(options?.note?.trim() ? { note: options.note.trim() } : {}),
+            },
+            makeIdempotencyKey("del"),
+          ),
+        );
+        runInAction(() => {
+          this.replaceOrder(result.order);
+          this.prependJournalEntry(result.journalEntry);
+        });
+        return { ok: true, order: result.order, journalEntry: result.journalEntry };
+      } catch (error) {
+        return this.handleServerMutationError(error);
+      } finally {
+        runInAction(() => {
+          this.saving = false;
+        });
+      }
+    }
+
+    const res = await this.moveOrder(orderId, "delivered", operatorName);
+    if (!res.ok || !res.order) return res;
+
+    const nowIso = new Date().toISOString();
+    const expectedAmount = order.paid ? 0 : order.total;
+    const receivedAmount =
+      options?.receivedAmount !== undefined
+        ? options.receivedAmount
+        : expectedAmount;
+    const changeAmount = Math.max(0, receivedAmount - expectedAmount);
+    const recipientName = options?.recipientName?.trim() || order.customerName;
+
+    runInAction(() => {
+      if (options?.markPaid !== false) {
+        order.paid = true;
+      }
+      order.paymentClosing = {
+        receiptReference: `COB-${String(this.paymentJournal.length + 1).padStart(4, "0")}`,
+        expectedAmount,
+        receivedAmount,
+        changeAmount,
+        balance: 0,
+        currency: order.currency ?? "COP",
+        recipientName,
+        closedBy: operatorName.trim() || "Operador",
+        cashCustodian: options?.cashCustodian?.trim() || order.courierName || operatorName.trim() || "Operador",
+        closedAt: nowIso,
+      };
+      this.persistOrders();
+    });
+
+    return { ok: true, order };
+  }
+
+  async recordDeliveryFailure(
+    orderId: string,
+    input: DeliveryFailureInputPayload,
+    operatorName: string,
+  ): Promise<OrderMutationResult> {
+    const order = this.byId(orderId);
+    if (!order) {
+      return { ok: false, error: "El pedido ya no existe." };
+    }
+
+    if (this.serverContext) {
+      const role = this.serverContext.role;
+      runInAction(() => {
+        this.saving = true;
+      });
+      try {
+        const updated = await this.runWithToken((token) =>
+          this.api.recordDeliveryFailure(token, this.businessId, role, orderId, {
+            expectedVersion: order.version,
+            motive: input.motive,
+            ...(input.detail?.trim() ? { detail: input.detail.trim() } : {}),
+            outcome: input.outcome,
+            ...(input.returnStatus ? { returnStatus: input.returnStatus } : {}),
+            ...(input.unitsSent !== undefined ? { unitsSent: input.unitsSent } : {}),
+            ...(input.unitsRecovered !== undefined
+              ? { unitsRecovered: input.unitsRecovered }
+              : {}),
+            ...(input.unitsMissing !== undefined
+              ? { unitsMissing: input.unitsMissing }
+              : {}),
+            ...(input.evidence?.trim() ? { evidence: input.evidence.trim() } : {}),
+          }),
+        );
+        runInAction(() => {
+          this.replaceOrder(updated);
+        });
+        return { ok: true, order: updated };
+      } catch (error) {
+        return this.handleServerMutationError(error);
+      } finally {
+        runInAction(() => {
+          this.saving = false;
+        });
+      }
+    }
 
     const now = new Date();
     const nowIso = now.toISOString();
     const actor = operatorName.trim() || "Operador";
-    const noteLine = formatDeliveryIncidentNote(motiveLabel, detail, outcome, now);
+    const motiveLabel = input.motiveLabel?.trim() || input.motive;
+    const detail = input.detail?.trim() ?? "";
+    const noteLine = formatDeliveryIncidentNote(motiveLabel, detail, input.outcome, now);
     const existingNotes = (order.notes ?? "").trim();
 
-    order.notes = existingNotes ? `${existingNotes}\n${noteLine}` : noteLine;
-    order.scheduledFor = null;
-    order.updatedAt = nowIso;
-
-    if (outcome === "cancel") {
-      order.stage = "cancelled";
-      order.cancellationReason = detail.trim()
-        ? `${motiveLabel}: ${detail.trim()}`
-        : motiveLabel;
-    } else {
-      order.stage = "ready";
-      order.urgent = true;
-    }
-
-    const label = this.stageLabel(order.stage);
-    order.statusHistory.push({
-      id: makeId("ev"),
-      stage: order.stage,
-      label,
+    const attempt: OrderDeliveryAttempt = {
+      id: makeId("att"),
+      attemptNumber: order.deliveryAttempts.length + 1,
+      motive: input.motive,
+      motiveLabel,
+      ...(detail ? { detail } : {}),
+      outcome: input.outcome,
+      returnStatus: input.returnStatus ?? "pending_return",
+      actor,
       at: nowIso,
-      operator: actor,
-      note: noteLine,
+    };
+
+    runInAction(() => {
+      order.notes = existingNotes ? `${existingNotes}\n${noteLine}` : noteLine;
+      order.scheduledFor = null;
+      order.version += 1;
+      order.updatedAt = nowIso;
+      order.deliveryAttempts.push(attempt);
+
+      if (input.outcome === "cancel") {
+        const reason = detail ? `${motiveLabel}: ${detail}` : motiveLabel;
+        order.stage = "cancelled";
+        order.cancellationReason = reason;
+        order.cancellation = {
+          cause: "undeliverable",
+          reason,
+          cancelledBy: actor,
+          cancelledAt: nowIso,
+          refundStatus: order.paid ? "pending" : "none",
+        };
+      } else {
+        order.stage = "ready";
+        order.urgent = true;
+      }
+
+      const label = this.stageLabel(order.stage);
+      order.statusHistory.push({
+        id: makeId("ev"),
+        stage: order.stage,
+        label,
+        at: nowIso,
+        operator: actor,
+        note: noteLine,
+      });
+
+      order.operatorTrail.push({
+        id: makeId("aud"),
+        operator: actor,
+        action: `Novedad de entrega registrada (${motiveLabel})`,
+        at: nowIso,
+      });
+
+      this.persistOrders();
     });
 
-    order.operatorTrail.push({
-      id: makeId("aud"),
-      operator: actor,
-      action: `Novedad de entrega registrada (${motiveLabel})`,
-      at: nowIso,
-    });
-
-    this.persistOrders();
-    return order;
+    return { ok: true, order };
   }
 
   // -------------------------------------------------------------------------
-  // Board column management
+  // Board column management (local UI preferences)
   // -------------------------------------------------------------------------
 
   addColumn(label: string, color?: string): { ok: boolean; error?: string } {
@@ -883,35 +1971,57 @@ export class OrdersStore {
   // CRM saved customer addresses & carrier preferences
   // -------------------------------------------------------------------------
 
-  saveCustomerAddress(
+  async saveCustomerAddress(
     phone: string,
     customerName: string,
     address: OrderAddress,
-  ): void {
+  ): Promise<SavedCustomerAddress | null> {
+    if (!this.permissions.canSaveAddress) return null;
     const normalized = normalizePhone(phone);
     const street = address.street.trim();
-    if (!normalized || !street) return;
+    if (!normalized || !street) return null;
+
+    const cleanAddress: OrderAddress = { ...address, street };
+
+    if (this.serverContext) {
+      const role = this.serverContext.role;
+      try {
+        const saved = await this.runWithToken((token) =>
+          this.api.upsertAddress(token, this.businessId, role, {
+            phone: phone.trim(),
+            customerName: customerName.trim(),
+            address: cleanAddress,
+          }),
+        );
+        runInAction(() => {
+          this.upsertLocalAddressRecord(saved);
+        });
+        return saved;
+      } catch {
+        return null;
+      }
+    }
 
     const nowIso = new Date().toISOString();
-    const existingIndex = this.savedAddresses.findIndex(
+    const existing = this.savedAddresses.find(
       (entry) =>
         normalizePhone(entry.phone) === normalized &&
         entry.address.street.trim().toLowerCase() === street.toLowerCase(),
     );
 
     const record: SavedCustomerAddress = {
-      id: existingIndex >= 0 ? this.savedAddresses[existingIndex].id : makeId("addr"),
+      id: existing ? existing.id : makeId("addr"),
       phone: phone.trim(),
       customerName: customerName.trim(),
-      address: { ...address, street },
+      address: cleanAddress,
       updatedAt: nowIso,
     };
 
-    if (existingIndex >= 0) {
-      this.savedAddresses.splice(existingIndex, 1);
-    }
-    this.savedAddresses.unshift(record);
-    this.persistAddresses();
+    runInAction(() => {
+      this.upsertLocalAddressRecord(record);
+      this.persistAddresses();
+    });
+    return record;
   }
 
   getCustomerAddresses(phone: string): SavedCustomerAddress[] {
@@ -935,26 +2045,52 @@ export class OrdersStore {
   }
 
   // -------------------------------------------------------------------------
-  // Scheduler & demo reset
+  // Scheduler
   // -------------------------------------------------------------------------
 
-  tickScheduledOrders(now: Date = new Date()): number {
+  async tickScheduledOrders(now: Date = new Date()): Promise<number> {
+    if (!this.permissions.canSchedule) return 0;
     const nowMs = now.getTime();
-    const nowIso = now.toISOString();
-    let activated = 0;
-
-    for (const order of this.orders) {
+    const dueOrders = this.orders.filter((order) => {
       if (
         !order.scheduledFor ||
         order.stage === "delivered" ||
         order.stage === "cancelled"
       ) {
-        continue;
+        return false;
       }
       const targetMs = new Date(order.scheduledFor).getTime();
-      if (!Number.isNaN(targetMs) && targetMs <= nowMs) {
+      return !Number.isNaN(targetMs) && targetMs <= nowMs;
+    });
+
+    if (dueOrders.length === 0) return 0;
+
+    if (this.serverContext) {
+      let activated = 0;
+      for (const order of dueOrders) {
+        if (this.activatingOrderIds.has(order.id)) continue;
+        this.activatingOrderIds.add(order.id);
+        try {
+          const res = await this.activateScheduledOrder(
+            order.id,
+            "Programador automático",
+          );
+          if (res.ok) activated += 1;
+        } finally {
+          this.activatingOrderIds.delete(order.id);
+        }
+      }
+      return activated;
+    }
+
+    const nowIso = now.toISOString();
+    let activated = 0;
+
+    runInAction(() => {
+      for (const order of dueOrders) {
         order.scheduledFor = null;
         order.stage = "new";
+        order.version += 1;
         order.updatedAt = nowIso;
         order.statusHistory.push({
           id: makeId("ev"),
@@ -972,21 +2108,12 @@ export class OrdersStore {
         });
         activated += 1;
       }
-    }
 
-    if (activated > 0) {
-      this.persistOrders();
-    }
+      if (activated > 0) {
+        this.persistOrders();
+      }
+    });
+
     return activated;
-  }
-
-  resetDemo(): void {
-    this.columns = DEFAULT_ACTIVE_COLUMNS.map((col) => ({ ...col }));
-    this.applyProfileLabels(readActiveBusinessProfile(this.businessId));
-    this.orders = createSeedOrders();
-    this.savedAddresses = seedAddressesFromOrders(this.orders);
-    this.persistColumns();
-    this.persistOrders();
-    this.persistAddresses();
   }
 }

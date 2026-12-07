@@ -314,7 +314,7 @@ export const PublicCatalogPage: React.FC = observer(() => {
     [paymentModalOpen, checkoutUrl],
   );
 
-  const syncSelectionToBusiness = () => {
+  const syncSelectionToBusiness = async () => {
     if (totalUnits === 0) return;
     setSavingOrder(true);
     try {
@@ -334,7 +334,7 @@ export const PublicCatalogPage: React.FC = observer(() => {
 
       if (resolvedBusinessId) {
         const ordersStore = new OrdersStore(resolvedBusinessId, effectiveProfile);
-        const created = ordersStore.createOrder(
+        const createdResult = await ordersStore.createOrder(
           {
             customerName,
             customerPhone,
@@ -356,6 +356,10 @@ export const PublicCatalogPage: React.FC = observer(() => {
           },
           "Catálogo público",
         );
+        if (!createdResult.ok) {
+          return;
+        }
+        const created = createdResult.order;
         setCreatedOrderRef(created.code);
 
         const conversationsStore = new ConversationsStore(

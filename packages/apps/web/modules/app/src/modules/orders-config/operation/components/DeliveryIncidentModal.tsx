@@ -17,7 +17,6 @@ import {
   type DeliveryFailureOutcome,
 } from "../domain/incidentDomain";
 import {
-  canOperatorMoveTo,
   formatCOP,
   type Order,
   type OrderAddress,
@@ -70,15 +69,16 @@ export function DeliveryIncidentModal({
   const [detail, setDetail] = useState("");
   const [outcome, setOutcome] = useState<DeliveryFailureOutcome>("retry");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
+  const isInTransitBlockedCancel = Boolean(
+    !isAdmin && order?.stage === "in_transit",
+  );
   const canRetry =
-    isAdmin ||
-    canOperatorMoveTo("ready", allowedStages) ||
-    allowedStages.includes("dispatch");
+    isAdmin || allowedStages.includes("dispatch");
   const canCancel =
-    isAdmin ||
-    allowedStages.includes("confirmation") ||
-    allowedStages.includes("dispatch");
+    !isInTransitBlockedCancel &&
+    (isAdmin || allowedStages.includes("dispatch"));
 
   useEffect(() => {
     if (!open) return;
@@ -86,6 +86,7 @@ export function DeliveryIncidentModal({
     setDetail("");
     setOutcome(canRetry ? "retry" : "cancel");
     setError(null);
+    setSubmitting(false);
   }, [open, order?.id, canRetry]);
 
   if (!open || !order) return null;
@@ -99,9 +100,9 @@ export function DeliveryIncidentModal({
     motiveId === "other" && cleanDetail.length < OTHER_DETAIL_MIN_LENGTH;
   const isOutcomeBlocked =
     (outcome === "retry" && !canRetry) || (outcome === "cancel" && !canCancel);
-  const submitDisabled = isOtherDetailMissing || isOutcomeBlocked;
+  const submitDisabled = submitting || isOtherDetailMissing || isOutcomeBlocked;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (isOtherDetailMissing) {
@@ -117,33 +118,51 @@ export function DeliveryIncidentModal({
     }
 
     if (outcome === "cancel" && !canCancel) {
-      setError("No tienes permisos para cancelar pedidos.");
+      setError(
+        isInTransitBlockedCancel
+          ? "Solo el administrador puede cancelar un pedido en camino."
+          : "No tienes permisos para cancelar pedidos.",
+      );
       return;
     }
 
-    const updated = ordersStore.recordDeliveryFailure(
-      order.id,
-      selectedMotive.label,
-      cleanDetail,
-      outcome,
-      operatorName,
-    );
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await ordersStore.recordDeliveryFailure(
+        order.id,
+        {
+          motive: motiveId,
+          motiveLabel: selectedMotive.label,
+          detail: cleanDetail,
+          outcome,
+        },
+        operatorName,
+      );
 
-    incidentsStore.record({
-      orderNumber: order.code,
-      customer: order.customerName,
-      carrier: order.carrier?.trim() || "Envío propio",
-      trackingNumber: order.trackingNumber?.trim() || `SIN-GUIA-${order.code}`,
-      reason: cleanDetail
-        ? `${selectedMotive.label} — ${cleanDetail}`
-        : selectedMotive.label,
-      address: formatAddressLine(order.address),
-      phone: order.customerPhone,
-      city: order.address?.city || order.address?.department || "Sin ciudad",
-    });
+      if (!res.ok) {
+        setError(res.error ?? "No se pudo registrar la novedad de entrega.");
+        return;
+      }
 
-    onSubmitted?.(outcome, updated ?? order);
-    onClose();
+      incidentsStore.record({
+        orderNumber: order.code,
+        customer: order.customerName,
+        carrier: order.carrier?.trim() || "Envío propio",
+        trackingNumber: order.trackingNumber?.trim() || `SIN-GUIA-${order.code}`,
+        reason: cleanDetail
+          ? `${selectedMotive.label} — ${cleanDetail}`
+          : selectedMotive.label,
+        address: formatAddressLine(order.address),
+        phone: order.customerPhone,
+        city: order.address?.city || order.address?.department || "Sin ciudad",
+      });
+
+      onSubmitted?.(outcome, res.order ?? order);
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -349,8 +368,14 @@ export function DeliveryIncidentModal({
                 </button>
                 {!canCancel && (
                   <p className="mt-1.5 text-[11px] leading-snug text-gray-500 dark:text-gray-400">
-                    Sin permiso: tu operador necesita acceso a{" "}
-                    <strong>Confirmación</strong>, <strong>Despacho</strong> o rol administrador para cancelar pedidos.
+                    {isInTransitBlockedCancel ? (
+                      "Solo el administrador puede cancelar un pedido en camino."
+                    ) : (
+                      <>
+                        Sin permiso: tu operador necesita acceso a{" "}
+                        <strong>Confirmación</strong>, <strong>Despacho</strong> o rol administrador para cancelar pedidos.
+                      </>
+                    )}
                   </p>
                 )}
               </div>
@@ -366,7 +391,7 @@ export function DeliveryIncidentModal({
             </p>
           )}
           <div className="flex items-center justify-end gap-2">
-            <Button variant="outline" size="sm" type="button" onClick={onClose}>
+            <Button variant="outline" size="sm" type="button" onClick={onClose} disabled={submitting}>
               Cancelar
             </Button>
             <Button
@@ -375,9 +400,11 @@ export function DeliveryIncidentModal({
               type="submit"
               disabled={submitDisabled}
             >
-              {outcome === "cancel"
-                ? "Registrar novedad y cancelar"
-                : "Registrar y reintentar"}
+              {submitting
+                ? "Guardando…"
+                : outcome === "cancel"
+                  ? "Registrar novedad y cancelar"
+                  : "Registrar y reintentar"}
             </Button>
           </div>
         </footer>

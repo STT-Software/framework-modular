@@ -239,9 +239,89 @@ describe('pedidos domain operations', () => {
     assert.deepEqual(ready.readyAt, T2);
     assert.equal(ready.currentStep, 'review');
     assert.ok(ready.visitedSteps.includes('review'));
+    assert.ok(ready.publishedSnapshot);
+    assert.equal(ready.publishedSnapshot.version, ready.version + 1);
+    assert.equal(ready.publishedSnapshot.profile, 'food');
+    assert.deepEqual(ready.publishedSnapshot.publishedAt, T2);
 
     const repeated = completeConfiguration(ready, T3);
     assert.equal(repeated, ready);
     assert.deepEqual(repeated.readyAt, T2);
+
+    // Editing draft clears readyAt while preserving the last published snapshot intact.
+    const editedDraft = updateModalities(ready, ['pickup'], 'counter', T3);
+    assert.equal(editedDraft.readyAt, null);
+    assert.deepEqual(editedDraft.modalities, ['pickup']);
+    assert.deepEqual(editedDraft.publishedSnapshot?.modalities, PROFILE_DEFAULTS.food.modalities);
+    assert.equal(editedDraft.publishedSnapshot?.version, ready.publishedSnapshot.version);
+
+    const changedProfileDraft = changeProfile(editedDraft, 'services', T3);
+    assert.equal(changedProfileDraft.readyAt, null);
+    assert.equal(changedProfileDraft.profile, 'services');
+    assert.equal(changedProfileDraft.publishedSnapshot?.profile, 'food');
+  });
+
+  it('tracks explicit canCollectCash grant/revoke audit trail on addOperator and updateOperator', () => {
+    let config = ensureSeeded(newPedidosConfiguration('biz-cash', T1), 'food', T1);
+
+    // Default canCollectCash is false with null grant and revocation timestamps.
+    config = addOperator(
+      config,
+      { name: 'Laura Gómez', email: 'laura@cafe.co', stages: ['confirmation', 'dispatch'] },
+      T1,
+      () => 'op-1',
+      'BOSS@cafe.co',
+    );
+    assert.equal(config.operators[0].canCollectCash, false);
+    assert.equal(config.operators[0].cashGrant, null);
+    assert.equal(config.operators[0].cashRevokedAt, null);
+
+    // Creating with canCollectCash=true records grant audit metadata.
+    config = addOperator(
+      config,
+      { name: 'Mateo Ruiz', email: 'mateo@cafe.co', stages: ['dispatch'], canCollectCash: true },
+      T1,
+      () => 'op-2',
+      'BOSS@cafe.co',
+    );
+    assert.equal(config.operators[1].canCollectCash, true);
+    assert.deepEqual(config.operators[1].cashGrant, { grantedBy: 'boss@cafe.co', grantedAt: T1 });
+    assert.equal(config.operators[1].cashRevokedAt, null);
+
+    // Updating without specifying canCollectCash preserves existing grant.
+    config = updateOperator(
+      config,
+      'op-2',
+      { name: 'Mateo R.', email: 'mateo@cafe.co', stages: ['dispatch', 'confirmation'] },
+      T2,
+      'other@cafe.co',
+    );
+    assert.equal(config.operators[1].canCollectCash, true);
+    assert.deepEqual(config.operators[1].cashGrant, { grantedBy: 'boss@cafe.co', grantedAt: T1 });
+    assert.equal(config.operators[1].cashRevokedAt, null);
+
+    // Toggling false -> true grants cash permission.
+    config = updateOperator(
+      config,
+      'op-1',
+      { name: 'Laura Gómez', email: 'laura@cafe.co', stages: ['dispatch'], canCollectCash: true },
+      T2,
+      'admin@cafe.co',
+    );
+    assert.equal(config.operators[0].canCollectCash, true);
+    assert.deepEqual(config.operators[0].cashGrant, { grantedBy: 'admin@cafe.co', grantedAt: T2 });
+    assert.equal(config.operators[0].cashRevokedAt, null);
+
+    // Toggling true -> false revokes cash permission and records cashRevokedAt.
+    config = updateOperator(
+      config,
+      'op-1',
+      { name: 'Laura Gómez', email: 'laura@cafe.co', stages: ['dispatch'], canCollectCash: false },
+      T3,
+      'admin@cafe.co',
+    );
+    assert.equal(config.operators[0].canCollectCash, false);
+    assert.equal(config.operators[0].cashGrant, null);
+    assert.deepEqual(config.operators[0].cashRevokedAt, T3);
   });
 });

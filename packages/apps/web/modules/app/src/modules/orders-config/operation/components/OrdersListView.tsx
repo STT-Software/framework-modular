@@ -59,6 +59,7 @@ export interface OrdersListViewProps {
   activeGroup?: ListGroupId;
   onGroupChange?: (group: ListGroupId) => void;
   canCancel?: boolean;
+  canCancelOrder?: (order: Order) => boolean;
   canSchedule?: boolean;
   canReportIncident?: boolean;
   onSelect: (order: Order) => void;
@@ -243,6 +244,7 @@ export const OrdersListView = observer(
     activeGroup: controlledGroup,
     onGroupChange,
     canCancel: canCancelProp,
+    canCancelOrder,
     canSchedule: canScheduleProp,
     canReportIncident: canReportIncidentProp,
     onSelect,
@@ -268,12 +270,10 @@ export const OrdersListView = observer(
     const [now, setNow] = useState<Date>(() => new Date());
     const portalMenuRef = useRef<HTMLDivElement>(null);
 
-    const defaultOpAction =
-      allowedStages.includes("confirmation") ||
-      allowedStages.includes("dispatch");
+    const defaultOpAction = allowedStages.includes("confirmation");
     const canCancelAction = canCancelProp ?? defaultOpAction;
     const canScheduleAction = canScheduleProp ?? defaultOpAction;
-    const canReportIncidentAction = canReportIncidentProp ?? defaultOpAction;
+    const canReportIncidentAction = canReportIncidentProp ?? allowedStages.includes("dispatch");
 
     // 1-second live SLA ticker
     useEffect(() => {
@@ -458,7 +458,7 @@ export const OrdersListView = observer(
 
     const selectedOrders = visibleOrders.filter((o) => selectedIds.includes(o.id));
     const cancellableSelectedIds = selectedOrders
-      .filter((o) => o.stage !== "delivered" && o.stage !== "cancelled")
+      .filter((o) => canCancelOrder ? canCancelOrder(o) : canCancelAction && o.stage !== "in_transit" && o.stage !== "delivered" && o.stage !== "cancelled")
       .map((o) => o.id);
 
     const handleBulkExport = () => {
@@ -490,7 +490,7 @@ export const OrdersListView = observer(
           <div
             role="tablist"
             aria-label="Grupos de pedidos"
-            className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-gray-200/80 bg-gray-50/80 p-1.5 dark:border-gray-800 dark:bg-gray-900/70"
+            className="necto-view-switcher flex flex-wrap items-center gap-1.5 rounded-2xl border border-gray-200/80 bg-gray-50/80 p-1.5 dark:border-gray-800 dark:bg-gray-900/70"
           >
             {groupTabs.map((tab) => {
               const active = activeGroup === tab.id;
@@ -503,15 +503,15 @@ export const OrdersListView = observer(
                   onClick={() => handleGroupSelect(tab.id)}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                     active
-                      ? "bg-white text-ink-title shadow-theme-xs ring-1 ring-gray-200/80 dark:bg-gray-800 dark:text-white dark:ring-gray-700"
+                      ? "necto-view-active"
                       : "text-gray-600 hover:text-ink-body dark:text-gray-400 dark:hover:text-gray-200"
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10.5px] font-bold tabular-nums ${
+                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums ${
                       active
-                        ? "bg-brand-500 text-white"
+                        ? "bg-white/20 text-white"
                         : "bg-gray-200/80 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                     }`}
                   >
@@ -925,9 +925,8 @@ export const OrdersListView = observer(
                   canOperatorMoveTo(nextStage, allowedStages),
               );
               const canRetry =
-                (menuOrder.stage === "in_transit" ||
-                  menuOrder.stage === "cancelled") &&
-                canOperatorMoveTo("ready", allowedStages);
+                menuOrder.stage === "in_transit" &&
+                canReportIncidentAction;
 
               return (
                 <div
@@ -943,7 +942,7 @@ export const OrdersListView = observer(
                   }}
                   className="rounded-xl border border-gray-200 bg-white p-1.5 shadow-theme-xl dark:border-gray-700 dark:bg-gray-900"
                 >
-                  {isScheduled ? (
+                  {isScheduled ? (canScheduleAction && (
                     <button
                       type="button"
                       role="menuitem"
@@ -956,7 +955,7 @@ export const OrdersListView = observer(
                       <PlayIcon className="size-3.5" />
                       Activar ahora
                     </button>
-                  ) : (
+                  )) : (
                     canAdvance &&
                     nextStage &&
                     nextLabel && (
@@ -1067,7 +1066,7 @@ export const OrdersListView = observer(
                       </button>
                     )}
 
-                  {!isClosed && canCancelAction && (
+                  {!isClosed && canCancelAction && (canCancelOrder?.(menuOrder) ?? menuOrder.stage !== "in_transit") && (
                     <>
                       <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
                       <button

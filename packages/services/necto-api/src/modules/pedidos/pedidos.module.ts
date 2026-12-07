@@ -5,21 +5,38 @@ import { TimeModule } from '../../platform/time/time.module';
 import { BusinessAccessModule } from '../business-access/public';
 import { BusinessSetupModule } from '../business-setup/public';
 import { BusinessesModule } from '../businesses/public';
+import { PedidosOperationController } from './api/pedidos-operation.controller';
 import { PedidosOperatorController } from './api/pedidos-operator.controller';
 import { PedidosController } from './api/pedidos.controller';
 import { PedidosConfigurationService } from './application/pedidos-configuration.service';
 import { PedidosConfigurationStore } from './application/pedidos-configuration.store';
+import { PedidosOperationService } from './application/pedidos-operation.service';
 import { PedidosOperatorAccessSource } from './application/pedidos-operator-access.source';
 import { PedidosOperatorService } from './application/pedidos-operator.service';
 import { PedidosSetupStatusSource } from './application/pedidos-setup-status.source';
+import { PedidosWrites } from './application/pedidos-writes';
+import { PedidosAddressRepository } from './domain/pedidos-address.repository';
 import { PedidosConfigurationRepository } from './domain/pedidos-configuration.repository';
+import { PedidosOrderRepository } from './domain/pedidos-order.repository';
+import { PedidosPaymentJournalRepository } from './domain/pedidos-payment-journal.repository';
+import { MongoPedidosAddressRepository } from './infrastructure/mongo-pedidos-address.repository';
 import { MongoPedidosConfigurationRepository } from './infrastructure/mongo-pedidos-configuration.repository';
+import { MongoPedidosOrderRepository } from './infrastructure/mongo-pedidos-order.repository';
+import { MongoPedidosPaymentJournalRepository } from './infrastructure/mongo-pedidos-payment-journal.repository';
+import { PedidosAddressRecord, PedidosAddressSchema } from './infrastructure/pedidos-address.schema';
 import { PedidosConfigurationRecord, PedidosConfigurationSchema } from './infrastructure/pedidos-configuration.schema';
+import {
+  PedidosOrderCounterRecord,
+  PedidosOrderCounterSchema,
+  PedidosOrderRecord,
+  PedidosOrderSchema,
+} from './infrastructure/pedidos-order.schema';
+import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infrastructure/pedidos-payment-journal.schema';
 
 /**
- * Pedidos capability module (configuration and operator workspace view).
- * Owns the `pedidos_configurations` collection, registers its operator access source with `business-access`, and
- * registers its readiness status source with `business-setup` via IoC so there are zero module cycles.
+ * Pedidos capability module (configuration, operator workspace view, and operational order persistence).
+ * Owns `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`,
+ * and `pedidos_payment_journal`.
  */
 @Module({
   imports: [
@@ -28,14 +45,25 @@ import { PedidosConfigurationRecord, PedidosConfigurationSchema } from './infras
     BusinessesModule,
     BusinessAccessModule,
     BusinessSetupModule,
-    MongooseModule.forFeature([{ name: PedidosConfigurationRecord.name, schema: PedidosConfigurationSchema }]),
+    MongooseModule.forFeature([
+      { name: PedidosConfigurationRecord.name, schema: PedidosConfigurationSchema },
+      { name: PedidosOrderRecord.name, schema: PedidosOrderSchema },
+      { name: PedidosOrderCounterRecord.name, schema: PedidosOrderCounterSchema },
+      { name: PedidosAddressRecord.name, schema: PedidosAddressSchema },
+      { name: PedidosPaymentJournalRecord.name, schema: PedidosPaymentJournalSchema },
+    ]),
   ],
-  controllers: [PedidosController, PedidosOperatorController],
+  controllers: [PedidosController, PedidosOperatorController, PedidosOperationController],
   providers: [
     { provide: PedidosConfigurationRepository, useClass: MongoPedidosConfigurationRepository },
+    { provide: PedidosOrderRepository, useClass: MongoPedidosOrderRepository },
+    { provide: PedidosAddressRepository, useClass: MongoPedidosAddressRepository },
+    { provide: PedidosPaymentJournalRepository, useClass: MongoPedidosPaymentJournalRepository },
     PedidosConfigurationStore,
     PedidosConfigurationService,
     PedidosOperatorService,
+    PedidosWrites,
+    PedidosOperationService,
     PedidosOperatorAccessSource,
     PedidosSetupStatusSource,
   ],

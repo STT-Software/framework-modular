@@ -82,13 +82,37 @@ describe('Pedidos response serializers', () => {
       ready: false,
       readyAt: null,
       touched: true,
+      hasPublishedPolicy: false,
+      hasUnpublishedDraft: false,
     });
     assert.equal(response.created?.id, response.operators[0].id);
-    assert.deepEqual(Object.keys(response.operators[0]).sort(), ['createdAt', 'email', 'id', 'name', 'phone', 'stages']);
+    assert.deepEqual(Object.keys(response.operators[0]).sort(), [
+      'canCollectCash',
+      'cashGrant',
+      'cashRevokedAt',
+      'createdAt',
+      'email',
+      'id',
+      'name',
+      'phone',
+      'stages',
+    ]);
 
     const json = JSON.stringify(response);
     assert.ok(!json.includes('"version"'), 'internal version must not be exposed');
     assert.ok(!json.includes('"seeded"'), 'internal seeded flag must not be exposed');
+
+    const completedResponse = toPedidosResponse(await service.complete(BOSS, BUSINESS_ID));
+    assert.equal(completedResponse.progress.ready, true);
+    assert.equal(completedResponse.progress.hasPublishedPolicy, true);
+    assert.equal(completedResponse.progress.hasUnpublishedDraft, false);
+
+    const draftAfterPublish = toPedidosResponse(
+      await service.updateModalities(BOSS, BUSINESS_ID, ['pickup'], 'counter'),
+    );
+    assert.equal(draftAfterPublish.progress.ready, false);
+    assert.equal(draftAfterPublish.progress.hasPublishedPolicy, true);
+    assert.equal(draftAfterPublish.progress.hasUnpublishedDraft, true);
 
     const getResponse = toPedidosResponse(await service.get(BOSS, BUSINESS_ID));
     assert.ok(!('created' in getResponse));
@@ -111,5 +135,6 @@ describe('Pedidos response serializers', () => {
     ]);
     assert.deepEqual(Object.keys(response.schedule).sort(), ['inherit', 'openNow', 'timezone']);
     assert.deepEqual(response.operator.stages, ['preparation']);
+    assert.equal(response.operator.canCollectCash, false);
   });
 });

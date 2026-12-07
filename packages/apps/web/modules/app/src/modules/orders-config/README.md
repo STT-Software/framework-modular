@@ -1,34 +1,56 @@
 # Pedidos (frontend)
 
-`orders-config` contiene la configuración de Pedidos y su espacio de trabajo. La configuración, el equipo y las asignaciones de operadores se consultan y guardan mediante `necto-api`. Las pantallas de operación que gestionan ventas usan datos del navegador.
+`orders-config` contiene la configuración de Pedidos y su espacio de trabajo operativo. La configuración, el equipo, las asignaciones de operadores y la operación principal de pedidos (creación, transiciones de etapa, logística, programación, intentos fallidos de entrega, cancelaciones, direcciones de clientes y cierres de pago) se consultan y persisten en MongoDB mediante `necto-api`.
 
 ## Rutas
 
 | Ruta | Uso |
 |------|-----|
 | `/business/pedidos/:businessId?/:step?` | Configuración de Pedidos para el administrador. |
-| `/business/app/:businessId/pedidos/:section?/:id?` | Espacio de trabajo. El inicio usa `dashboard`. |
+| `/business/app/:businessId/pedidos/:section?/:id?` | Espacio de trabajo operativo. El inicio usa `dashboard`. |
 | `/business/pedidos/:businessId/operator` y `/business/pedidos/:businessId/dashboard` | Rutas anteriores que redirigen al espacio de trabajo. |
 | `/catalogo-clientes/:businessId?` | Vista pública del catálogo con datos locales. |
-| `/checkout/:ref?` | Demostración de pago que actualiza el pedido local. |
+| `/checkout/:ref?` | Demostración de pago local. |
 
-El administrador entra al asistente desde «Mis módulos». El operador entra con el código enviado a su correo y aterriza en el inicio de Pedidos. El servidor consulta su asignación para confirmar el acceso y devolver sus etapas de trabajo. [Acceso por correo](../business-access/README.md)
+El administrador entra al asistente desde «Mis módulos». El operador entra con el código enviado a su correo y aterriza en el inicio de Pedidos. El servidor consulta su asignación en cada petición para confirmar el acceso y hacer cumplir sus etapas autorizadas. [Acceso por correo](../business-access/README.md)
+
+La navegación lateral mantiene **Inicio** independiente. Después presenta **Operación** (Conversaciones, Pedidos, Novedades y Transportadoras), **Comercial** (Catálogo y Analítica) y **Administración** (Negocios y Operadores). Usa Heroicons y el mismo orden en escritorio, móvil y el desplegable contraído del módulo. Cada perfil ve sus opciones autorizadas, sin grupos vacíos; **Negocios** conserva el acceso al selector de negocios. Las tres secciones se pueden contraer por separado y conservan su estado al navegar, recargar o alternar entre la barra expandida y el menú contraído.
 
 ## Configuración y equipo
 
-Los siete paneles del asistente cubren perfil, modalidades de entrega, confirmación, envíos y tiempos, pagos y políticas, operadores y revisión. [`wizard.ts`](wizard.ts) vincula los pasos de la interfaz con los identificadores de progreso de la API.
+Los siete paneles del asistente cubren perfil, modalidades de entrega, confirmación, envíos y tiempos, pagos y políticas, operadores y revisión. [`wizard.ts`](wizard.ts) vincula los pasos de la interfaz con los identificadores de progreso de la API. Al publicar (`POST /complete`), el servidor congela una instantánea (`publishedSnapshot`) para la operación en curso mientras permite editar borradores en paralelo (`hasPublishedPolicy`, `hasUnpublishedDraft`).
 
-El administrador puede asignar operadores a Confirmación, Preparación y Despacho y gestionar el equipo desde el asistente o desde la sección «Operadores» de la operación. El guardado final actualiza el estado de preparación que consulta la configuración base. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-pedidos)
+El administrador puede asignar operadores a Confirmación, Preparación y Despacho, otorgar o revocar explícitamente el permiso de caja (`canCollectCash`, con trazabilidad `cashGrant` / `cashRevokedAt` y distintivo «Caja»), y gestionar el equipo desde el asistente o desde la sección «Operadores» de la operación. El guardado final actualiza el estado de preparación que consulta la configuración base. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-pedidos)
 
-## Operación y datos locales
+## Operación persistida en servidor y módulos locales
 
-La operación incluye gestión de pedidos, novedades, transportadoras, catálogo, conversaciones y analítica. Los stores de pedidos, novedades, recogidas, catálogo y conversaciones conservan sus datos en `localStorage` por negocio. El catálogo público y el checkout leen los datos guardados en el mismo navegador. El historial y los indicadores operativos se calculan a partir de esos datos.
+Los permisos de acción se derivan del rol y de las etapas vigentes del actor, separadamente del permiso de Caja:
 
-Los mensajes y los cambios de pago que se ven en estas pantallas se simulan en el navegador. La sincronización de la operación con MongoDB, WhatsApp, StockFlow y la pasarela de pagos queda pendiente.
+| Acción | Acceso |
+| --- | --- |
+| Crear, confirmar, programar o activar pedidos | Administrador o Confirmación. |
+| Cancelar pedidos | Administrador o Confirmación, respetando `cancellationLimit`; en camino, solo administrador. |
+| Editar logística y registrar novedades de entrega | Administrador o Despacho; cancelar una entrega en camino sigue reservado al administrador. |
+| Guardar direcciones | Administrador, Confirmación o Despacho. |
+| Crear un pedido pagado, registrar pagos y consultar el libro de pagos | Administrador o Caja; crear sigue requiriendo además Confirmación. |
+| Abrir conversaciones o el panel de chat | Administrador o Confirmación. |
+| Configuración de Conversaciones y acceso a Catálogo | Solo administrador, también mediante URL directa. |
+
+«Pagado» se deshabilita al crear sin Caja; «Confirmar ya» requiere Confirmación o administrador. Las acciones de programación, cancelación y logística siguen las mismas reglas en tarjetas, lista y modales. Los permisos se actualizan al recargar el espacio operativo desde el servidor. Al editar un operador sin enviar `stages`, se conservan sus etapas actuales; las tres etapas por defecto solo se aplican a altas nuevas y una lista vacía sigue siendo inválida.
+
+- **Persistido en MongoDB (`necto-api`):** el espacio operativo carga los pedidos, direcciones guardadas de clientes, libro de pagos y política publicada (`policy`) desde `/pedidos/businesses/:businessId/operation/:role`. Un negocio nuevo inicia vacío (`[]`), sin precarga automática de datos ficticios de pedidos, incidencias ni conversaciones.
+- **Políticas comerciales y 7 transportadoras unificadas:** `OrdersStore` hidrata `policy` y `actorCanCollectCash` desde el servidor, derivando las transportadoras activas y favorita de las 7 transportadoras canónicas (`Servientrega`, `Coordinadora`, `Inter Rapidísimo`, `Envía`, `TCC`, `Deprisa`, `Domina`) más `Envío propio` (`hasOwnCourier`), filtrando medios de pago permitidos, calculando tarifa automática de envío (`fixed`, `free_from`, `to_confirm`), validando pedido mínimo, bloqueando creación no programada fuera de horario cuando `outOfHoursPolicy === "reject"`, avisando cuando `requirePrepaymentBeforePrep` exige pago previo y aplicando `cancellationLimit`.
+- **RBAC por sección y permiso de caja:** [`operation/sections.ts`](operation/sections.ts) (`canAccessPedidosSection`) filtra la navegación lateral y protege las rutas directas con una vista de «Acceso restringido» según rol y etapas (`admin`, `confirmation`, `preparation`, `dispatch`). La gestión de columnas personalizadas del tablero Kanban es exclusiva de administradores, y el registro de pagos o cierre de entrega con cobro pendiente exige permiso de caja (`admin` o `canCollectCash`), mostrando `authorizedBy` y `cashCustodian` en el comprobante.
+- **Integridad operativa y seguridad:** cada mutación envía `expectedVersion` (recargando ante `409 stale-order`), las operaciones críticas (`POST /orders`, `POST /close-delivery`, `POST /payment`) envían `Idempotency-Key`, y nunca se almacenan claves API de modelos de IA en el navegador (`ConversationsStore` depura cualquier `apiKey` heredada de `localStorage`). Se eliminó el archivo sin uso `SettingsPage.tsx`.
+- **Aún local / simulado en navegador:** las preferencias visuales de columnas del tablero, el catálogo, las recogidas de transportadoras, la vista auxiliar de novedades y las conversaciones simuladas conservan su estado en `localStorage` por negocio. La integración productiva con WhatsApp, StockFlow y la pasarela de pagos sigue pendiente.
 
 ## Código y API
 
 - [`index.ts`](index.ts) registra las rutas. [`pages/OrdersConfigPage.tsx`](pages/OrdersConfigPage.tsx) monta el asistente y [`operation/pages/PedidosOperationPage.tsx`](operation/pages/PedidosOperationPage.tsx) monta el espacio de trabajo.
-- [`api/pedidosApi.ts`](api/pedidosApi.ts) usa `/api/pedidos` mediante Vite o `VITE_PEDIDOS_API_URL` en otros entornos.
+- [`api/pedidosApi.ts`](api/pedidosApi.ts) consume la configuración (`/pedidos/businesses/:businessId/*`) y [`api/pedidosOperationApi.ts`](api/pedidosOperationApi.ts) consume la operación (`/pedidos/businesses/:businessId/operation/:role/*`), ambos usando `/api/pedidos` mediante Vite o `VITE_PEDIDOS_API_URL` en otros entornos.
 - `business-access` aporta la sesión, `business-dashboard` el marco de operación y `workspace` los controles de soporte.
-- Las pruebas de Vitest cubren la validación, los stores y las operaciones locales. [Pruebas de configuración](ordersConfig.store.test.ts) · [Pruebas de operación](operation/operation.test.ts)
+- Las pruebas de Vitest cubren la validación, la configuración, el arranque sin datos ficticios y los flujos persistidos contra la API operativa. [Pruebas de configuración](ordersConfig.store.test.ts) · [Pruebas de operación](operation/operation.test.ts)
+
+### Conversaciones de Pedidos
+
+La bandeja y el seguimiento muestran WhatsApp, Facebook Messenger e Instagram con el icono de cada canal. Los hilos locales de otros canales quedan fuera de la operación y se conservan en el navegador. La bandeja permite buscar por contacto, teléfono o LID y filtrar por lectura o atención pendiente. Abre un chat para responder. El estado bajo el nombre permite asignarlo; el menú de más opciones permite tomarlo, cerrarlo o crear un pedido. En el compositor, el selector «Responder / Nota interna» cambia el destino del texto y «Herramientas del mensaje» reúne adjuntos, plantillas y sugerencias IA. El botón de información abre los datos del contacto, el historial de pedidos y el seguimiento comercial. Selecciona una respuesta de la IA o su indicador **IA** junto a la hora para ver su trazabilidad. Los eventos de asignación y estado se consultan en «Actividad del chat», desplegable al inicio de los mensajes. La lectura usa DM Sans a 16 px, interlineado amplio, tonos neutros y menos etiquetas, siguiendo el criterio del aviso de cookies. En **Configuración**, el resumen muestra el estado de las nueve secciones del canal y el asistente. Las tarjetas ocupan todo el ancho y usan Heroicons. El buscador, junto al selector de vistas en escritorio, filtra por nombre y descripción sin distinguir mayúsculas ni tildes; en pantallas estrechas pasa a la siguiente fila. También permite buscar otra sección mientras editas, conservando el borrador. Abre una sección desde su tarjeta y usa «Volver al resumen» para regresar a los resultados; los cambios del borrador se conservan al navegar entre secciones. En **Configuración → Herramientas de prueba → Simular cliente** puedes enviar mensajes entrantes a una conversación seleccionada.

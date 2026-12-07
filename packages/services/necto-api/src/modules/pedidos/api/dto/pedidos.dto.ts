@@ -195,6 +195,10 @@ export class UpsertPedidosOperatorDto {
     message: `each stage must be one of: ${OPERATOR_STAGES.join(', ')}`,
   })
   stages: OperatorStage[];
+
+  @IsOptional()
+  @IsBoolean({ message: 'canCollectCash must be true or false' })
+  canCollectCash?: boolean;
 }
 
 export class SavePedidosProgressDto {

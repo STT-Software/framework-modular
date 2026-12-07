@@ -314,7 +314,6 @@
   .no-welcome-meta>span,
   .no-footer,
   .nt-footer,
-  .oc-footer,
   .na-picker-note,
   .na-help-link,
   .no-next-note p,
@@ -333,7 +332,6 @@
   .no-welcome-meta>span,
   .no-footer,
   .nt-footer,
-  .oc-footer,
   .na-picker-note,
   .na-help-link,
   .no-next-note p,
@@ -574,7 +572,7 @@
 }
 
 /* Bottom-right unified footer */
-:is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer, .ag-footer) {
+:is(.no-footer, .nt-footer, .na-auth-footer, .ag-footer) {
   margin-top: auto !important;
   display: flex !important;
   align-items: center !important;
@@ -588,12 +586,12 @@
   background: transparent !important;
 }
 
-:is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer, .ag-footer) span {
+:is(.no-footer, .nt-footer, .na-auth-footer, .ag-footer) span {
   text-align: right !important;
   margin-left: auto !important;
 }
 
-.dark :is(.no-footer, .nt-footer, .oc-footer, .na-auth-footer, .ag-footer) {
+.dark :is(.no-footer, .nt-footer, .na-auth-footer, .ag-footer) {
   color: #98a2b3 !important;
 }
 

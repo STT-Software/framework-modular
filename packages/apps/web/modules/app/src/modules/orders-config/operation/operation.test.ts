@@ -1,4 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import {
+  PedidosOperationApiError,
+  type PedidosOperationApi,
+  type PedidosOperationPolicy,
+  type PedidosOperationWorkspace,
+} from "../api/pedidosOperationApi";
+import { canAccessPedidosSection } from "./sections";
+import { getOrderPermissions } from "./domain/permissions";
+import { CARRIERS, carrierByName } from "./domain/carrierDirectory";
 import { OrdersStore } from "./stores/OrdersStore";
 import { IncidentStore } from "./stores/IncidentStore";
 import { PickupStore } from "./stores/PickupStore";
@@ -43,19 +52,205 @@ import {
   buildPaymentMessage,
   generateQrSvgDataUrl,
 } from "./domain/orderBilling";
+import type { Order, PaymentJournalEntry, SavedCustomerAddress } from "./domain/order";
 
-describe("Pedidos operational stores and migrated StockFlow domain", () => {
-  it("OrdersStore seeds orders, respects saveAddressToCrm, supports custom columns, payment links, real QR and delivery failure", () => {
-    const store = new OrdersStore(`test-orders-${Date.now()}`);
-    expect(store.orders.length).toBeGreaterThanOrEqual(15);
+function makeServerOrder(overrides: Partial<Order> = {}): Order {
+  const nowIso = "2026-12-04T12:00:00.000Z";
+  return {
+    id: "ord-srv-1",
+    code: "P-001",
+    version: 1,
+    configVersion: 1,
+    currency: "COP",
+    customerName: "Laura Gómez",
+    customerPhone: "+57 310 555 1234",
+    items: [
+      { id: "it-1", name: "Combo Clásico", quantity: 2, unitPrice: 28000 },
+    ],
+    extraCharges: [],
+    shippingFee: 7000,
+    subtotal: 56000,
+    total: 63000,
+    modality: "delivery",
+    address: {
+      street: "Calle 80 #15-20",
+      city: "Bogotá",
+      department: "Bogotá D.C.",
+    },
+    paymentMethod: "cash",
+    paid: false,
+    channel: "operator",
+    stage: "new",
+    scheduledFor: null,
+    urgent: false,
+    deliveryAttempts: [],
+    statusHistory: [
+      {
+        id: "ev-1",
+        stage: "new",
+        label: "Order created",
+        at: nowIso,
+        operator: "Admin Test",
+      },
+    ],
+    automations: [],
+    operatorTrail: [
+      {
+        id: "aud-1",
+        operator: "Admin Test",
+        action: "Created order",
+        at: nowIso,
+      },
+    ],
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    ...overrides,
+  };
+}
+
+function makePolicy(
+  overrides: Partial<PedidosOperationPolicy> = {},
+): PedidosOperationPolicy {
+  return {
+    version: 1,
+    profile: "food",
+    modalities: ["delivery", "pickup", "onsite"],
+    onSiteMode: "table_or_zone",
+    hasOwnCourier: true,
+    carriers: [
+      { id: "servientrega", name: "Servientrega", enabled: true, isDefault: true },
+      { id: "coordinadora", name: "Coordinadora", enabled: true, isDefault: false },
+      { id: "interrapidisimo", name: "Inter Rapidísimo", enabled: false, isDefault: false },
+      { id: "envia", name: "Envía", enabled: false, isDefault: false },
+      { id: "tcc", name: "TCC", enabled: false, isDefault: false },
+      { id: "deprisa", name: "Deprisa", enabled: false, isDefault: false },
+      { id: "domina", name: "Domina", enabled: false, isDefault: false },
+    ],
+    shippingPricingMode: "fixed",
+    flatShippingFee: 7000,
+    freeShippingThreshold: 60000,
+    minimumOrderActive: false,
+    minimumOrderAmount: 0,
+    paymentMethods: ["cash_on_delivery", "bank_transfer"],
+    allowedOrderPaymentMethods: ["cod", "transfer"],
+    requirePrepaymentBeforePrep: false,
+    cancellationLimit: "before_preparation",
+    outOfHoursPolicy: "reject",
+    outOfHoursAutoReply: false,
+    outOfHoursMessage: "",
+    openNow: true,
+    usingPublishedSnapshot: true,
+    ...overrides,
+  };
+}
+
+function makeWorkspace(
+  orders: Order[] = [],
+  addresses: SavedCustomerAddress[] = [],
+  journal: PaymentJournalEntry[] = [],
+  overrides: Partial<PedidosOperationWorkspace> = {},
+): PedidosOperationWorkspace {
+  return {
+    business: {
+      id: "biz-srv-1",
+      name: "Bistro Test",
+      currency: "COP",
+      timezone: "America/Bogota",
+    },
+    actor: {
+      name: "Admin Test",
+      email: "admin@test.com",
+      role: "admin",
+      stages: ["confirmation", "preparation", "dispatch"],
+      canCollectCash: true,
+    },
+    configVersion: 1,
+    configReady: true,
+    modalities: ["delivery", "pickup", "onsite"],
+    onSiteMode: "table_or_zone",
+    fulfillment: {
+      hasOwnCourier: true,
+      carriers: [],
+      pickupMode: "eventual",
+      confirmationMode: "manual",
+      whatsappNumber: "",
+      riskThresholdActive: false,
+      maxShippingCostRisk: 0,
+      shippingPricingMode: "fixed",
+      flatShippingFee: 7000,
+      freeShippingThreshold: 60000,
+      minimumOrderActive: false,
+      minimumOrderAmount: 0,
+    },
+    payments: {
+      methods: ["cash_on_delivery", "bank_transfer"],
+      requireTransferReceipt: false,
+      requirePrepaymentBeforePrep: false,
+      confirmationExpiryAction: "alert_only",
+      cancellationLimit: "before_preparation",
+    },
+    sla: {
+      confirmationMinutes: 5,
+      preparationMinutes: 20,
+      dispatchMinutes: 30,
+      urgencyThresholdMinutes: 15,
+      outOfHoursPolicy: "reject",
+      outOfHoursAutoReply: false,
+      outOfHoursMessage: "",
+    },
+    policy: makePolicy(),
+    orders,
+    addresses,
+    journal,
+    ...overrides,
+  };
+}
+
+function makeMockOperationApi(
+  initialWorkspace: PedidosOperationWorkspace = makeWorkspace(),
+): {
+  api: { [K in keyof PedidosOperationApi]: ReturnType<typeof vi.fn<PedidosOperationApi[K]>> };
+} {
+  const api = {
+    getWorkspace: vi.fn<PedidosOperationApi["getWorkspace"]>().mockResolvedValue(initialWorkspace),
+    listOrders: vi.fn<PedidosOperationApi["listOrders"]>().mockResolvedValue(initialWorkspace.orders),
+    getOrder: vi.fn<PedidosOperationApi["getOrder"]>(),
+    createOrder: vi.fn<PedidosOperationApi["createOrder"]>(),
+    transitionOrder: vi.fn<PedidosOperationApi["transitionOrder"]>(),
+    updateLogistics: vi.fn<PedidosOperationApi["updateLogistics"]>(),
+    scheduleOrder: vi.fn<PedidosOperationApi["scheduleOrder"]>(),
+    recordDeliveryFailure: vi.fn<PedidosOperationApi["recordDeliveryFailure"]>(),
+    closeDelivery: vi.fn<PedidosOperationApi["closeDelivery"]>(),
+    recordPayment: vi.fn<PedidosOperationApi["recordPayment"]>(),
+    cancelOrder: vi.fn<PedidosOperationApi["cancelOrder"]>(),
+    listAddresses: vi.fn<PedidosOperationApi["listAddresses"]>().mockResolvedValue([]),
+    upsertAddress: vi.fn<PedidosOperationApi["upsertAddress"]>(),
+    listJournal: vi.fn<PedidosOperationApi["listJournal"]>().mockResolvedValue([]),
+  };
+  return { api };
+}
+
+describe("Pedidos operational stores and MongoDB persistence integration", () => {
+  it("fresh OrdersStore, IncidentStore and ConversationsStore start completely empty with zero demo seeding", async () => {
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const store = new OrdersStore(`test-empty-orders-${suffix}`);
+    expect(store.orders).toEqual([]);
+    expect(store.savedAddresses).toEqual([]);
+    expect(store.paymentJournal).toEqual([]);
     expect(store.columns.length).toBe(5);
-    expect(store.scheduledOrders.length).toBeGreaterThanOrEqual(1);
 
+    const incidents = new IncidentStore(`test-empty-inc-${suffix}`);
+    expect(incidents.incidents).toEqual([]);
+
+    const conversations = new ConversationsStore(`test-empty-conv-${suffix}`, store.orders);
+    expect(conversations.conversations).toEqual([]);
+
+    // Creating an order still computes totals, respects saveAddressToCrm, supports payment links/QR and delivery failure
     const addedCol = store.addColumn("Empaque especial", "#6366F1");
     expect(addedCol.ok).toBe(true);
     expect(store.columns.length).toBe(6);
 
-    const created = store.createOrder(
+    const createdRes = await store.createOrder(
       {
         customerName: "Laura Gómez",
         customerPhone: "+57 310 555 1234",
@@ -74,9 +269,14 @@ describe("Pedidos operational stores and migrated StockFlow domain", () => {
       "Operador Test",
     );
 
+    expect(createdRes.ok).toBe(true);
+    if (!createdRes.ok) return;
+    const created = createdRes.order;
+
     expect(created.subtotal).toBe(56000);
     expect(created.total).toBe(66000);
     expect(created.stage).toBe("new");
+    expect(created.version).toBe(1);
     expect(created.courierName).toBe("Javier Moto 04");
     expect(store.getCustomerAddresses("+57 310 555 1234").length).toBe(0);
 
@@ -89,18 +289,251 @@ describe("Pedidos operational stores and migrated StockFlow domain", () => {
     expect(msg).toContain(created.code);
     expect(generateQrSvgDataUrl(paymentLink)).toMatch(/^data:image\/svg\+xml/);
 
-    store.togglePaid(created.id, "Operador Test");
+    await store.togglePaid(created.id, "Operador Test");
     expect(store.byId(created.id)?.paid).toBe(true);
 
-    const failed = store.recordDeliveryFailure(
+    const failedRes = await store.recordDeliveryFailure(
       created.id,
-      "Destinatario no contesta",
-      "Se llamó tres veces",
-      "retry",
+      {
+        motive: "no_answer",
+        motiveLabel: "Destinatario no contesta",
+        detail: "Se llamó tres veces",
+        outcome: "retry",
+      },
       "Operador Test",
     );
-    expect(failed?.stage).toBe("ready");
-    expect(failed?.notes).toContain("[Novedad Logística");
+    expect(failedRes.ok).toBe(true);
+    expect(failedRes.order?.stage).toBe("ready");
+    expect(failedRes.order?.deliveryAttempts.length).toBe(1);
+    expect(failedRes.order?.notes).toContain("[Novedad Logística");
+  });
+
+  it("server-backed OrdersStore hydrates from getWorkspace, sends Idempotency-Key & expectedVersion, closes delivery, records failures, cancels, and reloads on 409 stale-order", async () => {
+    const initialAddress: SavedCustomerAddress = {
+      id: "addr-1",
+      phone: "+57 310 555 1234",
+      customerName: "Laura Gómez",
+      address: { street: "Calle 80 #15-20", city: "Bogotá" },
+      updatedAt: "2026-12-04T11:00:00.000Z",
+    };
+    const initialOrder = makeServerOrder({ id: "ord-1", code: "P-001", version: 1, stage: "new" });
+    const { api } = makeMockOperationApi(makeWorkspace([initialOrder], [initialAddress], []));
+
+    const store = new OrdersStore("biz-srv-1", "food", {
+      role: "admin",
+      getToken: () => "tok-admin",
+      api,
+    });
+
+    // Before loadFromServer, store starts empty and never reads fake demo orders
+    expect(store.orders).toEqual([]);
+    expect(store.loaded).toBe(false);
+
+    await store.loadFromServer();
+    expect(api.getWorkspace).toHaveBeenCalledWith("tok-admin", "biz-srv-1", "admin");
+    expect(store.loaded).toBe(true);
+    expect(store.orders.length).toBe(1);
+    expect(store.savedAddresses.length).toBe(1);
+
+    // 1. Create order with Idempotency-Key
+    const createdServerOrder = makeServerOrder({
+      id: "ord-2",
+      code: "P-002",
+      version: 1,
+      stage: "new",
+      customerName: "Carlos Méndez",
+      customerPhone: "+57 300 987 6543",
+    });
+    api.createOrder.mockResolvedValueOnce(createdServerOrder);
+
+    const createRes = await store.createOrder(
+      {
+        customerName: "Carlos Méndez",
+        customerPhone: "+57 300 987 6543",
+        modality: "delivery",
+        items: [{ name: "Combo Clásico", quantity: 2, unitPrice: 28000 }],
+        shippingFee: 7000,
+        paymentMethod: "cash",
+        address: { street: "Carrera 7 # 45-10" },
+      },
+      "Admin Test",
+    );
+    expect(createRes.ok).toBe(true);
+    expect(api.createOrder).toHaveBeenCalledTimes(1);
+    const createKey = api.createOrder.mock.calls[0][4];
+    expect(createKey).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(store.byId("ord-2")?.code).toBe("P-002");
+
+    // 2. Advance order sends expectedVersion
+    const confirmedOrder = makeServerOrder({ ...createdServerOrder, stage: "confirmed", version: 2 });
+    api.transitionOrder.mockResolvedValueOnce(confirmedOrder);
+    const advRes = await store.advanceOrder("ord-2", "Admin Test");
+    expect(advRes.ok).toBe(true);
+    expect(api.transitionOrder).toHaveBeenCalledWith("tok-admin", "biz-srv-1", "admin", "ord-2", {
+      expectedVersion: 1,
+      toStage: "confirmed",
+    });
+    expect(store.byId("ord-2")?.version).toBe(2);
+
+    // 3. Record delivery failure sends expectedVersion & structured motive/outcome
+    const retriedOrder = makeServerOrder({
+      ...confirmedOrder,
+      stage: "ready",
+      version: 3,
+      urgent: true,
+      deliveryAttempts: [
+        {
+          id: "att-1",
+          attemptNumber: 1,
+          motive: "no_answer",
+          motiveLabel: "Customer did not answer",
+          detail: "No contestó citófono",
+          outcome: "retry",
+          returnStatus: "pending_return",
+          actor: "Admin Test",
+          at: "2026-12-04T12:15:00.000Z",
+        },
+      ],
+    });
+    api.recordDeliveryFailure.mockResolvedValueOnce(retriedOrder);
+    const failRes = await store.recordDeliveryFailure(
+      "ord-2",
+      {
+        motive: "no_answer",
+        motiveLabel: "Destinatario no contesta",
+        detail: "No contestó citófono",
+        outcome: "retry",
+      },
+      "Admin Test",
+    );
+    expect(failRes.ok).toBe(true);
+    expect(api.recordDeliveryFailure).toHaveBeenCalledWith("tok-admin", "biz-srv-1", "admin", "ord-2", {
+      expectedVersion: 2,
+      motive: "no_answer",
+      detail: "No contestó citófono",
+      outcome: "retry",
+    });
+    expect(store.byId("ord-2")?.deliveryAttempts.length).toBe(1);
+
+    // 4. Close delivery with cash receipt + payment journal entry + Idempotency-Key
+    const journalEntry: PaymentJournalEntry = {
+      id: "jrn-1",
+      reference: "COB-0001",
+      businessId: "biz-srv-1",
+      orderId: "ord-2",
+      orderCode: "P-002",
+      orderVersion: 4,
+      direction: "in",
+      instrument: "cash",
+      currency: "COP",
+      expectedAmount: 63000,
+      receivedAmount: 70000,
+      changeAmount: 7000,
+      netAmount: 63000,
+      balanceAfter: 0,
+      recipientName: "Carlos Méndez",
+      actorName: "Admin Test",
+      actorEmail: "admin@test.com",
+      cashCustodian: "Admin Test",
+      createdAt: "2026-12-04T12:30:00.000Z",
+    };
+    const deliveredOrder = makeServerOrder({
+      ...retriedOrder,
+      stage: "delivered",
+      paid: true,
+      version: 4,
+      paymentClosing: {
+        receiptReference: "COB-0001",
+        expectedAmount: 63000,
+        receivedAmount: 70000,
+        changeAmount: 7000,
+        balance: 0,
+        currency: "COP",
+        recipientName: "Carlos Méndez",
+        closedBy: "Admin Test",
+        cashCustodian: "Admin Test",
+        closedAt: "2026-12-04T12:30:00.000Z",
+      },
+    });
+    api.closeDelivery.mockResolvedValueOnce({ order: deliveredOrder, journalEntry });
+
+    const closeRes = await store.deliverOrder("ord-2", "Admin Test", {
+      recipientName: "Carlos Méndez",
+      receivedAmount: 70000,
+      markPaid: true,
+    });
+    expect(closeRes.ok).toBe(true);
+    expect(api.closeDelivery).toHaveBeenCalledWith(
+      "tok-admin",
+      "biz-srv-1",
+      "admin",
+      "ord-2",
+      {
+        expectedVersion: 3,
+        receivedAmount: 70000,
+        recipientName: "Carlos Méndez",
+      },
+      expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/),
+    );
+    expect(store.byId("ord-2")?.paymentClosing?.receiptReference).toBe("COB-0001");
+    expect(store.paymentJournal[0]?.reference).toBe("COB-0001");
+
+    // 5. Cancel order with structured cause
+    const cancelledOrder = makeServerOrder({
+      ...initialOrder,
+      stage: "cancelled",
+      version: 2,
+      cancellationReason: "Cliente pidió cancelar",
+      cancellation: {
+        cause: "customer_request",
+        reason: "Cliente pidió cancelar",
+        cancelledBy: "Admin Test",
+        cancelledAt: "2026-12-04T12:35:00.000Z",
+        refundStatus: "none",
+      },
+    });
+    api.cancelOrder.mockResolvedValueOnce(cancelledOrder);
+    const cancelRes = await store.cancelOrder(
+      "ord-1",
+      { cause: "customer_request", reason: "Cliente pidió cancelar" },
+      "Admin Test",
+    );
+    expect(cancelRes.ok).toBe(true);
+    expect(api.cancelOrder).toHaveBeenCalledWith("tok-admin", "biz-srv-1", "admin", "ord-1", {
+      expectedVersion: 1,
+      cause: "customer_request",
+      reason: "Cliente pidió cancelar",
+    });
+    expect(store.byId("ord-1")?.cancellation?.cause).toBe("customer_request");
+
+    // 6. On 409 stale-order, automatically reloads from server and returns clear Spanish error
+    api.transitionOrder.mockRejectedValueOnce(
+      new PedidosOperationApiError("validation", 409, "Stale order", {}, "stale-order"),
+    );
+    const staleRes = await store.moveOrder("ord-1", "confirmed", "Admin Test");
+    expect(staleRes.ok).toBe(false);
+    expect(staleRes.error).toBe("El pedido cambió en otro dispositivo. Actualizamos la vista.");
+    expect(api.getWorkspace).toHaveBeenCalledTimes(2);
+
+    // 7. On 403 pedidos-operation-forbidden, returns clear Spanish message
+    api.getWorkspace.mockResolvedValueOnce(makeWorkspace([initialOrder], [initialAddress], []));
+    await store.loadFromServer();
+    api.cancelOrder.mockRejectedValueOnce(
+      new PedidosOperationApiError(
+        "forbidden",
+        403,
+        "Only an administrator can cancel an order that is in transit",
+        {},
+        "pedidos-operation-forbidden",
+      ),
+    );
+    const forbiddenRes = await store.cancelOrder(
+      "ord-1",
+      { cause: "customer_request" },
+      "Operador",
+    );
+    expect(forbiddenRes.ok).toBe(false);
+    expect(forbiddenRes.error).toBe("Solo el administrador puede cancelar un pedido en camino.");
   });
 
   it("carrierSelection supports nullable favoriteId and safe fallback when all carriers are toggled off", () => {
@@ -130,11 +563,31 @@ describe("Pedidos operational stores and migrated StockFlow domain", () => {
     }
   });
 
-  it("IncidentStore groups by tracking number and PickupStore manages schedules", () => {
+  it("IncidentStore records and groups by tracking number without demo seeding, and PickupStore manages schedules", () => {
     const incidents = new IncidentStore(`test-inc-${Date.now()}`);
-    expect(incidents.incidents.length).toBeGreaterThanOrEqual(8);
+    expect(incidents.incidents.length).toBe(0);
+    incidents.record({
+      orderNumber: "P-001",
+      customer: "Alejandro Vélez",
+      carrier: "Envía",
+      trackingNumber: "50000112926",
+      reason: "Destinatario no contesta",
+      address: "Calle 45 #12-30",
+      phone: "+57 302 333 4455",
+      city: "Bogotá",
+    });
+    incidents.record({
+      orderNumber: "P-001",
+      customer: "Alejandro Vélez",
+      carrier: "Envía",
+      trackingNumber: "50000112926",
+      reason: "Segundo intento fallido",
+      address: "Calle 45 #12-30",
+      phone: "+57 302 333 4455",
+      city: "Bogotá",
+    });
     const grouped = incidents.byTracking("50000112926");
-    expect(grouped.length).toBeGreaterThanOrEqual(2);
+    expect(grouped.length).toBe(2);
 
     const pickups = new PickupStore(`test-pick-${Date.now()}`);
     expect(pickups.pickups.length).toBeGreaterThanOrEqual(8);
@@ -173,11 +626,41 @@ describe("Pedidos operational stores and migrated StockFlow domain", () => {
     expect(catalog.publishedSuccess).toBe(true);
   });
 
-  it("analyticsUtils computes KPIs, 100%-sum breakdowns, payment stats and 8-column CSV", () => {
+  it("analyticsUtils computes KPIs, 100%-sum breakdowns, payment stats and 8-column CSV", async () => {
     const store = new OrdersStore(`test-ana-${Date.now()}`);
+    const order1Res = await store.createOrder(
+      {
+        customerName: "Cliente 1",
+        customerPhone: "+57 300 111 2233",
+        modality: "delivery",
+        items: [{ name: "Producto A", quantity: 1, unitPrice: 50000 }],
+        shippingFee: 5000,
+        paymentMethod: "transfer",
+        paid: true,
+        channel: "whatsapp",
+      },
+      "Operador",
+    );
+    expect(order1Res.ok).toBe(true);
+    if (order1Res.ok) {
+      await store.deliverOrder(order1Res.order.id, "Operador");
+    }
+    await store.createOrder(
+      {
+        customerName: "Cliente 2",
+        customerPhone: "+57 300 222 3344",
+        modality: "pickup",
+        items: [{ name: "Producto B", quantity: 2, unitPrice: 20000 }],
+        paymentMethod: "cash",
+        paid: false,
+        channel: "operator",
+      },
+      "Operador",
+    );
+
     const kpis = computeAnalyticsKPIs(store.orders);
-    expect(kpis.totalOrders).toBe(store.orders.length);
-    expect(kpis.revenue).toBeGreaterThan(0);
+    expect(kpis.totalOrders).toBe(2);
+    expect(kpis.revenue).toBe(55000);
 
     const channels = computeChannelBreakdown(store.orders);
     expect(channels.reduce((sum, item) => sum + item.percentage, 0)).toBe(100);
@@ -195,13 +678,34 @@ describe("Pedidos operational stores and migrated StockFlow domain", () => {
     expect(csv.startsWith("\uFEFFID Pedido,Cliente,Teléfono,Canal,Modalidad,Monto Total,Estado,Fecha")).toBe(true);
   });
 
-  it("ConversationsStore excludes closed/delivered orders from pipeline, tracks CRM stages, handoff and order notifications", () => {
+  it("ConversationsStore starts empty with no orders, excludes closed/delivered orders from pipeline, tracks CRM stages, handoff and order notifications", async () => {
     const ordersStore = new OrdersStore(`test-conv-orders-${Date.now()}`);
     const convStore = new ConversationsStore(`test-conv-${Date.now()}`, ordersStore.orders);
+    expect(convStore.conversations).toEqual([]);
 
-    expect(convStore.conversations.length).toBeGreaterThanOrEqual(15);
-    const firstOrder = ordersStore.byCode("P-001")!;
-    expect(firstOrder).toBeDefined();
+    const createdRes = await ordersStore.createOrder(
+      {
+        customerName: "Carlos Andrés Peña",
+        customerPhone: "+57 300 912 4401",
+        modality: "pickup",
+        items: [{ name: "Combo Ejecutivo", quantity: 2, unitPrice: 25000 }],
+        paymentMethod: "cash",
+        paid: false,
+      },
+      "Carlos",
+    );
+    expect(createdRes.ok).toBe(true);
+    if (!createdRes.ok) return;
+    const firstOrder = createdRes.order;
+
+    // Sending an order receipt creates a linked conversation thread
+    convStore.sendOrderReceiptToChat(
+      firstOrder.customerPhone,
+      firstOrder,
+      `Resumen de tu pedido ${firstOrder.code}`,
+      "op-1",
+      "Carlos",
+    );
     const linkedConv = convStore.byPhone(firstOrder.customerPhone);
     expect(linkedConv).toBeDefined();
     expect(phonesMatch(firstOrder.customerPhone, linkedConv!.contact.phone)).toBe(true);
@@ -258,7 +762,7 @@ describe("Pedidos operational stores and migrated StockFlow domain", () => {
     expect(summary.sentiment.positive + summary.sentiment.neutral + summary.sentiment.negative).toBe(summary.total);
   });
 
-  it("switches business profile end-to-end across CatalogStore, OrdersStore labels, WhatsApp copy and profile storage without losing orders", () => {
+  it("switches business profile end-to-end across CatalogStore, OrdersStore labels, WhatsApp copy and profile storage without losing orders", async () => {
     const bizId = `test-profile-switch-${Date.now()}`;
 
     // 1. Start on food profile
@@ -274,7 +778,7 @@ describe("Pedidos operational stores and migrated StockFlow domain", () => {
 
     // Create a custom order and custom column before switching profiles
     orders.addColumn("Control de calidad", "#6366F1");
-    const createdOrder = orders.createOrder(
+    const createdRes = await orders.createOrder(
       {
         customerName: "Camila Ruiz",
         customerPhone: "+57 312 444 9988",
@@ -285,6 +789,9 @@ describe("Pedidos operational stores and migrated StockFlow domain", () => {
       },
       "Admin",
     );
+    expect(createdRes.ok).toBe(true);
+    if (!createdRes.ok) return;
+    const createdOrder = createdRes.order;
     const totalOrdersBeforeSwitch = orders.orders.length;
 
     // 2. Switch to fashion profile -> variants on catalog + fashion stage labels + historical orders preserved
@@ -321,5 +828,274 @@ describe("Pedidos operational stores and migrated StockFlow domain", () => {
     expect(orders.orders.length).toBe(totalOrdersBeforeSwitch);
     expect(orders.byId(createdOrder.id)).toBeDefined();
     expect(getProfilePreset("services").storefront.ctaLabel).toBe("Solicitar servicio");
+  });
+
+  it("enforces section-level RBAC via canAccessPedidosSection for admin, confirmation, preparation, and dispatch roles", () => {
+    const allSections = [
+      "dashboard",
+      "orders",
+      "incidents",
+      "carriers",
+      "catalog",
+      "conversations",
+      "analytics",
+      "operators",
+    ] as const;
+
+    // Admin has access to all 8 sections
+    for (const section of allSections) {
+      expect(canAccessPedidosSection(section, true, [])).toBe(true);
+    }
+
+    // Confirmation operator: dashboard, orders, incidents, conversations
+    expect(
+      allSections.filter((section) => canAccessPedidosSection(section, false, ["confirmation"])),
+    ).toEqual(["dashboard", "orders", "incidents", "conversations"]);
+
+    // Preparation operator: only dashboard and orders
+    expect(
+      allSections.filter((section) => canAccessPedidosSection(section, false, ["preparation"])),
+    ).toEqual(["dashboard", "orders"]);
+
+    // Dispatch operator: dashboard, orders, incidents, carriers
+    expect(
+      allSections.filter((section) => canAccessPedidosSection(section, false, ["dispatch"])),
+    ).toEqual(["dashboard", "orders", "incidents", "carriers"]);
+  });
+
+  it("hydrates published policy in OrdersStore with all 7 canonical carriers + own courier, payment methods, cancellationLimit, and actorCanCollectCash", async () => {
+    // 1. Canonical 7 Colombian carriers + propio match backend catalog 1:1
+    expect(CARRIERS.map((c) => c.id)).toEqual([
+      "propio",
+      "servientrega",
+      "coordinadora",
+      "interrapidisimo",
+      "envia",
+      "tcc",
+      "deprisa",
+      "domina",
+    ]);
+    expect(carrierByName("InterRapidísimo")?.id).toBe("interrapidisimo");
+    expect(carrierByName("Inter Rapidísimo")?.id).toBe("interrapidisimo");
+    expect(carrierByName("Deprisa")?.id).toBe("deprisa");
+    expect(carrierByName("Domina")?.id).toBe("domina");
+
+    // 2. Hydrate from server with own courier + Deprisa (default) + Domina, restricted payment methods, and operator without cash permission
+    const customPolicy = makePolicy({
+      hasOwnCourier: true,
+      carriers: [
+        { id: "servientrega", name: "Servientrega", enabled: false, isDefault: false },
+        { id: "coordinadora", name: "Coordinadora", enabled: false, isDefault: false },
+        { id: "interrapidisimo", name: "Inter Rapidísimo", enabled: false, isDefault: false },
+        { id: "envia", name: "Envía", enabled: false, isDefault: false },
+        { id: "tcc", name: "TCC", enabled: false, isDefault: false },
+        { id: "deprisa", name: "Deprisa", enabled: true, isDefault: true },
+        { id: "domina", name: "Domina", enabled: true, isDefault: false },
+      ],
+      allowedOrderPaymentMethods: ["transfer", "card"],
+      requirePrepaymentBeforePrep: true,
+      cancellationLimit: "before_confirmation",
+      outOfHoursPolicy: "reject",
+      openNow: false,
+    });
+
+    const workspace = makeWorkspace([], [], [], {
+      actor: {
+        id: "op-1",
+        name: "Operador Caja",
+        email: "op@test.com",
+        role: "operator",
+        stages: ["confirmation"],
+        canCollectCash: false,
+      },
+      policy: customPolicy,
+    });
+    const { api } = makeMockOperationApi(workspace);
+
+    const store = new OrdersStore("biz-policy-1", "food", {
+      role: "operator",
+      getToken: () => "tok-op",
+      api,
+    });
+    await store.loadFromServer();
+
+    expect(store.actorCanCollectCash).toBe(false);
+    expect(store.enabledCarriers.map((c) => c.id)).toEqual(["propio", "deprisa", "domina"]);
+    expect(store.favoriteCarrier?.id).toBe("deprisa");
+    expect(store.allowedPaymentMethods).toEqual(["transfer", "card"]);
+    expect(store.requirePrepaymentBeforePrep).toBe(true);
+    expect(store.cancellationLimit).toBe("before_confirmation");
+    expect(store.outOfHoursPolicy).toBe("reject");
+    expect(store.isBusinessOpen).toBe(false);
+
+    // cancellationLimit === "before_confirmation": non-admin can only cancel "new", never "confirmed"/"in_transit"
+    expect(store.canOperatorCancel({ stage: "new" }, false)).toBe(true);
+    expect(store.canOperatorCancel({ stage: "confirmed" }, false)).toBe(false);
+    expect(store.canOperatorCancel({ stage: "in_transit" }, false)).toBe(false);
+    // Admin can cancel any non-terminal stage including in_transit
+    expect(store.canOperatorCancel({ stage: "confirmed" }, true)).toBe(true);
+    expect(store.canOperatorCancel({ stage: "in_transit" }, true)).toBe(true);
+    expect(store.canOperatorCancel({ stage: "delivered" }, true)).toBe(false);
+
+    // Policy with hasOwnCourier: false excludes propio and reflects canCollectCash: true
+    api.getWorkspace.mockResolvedValueOnce(
+      makeWorkspace([], [], [], {
+        actor: {
+          id: "op-1",
+          name: "Operador Caja",
+          email: "op@test.com",
+          role: "operator",
+          stages: ["confirmation", "dispatch"],
+          canCollectCash: true,
+        },
+        policy: makePolicy({
+          hasOwnCourier: false,
+          carriers: [
+            { id: "servientrega", name: "Servientrega", enabled: true, isDefault: true },
+            { id: "coordinadora", name: "Coordinadora", enabled: false, isDefault: false },
+            { id: "interrapidisimo", name: "Inter Rapidísimo", enabled: false, isDefault: false },
+            { id: "envia", name: "Envía", enabled: false, isDefault: false },
+            { id: "tcc", name: "TCC", enabled: false, isDefault: false },
+            { id: "deprisa", name: "Deprisa", enabled: false, isDefault: false },
+            { id: "domina", name: "Domina", enabled: false, isDefault: false },
+          ],
+          cancellationLimit: "never",
+        }),
+      }),
+    );
+    await store.loadFromServer();
+    expect(store.actorCanCollectCash).toBe(true);
+    expect(store.enabledCarriers.map((c) => c.id)).toEqual(["servientrega"]);
+    expect(store.canOperatorCancel({ stage: "new" }, false)).toBe(false);
+    expect(store.cancellationBlockReason({ stage: "new" }, false)).toContain("administrador");
+  });
+
+  it("ConversationsStore purges any legacy OpenRouter apiKey from localStorage on load and never re-persists it", () => {
+    const bizId = `test-sec-b02-${Date.now()}`;
+    const configKey = `necto.pedidos.conversations.channelConfig.${bizId}`;
+    const backing = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (key: string) => backing.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        backing.set(key, value);
+      },
+      removeItem: (key: string) => {
+        backing.delete(key);
+      },
+    };
+    const previousWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = { localStorage: fakeStorage };
+
+    try {
+      fakeStorage.setItem(
+        configKey,
+        JSON.stringify({
+          modelName: "openai/gpt-4o-mini",
+          apiKey: "sk-or-v1-legacy-secret-key",
+          temperature: 0.7,
+        }),
+      );
+
+      const store = new ConversationsStore(bizId, []);
+      expect("apiKey" in store.channelConfig).toBe(false);
+      expect(store.channelConfig.modelName).toBe("openai/gpt-4o-mini");
+
+      const cleanedRaw = fakeStorage.getItem(configKey) ?? "";
+      expect(cleanedRaw).not.toContain("apiKey");
+      expect(cleanedRaw).not.toContain("sk-or-v1-legacy-secret-key");
+
+      // Attempted untyped patch with apiKey must also be stripped
+      store.updateChannelConfig({
+        temperature: 0.5,
+        ...({ apiKey: "sk-or-v1-should-not-persist" } as Record<string, unknown>),
+      });
+      const updatedRaw = fakeStorage.getItem(configKey) ?? "";
+      expect(updatedRaw).not.toContain("apiKey");
+      expect(updatedRaw).not.toContain("sk-or-v1-should-not-persist");
+    } finally {
+      if (previousWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = previousWindow;
+      }
+    }
+  });
+});
+
+
+describe("operator permission enforcement", () => {
+  it("creates orders with large local placeholders while preserving supported image URLs", async () => {
+    const { api } = makeMockOperationApi(makeWorkspace());
+    api.createOrder.mockResolvedValue(makeServerOrder());
+    const store = new OrdersStore("image-contract", undefined, { role: "admin", withToken: call => call("test"), api });
+    await store.loadFromServer();
+    const result = await store.createOrder({
+      customerName: "Test", customerPhone: "+573001112233", modality: "pickup", paymentMethod: "cash",
+      items: [
+        { name: "Custom item", quantity: 1, unitPrice: 20000, image: `data:image/svg+xml,${"x".repeat(600)}` },
+        { name: "Catalog item", quantity: 1, unitPrice: 20000, image: "https://example.test/product.jpg" },
+      ],
+    }, "Test");
+    expect(result.ok).toBe(true);
+    const payload = api.createOrder.mock.calls[0][3];
+    expect(payload.items[0]).not.toHaveProperty("image");
+    expect(payload.items[1].image).toBe("https://example.test/product.jpg");
+    store.clear();
+  });
+
+  it.each(["confirmation", "preparation", "dispatch"] as const)("matches server access for %s without granting cash implicitly", async (stage) => {
+    const order = makeServerOrder({ scheduledFor: "2099-01-01T12:00:00.000Z" });
+    const actor = { name: "Test", email: "op@example.test", role: "operator" as const, stages: [stage], canCollectCash: false };
+    const api = {
+      getWorkspace: vi.fn().mockResolvedValue(makeWorkspace([order], [], [], { actor })),
+      createOrder: vi.fn().mockResolvedValue(order),
+      updateLogistics: vi.fn().mockResolvedValue(order),
+      scheduleOrder: vi.fn().mockResolvedValue(order),
+      cancelOrder: vi.fn().mockResolvedValue(order),
+      upsertAddress: vi.fn().mockResolvedValue(null),
+    };
+    const store = new OrdersStore(`permission-${stage}`, undefined, { role: "operator", withToken: call => call("test"), api: api as unknown as PedidosOperationApi });
+    await store.loadFromServer();
+    const permissions = getOrderPermissions(false, [stage]);
+    expect(permissions.canCreateOrder).toBe(stage === "confirmation");
+    expect(permissions.canSchedule).toBe(stage === "confirmation");
+    expect(permissions.canCancel).toBe(stage === "confirmation");
+    expect(permissions.canOpenChat).toBe(stage === "confirmation");
+    expect(permissions.canReportIncident).toBe(stage === "dispatch");
+    expect(permissions.canEditLogistics).toBe(stage === "dispatch");
+    expect(permissions.canCollectCash).toBe(false);
+    const input = { customerName: "Test", customerPhone: "+573001112233", items: [{ name: "Test item", quantity: 1, unitPrice: 20000 }], modality: "pickup" as const, paymentMethod: "cash" as const };
+    expect((await store.createOrder({ ...input, paid: true }, "Test")).ok).toBe(false);
+    expect(api.createOrder).not.toHaveBeenCalled();
+    expect((await store.createOrder(input, "Test")).ok).toBe(stage === "confirmation");
+    expect((await store.scheduleOrder(order.id, "2099-02-01T12:00:00.000Z", "Test")).ok).toBe(stage === "confirmation");
+    expect((await store.activateScheduledOrder(order.id, "Test")).ok).toBe(stage === "confirmation");
+    expect((await store.updateCarrierAndTracking(order.id, "Servientrega", "TEST", "Test")).ok).toBe(stage === "dispatch");
+    await store.saveCustomerAddress(input.customerPhone, input.customerName, { street: "Test street" });
+    expect(api.upsertAddress).toHaveBeenCalledTimes(stage === "preparation" ? 0 : 1);
+    if (stage !== "confirmation") {
+      expect(api.createOrder).not.toHaveBeenCalled();
+      expect(api.scheduleOrder).not.toHaveBeenCalled();
+      expect((await store.cancelOrder(order.id, "Test reason", "Test")).ok).toBe(false);
+      expect(api.cancelOrder).not.toHaveBeenCalled();
+    }
+    expect(store.canOperatorCancel(order, false)).toBe(stage === "confirmation");
+    expect(store.canOperatorCancel({ stage: "in_transit" }, false)).toBe(false);
+    expect(store.canOperatorCancel({ stage: "in_transit" }, true)).toBe(true);
+    store.clear();
+  });
+
+  it("allows cash creation only after a live cash grant and honors revocation", async () => {
+    const actor = { name: "Test", email: "op@example.test", role: "operator" as const, stages: ["confirmation" as const], canCollectCash: true };
+    const api = { getWorkspace: vi.fn().mockImplementation(async () => makeWorkspace([], [], [], { actor })), createOrder: vi.fn().mockResolvedValue(makeServerOrder({ paid: true })) };
+    const store = new OrdersStore("cash-grant", undefined, { role: "operator", withToken: call => call("test"), api: api as unknown as PedidosOperationApi });
+    await store.loadFromServer();
+    const input = { customerName: "Test", customerPhone: "+573001112233", items: [{ name: "Test item", quantity: 1, unitPrice: 20000 }], modality: "pickup" as const, paymentMethod: "cash" as const, paid: true };
+    expect((await store.createOrder(input, "Test")).ok).toBe(true);
+    api.createOrder.mockClear();
+    actor.canCollectCash = false;
+    await store.loadFromServer();
+    expect((await store.createOrder(input, "Test")).ok).toBe(false);
+    expect(api.createOrder).not.toHaveBeenCalled();
   });
 });

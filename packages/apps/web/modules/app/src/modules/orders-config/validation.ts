@@ -228,7 +228,10 @@ export function validateOperatorInput(
     };
   }
 
-  const stages = normalizeOperatorStages(input.stages);
+  const existingStages = editingOperatorId
+    ? existingOperators.find(operator => operator.id === editingOperatorId)?.stages
+    : undefined;
+  const stages = normalizeOperatorStages(input.stages ?? existingStages);
   if (stages.length === 0) {
     return {
       ok: false,

@@ -133,6 +133,11 @@ function makeMockApi(initialResponse: PedidosApiResponse = makeApiResponse()): {
             email: body.email,
             phone: body.phone,
             stages: [...body.stages],
+            canCollectCash: Boolean(body.canCollectCash),
+            cashGrant: body.canCollectCash
+              ? { grantedBy: "admin@oliva.co", grantedAt: "2026-11-22T20:00:00.000Z" }
+              : null,
+            cashRevokedAt: null,
             createdAt: "2026-11-22T20:00:00.000Z",
           },
         ],
@@ -145,7 +150,22 @@ function makeMockApi(initialResponse: PedidosApiResponse = makeApiResponse()): {
         ...current,
         operators: current.operators.map((op) =>
           op.id === operatorId
-            ? { ...op, name: body.name, email: body.email, phone: body.phone, stages: [...body.stages] }
+            ? {
+                ...op,
+                name: body.name,
+                email: body.email,
+                phone: body.phone,
+                stages: [...body.stages],
+                ...(body.canCollectCash !== undefined
+                  ? {
+                      canCollectCash: body.canCollectCash,
+                      cashGrant: body.canCollectCash
+                        ? { grantedBy: "admin@oliva.co", grantedAt: "2026-11-22T20:05:00.000Z" }
+                        : null,
+                      cashRevokedAt: body.canCollectCash ? null : "2026-11-22T20:05:00.000Z",
+                    }
+                  : {}),
+              }
             : op,
         ),
         progress: { ...current.progress, ready: false, readyAt: null, touched: true },
@@ -631,6 +651,54 @@ describe("OrdersConfigStore · modalities, payments, operators CRUD, and complet
     expect(store.state?.operators).toEqual([]);
   });
 
+  it("persists canCollectCash, hydrates cashGrant metadata, and tracks parallel published draft progress flags", async () => {
+    const initial = makeApiResponse({
+      progress: {
+        currentStep: "operators",
+        visitedSteps: ["profile", "operators"],
+        ready: false,
+        readyAt: null,
+        touched: true,
+        hasPublishedPolicy: true,
+        hasUnpublishedDraft: true,
+      },
+    });
+    const { store, api } = setup({ initialResponse: initial });
+    await store.load("biz-1");
+
+    expect(store.hasPublishedPolicy).toBe(true);
+    expect(store.hasUnpublishedDraft).toBe(true);
+
+    const added = await store.addOperator({
+      name: "Diego Caja",
+      email: "diego@necto.co",
+      stages: ["confirmation", "dispatch"],
+      canCollectCash: true,
+    });
+    expect(added.ok).toBe(true);
+    expect(api.createOperator).toHaveBeenCalledWith("test-token", "biz-1", {
+      name: "Diego Caja",
+      email: "diego@necto.co",
+      phone: null,
+      stages: ["confirmation", "dispatch"],
+      canCollectCash: true,
+    });
+    if (!added.ok) return;
+    expect(added.operator.canCollectCash).toBe(true);
+    expect(added.operator.cashGrant?.grantedBy).toBe("admin@oliva.co");
+
+    const revoked = await store.updateOperator(added.operator.id, {
+      name: "Diego Caja",
+      email: "diego@necto.co",
+      stages: ["confirmation", "dispatch"],
+      canCollectCash: false,
+    });
+    expect(revoked.ok).toBe(true);
+    if (!revoked.ok) return;
+    expect(revoked.operator.canCollectCash).toBe(false);
+    expect(revoked.operator.cashRevokedAt).toBeTruthy();
+  });
+
   it("gates completeSetup on local validation, flushes dirty sections, and handles server completion errors", async () => {
     const { store, api } = setup();
     await store.load("biz-1");
@@ -771,6 +839,19 @@ describe("PedidosOperationStore", () => {
     });
     return { store, response, createOperator, updateOperator, deleteOperator };
   }
+
+  it("preserves stages when the operational editor only updates contact data", async () => {
+    const { store, updateOperator } = setupAdmin();
+    await store.load("biz-1");
+    const result = await store.updateOperator("op_1", { name: "Camila Editada", email: "camila@oliva.co" });
+    expect(result.ok).toBe(true);
+    expect(updateOperator).toHaveBeenCalledWith("token", "biz-1", "op_1", {
+      name: "Camila Editada", email: "camila@oliva.co", phone: null, stages: ["confirmation"],
+    });
+    updateOperator.mockClear();
+    expect((await store.updateOperator("op_1", { name: "Camila", email: "camila@oliva.co", stages: [] })).ok).toBe(false);
+    expect(updateOperator).not.toHaveBeenCalled();
+  });
 
   it("loads the real team for the administrator", async () => {
     const { store } = setupAdmin();

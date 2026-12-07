@@ -317,13 +317,14 @@ export const CatalogImportModal = ({
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_0.9fr]">
             {/* Left Column: Tabs + Input + Preview */}
             <div className="flex min-w-0 flex-col gap-4">
-              <div className="inline-flex w-fit items-center gap-1 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
+              <div className="necto-view-switcher inline-flex w-fit items-center gap-1 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
                 <button
                   type="button"
                   onClick={() => setActiveTab("file")}
+                  aria-pressed={activeTab === "file"}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-theme-xs font-bold transition-colors cursor-pointer ${
                     activeTab === "file"
-                      ? "bg-white text-ink-title shadow-xs dark:bg-gray-900 dark:text-white"
+                      ? "necto-view-active"
                       : "text-gray-500 hover:text-ink-body dark:text-gray-400 dark:hover:text-white"
                   }`}
                 >
@@ -333,9 +334,10 @@ export const CatalogImportModal = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab("text")}
+                  aria-pressed={activeTab === "text"}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-theme-xs font-bold transition-colors cursor-pointer ${
                     activeTab === "text"
-                      ? "bg-white text-ink-title shadow-xs dark:bg-gray-900 dark:text-white"
+                      ? "necto-view-active"
                       : "text-gray-500 hover:text-ink-body dark:text-gray-400 dark:hover:text-white"
                   }`}
                 >

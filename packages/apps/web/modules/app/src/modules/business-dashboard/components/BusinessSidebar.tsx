@@ -1,27 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { observer } from "mobx-react-lite";
-import { Link, NavLink, useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { adminAccessStore } from "@/modules/business-access";
 import {
   CartIcon,
+  ChevronDownIcon,
   CloseIcon,
-  GridIcon,
-  ListIcon,
-  AlertHexaIcon,
-  TruckDelivery,
-  TableIcon,
-  ChatIcon,
-  PieChartIcon,
-  GroupIcon,
   InfoIcon,
   ArrowRightIcon,
-  PanelToggleIcon,
 } from "@/icons";
-import { Cog6ToothIcon, HomeIcon } from "@heroicons/react/24/outline";
+import { BellIcon, BuildingOfficeIcon, ChartBarIcon, ChatBubbleLeftIcon, ClipboardDocumentListIcon, Cog6ToothIcon, CubeIcon, HomeIcon, Squares2X2Icon, TruckIcon, UsersIcon } from "@heroicons/react/24/outline";
 import { BaseAppSidebar, MenuItem, MenuSectionHeader, useSidebarContext } from "@/shell";
 import { uiStore } from "@/stores";
-import { cn } from "@/utils";
 import type { IconName } from "./icons";
 import { ICONS } from "./icons";
 import { initials } from "./ui";
@@ -29,7 +20,8 @@ import { initials } from "./ui";
 export interface SidebarItem {
   to: string;
   label: string;
-  icon: IconName;
+  icon: IconName | ReactElement;
+  group?: string;
   current?: boolean;
   count?: number;
 }
@@ -54,7 +46,8 @@ export interface BusinessSidebarProps {
 }
 
 /** Un icono de la referencia con el trazo de la barra lateral (los iconos del módulo son solo trazos). */
-export function NavIcon({ name, className = "size-5" }: { name: IconName; className?: string }) {
+export function NavIcon({ name, className = "size-5" }: { name: SidebarItem["icon"]; className?: string }) {
+  if (typeof name !== "string") return name;
   return (
     <svg
       viewBox="0 0 24 24"
@@ -68,6 +61,16 @@ export function NavIcon({ name, className = "size-5" }: { name: IconName; classN
       dangerouslySetInnerHTML={{ __html: ICONS[name] }}
     />
   );
+}
+
+function groupSidebarItems(items: SidebarItem[]) {
+  const groups: Array<{ title?: string; items: SidebarItem[] }> = [];
+  for (const item of items) {
+    const group = groups.find(entry => entry.title === item.group);
+    if (group) group.items.push(item);
+    else groups.push({ title: item.group, items: [item] });
+  }
+  return groups;
 }
 
 const RAIL_TOOLTIP_CLASSES =
@@ -188,16 +191,16 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
   const basePedidos = `/business/app/${resolvedBusinessId}/pedidos`;
   const baseTurnos = `/business/app/${resolvedBusinessId}/turnos`;
 
-  // Las 8 opciones canónicas del flyout de Pedidos (StockFlow)
-  const ordersFlyoutItems = [
-    { id: "inicio", label: "Dashboard", path: `${basePedidos}/dashboard`, Icono: GridIcon },
-    { id: "tablero", label: "Gestión de pedidos", path: `${basePedidos}/orders`, Icono: ListIcon },
-    { id: "novedades", label: "Gestión de novedades", path: `${basePedidos}/incidents`, Icono: AlertHexaIcon },
-    { id: "transportadoras", label: "Transportadoras", path: `${basePedidos}/carriers`, Icono: TruckDelivery },
-    { id: "catalogo", label: "Catálogo", path: `${basePedidos}/catalog`, Icono: TableIcon },
-    { id: "conversaciones", label: "Conversaciones", path: `${basePedidos}/conversations`, Icono: ChatIcon },
-    { id: "analitica", label: "Analítica", path: `${basePedidos}/analytics`, Icono: PieChartIcon },
-    { id: "operadores", label: "Operadores", path: `${basePedidos}/operators`, Icono: GroupIcon },
+  const defaultOrdersItems: SidebarItem[] = [
+    { label: "Inicio", to: `${basePedidos}/dashboard`, icon: <Squares2X2Icon className="size-5" /> },
+    { label: "Conversaciones", to: `${basePedidos}/conversations`, group: "Operación", icon: <ChatBubbleLeftIcon className="size-5" /> },
+    { label: "Pedidos", to: `${basePedidos}/orders`, group: "Operación", icon: <ClipboardDocumentListIcon className="size-5" /> },
+    { label: "Novedades", to: `${basePedidos}/incidents`, group: "Operación", icon: <BellIcon className="size-5" /> },
+    { label: "Transportadoras", to: `${basePedidos}/carriers`, group: "Operación", icon: <TruckIcon className="size-5" /> },
+    { label: "Catálogo", to: `${basePedidos}/catalog`, group: "Comercial", icon: <CubeIcon className="size-5" /> },
+    { label: "Analítica", to: `${basePedidos}/analytics`, group: "Comercial", icon: <ChartBarIcon className="size-5" /> },
+    ...(businessesLink ? [{ ...businessesLink, group: "Administración", icon: <BuildingOfficeIcon className="size-5" /> }] : []),
+    { label: "Operadores", to: `${basePedidos}/operators`, group: "Administración", icon: <UsersIcon className="size-5" /> },
   ];
 
   const defaultTurnosItems: Array<{ id: string; label: string; to: string; icon: IconName }> = [
@@ -248,7 +251,9 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
     ...(businessesLink ? [{ to: businessesLink.to, label: businessesLink.label, icon: "building" as IconName, current: pathname === businessesLink.to }] : []),
     ...(homeLink ? [{ to: homeLink.to, label: homeLink.label, icon: "grid" as IconName, current: false }] : []),
   ];
-  const all = [...leadingLinks, ...items];
+  const all = [...leadingLinks.filter(link => !items.some(item => item.to === link.to)), ...items];
+  const navGroups = groupSidebarItems(all);
+  const ordersFlyoutGroups = groupSidebarItems(navTitle === "PEDIDOS" ? all : defaultOrdersItems);
 
   if (!isExpanded && navTitle === "AGENDAMIENTO") {
     return (
@@ -347,18 +352,40 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
 
             {/* Lista de opciones del flyout Pedidos */}
             <div className="max-h-[calc(100vh-220px)] overflow-y-auto no-scrollbar py-1 flex flex-col gap-0.5">
-              {ordersFlyoutItems.map((item) => {
+              {ordersFlyoutGroups.map(group => {
+                const sectionKey = group.title ? `group:${group.title.toLowerCase()}` : null;
+                const isGroupCollapsed = sectionKey ? Boolean(collapsedSections[sectionKey]) : false;
+                return (
+                <section key={group.title ?? "home"} aria-label={group.title} className={group.title ? "mt-3" : undefined}>
+                  {group.title && sectionKey && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSection(sectionKey)}
+                      aria-expanded={!isGroupCollapsed}
+                      title={isGroupCollapsed ? `Expandir ${group.title}` : `Colapsar ${group.title}`}
+                      className="mb-2 px-3 w-full flex items-center justify-between text-xs font-bold uppercase tracking-wider text-gray-500 hover:text-ink-title dark:text-gray-400 dark:hover:text-white transition-colors group cursor-pointer select-none text-left"
+                    >
+                      <span>{group.title}</span>
+                      <ChevronDownIcon
+                        className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 group-hover:text-ink-title dark:group-hover:text-white ${
+                          isGroupCollapsed ? "-rotate-90" : "rotate-0"
+                        }`}
+                      />
+                    </button>
+                  )}
+                  <div className={`transition-all duration-200 ease-in-out overflow-hidden ${isGroupCollapsed ? "max-h-0 opacity-0 invisible pointer-events-none" : "max-h-[34rem] opacity-100 visible"}`}>
+                  {group.items.map((item) => {
                 const active =
-                  pathname === item.path ||
-                  pathname.startsWith(`${item.path}/`) ||
-                  (item.path.endsWith("/dashboard") && (pathname === basePedidos || pathname === `${basePedidos}/`));
-                const Icono = item.Icono;
+                  item.current || pathname === item.to ||
+                  pathname.startsWith(`${item.to}/`) ||
+                  (item.to.endsWith("/dashboard") && (pathname === basePedidos || pathname === `${basePedidos}/`));
                 return (
                   <Link
-                    key={item.id}
-                    to={item.path}
+                    key={item.to}
+                    to={item.to}
+                    aria-current={active ? "page" : undefined}
                     onClick={() => setFlyoutModulo(null)}
-                    className={`group flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
+                    className={`group flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-normal transition-colors ${
                       active
                         ? "bg-gray-100 dark:bg-white/10 font-bold text-gray-900 dark:text-white"
                         : "text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5"
@@ -369,10 +396,14 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
                         active ? "text-brand-500" : "text-gray-500 dark:text-gray-400"
                       }`}
                     >
-                      <Icono className="size-5" />
+                      <NavIcon name={item.icon} />
                     </span>
                     <span className="truncate">{item.label}</span>
                   </Link>
+                );
+                  })}
+                  </div>
+                </section>
                 );
               })}
             </div>
@@ -467,7 +498,7 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
           </Link>
 
           {/* Atajo Negocios en Rail Mode */}
-          {businessesLink && (
+          {businessesLink && navTitle !== "PEDIDOS" && (
             <Link
               to={businessesLink.to}
               title={businessesLink.label}
@@ -588,7 +619,29 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
         </div>
       </div>
       <div className="flex flex-col gap-5">
-        <div>
+        {all.some(item => item.group) ? navGroups.map(group => {
+          const sectionKey = group.title ? `group:${group.title.toLowerCase()}` : null;
+          const isGroupCollapsed = sectionKey ? Boolean(collapsedSections[sectionKey]) : false;
+          return (
+          <section key={group.title ?? "home"} aria-label={group.title}>
+            {group.title && sectionKey && (
+              <MenuSectionHeader
+                title={group.title}
+                collapsible
+                isCollapsed={isGroupCollapsed}
+                onToggle={() => toggleSection(sectionKey)}
+              />
+            )}
+            <div className={`transition-all duration-200 ease-in-out overflow-hidden ${isGroupCollapsed ? "max-h-0 opacity-0 invisible pointer-events-none" : "max-h-[34rem] opacity-100 visible"}`}>
+              <ul className="flex flex-col gap-1" onClick={() => uiStore.closeMobileSidebar()}>
+                {group.items.map(item => (
+                  <MenuItem key={item.to} icon={<NavIcon name={item.icon} />} name={item.label} path={item.to} isActive={() => Boolean(item.current)} cuenta={item.count} />
+                ))}
+              </ul>
+            </div>
+          </section>
+          );
+        }) : <div>
           <MenuSectionHeader title={navTitle} collapsible isCollapsed={Boolean(collapsedSections.nav)} onToggle={() => toggleSection("nav")} />
           <div className={`transition-all duration-200 ease-in-out overflow-hidden ${collapsedSections.nav ? "max-h-0 opacity-0" : "max-h-[34rem] opacity-100"}`}>
             <ul className="flex flex-col gap-1" onClick={() => uiStore.closeMobileSidebar()}>
@@ -597,7 +650,7 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
               ))}
             </ul>
           </div>
-        </div>
+        </div>}
       </div>
       <div className="mt-auto pt-6 pb-5">
         <p className="px-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">

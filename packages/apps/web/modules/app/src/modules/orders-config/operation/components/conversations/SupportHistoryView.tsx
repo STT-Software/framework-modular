@@ -81,16 +81,6 @@ const CHANNEL_BADGE_STYLES: Record<
       "bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30",
     dot: "bg-[#0084FF]",
   },
-  tiktok: {
-    badge:
-      "bg-gray-100 text-gray-800 border-gray-200/80 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700",
-    dot: "bg-gray-900 dark:bg-white",
-  },
-  telegram: {
-    badge:
-      "bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
-    dot: "bg-[#229ED9]",
-  },
 };
 
 const STATUS_BADGE_STYLES: Record<ConversationStatus, string> = {

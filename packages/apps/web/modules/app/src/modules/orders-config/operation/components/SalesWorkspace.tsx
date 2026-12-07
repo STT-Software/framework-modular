@@ -24,6 +24,7 @@ import { OrderDetailModal } from "./OrderDetailModal";
 import { CreateOrderModal } from "./CreateOrderModal";
 import { ChatDrawer } from "./conversations/ChatDrawer";
 import { canAccessPedidosSection, type SalesSection } from "../sections";
+import { getOrderPermissions } from "../domain/permissions";
 import "../styles/sales.css";
 
 export interface SalesWorkspaceProps {
@@ -121,7 +122,8 @@ export const SalesWorkspace = observer(({
   }
 
   const canCollectCash =
-    isAdmin || Boolean(view.operator.canCollectCash) || ordersStore.actorCanCollectCash;
+    isAdmin || (ordersStore.loaded ? ordersStore.actorCanCollectCash : Boolean(view.operator.canCollectCash));
+  const { canOpenChat, canCreateOrder } = getOrderPermissions(isAdmin, view.operator.stages, canCollectCash);
 
   const previewOrder: Order | null = previewOrderId
     ? (ordersStore.byId(previewOrderId) ?? null)
@@ -138,12 +140,14 @@ export const SalesWorkspace = observer(({
   };
 
   const openChatForOrder = (order: Order) => {
+    if (!canOpenChat) return;
     setPreviewOrderId(null);
     const existing = conversationsStore.byPhone(order.customerPhone);
     setChatDrawerState({ order, conversationId: existing?.id ?? null });
   };
 
   const openChatForPhone = (phone: string) => {
+    if (!canOpenChat) return;
     const existing = conversationsStore.byPhone(phone);
     setChatDrawerState({ conversationId: existing?.id ?? null, order: null });
   };
@@ -155,6 +159,7 @@ export const SalesWorkspace = observer(({
   };
 
   const openConversationsConfig = () => {
+    if (!isAdmin) return;
     setChatDrawerState(null);
     navigate(`/business/app/${businessId}/pedidos/conversations?vista=config`);
   };
@@ -234,13 +239,13 @@ export const SalesWorkspace = observer(({
               setSelected={(id) => openSection("orders", id || undefined)}
               ordersStore={ordersStore}
               incidentsStore={incidentStore}
-              conversationsStore={conversationsStore}
+              conversationsStore={canOpenChat ? conversationsStore : undefined}
               catalogProducts={catalogStore.products}
               stages={view.operator.stages}
               modalities={view.modalities}
               openCatalog={() => openSection("catalog")}
               openIncidents={() => openSection("incidents")}
-              onOpenChat={openChatForOrder}
+              onOpenChat={canOpenChat ? openChatForOrder : undefined}
             />
           )}
 
@@ -253,7 +258,7 @@ export const SalesWorkspace = observer(({
             linkedOrderStatusLabel={linkedOrderStatusLabel}
             onBack={() => openSection("incidents")}
             onOpenOrderDetail={openOrderDetailByCode}
-            onOpenChat={openChatForPhone}
+            onOpenChat={canOpenChat ? openChatForPhone : undefined}
           />
         ) : (
           <IncidentsPage
@@ -283,6 +288,7 @@ export const SalesWorkspace = observer(({
 
       {section === "conversations" && (
         <ConversationsPage
+          isAdmin={isAdmin}
           store={conversationsStore}
           ordersStore={ordersStore}
           catalogProducts={catalogStore.products}
@@ -305,7 +311,7 @@ export const SalesWorkspace = observer(({
               enabledModalities={view.modalities}
               hasConversation={(phone) => conversationsStore.hasConversation(phone)}
               onOpenOrderDetail={(order) => setPreviewOrderId(order.id)}
-              onOpenChat={openChatForOrder}
+              onOpenChat={canOpenChat ? openChatForOrder : undefined}
             />
           )}
         </>
@@ -322,14 +328,14 @@ export const SalesWorkspace = observer(({
         allowedStages={view.operator.stages}
         ordersStore={ordersStore}
         incidentsStore={incidentStore}
-        conversationsStore={conversationsStore}
+        conversationsStore={canOpenChat ? conversationsStore : undefined}
         onClose={() => setPreviewOrderId(null)}
-        onOpenChat={openChatForOrder}
+        onOpenChat={canOpenChat ? openChatForOrder : undefined}
         readOnly={section === "analytics"}
       />
 
       <ChatDrawer
-        open={chatDrawerState !== null}
+        open={canOpenChat && chatDrawerState !== null}
         conversationId={chatDrawerState?.conversationId ?? null}
         order={chatDrawerState?.order ?? null}
         store={conversationsStore}
@@ -343,11 +349,14 @@ export const SalesWorkspace = observer(({
         onClose={() => setChatDrawerState(null)}
         onOpenFullConsole={openFullConversation}
         onOpenOrderDetail={(order) => setPreviewOrderId(order.id)}
-        onOpenConfig={openConversationsConfig}
+        onOpenConfig={isAdmin ? openConversationsConfig : undefined}
       />
 
       <CreateOrderModal
-        open={createFromConv !== null}
+        open={canCreateOrder && createFromConv !== null}
+        isAdmin={isAdmin}
+        stages={view.operator.stages}
+        canCollectCash={canCollectCash}
         businessId={businessId}
         businessName={view.business.name}
         operatorName={view.operator.name}
@@ -370,10 +379,10 @@ export const SalesWorkspace = observer(({
           openFullConversation(conv.id);
         }}
         onClose={() => setCreateFromConv(null)}
-        onOpenCatalog={() => {
+        onOpenCatalog={isAdmin ? () => {
           setCreateFromConv(null);
           openSection("catalog");
-        }}
+        } : undefined}
         onGoToDetail={(order) => {
           setCreateFromConv(null);
           setPreviewOrderId(order.id);

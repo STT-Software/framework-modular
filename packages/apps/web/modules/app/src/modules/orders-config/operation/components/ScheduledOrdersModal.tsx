@@ -23,6 +23,8 @@ export interface ScheduledOrdersModalProps {
   open: boolean;
   ordersStore: OrdersStore;
   operatorName: string;
+  canSchedule: boolean;
+  canCancelOrder: (order: Order) => boolean;
   onClose: () => void;
   onSelectOrder: (order: Order) => void;
   onReschedule: (order: Order) => void;
@@ -51,6 +53,8 @@ export const ScheduledOrdersModal = observer(
     open,
     ordersStore,
     operatorName,
+    canSchedule,
+    canCancelOrder,
     onClose,
     onSelectOrder,
     onReschedule,
@@ -250,7 +254,7 @@ export const ScheduledOrdersModal = observer(
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-                        <Button
+                        {canSchedule && <Button
                           size="sm"
                           variant="primary"
                           disabled={activatingId === order.id}
@@ -276,16 +280,16 @@ export const ScheduledOrdersModal = observer(
                           }}
                         >
                           {activatingId === order.id ? "Activando…" : "Activar ahora"}
-                        </Button>
+                        </Button>}
 
-                        <button
+                        {canSchedule && <button
                           type="button"
                           onClick={() => onReschedule(order)}
                           className="inline-flex h-9 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 cursor-pointer dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                         >
                           <CalendarDaysIcon className="size-3.5" />
                           Reprogramar
-                        </button>
+                        </button>}
 
                         <button
                           type="button"
@@ -300,7 +304,7 @@ export const ScheduledOrdersModal = observer(
                           <EyeIcon className="size-4" />
                         </button>
 
-                        <button
+                        {canCancelOrder(order) && <button
                           type="button"
                           onClick={() => onCancelOrder(order)}
                           title="Cancelar pedido"
@@ -308,7 +312,7 @@ export const ScheduledOrdersModal = observer(
                           className="flex size-9 items-center justify-center rounded-lg border border-error-200 bg-error-50/60 text-error-600 transition-colors hover:bg-error-100 cursor-pointer dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
                         >
                           <NoSymbolIcon className="size-4" />
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   );

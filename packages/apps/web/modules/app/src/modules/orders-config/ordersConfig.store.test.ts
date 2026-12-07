@@ -840,6 +840,19 @@ describe("PedidosOperationStore", () => {
     return { store, response, createOperator, updateOperator, deleteOperator };
   }
 
+  it("preserves stages when the operational editor only updates contact data", async () => {
+    const { store, updateOperator } = setupAdmin();
+    await store.load("biz-1");
+    const result = await store.updateOperator("op_1", { name: "Camila Editada", email: "camila@oliva.co" });
+    expect(result.ok).toBe(true);
+    expect(updateOperator).toHaveBeenCalledWith("token", "biz-1", "op_1", {
+      name: "Camila Editada", email: "camila@oliva.co", phone: null, stages: ["confirmation"],
+    });
+    updateOperator.mockClear();
+    expect((await store.updateOperator("op_1", { name: "Camila", email: "camila@oliva.co", stages: [] })).ok).toBe(false);
+    expect(updateOperator).not.toHaveBeenCalled();
+  });
+
   it("loads the real team for the administrator", async () => {
     const { store } = setupAdmin();
     await store.load("biz-1");

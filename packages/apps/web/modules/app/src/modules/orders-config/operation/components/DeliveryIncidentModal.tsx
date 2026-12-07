@@ -17,7 +17,6 @@ import {
   type DeliveryFailureOutcome,
 } from "../domain/incidentDomain";
 import {
-  canOperatorMoveTo,
   formatCOP,
   type Order,
   type OrderAddress,
@@ -76,14 +75,10 @@ export function DeliveryIncidentModal({
     !isAdmin && order?.stage === "in_transit",
   );
   const canRetry =
-    isAdmin ||
-    canOperatorMoveTo("ready", allowedStages) ||
-    allowedStages.includes("dispatch");
+    isAdmin || allowedStages.includes("dispatch");
   const canCancel =
     !isInTransitBlockedCancel &&
-    (isAdmin ||
-      allowedStages.includes("confirmation") ||
-      allowedStages.includes("dispatch"));
+    (isAdmin || allowedStages.includes("dispatch"));
 
   useEffect(() => {
     if (!open) return;

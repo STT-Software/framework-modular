@@ -20,7 +20,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { Button } from "@/elements/ui/button";
-import type { ModalityType } from "../../types";
+import type { ModalityType, OrderOperatorStage } from "../../types";
 import { assignSmartPhoto, type CatalogProduct } from "../domain/catalogDomain";
 import {
   COLOMBIA_DEPARTMENTS,
@@ -46,6 +46,9 @@ export interface CreateOrderModalProps {
   businessName: string;
   businessId?: string;
   operatorName: string;
+  isAdmin: boolean;
+  stages: readonly OrderOperatorStage[];
+  canCollectCash: boolean;
   ordersStore: OrdersStore;
   catalogProducts: CatalogProduct[];
   modalities: ReadonlyArray<ModalityType | OrderModality>;
@@ -55,7 +58,7 @@ export interface CreateOrderModalProps {
   initialChatId?: string;
   onSendReceiptToChat?: (order: Order, message: string) => void;
   onClose: () => void;
-  onOpenCatalog: () => void;
+  onOpenCatalog?: () => void;
   onGoToDetail: (order: Order) => void;
 }
 
@@ -117,6 +120,9 @@ export const CreateOrderModal = observer(
     businessName,
     businessId,
     operatorName,
+    isAdmin,
+    stages,
+    canCollectCash,
     ordersStore,
     catalogProducts,
     modalities,
@@ -129,6 +135,7 @@ export const CreateOrderModal = observer(
     onOpenCatalog,
     onGoToDetail,
   }: CreateOrderModalProps) => {
+    const canConfirm = isAdmin || stages.includes("confirmation");
     const enabledModalities = useMemo(() => normalizeModalities(modalities), [modalities]);
     const policy = ordersStore.policy;
     const allowedPaymentMethods = ordersStore.allowedPaymentMethods;
@@ -517,11 +524,11 @@ export const CreateOrderModal = observer(
                 ? courierName.trim()
                 : undefined,
             paymentMethod,
-            paid,
+            paid: canCollectCash && paid,
             paidWith:
               supportsCashCalculator && parsedPaidWith > 0 ? parsedPaidWith : undefined,
             channel: "operator",
-            confirmOnCreate,
+            confirmOnCreate: canConfirm && confirmOnCreate,
             saveAddressToCrm: saveAddressCrm,
             scheduledFor,
             urgent,
@@ -1446,6 +1453,7 @@ export const CreateOrderModal = observer(
                         <input
                           type="checkbox"
                           checked={paid}
+                          disabled={!canCollectCash}
                           onChange={(e) => setPaid(e.target.checked)}
                           className="size-4 accent-brand-500"
                         />
@@ -1458,7 +1466,7 @@ export const CreateOrderModal = observer(
                         <input
                           type="checkbox"
                           checked={confirmOnCreate}
-                          disabled={Boolean(scheduledFor)}
+                          disabled={!canConfirm || Boolean(scheduledFor)}
                           onChange={(e) => setConfirmOnCreate(e.target.checked)}
                           className="size-4 accent-brand-500"
                         />
@@ -1661,7 +1669,7 @@ export const CreateOrderModal = observer(
                                     ? "Tu catálogo no tiene productos disponibles aún."
                                     : "Sin coincidencias en el catálogo."}
                                 </p>
-                                {catalogProducts.length === 0 && (
+                                {isAdmin && onOpenCatalog && catalogProducts.length === 0 && (
                                   <button
                                     type="button"
                                     onClick={() => {

@@ -60,9 +60,11 @@ const PedidosOperationPage = observer(() => {
     return <Navigate to={base + "/" + section} replace />;
   }
   const activeSectionId: PedidosOperationSectionId = selected?.id ?? "dashboard";
-  const authorized = canAccessPedidosSection(activeSectionId, store.isAdmin, view.operator.stages);
+  const operatorStages = ordersStore.loaded ? ordersStore.actorStages : view.operator.stages;
+  const operationView = { ...view, operator: { ...view.operator, stages: operatorStages } };
+  const authorized = canAccessPedidosSection(activeSectionId, store.isAdmin, operatorStages);
   const authorizedSalesSections = salesSections.filter(item =>
-    canAccessPedidosSection(item.id, store.isAdmin, view.operator.stages),
+    canAccessPedidosSection(item.id, store.isAdmin, operatorStages),
   );
   const title = authorized ? (selected?.name ?? "Inicio de Pedidos") : "Acceso restringido";
   const sectionNav: NavItem[] = authorizedSalesSections.map(item => ({
@@ -85,7 +87,7 @@ const PedidosOperationPage = observer(() => {
   };
   // «Inicio» y «Operadores» usan el mismo marco que Turnos (`nd-`); el resto del espacio de Pedidos conserva su propio diseño.
   const team = selected?.id === "operators";
-  const canOpenIncidents = canAccessPedidosSection("incidents", store.isAdmin, view.operator.stages);
+  const canOpenIncidents = canAccessPedidosSection("incidents", store.isAdmin, operatorStages);
 
   return (
     <BusinessAppShell businessId={businessId} businessName={view.business.name} businessSubtitle="Módulo de Pedidos" navTitle="PEDIDOS"
@@ -114,7 +116,7 @@ const PedidosOperationPage = observer(() => {
           }
         />
       ) : !selected ? (
-        <OperationDashboard view={view} operatorCount={store.operatorCount} operators={store.operators} isAdmin={store.isAdmin}
+        <OperationDashboard view={operationView} operatorCount={store.operatorCount} operators={store.operators} isAdmin={store.isAdmin}
           onOpenOrders={() => navigate(base + "/orders")}
           onOpenIncidents={canOpenIncidents ? () => navigate(base + "/incidents") : undefined}
           onOpenOperators={store.isAdmin ? () => navigate(base + "/operators") : undefined} />
@@ -122,7 +124,7 @@ const PedidosOperationPage = observer(() => {
         <OperatorsPage />
       ) : (
         <div className="oc-root is-workspace-shell">
-          <SalesWorkspace key={businessId + ":" + view.operator.id} view={view} isAdmin={store.isAdmin} operators={store.operators} ordersStore={ordersStore} section={selected.id} detailId={id}
+          <SalesWorkspace key={businessId + ":" + view.operator.id} view={operationView} isAdmin={store.isAdmin} operators={store.operators} ordersStore={ordersStore} section={selected.id} detailId={id}
             openSection={(target, detail) => navigate(base + "/" + target + (detail ? "/" + encodeURIComponent(detail) : ""))}>
             {null}
           </SalesWorkspace>

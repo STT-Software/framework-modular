@@ -496,3 +496,80 @@ describe('PedidosOperationService', () => {
     );
   });
 });
+
+
+describe('Pedidos operator authorization and creation receipts', () => {
+  const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+
+  it('filters journals and checks stage permissions for every operator role', async () => {
+    const { service, operation, clock } = setupOperation();
+    const paid = await operation.createOrder(admin, sampleCreateCommand({ paid: true }));
+    for (const stage of ['confirmation', 'preparation', 'dispatch'] as const) {
+      for (const canCollectCash of [false, true]) {
+        const email = `${stage}-${canCollectCash}@example.test`;
+        await service.createOperator(BOSS, BUSINESS_ID, { name: `Test ${stage}`, email, stages: [stage], canCollectCash });
+        const caller = { email, businessId: BUSINESS_ID, role: 'operator' as const };
+        const workspace = await operation.listWorkspace(caller);
+        const detail = await operation.getOrder(caller, paid.id);
+        assert.equal(workspace.journal.length, canCollectCash ? 1 : 0);
+        assert.equal(detail.journal.length, canCollectCash ? 1 : 0);
+        if (canCollectCash) assert.equal((await operation.listJournal(caller)).length, 1);
+        else {
+          await assert.rejects(operation.listJournal(caller), PedidosOperationForbiddenError);
+          await assert.rejects(operation.listJournal(caller, paid.id), PedidosOperationForbiddenError);
+        }
+        const create = () => operation.createOrder(caller, sampleCreateCommand());
+        if (stage === 'confirmation') assert.equal((await create()).paid, false);
+        else await assert.rejects(create(), PedidosOperationForbiddenError);
+        const update = () => operation.updateLogistics(caller, paid.id, { expectedVersion: (workspace.orders.find(o => o.id === paid.id)!).version, trackingNumber: stage });
+        if (stage === 'dispatch') await update();
+        else await assert.rejects(update(), PedidosOperationForbiddenError);
+        const target = await operation.createOrder(admin, sampleCreateCommand());
+        const schedule = () => operation.scheduleOrder(caller, target.id, { expectedVersion: target.version, scheduledFor: new Date(clock.now().getTime() + 86400000).toISOString() });
+        if (stage === 'confirmation') {
+          const scheduled = await schedule();
+          await operation.scheduleOrder(caller, target.id, { expectedVersion: scheduled.version, scheduledFor: null });
+        } else {
+          await assert.rejects(schedule(), PedidosOperationForbiddenError);
+          await assert.rejects(operation.scheduleOrder(caller, target.id, { expectedVersion: target.version, scheduledFor: null }), PedidosOperationForbiddenError);
+        }
+        const address = () => operation.upsertAddress(caller, { phone: '+573001112233', customerName: 'Test Person', address: { street: 'Test street' } });
+        if (stage === 'preparation') await assert.rejects(address(), PedidosOperationForbiddenError);
+        else await address();
+      }
+    }
+  });
+
+  it('creates one authorized receipt, recovers a failed append and rechecks permissions on retries', async () => {
+    const { service, operation, journal, orders } = setupOperation();
+    const email = 'cashier@example.test';
+    const config = await service.createOperator(BOSS, BUSINESS_ID, { name: 'Test Cashier', email, stages: ['confirmation'], canCollectCash: false });
+    const caller = { email, businessId: BUSINESS_ID, role: 'operator' as const };
+    const input = sampleCreateCommand({ paid: true, paidWith: 30000 });
+    await assert.rejects(operation.createOrder(caller, input), PedidosOperationForbiddenError);
+    assert.equal(orders.items.size, 0);
+    const operatorId = config.created!.id;
+    await service.updateOperator(BOSS, BUSINESS_ID, operatorId, { name: 'Test Cashier', email, stages: ['confirmation'], canCollectCash: true });
+    await assert.rejects(operation.createOrder(caller, { ...input, paidWith: 1 }), InvalidPedidosDataError);
+    assert.equal(orders.items.size, 0);
+    const originalInsert = journal.insert.bind(journal);
+    journal.insert = async () => { journal.insert = originalInsert; throw new Error('Transient receipt failure'); };
+    await assert.rejects(operation.createOrder(caller, input, 'paid-create-review'), /Transient receipt failure/);
+    assert.equal(orders.items.size, 1);
+    const created = await operation.createOrder(caller, input, 'paid-create-review');
+    const replay = await operation.createOrder(caller, input, 'paid-create-review');
+    assert.equal(replay.id, created.id);
+    assert.equal(orders.items.size, 1);
+    assert.equal(journal.items.length, 1);
+    const entry = journal.items[0];
+    assert.equal(entry.authorizedBy, email);
+    assert.equal(entry.cashCustodian, 'Test Cashier');
+    assert.equal(entry.orderVersion, 1);
+    assert.equal(entry.expectedAmount, created.total);
+    assert.equal(entry.receivedAmount, 30000);
+    assert.equal(entry.changeAmount, 5000);
+    await assert.rejects(operation.createOrder(caller, { ...input, paidWith: 40000 }, 'paid-create-review'), PedidosIdempotencyConflictError);
+    await service.updateOperator(BOSS, BUSINESS_ID, operatorId, { name: 'Test Cashier', email, stages: ['confirmation'], canCollectCash: false });
+    await assert.rejects(operation.createOrder(caller, input, 'paid-create-review'), PedidosOperationForbiddenError);
+  });
+});

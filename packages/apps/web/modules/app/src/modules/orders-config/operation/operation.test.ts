@@ -6,6 +6,7 @@ import {
   type PedidosOperationWorkspace,
 } from "../api/pedidosOperationApi";
 import { canAccessPedidosSection } from "./sections";
+import { getOrderPermissions } from "./domain/permissions";
 import { CARRIERS, carrierByName } from "./domain/carrierDirectory";
 import { OrdersStore } from "./stores/OrdersStore";
 import { IncidentStore } from "./stores/IncidentStore";
@@ -515,6 +516,8 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(api.getWorkspace).toHaveBeenCalledTimes(2);
 
     // 7. On 403 pedidos-operation-forbidden, returns clear Spanish message
+    api.getWorkspace.mockResolvedValueOnce(makeWorkspace([initialOrder], [initialAddress], []));
+    await store.loadFromServer();
     api.cancelOrder.mockRejectedValueOnce(
       new PedidosOperationApiError(
         "forbidden",
@@ -1016,5 +1019,83 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
         (globalThis as { window?: unknown }).window = previousWindow;
       }
     }
+  });
+});
+
+
+describe("operator permission enforcement", () => {
+  it("creates orders with large local placeholders while preserving supported image URLs", async () => {
+    const { api } = makeMockOperationApi(makeWorkspace());
+    api.createOrder.mockResolvedValue(makeServerOrder());
+    const store = new OrdersStore("image-contract", undefined, { role: "admin", withToken: call => call("test"), api });
+    await store.loadFromServer();
+    const result = await store.createOrder({
+      customerName: "Test", customerPhone: "+573001112233", modality: "pickup", paymentMethod: "cash",
+      items: [
+        { name: "Custom item", quantity: 1, unitPrice: 20000, image: `data:image/svg+xml,${"x".repeat(600)}` },
+        { name: "Catalog item", quantity: 1, unitPrice: 20000, image: "https://example.test/product.jpg" },
+      ],
+    }, "Test");
+    expect(result.ok).toBe(true);
+    const payload = api.createOrder.mock.calls[0][3];
+    expect(payload.items[0]).not.toHaveProperty("image");
+    expect(payload.items[1].image).toBe("https://example.test/product.jpg");
+    store.clear();
+  });
+
+  it.each(["confirmation", "preparation", "dispatch"] as const)("matches server access for %s without granting cash implicitly", async (stage) => {
+    const order = makeServerOrder({ scheduledFor: "2099-01-01T12:00:00.000Z" });
+    const actor = { name: "Test", email: "op@example.test", role: "operator" as const, stages: [stage], canCollectCash: false };
+    const api = {
+      getWorkspace: vi.fn().mockResolvedValue(makeWorkspace([order], [], [], { actor })),
+      createOrder: vi.fn().mockResolvedValue(order),
+      updateLogistics: vi.fn().mockResolvedValue(order),
+      scheduleOrder: vi.fn().mockResolvedValue(order),
+      cancelOrder: vi.fn().mockResolvedValue(order),
+      upsertAddress: vi.fn().mockResolvedValue(null),
+    };
+    const store = new OrdersStore(`permission-${stage}`, undefined, { role: "operator", withToken: call => call("test"), api: api as unknown as PedidosOperationApi });
+    await store.loadFromServer();
+    const permissions = getOrderPermissions(false, [stage]);
+    expect(permissions.canCreateOrder).toBe(stage === "confirmation");
+    expect(permissions.canSchedule).toBe(stage === "confirmation");
+    expect(permissions.canCancel).toBe(stage === "confirmation");
+    expect(permissions.canOpenChat).toBe(stage === "confirmation");
+    expect(permissions.canReportIncident).toBe(stage === "dispatch");
+    expect(permissions.canEditLogistics).toBe(stage === "dispatch");
+    expect(permissions.canCollectCash).toBe(false);
+    const input = { customerName: "Test", customerPhone: "+573001112233", items: [{ name: "Test item", quantity: 1, unitPrice: 20000 }], modality: "pickup" as const, paymentMethod: "cash" as const };
+    expect((await store.createOrder({ ...input, paid: true }, "Test")).ok).toBe(false);
+    expect(api.createOrder).not.toHaveBeenCalled();
+    expect((await store.createOrder(input, "Test")).ok).toBe(stage === "confirmation");
+    expect((await store.scheduleOrder(order.id, "2099-02-01T12:00:00.000Z", "Test")).ok).toBe(stage === "confirmation");
+    expect((await store.activateScheduledOrder(order.id, "Test")).ok).toBe(stage === "confirmation");
+    expect((await store.updateCarrierAndTracking(order.id, "Servientrega", "TEST", "Test")).ok).toBe(stage === "dispatch");
+    await store.saveCustomerAddress(input.customerPhone, input.customerName, { street: "Test street" });
+    expect(api.upsertAddress).toHaveBeenCalledTimes(stage === "preparation" ? 0 : 1);
+    if (stage !== "confirmation") {
+      expect(api.createOrder).not.toHaveBeenCalled();
+      expect(api.scheduleOrder).not.toHaveBeenCalled();
+      expect((await store.cancelOrder(order.id, "Test reason", "Test")).ok).toBe(false);
+      expect(api.cancelOrder).not.toHaveBeenCalled();
+    }
+    expect(store.canOperatorCancel(order, false)).toBe(stage === "confirmation");
+    expect(store.canOperatorCancel({ stage: "in_transit" }, false)).toBe(false);
+    expect(store.canOperatorCancel({ stage: "in_transit" }, true)).toBe(true);
+    store.clear();
+  });
+
+  it("allows cash creation only after a live cash grant and honors revocation", async () => {
+    const actor = { name: "Test", email: "op@example.test", role: "operator" as const, stages: ["confirmation" as const], canCollectCash: true };
+    const api = { getWorkspace: vi.fn().mockImplementation(async () => makeWorkspace([], [], [], { actor })), createOrder: vi.fn().mockResolvedValue(makeServerOrder({ paid: true })) };
+    const store = new OrdersStore("cash-grant", undefined, { role: "operator", withToken: call => call("test"), api: api as unknown as PedidosOperationApi });
+    await store.loadFromServer();
+    const input = { customerName: "Test", customerPhone: "+573001112233", items: [{ name: "Test item", quantity: 1, unitPrice: 20000 }], modality: "pickup" as const, paymentMethod: "cash" as const, paid: true };
+    expect((await store.createOrder(input, "Test")).ok).toBe(true);
+    api.createOrder.mockClear();
+    actor.canCollectCash = false;
+    await store.loadFromServer();
+    expect((await store.createOrder(input, "Test")).ok).toBe(false);
+    expect(api.createOrder).not.toHaveBeenCalled();
   });
 });

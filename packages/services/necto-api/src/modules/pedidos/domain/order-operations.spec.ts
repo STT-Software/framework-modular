@@ -163,13 +163,10 @@ describe('Pedidos order domain operations', () => {
     assert.equal(autoConfirmed.statusHistory.length, 2);
     assert.equal(autoConfirmed.total, 40000);
 
-    const notConfirmedForPreparer = createOrder(
-      makeContext({ actor: PREPARER }),
-      makeOrderInput({ confirmOnCreate: true }),
-      NOW,
+    assert.throws(
+      () => createOrder(makeContext({ actor: PREPARER }), makeOrderInput({ confirmOnCreate: true }), NOW),
+      PedidosOperationForbiddenError,
     );
-    assert.equal(notConfirmedForPreparer.stage, 'new');
-    assert.equal(notConfirmedForPreparer.statusHistory.length, 1);
 
     const scheduledNotConfirmed = createOrder(
       makeContext({ actor: ADMIN }),
@@ -694,5 +691,42 @@ describe('Pedidos order domain operations', () => {
       }).stage,
       'cancelled',
     );
+  });
+});
+
+
+describe('Pedidos operator permission boundaries', () => {
+  for (const actor of [ADMIN, CONFIRMER, PREPARER, DISPATCHER, NO_CASH_CONFIRMER]) {
+    it(`enforces stage permissions for ${actor.name}`, () => {
+      const canConfirm = actor.role === 'admin' || actor.stages.includes('confirmation');
+      const canDispatch = actor.role === 'admin' || actor.stages.includes('dispatch');
+      const order = createOrder(makeContext(), makeOrderInput(), NOW);
+      const create = () => createOrder(makeContext({ actor }), makeOrderInput(), NOW);
+      const logistics = () => updateOrderLogistics(order, { trackingNumber: 'TEST' }, actor, NOW);
+      const schedule = () => scheduleOrActivateOrder(order, FUTURE, actor, NOW);
+      const activate = () => scheduleOrActivateOrder({ ...order, scheduledFor: FUTURE }, null, actor, NOW);
+      if (canConfirm) {
+        assert.equal(create().stage, 'new');
+        assert.equal(schedule().scheduledFor?.toISOString(), FUTURE.toISOString());
+        assert.equal(activate().scheduledFor, null);
+      } else {
+        for (const action of [create, schedule, activate]) assert.throws(action, PedidosOperationForbiddenError);
+      }
+      if (canDispatch) assert.equal(logistics().trackingNumber, 'TEST');
+      else assert.throws(logistics, PedidosOperationForbiddenError);
+    });
+  }
+
+  it('requires cash permission and enough money when creating a paid order', () => {
+    assert.throws(() => createOrder(makeContext({ actor: NO_CASH_CONFIRMER }), makeOrderInput({ paid: true }), NOW), PedidosOperationForbiddenError);
+    for (const actor of [ADMIN, CONFIRMER]) {
+      for (const paymentMethod of ['cash', 'cod', 'transfer', 'card']) {
+        assert.throws(() => createOrder(makeContext({ actor }), makeOrderInput({ paid: true, paidWith: 39999, paymentMethod }), NOW), InvalidPedidosDataError);
+        const paid = createOrder(makeContext({ actor }), makeOrderInput({ paid: true, paidWith: 40000, paymentMethod }), NOW);
+        assert.equal(paid.paid, true);
+        assert.equal(paid.paidWith, paid.total);
+      }
+      assert.equal(createOrder(makeContext({ actor }), makeOrderInput({ paid: true }), NOW).paid, true);
+    }
   });
 });

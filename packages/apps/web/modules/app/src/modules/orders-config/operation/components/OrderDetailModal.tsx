@@ -55,6 +55,7 @@ import type { ConversationsStore } from "../stores/ConversationsStore";
 import type { IncidentStore } from "../stores/IncidentStore";
 import type { OrdersStore } from "../stores/OrdersStore";
 import { CarrierLogo } from "./CarrierLogo";
+import { getOrderPermissions } from "../domain/permissions";
 import { Modal } from "./Dialog";
 
 export interface OrderDetailModalProps {
@@ -226,7 +227,8 @@ export const OrderDetailModal = observer(
     const incidents = incidentsStore.byOrder(liveOrder.code);
     const deliveryAttempts = liveOrder.deliveryAttempts ?? [];
     const totalIncidentCount = deliveryAttempts.length + incidents.length;
-    const cancelBlockReason = ordersStore.cancellationBlockReason(liveOrder, isAdmin);
+    const { canEditLogistics, canSchedule } = getOrderPermissions(isAdmin, allowedStages);
+    const cancelBlockReason = ordersStore.cancellationBlockReason(liveOrder, isAdmin, allowedStages);
     const canCancelCurrent = Boolean(onOpenCancel) && cancelBlockReason === null;
     const prepaymentBlocksPrep = Boolean(
       ordersStore.requirePrepaymentBeforePrep &&
@@ -294,7 +296,7 @@ export const OrderDetailModal = observer(
       nextCarrier = carrierDraft,
       nextTracking = trackingDraft,
     ) => {
-      if (readOnly || actionBusy) return;
+      if (readOnly || actionBusy || !canEditLogistics || isClosed) return;
       if (
         nextCarrier.trim() === (liveOrder.carrier ?? "") &&
         nextTracking.trim() === (liveOrder.trackingNumber ?? "")
@@ -373,7 +375,7 @@ export const OrderDetailModal = observer(
     };
 
     const handleTogglePaid = async () => {
-      if (readOnly || actionBusy) return;
+      if (readOnly || actionBusy || !canEditLogistics || isClosed) return;
       if (!effectiveCanCollectCash) {
         setActionError("Requiere permiso de caja otorgado por el administrador.");
         return;
@@ -398,7 +400,7 @@ export const OrderDetailModal = observer(
     };
 
     const handleActivateScheduled = async () => {
-      if (actionBusy) return;
+      if (actionBusy || !canSchedule) return;
       setActionError(null);
       setActionBusy(true);
       try {
@@ -777,7 +779,7 @@ export const OrderDetailModal = observer(
                         : formatDateTime(liveOrder.createdAt)}
                     </div>
                     <div className="mt-0.5 flex items-center justify-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
-                      {!readOnly && !isClosed && onOpenSchedule ? (
+                      {!readOnly && !isClosed && canSchedule && onOpenSchedule ? (
                         <button
                           type="button"
                           onClick={() => onOpenSchedule(liveOrder)}
@@ -959,7 +961,7 @@ export const OrderDetailModal = observer(
                         </h3>
                       </div>
                       <div className="flex items-center gap-2">
-                        {logisticsDirty && !readOnly && !isClosed && (
+                        {logisticsDirty && !readOnly && !isClosed && canEditLogistics && (
                           <button
                             type="button"
                             disabled={actionBusy}
@@ -991,7 +993,7 @@ export const OrderDetailModal = observer(
                           id="detail-carrier-input"
                           type="text"
                           list={datalistId}
-                          disabled={readOnly || isClosed}
+                          disabled={readOnly || isClosed || !canEditLogistics}
                           value={carrierDraft}
                           onChange={(e) => setCarrierDraft(e.target.value)}
                           onBlur={() => void persistCarrierAndTracking()}
@@ -1022,7 +1024,7 @@ export const OrderDetailModal = observer(
                         <input
                           id="detail-tracking-input"
                           type="text"
-                          disabled={readOnly || isClosed}
+                          disabled={readOnly || isClosed || !canEditLogistics}
                           value={trackingDraft}
                           onChange={(e) => setTrackingDraft(e.target.value)}
                           onBlur={() => void persistCarrierAndTracking()}
@@ -2126,7 +2128,7 @@ export const OrderDetailModal = observer(
                   </Button>
                 )}
 
-              {!readOnly && !isClosed && liveOrder.scheduledFor && (
+              {!readOnly && !isClosed && canSchedule && liveOrder.scheduledFor && (
                 <Button
                   size="sm"
                   variant="primary"

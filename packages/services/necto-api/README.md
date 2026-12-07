@@ -976,6 +976,10 @@ El operador se identifica únicamente por el **correo de la sesión**; nunca se 
 ### Operación de Pedidos: `/pedidos/businesses/:businessId/operation/:role`
 Compartida por administradores (`role = admin`) y operadores asignados (`role = operator`), protegida por `@BusinessAdminOnly()` con verificación viva de sesión, negocio, módulo, etapas permitidas y `canCollectCash` en `PedidosOperationService`. Todas las respuestas llevan `Cache-Control: no-store`.
 
+Las mutaciones comprueban permisos en servidor: crear, programar y activar requieren administrador o `confirmation`; editar logística y registrar fallos de entrega requieren administrador o `dispatch`; guardar direcciones admite administrador, `confirmation` o `dispatch`. La cancelación ordinaria requiere administrador o `confirmation` y aplica `cancellationLimit`; cancelar en tránsito es exclusivo del administrador.
+
+Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se envía `paidWith`, debe cubrir el total recalculado, cualquiera sea el medio de pago. La creación pagada agrega un asiento con `authorizedBy`, `cashCustodian` y versión inicial del pedido; los reintentos con la misma `Idempotency-Key` recuperan un asiento pendiente sin duplicarlo. La autorización se revalida antes de devolver reintentos de creación y registro de pago. `GET /journal` exige Caja; el espacio operativo y el detalle del pedido devuelven `journal: []` a actores sin ese permiso. La falta de etapa o Caja responde `403 pedidos-operation-forbidden`.
+
 | Método | Ruta relativa | Qué hace |
 |--------|---------------|----------|
 | `GET` | `/` | Estado operativo completo (`business`, `actor` con `canCollectCash`, `configVersion`, `configReady`, `modalities`, `onSiteMode`, `fulfillment`, `payments`, `sla`, `policy` efectiva desde `publishedSnapshot` cuando existe, `orders`, `addresses`, `journal`). |

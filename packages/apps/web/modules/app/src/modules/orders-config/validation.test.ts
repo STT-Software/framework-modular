@@ -677,3 +677,16 @@ describe("hydrateOrdersConfigState", () => {
     expect(fromNull.payments).toEqual(PROFILE_DEFAULTS.food.payments);
   });
 });
+
+
+describe("operator stage defaults", () => {
+  it("preserves an existing operator's stages on partial updates and defaults only new operators", () => {
+    const operator: OrderOperator = { id: "one", name: "Ana Perez", email: "ana@example.test", stages: ["dispatch"], role: "operator" };
+    const input = { name: "Ana Editada", email: operator.email };
+    expect(validateOperatorInput(input, [operator], operator.id)).toMatchObject({ ok: true, value: { stages: ["dispatch"] } });
+    expect(validateOperatorInput({ ...input, stages: [] }, [operator], operator.id)).toMatchObject({ ok: false, field: "stages" });
+    expect(validateOperatorInput({ ...input, stages: ["preparation"] }, [operator], operator.id)).toMatchObject({ ok: true, value: { stages: ["preparation"] } });
+    expect(validateOperatorInput(input, [])).toMatchObject({ ok: true, value: { stages: [...ALL_OPERATOR_STAGES] } });
+    expect(operator.stages).toEqual(["dispatch"]);
+  });
+});

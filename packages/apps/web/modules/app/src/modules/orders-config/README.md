@@ -14,7 +14,7 @@
 
 El administrador entra al asistente desde «Mis módulos». El operador entra con el código enviado a su correo y aterriza en el inicio de Pedidos. El servidor consulta su asignación en cada petición para confirmar el acceso y hacer cumplir sus etapas autorizadas. [Acceso por correo](../business-access/README.md)
 
-La navegación lateral mantiene **Inicio** independiente. Después presenta **Operación** (Conversaciones, Pedidos, Novedades y Transportadoras), **Negocio** (Catálogo y Analítica) y **Administración** (Negocios y Operadores). Usa Heroicons y el mismo orden en escritorio, móvil y el desplegable contraído del módulo. Cada perfil ve sus opciones autorizadas, sin grupos vacíos; **Negocios** conserva el acceso al selector de negocios.
+La navegación lateral mantiene **Inicio** independiente. Después presenta **Operación** (Conversaciones, Pedidos, Novedades y Transportadoras), **Comercial** (Catálogo y Analítica) y **Administración** (Negocios y Operadores). Usa Heroicons y el mismo orden en escritorio, móvil y el desplegable contraído del módulo. Cada perfil ve sus opciones autorizadas, sin grupos vacíos; **Negocios** conserva el acceso al selector de negocios. Las tres secciones se pueden contraer por separado y conservan su estado al navegar, recargar o alternar entre la barra expandida y el menú contraído.
 
 ## Configuración y equipo
 
@@ -23,6 +23,20 @@ Los siete paneles del asistente cubren perfil, modalidades de entrega, confirmac
 El administrador puede asignar operadores a Confirmación, Preparación y Despacho, otorgar o revocar explícitamente el permiso de caja (`canCollectCash`, con trazabilidad `cashGrant` / `cashRevokedAt` y distintivo «Caja»), y gestionar el equipo desde el asistente o desde la sección «Operadores» de la operación. El guardado final actualiza el estado de preparación que consulta la configuración base. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-pedidos)
 
 ## Operación persistida en servidor y módulos locales
+
+Los permisos de acción se derivan del rol y de las etapas vigentes del actor, separadamente del permiso de Caja:
+
+| Acción | Acceso |
+| --- | --- |
+| Crear, confirmar, programar o activar pedidos | Administrador o Confirmación. |
+| Cancelar pedidos | Administrador o Confirmación, respetando `cancellationLimit`; en camino, solo administrador. |
+| Editar logística y registrar novedades de entrega | Administrador o Despacho; cancelar una entrega en camino sigue reservado al administrador. |
+| Guardar direcciones | Administrador, Confirmación o Despacho. |
+| Crear un pedido pagado, registrar pagos y consultar el libro de pagos | Administrador o Caja; crear sigue requiriendo además Confirmación. |
+| Abrir conversaciones o el panel de chat | Administrador o Confirmación. |
+| Configuración de Conversaciones y acceso a Catálogo | Solo administrador, también mediante URL directa. |
+
+«Pagado» se deshabilita al crear sin Caja; «Confirmar ya» requiere Confirmación o administrador. Las acciones de programación, cancelación y logística siguen las mismas reglas en tarjetas, lista y modales. Los permisos se actualizan al recargar el espacio operativo desde el servidor. Al editar un operador sin enviar `stages`, se conservan sus etapas actuales; las tres etapas por defecto solo se aplican a altas nuevas y una lista vacía sigue siendo inválida.
 
 - **Persistido en MongoDB (`necto-api`):** el espacio operativo carga los pedidos, direcciones guardadas de clientes, libro de pagos y política publicada (`policy`) desde `/pedidos/businesses/:businessId/operation/:role`. Un negocio nuevo inicia vacío (`[]`), sin precarga automática de datos ficticios de pedidos, incidencias ni conversaciones.
 - **Políticas comerciales y 7 transportadoras unificadas:** `OrdersStore` hidrata `policy` y `actorCanCollectCash` desde el servidor, derivando las transportadoras activas y favorita de las 7 transportadoras canónicas (`Servientrega`, `Coordinadora`, `Inter Rapidísimo`, `Envía`, `TCC`, `Deprisa`, `Domina`) más `Envío propio` (`hasOwnCourier`), filtrando medios de pago permitidos, calculando tarifa automática de envío (`fixed`, `free_from`, `to_confirm`), validando pedido mínimo, bloqueando creación no programada fuera de horario cuando `outOfHoursPolicy === "reject"`, avisando cuando `requirePrepaymentBeforePrep` exige pago previo y aplicando `cancellationLimit`.

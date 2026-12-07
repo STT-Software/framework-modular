@@ -36,6 +36,8 @@ import type { ConversationsStore } from "../stores/ConversationsStore";
 import type { IncidentStore } from "../stores/IncidentStore";
 import type { OrdersStore } from "../stores/OrdersStore";
 import { CreateOrderModal } from "../components/CreateOrderModal";
+import { getOrderPermissions } from "../domain/permissions";
+import { canAccessPedidosSection } from "../sections";
 import { DeliveryIncidentModal } from "../components/DeliveryIncidentModal";
 import { OrderCard } from "../components/OrderCard";
 import {
@@ -367,20 +369,7 @@ export const OrdersPage = observer(
     // Permission gates
     const effectiveCanCollectCash =
       canCollectCashProp ?? (isAdmin || ordersStore.actorCanCollectCash);
-    const canCancel =
-      isAdmin ||
-      stages.includes("confirmation") ||
-      stages.includes("dispatch");
-    const canSchedule =
-      isAdmin ||
-      stages.includes("confirmation") ||
-      stages.includes("dispatch");
-    const canReportIncident =
-      isAdmin ||
-      stages.includes("confirmation") ||
-      stages.includes("dispatch");
-    const canCreateOrder =
-      isAdmin || stages.includes("confirmation") || stages.length > 0;
+    const { canCancel, canSchedule, canReportIncident, canCreateOrder } = getOrderPermissions(isAdmin, stages);
     const canDragCards = isAdmin || stages.length > 0;
 
     // Stage options with live counts (including Programados + Closed)
@@ -1012,7 +1001,7 @@ export const OrdersPage = observer(
               </button>
             )}
 
-            {incidentsStore.pendingCount > 0 && (
+            {canAccessPedidosSection("incidents", isAdmin, stages) && incidentsStore.pendingCount > 0 && (
               <button
                 type="button"
                 onClick={openIncidents}
@@ -1330,7 +1319,7 @@ export const OrdersPage = observer(
                               justDroppedId === order.id ||
                               focusedOrderId === order.id
                             }
-                            canCancel={canCancel}
+                            canCancel={ordersStore.canOperatorCancel(order, isAdmin, stages)}
                             canSchedule={canSchedule}
                             canReportIncident={canReportIncident}
                             onSelect={(o) => setSelected(o.id)}
@@ -1379,6 +1368,7 @@ export const OrdersPage = observer(
             activeGroup={activeGroup}
             onGroupChange={handleListGroupChange}
             canCancel={canCancel}
+            canCancelOrder={(order) => ordersStore.canOperatorCancel(order, isAdmin, stages)}
             canSchedule={canSchedule}
             canReportIncident={canReportIncident}
             onSelect={(o) => setSelected(o.id)}
@@ -1441,7 +1431,10 @@ export const OrdersPage = observer(
 
         {/* Modals */}
         <CreateOrderModal
-          open={createModalOpen}
+          open={canCreateOrder && createModalOpen}
+          isAdmin={isAdmin}
+          stages={stages}
+          canCollectCash={effectiveCanCollectCash}
           businessName={businessName}
           businessId={businessId}
           operatorName={operatorName}
@@ -1464,7 +1457,7 @@ export const OrdersPage = observer(
               : undefined
           }
           onClose={() => setCreateModalOpen(false)}
-          onOpenCatalog={openCatalog}
+          onOpenCatalog={isAdmin ? openCatalog : undefined}
           onGoToDetail={(created) => setSelected(created.id)}
         />
 
@@ -1527,6 +1520,8 @@ export const OrdersPage = observer(
 
         <ScheduledOrdersModal
           open={scheduledListOpen}
+          canSchedule={canSchedule}
+          canCancelOrder={(order) => ordersStore.canOperatorCancel(order, isAdmin, stages)}
           ordersStore={ordersStore}
           operatorName={operatorName}
           onClose={() => setScheduledListOpen(false)}
@@ -1569,7 +1564,7 @@ export const OrdersPage = observer(
           isAdmin={isAdmin}
           blockedReason={
             cancelTarget
-              ? ordersStore.cancellationBlockReason(cancelTarget, isAdmin)
+              ? ordersStore.cancellationBlockReason(cancelTarget, isAdmin, stages)
               : null
           }
           busy={ordersStore.saving}

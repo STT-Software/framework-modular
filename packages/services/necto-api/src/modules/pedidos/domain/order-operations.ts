@@ -247,7 +247,7 @@ export function canActorHandleStage(actor: OrderActor, stage: OperatorStage): bo
   return actor.role === 'admin' || actor.stages.includes(stage);
 }
 
-function requireActorStage(actor: OrderActor, stage: OperatorStage, message: string): void {
+export function requireActorStage(actor: OrderActor, stage: OperatorStage, message: string): void {
   if (!canActorHandleStage(actor, stage)) {
     throw new PedidosOperationForbiddenError(message);
   }
@@ -282,7 +282,7 @@ export function canActorCollectCash(actor: OrderActor): boolean {
   return actor.role === 'admin' || actor.canCollectCash === true;
 }
 
-function requireCashPermission(actor: OrderActor, message: string): void {
+export function requireCashPermission(actor: OrderActor, message: string): void {
   if (!canActorCollectCash(actor)) {
     throw new PedidosOperationForbiddenError(message);
   }
@@ -393,6 +393,8 @@ export function createOrder(
   now: Date,
   ids: OrderIdGenerator = randomUUID,
 ): PedidosOrder {
+  requireActorStage(context.actor, 'confirmation', 'Confirmation permission is required to create an order');
+  if (input.paid) requireCashPermission(context.actor, 'Creating a paid order requires explicit cash permission');
   const errors: Record<string, string[]> = {};
 
   const customerName = typeof input.customerName === 'string' ? input.customerName.trim() : '';
@@ -555,6 +557,9 @@ export function createOrder(
   }
 
   const totals = computeOrderTotals(items, extraCharges, modality, effectiveRawShippingFee);
+  if (input.paid && input.paidWith !== undefined && input.paidWith < totals.total) {
+    throw new InvalidPedidosDataError({ paidWith: [`paidWith must be at least ${totals.total}`] });
+  }
   const autoConfirm = Boolean(
     input.confirmOnCreate && !scheduledFor && canActorHandleStage(context.actor, 'confirmation'),
   );
@@ -701,6 +706,7 @@ export function updateOrderLogistics(
   now: Date,
   ids: OrderIdGenerator = randomUUID,
 ): PedidosOrder {
+  requireActorStage(actor, 'dispatch', 'Dispatch permission is required to update logistics');
   if (isTerminalOrderStage(order.stage)) {
     throw new InvalidOrderTransitionError(`Cannot update logistics on terminal order "${order.stage}"`);
   }
@@ -741,6 +747,7 @@ export function scheduleOrActivateOrder(
   now: Date,
   ids: OrderIdGenerator = randomUUID,
 ): PedidosOrder {
+  requireActorStage(actor, 'confirmation', 'Confirmation permission is required to schedule or activate an order');
   if (isTerminalOrderStage(order.stage)) {
     throw new InvalidOrderTransitionError(`Cannot schedule or activate terminal order "${order.stage}"`);
   }

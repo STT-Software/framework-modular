@@ -23,6 +23,7 @@ import { PipelineBoardView } from "../components/conversations/PipelineBoardView
 import { ChannelConfigView } from "../components/conversations/ChannelConfigView";
 
 export interface ConversationsPageProps {
+  isAdmin: boolean;
   store: ConversationsStore;
   ordersStore: OrdersStore;
   catalogProducts: CatalogProduct[];
@@ -56,6 +57,7 @@ function parseViewParam(raw: string | null): ConversationViewTab {
 }
 
 export const ConversationsPage = observer(({
+  isAdmin,
   store,
   ordersStore,
   catalogProducts,
@@ -71,7 +73,14 @@ export const ConversationsPage = observer(({
   onOpenInOrders,
 }: ConversationsPageProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeView = parseViewParam(searchParams.get("vista"));
+  const requestedView = parseViewParam(searchParams.get("vista"));
+  const activeView = !isAdmin && requestedView === "config" ? "chats" : requestedView;
+  useEffect(() => {
+    if (isAdmin || requestedView !== "config") return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("vista");
+    setSearchParams(next, { replace: true });
+  }, [isAdmin, requestedView, searchParams, setSearchParams]);
 
   const [inboxOpen, setInboxOpen] = useState(true);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -114,6 +123,7 @@ export const ConversationsPage = observer(({
   }, [store.selectedId]);
 
   const setView = (nextView: ConversationViewTab) => {
+    if (nextView === "config" && !isAdmin) return;
     const next = new URLSearchParams(searchParams);
     const tab = VIEW_TABS.find((item) => item.id === nextView);
     if (!tab || tab.id === "chats") {
@@ -169,7 +179,7 @@ export const ConversationsPage = observer(({
 
   const viewNavigation = (
       <nav aria-label="Vistas de conversaciones" className="necto-view-switcher inline-flex min-w-0 max-w-full shrink-0 self-start items-center gap-1 rounded-full border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
-        {VIEW_TABS.map(({ id, label, Icon }) => {
+        {VIEW_TABS.filter(tab => tab.id !== "config" || isAdmin).map(({ id, label, Icon }) => {
           const isActive = activeView === id;
           return (
             <button
@@ -247,7 +257,7 @@ export const ConversationsPage = observer(({
                 catalogProducts={catalogProducts}
                 currentOperatorId={currentOperatorId}
                 currentOperatorName={currentOperatorName}
-                onOpenConfig={() => setView("config")}
+                onOpenConfig={isAdmin ? () => setView("config") : undefined}
               />
             )}
           </div>
@@ -305,16 +315,16 @@ export const ConversationsPage = observer(({
             onClose={() => setPipelineDrawerConvId(null)}
             onOpenFullConsole={openInLiveConsole}
             onOpenOrderDetail={onOpenOrderDetail}
-            onOpenConfig={() => {
+            onOpenConfig={isAdmin ? () => {
               setPipelineDrawerConvId(null);
               setView("config");
-            }}
+            } : undefined}
           />
         </>
       )}
 
       {/* View 3: Configuración de canal y asistente IA */}
-      {activeView === "config" && (
+      {isAdmin && activeView === "config" && (
         <ChannelConfigView
           navigation={viewNavigation}
           store={store}

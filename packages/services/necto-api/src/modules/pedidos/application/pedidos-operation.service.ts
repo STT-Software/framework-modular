@@ -45,6 +45,8 @@ import type {
 } from '../domain/order';
 import {
   buildCustomerAddress,
+  canActorCollectCash,
+  canActorHandleStage,
   cancelOrder as cancelOrderDomain,
   closeOrderDelivery,
   createOrder as createOrderDomain,
@@ -52,6 +54,8 @@ import {
   normalizePhoneDigits,
   recordOrderDeliveryFailure,
   recordOrderPayment,
+  requireActorStage,
+  requireCashPermission,
   scheduleOrActivateOrder,
   transitionOrderStage,
   updateOrderLogistics,
@@ -228,7 +232,7 @@ export class PedidosOperationService {
     const [orders, addresses, journal] = await Promise.all([
       this.orders.findByBusinessId(scope.business.id),
       this.addresses.findByBusinessId(scope.business.id),
-      this.journal.findByBusinessId(scope.business.id),
+      canActorCollectCash(scope.actor) ? this.journal.findByBusinessId(scope.business.id) : [],
     ]);
     return {
       business: scope.business,
@@ -258,7 +262,7 @@ export class PedidosOperationService {
   ): Promise<{ order: PedidosOrder; journal: PedidosPaymentJournalEntry[] }> {
     const scope = await this.resolveScope(caller);
     const order = await this.requireOrder(scope.business.id, orderId);
-    const journal = await this.journal.findByOrderId(scope.business.id, order.id);
+    const journal = canActorCollectCash(scope.actor) ? await this.journal.findByOrderId(scope.business.id, order.id) : [];
     return { order, journal };
   }
 
@@ -279,12 +283,16 @@ export class PedidosOperationService {
     return this.writes.run(caller.businessId, async () => {
       const scope = await this.resolveScope(caller);
 
+      requireActorStage(scope.actor, 'confirmation', 'Confirmation permission is required to create an order');
+      if (input.paid) requireCashPermission(scope.actor, 'Creating a paid order requires explicit cash permission');
+
       if (idempotencyKey) {
         const existing = await this.orders.findByIdempotencyKey(scope.business.id, idempotencyKey);
         if (existing) {
           if (existing.idempotencyFingerprint !== fingerprint) {
             throw new PedidosIdempotencyConflictError();
           }
+          await this.completeOrderCreation(existing, input, scope.actor);
           return existing;
         }
       }
@@ -318,22 +326,36 @@ export class PedidosOperationService {
 
       const code = await this.orders.nextOrderCode(scope.business.id);
       const saved = await this.orders.insert({ ...draft, code });
-
-      if (saved.modality === 'delivery' && saved.address) {
-        const address = buildCustomerAddress(
-          scope.business.id,
-          {
-            phone: saved.customerPhone,
-            customerName: saved.customerName,
-            address: saved.address,
-          },
-          now,
-        );
-        await this.addresses.upsert(address);
-      }
-
+      await this.completeOrderCreation(saved, input, scope.actor);
       return saved;
     });
+  }
+
+  /** Finish creation side effects on both the initial request and an idempotent retry. */
+  private async completeOrderCreation(order: PedidosOrder, input: CreateOrderCommand, actor: OrderActor): Promise<void> {
+    if (input.paid) {
+      const key = `creation:${order.id}`;
+      const existing = await this.journal.findByIdempotencyKey(order.businessId, key);
+      if (!existing) {
+        const reference = await this.journal.nextReference(order.businessId);
+        const { journalEntry } = recordOrderPayment(
+          { ...order, paid: false },
+          { paid: true, paymentMethod: input.paymentMethod as OrderPaymentMethod, receivedAmount: input.paidWith },
+          actor,
+          reference,
+          order.createdAt,
+          { key, fingerprint: order.idempotencyFingerprint ?? fingerprintOf({ action: 'create_order', orderId: order.id }) },
+        );
+        await this.journal.insert({ ...journalEntry!, orderVersion: 1 });
+      }
+    }
+    if (order.modality === 'delivery' && order.address) {
+      await this.addresses.upsert(buildCustomerAddress(order.businessId, {
+        phone: order.customerPhone,
+        customerName: order.customerName,
+        address: order.address,
+      }, order.createdAt));
+    }
   }
 
   async transitionOrder(
@@ -483,6 +505,7 @@ export class PedidosOperationService {
 
     return this.writes.run(caller.businessId, async () => {
       const scope = await this.resolveScope(caller);
+      requireCashPermission(scope.actor, 'Recording payments requires explicit cash permission');
 
       if (idempotencyKey) {
         const existingEntry = await this.journal.findByIdempotencyKey(scope.business.id, idempotencyKey);
@@ -553,6 +576,9 @@ export class PedidosOperationService {
   ): Promise<PedidosCustomerAddress> {
     return this.writes.run(caller.businessId, async () => {
       const scope = await this.resolveScope(caller);
+      if (!canActorHandleStage(scope.actor, 'confirmation') && !canActorHandleStage(scope.actor, 'dispatch')) {
+        throw new PedidosOperationForbiddenError('Confirmation or dispatch permission is required to save an address');
+      }
       const address = buildCustomerAddress(scope.business.id, input, this.clock.now());
       return this.addresses.upsert(address);
     });
@@ -560,6 +586,7 @@ export class PedidosOperationService {
 
   async listJournal(caller: PedidosOperationCaller, orderId?: string): Promise<PedidosPaymentJournalEntry[]> {
     const scope = await this.resolveScope(caller);
+    requireCashPermission(scope.actor, 'Reading the payment journal requires explicit cash permission');
     if (orderId) {
       await this.requireOrder(scope.business.id, orderId);
       return this.journal.findByOrderId(scope.business.id, orderId);

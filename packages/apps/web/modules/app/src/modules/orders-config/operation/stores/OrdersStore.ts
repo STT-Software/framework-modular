@@ -1,4 +1,5 @@
 import { makeAutoObservable, runInAction } from "mobx";
+import { getOrderPermissions } from "../domain/permissions";
 import { AccessError } from "@/modules/business-access/public";
 import type {
   CancellationStage,
@@ -348,6 +349,7 @@ export class OrdersStore {
   paymentJournal: PaymentJournalEntry[] = [];
   policy: PedidosOperationPolicy | null = null;
   actorCanCollectCash = false;
+  actorStages: OrderOperatorStage[] = [];
   carrierPreferences: CarrierPreferences;
   loading = false;
   saving = false;
@@ -366,6 +368,7 @@ export class OrdersStore {
   ) {
     this.businessId = businessId || "default";
     this.serverContext = serverContext;
+    this.actorCanCollectCash = !serverContext || serverContext.role === "admin";
     this.carrierPreferences = loadCarrierPreferences(this.businessId);
 
     makeAutoObservable<
@@ -384,6 +387,10 @@ export class OrdersStore {
 
   get isServerBacked(): boolean {
     return Boolean(this.serverContext);
+  }
+
+  get permissions() {
+    return getOrderPermissions(this.serverContext?.role !== "operator", this.actorStages, this.actorCanCollectCash);
   }
 
   applyProfileLabels(profile: OrdersProfileId): void {
@@ -416,6 +423,7 @@ export class OrdersStore {
     this.paymentJournal = [];
     this.policy = null;
     this.actorCanCollectCash = false;
+    this.actorStages = [];
     this.loading = false;
     this.saving = false;
     this.error = null;
@@ -522,6 +530,7 @@ export class OrdersStore {
         this.policy = workspace.policy ?? null;
         this.actorCanCollectCash =
           workspace.actor.role === "admin" || Boolean(workspace.actor.canCollectCash);
+        this.actorStages = [...workspace.actor.stages];
         this.loaded = true;
         this.error = null;
       });
@@ -753,13 +762,14 @@ export class OrdersStore {
     return this.policy ? this.policy.openNow : true;
   }
 
-  canOperatorCancel(order: Pick<Order, "stage">, isAdmin: boolean): boolean {
+  canOperatorCancel(order: Pick<Order, "stage">, isAdmin: boolean, stages: readonly OrderOperatorStage[] = this.actorStages): boolean {
     if (order.stage === "delivered" || order.stage === "cancelled") {
       return false;
     }
     if (isAdmin) {
       return true;
     }
+    if (!stages.includes("confirmation")) return false;
     if (order.stage === "in_transit") {
       return false;
     }
@@ -776,14 +786,15 @@ export class OrdersStore {
     }
   }
 
-  cancellationBlockReason(order: Pick<Order, "stage">, isAdmin: boolean): string | null {
-    if (this.canOperatorCancel(order, isAdmin)) return null;
+  cancellationBlockReason(order: Pick<Order, "stage">, isAdmin: boolean, stages: readonly OrderOperatorStage[] = this.actorStages): string | null {
+    if (this.canOperatorCancel(order, isAdmin, stages)) return null;
     if (order.stage === "delivered" || order.stage === "cancelled") {
       return "Este pedido ya está cerrado y no se puede cancelar.";
     }
     if (order.stage === "in_transit") {
       return "Solo el administrador puede cancelar un pedido en camino.";
     }
+    if (!isAdmin && !stages.includes("confirmation")) return "Necesitas la etapa de Confirmación para cancelar pedidos.";
     switch (this.cancellationLimit) {
       case "never":
         return "Según la política del negocio, solo el administrador puede cancelar pedidos.";
@@ -817,6 +828,8 @@ export class OrdersStore {
     input: CreateOrderInput,
     operatorName: string,
   ): Promise<CreateOrderResult> {
+    if (!this.permissions.canCreateOrder) return { ok: false, error: "Necesitas la etapa de Confirmación para crear pedidos." };
+    if (input.paid && !this.actorCanCollectCash) return { ok: false, error: "Necesitas permiso de Caja para crear un pedido pagado." };
     const cleanAddress =
       input.modality === "delivery" && input.address?.street?.trim()
         ? {
@@ -843,7 +856,8 @@ export class OrdersStore {
         ...(item.variant?.trim() ? { variant: item.variant.trim() } : {}),
         quantity: Math.max(1, Math.round(item.quantity)),
         unitPrice: Math.max(0, Math.round(item.unitPrice)),
-        ...(item.image?.trim() ? { image: item.image.trim() } : {}),
+        // Generated placeholders can exceed the API's optional image URL limit.
+        ...(item.image?.trim() && item.image.trim().length <= 500 ? { image: item.image.trim() } : {}),
       }));
       const extraCharges = (input.extraCharges ?? [])
         .filter((charge) => charge.label.trim().length > 0 && charge.amount !== 0)
@@ -1255,6 +1269,7 @@ export class OrdersStore {
     operatorName: string,
     courierName?: string,
   ): Promise<OrderMutationResult> {
+    if (!this.permissions.canEditLogistics) return { ok: false, error: "Necesitas la etapa de Despacho para editar la logística." };
     const order = this.byId(orderId);
     if (!order) {
       return { ok: false, error: "El pedido ya no existe." };
@@ -1396,6 +1411,7 @@ export class OrdersStore {
     scheduledForIso: string,
     operatorName: string,
   ): Promise<OrderMutationResult> {
+    if (!this.permissions.canSchedule) return { ok: false, error: "Necesitas la etapa de Confirmación para programar pedidos." };
     const order = this.byId(orderId);
     if (!order) {
       return { ok: false, error: "El pedido ya no existe." };
@@ -1455,6 +1471,7 @@ export class OrdersStore {
     orderId: string,
     operatorName: string,
   ): Promise<OrderMutationResult> {
+    if (!this.permissions.canSchedule) return { ok: false, error: "Necesitas la etapa de Confirmación para activar pedidos." };
     const order = this.byId(orderId);
     if (!order || !order.scheduledFor) {
       return { ok: false, error: "El pedido no está programado." };
@@ -1521,6 +1538,8 @@ export class OrdersStore {
     if (!order) {
       return { ok: false, error: "El pedido ya no existe." };
     }
+    const cancelReason = this.cancellationBlockReason(order, this.serverContext?.role !== "operator");
+    if (cancelReason) return { ok: false, error: cancelReason };
 
     const payload: CancelOrderInputPayload =
       typeof reasonOrPayload === "string"
@@ -1957,6 +1976,7 @@ export class OrdersStore {
     customerName: string,
     address: OrderAddress,
   ): Promise<SavedCustomerAddress | null> {
+    if (!this.permissions.canSaveAddress) return null;
     const normalized = normalizePhone(phone);
     const street = address.street.trim();
     if (!normalized || !street) return null;
@@ -2029,6 +2049,7 @@ export class OrdersStore {
   // -------------------------------------------------------------------------
 
   async tickScheduledOrders(now: Date = new Date()): Promise<number> {
+    if (!this.permissions.canSchedule) return 0;
     const nowMs = now.getTime();
     const dueOrders = this.orders.filter((order) => {
       if (

@@ -14,7 +14,7 @@ No registra rutas propias: sus piezas se montan dentro del layout del [workspace
 | `businessesStore`, `PAGE_SIZE`, `SWITCHER_PAGE_SIZE` | Página actual de negocios con filtros aplicados **por el servidor**, porción sin filtros (`switcherItems` + `loadSwitcher()`, hasta `SWITCHER_PAGE_SIZE = 50`) para el selector superior y avisos, conteo total (lateral) y aviso tras guardar. Se vacía al cerrar sesión. |
 | `BusinessCard` | Tarjeta del directorio. |
 | `BusinessDetailDialog` | Ficha con pestañas **Resumen**, **Módulos** y **Equipo** (teclado: flechas, Inicio y Fin). Pausar/reanudar y *Editar configuración*. |
-| `BusinessWizard` | Los 3 pasos: Identidad, Módulos y Jefe de negocio, con el panel lateral de avance. Sirve para crear y para editar. |
+| `BusinessWizard` | Flujo centrado de 3 pasos: Identidad (con bloque desplegable opcional de datos fiscales y contacto), Módulos y Responsable en línea con resumen antes de guardar. Sirve para crear y editar. |
 | `businessesApi`, `BusinessesError` | Cliente HTTP (`/api/businesses`, que Vite redirige al backend; `VITE_BUSINESSES_API_URL` en otros entornos). |
 | `downloadBlob`, `businessErrorMessage`, `CATEGORIES`, `categoryLabel`, `initialsOf`, `moduleInfo` | Utilidades y catálogo visual (incluye cálculo de iniciales `initialsOf`). |
 
@@ -24,8 +24,7 @@ No registra rutas propias: sus piezas se montan dentro del layout del [workspace
   los mismos datos reutiliza la clave y el servidor devuelve el mismo negocio; si los datos cambian, se genera otra.
 - **Validación en dos lugares:** el formulario valida antes de enviar (nombre, teléfono, correos, sitio web, NIT, categoría) y, si el
   servidor rechaza un campo (`fields` en la respuesta `400`), lo marca en el paso que corresponde.
-- **Jefe de negocio:** se asigna en un diálogo con nombre y correo. Guardar el negocio solicita el envío de la invitación por correo. Al editar, si cambia el **correo** del jefe se avisa que el anterior perderá el acceso y el nuevo recibirá una
-  invitación; si solo cambia el nombre, no se invita de nuevo.
+- **Responsable del negocio:** se asigna directamente en el paso 3 (nombre y correo). Guardar el negocio solicita el envío de la invitación por correo con código OTP. Al editar, si cambia el **correo** del responsable se avisa que el anterior perderá el acceso y el nuevo recibirá una invitación; si solo cambia el nombre, no se invita de nuevo.
 - **Invitación (pestaña Equipo):** muestra lo que se sabe. *Aceptada por el proveedor* **no** significa *recibida*: el texto lo dice
   expresamente. Si falló, indica el motivo (por ejemplo, correo no configurado) y permite reenviar (respetando la espera de 60 s y
   el límite por hora que impone el servidor). Mientras el envío está en curso se consulta unas veces más.
@@ -43,17 +42,19 @@ No registra rutas propias: sus piezas se montan dentro del layout del [workspace
 ```
 businesses/
 ├── index.ts            Puerta pública
-├── types.ts · catalog.ts · draft.ts · errors.ts · download.ts   Tipos, catálogo visual, borrador y validación del formulario, textos de error
+├── types.ts · catalog.ts · draft.ts · draft.test.ts · errors.ts · download.ts   Tipos, catálogo visual, borrador y validación del formulario (con pruebas Vitest), textos de error
 ├── api/businessesApi.ts
 ├── stores/
 │   ├── businesses.store.ts         Estado del directorio, conteo total y porción sin filtros (`switcherItems` / `loadSwitcher`)
 │   └── businesses.store.test.ts    Pruebas unitarias (Vitest) de la porción del selector, concurrencia, invalidación y reinicio
-├── components/         BusinessCard, BusinessDetailDialog, InvitationPanel, BusinessWizard, BossDialog, SummaryPanel, ModuleIcon, StatusBadge
-└── styles/businesses.css   Prefijos `bs-` y `ws-business-*`; usa las variables `--ws-*` del workspace (por eso vive dentro de su layout)
+├── components/         BusinessCard, BusinessDetailDialog, InvitationPanel, BusinessWizard, ModuleIcon, StatusBadge
+└── styles/
+    ├── businesses.css          Prefijos `bs-` y `ws-business-*` para el directorio, la ficha y estados compartidos
+    └── business-wizard.css     Prefijo `bs-wiz-*` para el asistente centrado de 3 pasos; usa las variables `--ws-*` del workspace
 ```
 
 ## Dependencias
 
 - **Otro módulo**, solo por su puerta pública: `super-admin-auth` (token de la sesión y cierre de sesión).
-- **Elements:** `Input`, `Select` y `Label`; los demás controles (categorías, módulos, interruptores) son propios, como en la referencia.
+- **Elements:** `Button`, `Input`, `Select` y `Label`; los demás controles (categorías, módulos, interruptores) son propios.
 - **Base común:** `brand/NectoLogo`. **Backend:** rutas `/businesses/*` (necto-api).

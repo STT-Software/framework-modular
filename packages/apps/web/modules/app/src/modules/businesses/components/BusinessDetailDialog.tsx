@@ -112,7 +112,9 @@ export function BusinessDetailDialog({ business, onClose, onEdit, onChanged, onA
               </div>
             </div>
             <button type="button" className="ws-icon-button" aria-label="Cerrar ficha" onClick={() => dialogRef.current?.close()}>
-              <span aria-hidden="true">×</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </button>
           </header>
           <div className="bs-detail-tabs" role="tablist" aria-label="Información del negocio">
@@ -205,7 +207,7 @@ export function BusinessDetailDialog({ business, onClose, onEdit, onChanged, onA
             </section>
           </div>
           {error && (
-            <p className="bs-error" role="alert" style={{ padding: "0 30px 12px", margin: 0 }}>
+            <p className="bs-error bs-detail-error" role="alert">
               {error}
             </p>
           )}
@@ -221,7 +223,10 @@ export function BusinessDetailDialog({ business, onClose, onEdit, onChanged, onA
                 onEdit(business);
               }}
             >
-              Editar configuración <span aria-hidden="true">↗</span>
+              <span>Editar configuración</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M7 17 17 7M9 7h8v8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </button>
           </footer>
         </>

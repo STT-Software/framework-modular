@@ -2,16 +2,20 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Input } from "@/elements/form/input";
 import { Label } from "@/elements/form/label";
 import { Select } from "@/elements/form/select";
+import { Button } from "@/elements/ui/button";
 import { BusinessesError, businessesApi } from "../api/businessesApi";
 import { CATEGORIES, CURRENCIES, initialsOf, MODULES, TIMEZONES } from "../catalog";
 import {
+  countFilledOptionalFields,
   draftCategoryLabel,
   EMPTY_DRAFT,
   fromBusiness,
+  hasOptionalIdentityError,
   IDENTITY_FIELDS,
   serverFieldErrors,
   stepOf,
   toInput,
+  validateBoss,
   validateIdentity,
   type BusinessDraft,
   type DraftErrors,
@@ -19,15 +23,20 @@ import {
 } from "../draft";
 import { businessErrorMessage } from "../errors";
 import { businessesStore } from "../stores/businesses.store";
-import type { Business, ModuleId } from "../types";
-import { BossDialog } from "./BossDialog";
+import "../styles/business-wizard.css";
+import type { Business, CategoryId, ModuleId } from "../types";
 import { ModuleIcon } from "./ModuleIcon";
-import { SummaryPanel } from "./SummaryPanel";
 
 const STEPS = [
-  { title: "Identidad", hint: "Cuéntanos de tu negocio" },
-  { title: "Módulos", hint: "Elige tus herramientas" },
-  { title: "Jefe de negocio", hint: "Asigna al responsable" },
+  { number: 1, label: "Identidad", eyebrow: "PASO 1 DE 3 · IDENTIDAD" },
+  { number: 2, label: "Módulos", eyebrow: "PASO 2 DE 3 · MÓDULOS" },
+  { number: 3, label: "Responsable", eyebrow: "PASO 3 DE 3 · RESPONSABLE" },
+] as const;
+
+const STEP_MEDIA = [
+  "/images/workspace-home/create-business.jpg",
+  "/images/workspace-home/configure-modules.jpg",
+  "/images/workspace-home/team-access.jpg",
 ] as const;
 
 interface BusinessWizardProps {
@@ -39,19 +48,230 @@ interface BusinessWizardProps {
   onSaved: (business: Business) => void;
 }
 
+function ArrowLeftIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M19 12H5m6 6-6-6 6-6"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ArrowRightIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M5 12h14m-6-6 6 6-6 6"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CheckIcon({ size = 12 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M20 6 9 17l-5-5"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="m6 9 6 6 6-6"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function AlertCircleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M12 8v5m0 3.2h.01"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ShieldLockIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 3 5 6v6c0 4.6 3.1 7.9 7 9 3.9-1.1 7-4.4 7-9V6l-7-3Z"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.5 12.2 11.2 14l3.5-3.8"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function UserOutlineIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="8.5" r="3.5" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M5.5 19.5a6.5 6.5 0 0 1 13 0"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function BuildingOutlineIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 20h16M6 20V6.5A1.5 1.5 0 0 1 7.5 5h9A1.5 1.5 0 0 1 18 6.5V20M10 9h4M10 13h4M10 20v-3h4v3"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function GridModulesIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.6" stroke="currentColor" strokeWidth="1.8" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" stroke="currentColor" strokeWidth="1.8" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" stroke="currentColor" strokeWidth="1.8" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+function CategoryIcon({ id }: { id: CategoryId }) {
+  switch (id) {
+    case "gastronomy":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M4 17h16M6 17a6 6 0 0 1 12 0M12 8V6m-2 0h4M5 20h14"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case "retail":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M6 8h12l1 11.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5L6 8Z"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M9 8V6.5a3 3 0 0 1 6 0V8"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    case "professional-services":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="3.5" y="7.5" width="17" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.75" />
+          <path
+            d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M3.5 12.5h17"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    case "health-wellness":
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M12 20s-7-4.5-7-10.2A4.3 4.3 0 0 1 9.3 5.5c1.2 0 2.2.6 2.7 1.5.5-.9 1.5-1.5 2.7-1.5A4.3 4.3 0 0 1 19 9.8C19 15.5 12 20 12 20Z"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M9.5 11.5h5M12 9v5"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    default:
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="4" y="4" width="6.5" height="6.5" rx="1.8" stroke="currentColor" strokeWidth="1.75" />
+          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" stroke="currentColor" strokeWidth="1.75" />
+          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" stroke="currentColor" strokeWidth="1.75" />
+          <path
+            d="M16.75 13.75v6M13.75 16.75h6"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+  }
+}
+
 /**
- * The three steps to create (or edit) a business: identity, modules and boss. Everything is validated here
- * before sending, and again by the service, whose field errors are shown on the right field.
+ * Centered three-step flow to create or edit a business: identity, operational modules, and responsible boss.
+ * Client validation runs before advancing or submitting, and server-side validation errors map back to each field.
  */
 export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardProps) {
   const editing = Boolean(business);
   const baseId = useId();
-  const headingRefs = useRef<(HTMLHeadingElement | null)[]>([]);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<BusinessDraft>(() => (business ? fromBusiness(business) : EMPTY_DRAFT));
   const [errors, setErrors] = useState<DraftErrors>({});
   const [modulesReviewed, setModulesReviewed] = useState(editing);
-  const [bossOpen, setBossOpen] = useState(false);
+  const [optionalOpen, setOptionalOpen] = useState(() =>
+    Boolean(business && countFilledOptionalFields(fromBusiness(business)) > 0),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   // The same submission always carries the same key, so a double click or a retry never creates two businesses.
@@ -59,15 +279,31 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const fieldId = (field: string) => `${baseId}-${field}`;
 
-  const identityReady = draft.name.trim().length >= 2 && Boolean(draft.category) && (draft.category !== "other" || draft.categoryOther.trim().length >= 2);
-  const completed = Number(identityReady) + Number(modulesReviewed) + Number(Boolean(draft.boss));
+  const bossName = draft.boss?.name ?? "";
+  const bossEmail = draft.boss?.email ?? "";
+  const bossValidation = validateBoss({ name: bossName, email: bossEmail });
+  const bossReady = !bossValidation.name && !bossValidation.email;
+
+  const identityReady =
+    draft.name.trim().length >= 2 &&
+    Boolean(draft.category) &&
+    (draft.category !== "other" || draft.categoryOther.trim().length >= 2);
+  const filledOptionalCount = countFilledOptionalFields(draft);
+
   const originalBossEmail = business?.boss.email ?? null;
-  const bossReplaced = Boolean(draft.boss && originalBossEmail && draft.boss.email !== originalBossEmail);
+  const normalizedBossEmail = bossEmail.trim().toLowerCase();
+  const bossReplaced = Boolean(
+    editing && originalBossEmail && normalizedBossEmail && normalizedBossEmail !== originalBossEmail.toLowerCase(),
+  );
+  const bossNameChangedOnly = Boolean(
+    editing && originalBossEmail && !bossReplaced && bossName.trim() !== (business?.boss.name ?? ""),
+  );
+
+  const categoryText = draftCategoryLabel(draft);
+  const selectedModuleNames = MODULES.filter((item) => draft.modules.includes(item.id)).map((item) => item.name);
 
   useEffect(() => {
-    headingRefs.current[0]?.focus({ preventScroll: true });
-    // Only on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    titleRef.current?.focus({ preventScroll: true });
   }, []);
 
   function update<K extends keyof BusinessDraft>(field: K, value: BusinessDraft[K]) {
@@ -76,22 +312,58 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
     setFormError(null);
   }
 
+  function updateBoss(field: "name" | "email", value: string) {
+    setDraft((current) => {
+      const nextName = field === "name" ? value : (current.boss?.name ?? "");
+      const nextEmail = field === "email" ? value : (current.boss?.email ?? "");
+      const hasAny = nextName.length > 0 || nextEmail.length > 0;
+      return {
+        ...current,
+        boss: hasAny ? { name: nextName, email: nextEmail } : null,
+      };
+    });
+    setErrors((current) => ({
+      ...current,
+      boss: undefined,
+      [field === "name" ? "bossName" : "bossEmail"]: undefined,
+    }));
+    setFormError(null);
+  }
+
   function goTo(next: number, focus = true) {
     setStep(next);
-    if (focus) requestAnimationFrame(() => headingRefs.current[next]?.focus({ preventScroll: true }));
+    if (focus) requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
   }
 
   function focusField(field: DraftField) {
+    if (field === "boss" || field === "bossName") {
+      requestAnimationFrame(() => document.getElementById("bs-boss-name")?.focus());
+      return;
+    }
+    if (field === "bossEmail") {
+      requestAnimationFrame(() => document.getElementById("bs-boss-email")?.focus());
+      return;
+    }
     const id = field === "category" ? fieldId("category-0") : fieldId(field);
-    requestAnimationFrame(() => document.getElementById(id)?.focus());
+    requestAnimationFrame(() => {
+      const target = document.getElementById(id) ?? document.querySelector<HTMLElement>(`[name="${field}"]`);
+      target?.focus();
+    });
   }
 
   /** True when the identity is valid; otherwise shows the errors and focuses the first wrong field. */
   function checkIdentity(): boolean {
     const found = validateIdentity(draft);
-    setErrors(found);
+    setErrors((current) => ({
+      modules: current.modules,
+      boss: current.boss,
+      bossName: current.bossName,
+      bossEmail: current.bossEmail,
+      ...found,
+    }));
     const first = IDENTITY_FIELDS.find((field) => found[field]);
     if (first) {
+      if (hasOptionalIdentityError(found)) setOptionalOpen(true);
       if (step !== 0) goTo(0, false);
       focusField(first);
       return false;
@@ -99,14 +371,33 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
     return true;
   }
 
+  /** True when the inline responsible boss fields are valid; otherwise marks errors and focuses the first invalid input. */
+  function checkBoss(): boolean {
+    const found = validateBoss({ name: bossName, email: bossEmail });
+    if (found.name || found.email) {
+      setErrors((current) => ({
+        ...current,
+        boss: undefined,
+        bossName: found.name,
+        bossEmail: found.email,
+      }));
+      focusField(found.name ? "bossName" : "bossEmail");
+      return false;
+    }
+    return true;
+  }
+
   function navigate(next: number) {
-    if (next > step && !checkIdentity()) return;
-    if (next > 1) setModulesReviewed(true);
+    if (next > 0 && !checkIdentity()) return;
+    if (next >= 1) setModulesReviewed(true);
     goTo(next);
   }
 
   function toggleModule(id: ModuleId) {
-    update("modules", draft.modules.includes(id) ? draft.modules.filter((item) => item !== id) : [...draft.modules, id]);
+    update(
+      "modules",
+      draft.modules.includes(id) ? draft.modules.filter((item) => item !== id) : [...draft.modules, id],
+    );
   }
 
   async function save() {
@@ -119,7 +410,9 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
     setFormError(null);
     try {
       const saved =
-        editing && business ? await businessesApi.update(business.id, input) : await businessesApi.create(input, attempt.current!.key);
+        editing && business
+          ? await businessesApi.update(business.id, input)
+          : await businessesApi.create(input, attempt.current!.key);
       if (editing) businessesStore.replace(saved);
       businessesStore.invalidate();
       const name = saved.name;
@@ -134,11 +427,20 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
         const fromServer = serverFieldErrors(failure.fields);
         const fields = Object.keys(fromServer) as DraftField[];
         setErrors(fromServer);
-        setFormError(fields.length ? "El servicio no aceptó algunos datos. Revisa los campos marcados." : businessErrorMessage(failure));
+        setFormError(
+          fields.length
+            ? "El servicio no aceptó algunos datos. Revisa los campos marcados."
+            : businessErrorMessage(failure),
+        );
         if (fields.length) {
+          if (hasOptionalIdentityError(fromServer)) setOptionalOpen(true);
           const target = Math.min(...fields.map(stepOf)) as 0 | 1 | 2;
           goTo(target, false);
-          if (target === 0) focusField(IDENTITY_FIELDS.find((field) => fromServer[field]) ?? "name");
+          if (target === 0) {
+            focusField(IDENTITY_FIELDS.find((field) => fromServer[field]) ?? "name");
+          } else if (target === 2) {
+            focusField(fromServer.bossName ? "bossName" : fromServer.bossEmail ? "bossEmail" : "boss");
+          }
         }
       } else {
         setFormError(businessErrorMessage(failure));
@@ -156,35 +458,39 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
       navigate(step + 1);
       return;
     }
-    if (!draft.boss) {
-      setBossOpen(true);
-      return;
-    }
+    if (!checkBoss()) return;
     void save();
   }
 
-  const categoryText = draftCategoryLabel(draft);
-
-  function textField(
+  function renderTextField(
     field: "name" | "legalName" | "taxId" | "phone" | "supportEmail" | "address" | "website",
     label: string,
-    props: { placeholder: string; maxLength: number; type?: string; autoComplete?: string; required?: boolean; optional?: boolean; full?: boolean },
+    props: {
+      placeholder: string;
+      maxLength: number;
+      type?: string;
+      autoComplete?: string;
+      required?: boolean;
+      full?: boolean;
+    },
   ) {
     const error = errors[field];
+    const id = fieldId(field);
     return (
-      <div className={`bs-field${props.full ? " bs-full" : ""}`}>
-        <Label htmlFor={fieldId(field)}>
+      <div className={`bs-wiz-field${props.full ? " bs-wiz-field-full" : ""}${error ? " has-error" : ""}`}>
+        <Label htmlFor={id} className="bs-wiz-label">
           {label}
           {props.required && (
             <>
               {" "}
-              <span className="bs-required">*</span>
+              <span className="bs-wiz-req" aria-hidden="true">
+                *
+              </span>
             </>
           )}
-          {props.optional && <span className="bs-optional">Opcional</span>}
         </Label>
         <Input
-          id={fieldId(field)}
+          id={id}
           name={field}
           type={props.type ?? "text"}
           value={draft[field]}
@@ -194,10 +500,10 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
           autoComplete={props.autoComplete}
           required={props.required}
           error={Boolean(error)}
-          aria-describedby={error ? `${fieldId(field)}-error` : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
         />
         {error && (
-          <p id={`${fieldId(field)}-error`} className="bs-error">
+          <p id={`${id}-error`} className="bs-wiz-error">
             {error}
           </p>
         )}
@@ -205,89 +511,135 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
     );
   }
 
+  const currentStepMeta = STEPS[step] ?? STEPS[0];
+  const bannerTitle =
+    step === 0
+      ? editing
+        ? "Actualiza la identidad del negocio"
+        : "Dale identidad a tu negocio"
+      : step === 1
+        ? "Elige los módulos operativos"
+        : "Asigna al responsable del negocio";
+  const bannerDescription =
+    step === 0
+      ? "Define el nombre, la categoría y los ajustes regionales con los que operará este espacio."
+      : step === 1
+        ? "Activa solo las herramientas que tu equipo necesita hoy. Podrás cambiarlas en cualquier momento."
+        : "Esta persona administrará el negocio y recibirá un código OTP por correo para entrar sin contraseña.";
+  const bannerImage = STEP_MEDIA[step] ?? STEP_MEDIA[0];
+
+  const bossInitials = initialsOf(bossName);
+  const otpPillLabel = editing && bossReplaced ? "Nueva invitación OTP" : "Acceso por código OTP";
+  const otpMessage = editing
+    ? bossReplaced
+      ? `Al guardar, el responsable anterior perderá el acceso y enviaremos una nueva invitación OTP a ${bossEmail.trim()}.`
+      : bossNameChangedOnly
+        ? "Solo se actualizará el nombre visible; el correo de ingreso y la sesión actual no cambian."
+        : "Responsable actual con acceso activo por correo electrónico y código OTP de un solo uso."
+    : `Al crear el negocio enviaremos un código OTP de un solo uso a ${bossEmail.trim() || "este correo"}. Tú conservas el control desde tu workspace.`;
+
   return (
-    <div className="bs-content">
-      <div className="bs-heading">
-        <button type="button" className="bs-back" onClick={onCancel}>
-          <span aria-hidden="true">←</span> Mis negocios
+    <div className="bs-wiz">
+      {/* 1. Calm top navigation bar */}
+      <header className="bs-wiz-topbar">
+        <button type="button" className="bs-wiz-back" onClick={onCancel}>
+          <ArrowLeftIcon size={15} />
+          <span>Volver a negocios</span>
         </button>
-        <div className="bs-heading-row">
-          <div>
-            <span className="ws-eyebrow">UNA NUEVA CONEXIÓN</span>
-            <h1 tabIndex={-1}>{editing ? "Edita tu negocio" : "Crea tu negocio"}</h1>
-            <p>Un espacio propio. Las herramientas que necesitas. El equipo correcto.</p>
-          </div>
-          <span className="bs-draft-badge">
-            <i />
-            {editing ? "Editando" : "En configuración"}
-          </span>
-        </div>
-      </div>
-      <nav className="bs-steps" aria-label="Pasos para configurar el negocio">
+        <span className={`bs-wiz-mode-badge${editing ? " is-editing" : ""}`}>
+          <span className="bs-wiz-mode-dot" aria-hidden="true" />
+          <span>{editing ? "Editando negocio" : "Nuevo negocio"}</span>
+        </span>
+      </header>
+
+      {/* 2. Minimalist pill-segmented 3-step bar */}
+      <nav className="bs-wiz-stepper" aria-label="Pasos de configuración del negocio">
         {STEPS.map((item, index) => {
-          const done = index === 0 ? identityReady : index === 1 ? modulesReviewed : Boolean(draft.boss);
-          const complete = done && index !== step;
+          const isActive = index === step;
+          const isDone =
+            index === 0 ? identityReady : index === 1 ? modulesReviewed : bossReady;
+          const isComplete = isDone && !isActive;
           return (
             <button
-              key={item.title}
+              key={item.label}
               type="button"
-              className={complete ? "is-complete" : undefined}
-              aria-current={index === step ? "step" : undefined}
+              className={`bs-wiz-step-btn${isComplete ? " is-complete" : ""}`}
+              aria-current={isActive ? "step" : undefined}
               onClick={() => navigate(index)}
             >
-              <span className="bs-step-number">{complete ? "✓" : `0${index + 1}`}</span>
-              <span>
-                <strong>{item.title}</strong>
-                <small>{item.hint}</small>
+              <span className="bs-wiz-step-badge" aria-hidden="true">
+                {isComplete ? <CheckIcon /> : item.number}
               </span>
-              {index < 2 && (
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m9 5 7 7-7 7" />
-                </svg>
-              )}
+              <span className="bs-wiz-step-label">{item.label}</span>
             </button>
           );
         })}
       </nav>
-      <div className="bs-layout">
-        <form className="bs-form-card" onSubmit={handleSubmit} noValidate>
-          {formError && (
-            <p className="bs-error-banner" role="alert" style={{ margin: "22px 26px 0" }}>
-              {formError}
-            </p>
-          )}
-          {step === 0 && (
-            <section className="bs-panel bs-panel-enter" aria-labelledby={fieldId("identity-title")}>
-              <div className="bs-panel-heading">
-                <span className="bs-section-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <path d="M4 10v10h16V10M3 4h18l1 6a3 3 0 0 1-5 1 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-5-1l1-6ZM10 20v-6h5v6" />
-                  </svg>
-                </span>
-                <div>
-                  <h2 id={fieldId("identity-title")} tabIndex={-1} ref={(node) => void (headingRefs.current[0] = node)}>
-                    La identidad de tu negocio
-                  </h2>
-                  <p>
-                    Los campos con <span className="bs-required">*</span> son obligatorios.
-                  </p>
-                </div>
+
+      {/* 3. Compact Editorial Step Context Banner */}
+      <section className="bs-wiz-banner" aria-labelledby={fieldId("step-heading")}>
+        <div className="bs-wiz-banner-copy">
+          <span className="bs-wiz-banner-eyebrow">{currentStepMeta.eyebrow}</span>
+          <h1
+            id={fieldId("step-heading")}
+            ref={titleRef}
+            tabIndex={-1}
+            className="bs-wiz-banner-title"
+          >
+            {bannerTitle}
+          </h1>
+          <p className="bs-wiz-banner-desc">{bannerDescription}</p>
+        </div>
+        <div className="bs-wiz-banner-media" aria-hidden="true">
+          <img
+            key={step}
+            src={bannerImage}
+            alt=""
+            className="bs-wiz-banner-image"
+            loading="eager"
+            decoding="async"
+          />
+        </div>
+      </section>
+
+      {/* 4. Active Step Form */}
+      <form className="bs-wiz-form" onSubmit={handleSubmit} noValidate>
+        {formError && (
+          <div className="bs-wiz-alert" role="alert">
+            <AlertCircleIcon />
+            <p>{formError}</p>
+          </div>
+        )}
+
+        {step === 0 && (
+          <div key="step-0" className="bs-wiz-step-panel">
+            <section className="bs-wiz-card" aria-label="Identidad del negocio">
+              <div className="bs-wiz-section-head">
+                <span>Información general</span>
               </div>
-              <div className="bs-fields">
-                {textField("name", "Nombre comercial", { placeholder: "Ej. Casa Oliva", maxLength: 120, autoComplete: "organization", required: true, full: true })}
-                {textField("legalName", "Razón social", { placeholder: "Ej. Casa Oliva S.A.S.", maxLength: 150 })}
-                {textField("taxId", "NIT / ID fiscal", { placeholder: "Ej. 900.123.456-7", maxLength: 40 })}
-                {textField("phone", "Teléfono de contacto", { placeholder: "+57 300 123 4567", maxLength: 25, type: "tel", autoComplete: "tel" })}
-                {textField("supportEmail", "Correo de asistencia", { placeholder: "hola@tunegocio.com", maxLength: 254, type: "email", autoComplete: "email" })}
-                {textField("address", "Dirección", { placeholder: "Calle, número y ciudad", maxLength: 200, autoComplete: "street-address", full: true })}
-                {textField("website", "Sitio web", { placeholder: "https://tunegocio.com", maxLength: 200, type: "url", autoComplete: "url", optional: true, full: true })}
-                <fieldset className="bs-category bs-full" aria-describedby={errors.category ? fieldId("category-error") : undefined}>
+
+              <div className="bs-wiz-grid">
+                {renderTextField("name", "Nombre comercial", {
+                  placeholder: "Ej. Casa Oliva",
+                  maxLength: 120,
+                  autoComplete: "organization",
+                  required: true,
+                  full: true,
+                })}
+
+                <fieldset
+                  className="bs-wiz-fieldset bs-wiz-field-full"
+                  aria-describedby={errors.category ? fieldId("category-error") : undefined}
+                >
                   <legend>
-                    Categoría del negocio <span className="bs-required">*</span>
+                    Categoría del negocio{" "}
+                    <span className="bs-wiz-req" aria-hidden="true">
+                      *
+                    </span>
                   </legend>
-                  <div className="bs-category-options">
+                  <div className="bs-wiz-categories">
                     {CATEGORIES.map((category, index) => (
-                      <label key={category.id}>
+                      <label className="bs-wiz-category-card" key={category.id}>
                         <input
                           id={fieldId(`category-${index}`)}
                           type="radio"
@@ -296,93 +648,197 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
                           checked={draft.category === category.id}
                           onChange={() => update("category", category.id)}
                         />
-                        <span>{category.id === "other" ? "+ Otra" : category.name}</span>
+                        <span className="bs-wiz-category-pill">
+                          <span className="bs-wiz-category-icon" aria-hidden="true">
+                            <CategoryIcon id={category.id} />
+                          </span>
+                          <span className="bs-wiz-category-name">{category.name}</span>
+                        </span>
                       </label>
                     ))}
                   </div>
                   {errors.category && (
-                    <p id={fieldId("category-error")} className="bs-error">
+                    <p id={fieldId("category-error")} className="bs-wiz-error">
                       {errors.category}
                     </p>
                   )}
                 </fieldset>
+
                 {draft.category === "other" && (
-                  <div className="bs-field bs-full">
-                    <Label htmlFor={fieldId("categoryOther")}>
-                      ¿Cuál es la categoría? <span className="bs-required">*</span>
+                  <div
+                    className={`bs-wiz-field bs-wiz-field-full bs-wiz-category-other${errors.categoryOther ? " has-error" : ""}`}
+                  >
+                    <Label htmlFor={fieldId("categoryOther")} className="bs-wiz-label">
+                      Especifica tu categoría{" "}
+                      <span className="bs-wiz-req" aria-hidden="true">
+                        *
+                      </span>
                     </Label>
                     <Input
                       id={fieldId("categoryOther")}
+                      name="categoryOther"
                       value={draft.categoryOther}
                       onChange={(event) => update("categoryOther", event.target.value)}
-                      placeholder="Escribe la categoría de tu negocio"
+                      placeholder="Ej. Floristería, coworking o academia"
                       maxLength={60}
+                      required
                       error={Boolean(errors.categoryOther)}
                       aria-describedby={errors.categoryOther ? `${fieldId("categoryOther")}-error` : undefined}
                     />
                     {errors.categoryOther && (
-                      <p id={`${fieldId("categoryOther")}-error`} className="bs-error">
+                      <p id={`${fieldId("categoryOther")}-error`} className="bs-wiz-error">
                         {errors.categoryOther}
                       </p>
                     )}
                   </div>
                 )}
-                <div className="bs-field">
-                  <Label>Moneda principal</Label>
+              </div>
+
+              <div className="bs-wiz-section-divider" aria-hidden="true" />
+
+              <div className="bs-wiz-section-head">
+                <span>Configuración regional</span>
+              </div>
+
+              <div className="bs-wiz-grid">
+                <div className={`bs-wiz-field${errors.currency ? " has-error" : ""}`}>
+                  <Label className="bs-wiz-label">Moneda</Label>
                   <Select
+                    key={`currency-${draft.currency}`}
                     name="currency"
-                    aria-label="Moneda principal"
+                    aria-label="Moneda"
                     options={CURRENCIES}
                     defaultValue={draft.currency}
                     onChange={(value) => update("currency", value)}
+                    error={Boolean(errors.currency)}
+                    aria-describedby={errors.currency ? `${fieldId("currency")}-error` : undefined}
                   />
+                  {errors.currency && (
+                    <p id={`${fieldId("currency")}-error`} className="bs-wiz-error">
+                      {errors.currency}
+                    </p>
+                  )}
                 </div>
-                <div className="bs-field">
-                  <Label>Zona horaria</Label>
+
+                <div className={`bs-wiz-field${errors.timezone ? " has-error" : ""}`}>
+                  <Label className="bs-wiz-label">Zona horaria</Label>
                   <Select
+                    key={`timezone-${draft.timezone}`}
                     name="timezone"
                     aria-label="Zona horaria"
                     options={TIMEZONES}
                     defaultValue={draft.timezone}
                     onChange={(value) => update("timezone", value)}
+                    error={Boolean(errors.timezone)}
+                    aria-describedby={errors.timezone ? `${fieldId("timezone")}-error` : undefined}
                   />
+                  {errors.timezone && (
+                    <p id={`${fieldId("timezone")}-error`} className="bs-wiz-error">
+                      {errors.timezone}
+                    </p>
+                  )}
                 </div>
               </div>
             </section>
-          )}
-          {step === 1 && (
-            <section className="bs-panel bs-panel-enter" aria-labelledby={fieldId("modules-title")}>
-              <div className="bs-panel-heading">
-                <span className="bs-section-icon bs-purple" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <rect x="3" y="3" width="7" height="7" rx="2" />
-                    <rect x="14" y="3" width="7" height="7" rx="2" />
-                    <rect x="3" y="14" width="7" height="7" rx="2" />
-                    <path d="M14 17.5h7m-3.5-3.5v7" />
-                  </svg>
+
+            <section className="bs-wiz-disclosure" aria-label="Información fiscal y contacto">
+              <button
+                type="button"
+                className="bs-wiz-disclosure-trigger"
+                aria-expanded={optionalOpen}
+                aria-controls={fieldId("optional-fields")}
+                onClick={() => setOptionalOpen((open) => !open)}
+              >
+                <span className="bs-wiz-disclosure-copy">
+                  <strong>Información fiscal y contacto</strong>
+                  <span>Razón social, NIT, teléfono, correo de soporte, dirección y sitio web</span>
                 </span>
-                <div>
-                  <h2 id={fieldId("modules-title")} tabIndex={-1} ref={(node) => void (headingRefs.current[1] = node)}>
-                    Tu negocio, a tu manera
-                  </h2>
-                  <p>Activa las funcionalidades que necesita tu negocio hoy. Siempre podrás cambiarlas.</p>
+                <span className="bs-wiz-disclosure-meta">
+                  <span className={`bs-wiz-pill${filledOptionalCount > 0 ? " is-accent" : ""}`}>
+                    {filledOptionalCount > 0
+                      ? `${filledOptionalCount} ${filledOptionalCount === 1 ? "completado" : "completados"}`
+                      : "Opcional"}
+                  </span>
+                  <span className="bs-wiz-chevron" aria-hidden="true">
+                    <ChevronDownIcon />
+                  </span>
+                </span>
+              </button>
+
+              {optionalOpen && (
+                <div id={fieldId("optional-fields")} className="bs-wiz-disclosure-body">
+                  <div className="bs-wiz-grid">
+                    {renderTextField("legalName", "Razón social", {
+                      placeholder: "Ej. Casa Oliva S.A.S.",
+                      maxLength: 150,
+                    })}
+                    {renderTextField("taxId", "NIT / ID fiscal", {
+                      placeholder: "Ej. 900.123.456-7",
+                      maxLength: 40,
+                    })}
+                    {renderTextField("phone", "Teléfono de contacto", {
+                      placeholder: "+57 300 123 4567",
+                      maxLength: 25,
+                      type: "tel",
+                      autoComplete: "tel",
+                    })}
+                    {renderTextField("supportEmail", "Correo de asistencia", {
+                      placeholder: "hola@tunegocio.com",
+                      maxLength: 254,
+                      type: "email",
+                      autoComplete: "email",
+                    })}
+                    {renderTextField("address", "Dirección", {
+                      placeholder: "Calle, número y ciudad",
+                      maxLength: 200,
+                      autoComplete: "street-address",
+                      full: true,
+                    })}
+                    {renderTextField("website", "Sitio web", {
+                      placeholder: "https://tunegocio.com",
+                      maxLength: 200,
+                      type: "url",
+                      autoComplete: "url",
+                      full: true,
+                    })}
+                  </div>
                 </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {step === 1 && (
+          <div key="step-1" className="bs-wiz-step-panel">
+            <section className="bs-wiz-card" aria-label="Módulos disponibles">
+              <div className="bs-wiz-modules-bar">
+                <span className="bs-wiz-modules-available">{MODULES.length} módulos disponibles</span>
+                <span
+                  className={`bs-wiz-modules-count${draft.modules.length > 0 ? " is-active" : ""}`}
+                  role="status"
+                >
+                  {draft.modules.length} {draft.modules.length === 1 ? "seleccionado" : "seleccionados"}
+                </span>
               </div>
-              <div className="bs-modules-caption">
-                <span>{MODULES.length} herramientas para crecer contigo</span>
-                <strong role="status">{draft.modules.length === 1 ? "1 seleccionado" : `${draft.modules.length} seleccionados`}</strong>
-              </div>
-              <div className="bs-module-grid">
+
+              <div className="bs-wiz-module-grid">
                 {MODULES.map((module) => (
-                  <label className="bs-module-card" key={module.id}>
-                    <input type="checkbox" name="modules" value={module.id} aria-label={module.name} checked={draft.modules.includes(module.id)} onChange={() => toggleModule(module.id)} />
-                    <span className="bs-module-card-top">
+                  <label className="bs-wiz-module-card" key={module.id}>
+                    <input
+                      type="checkbox"
+                      name="modules"
+                      value={module.id}
+                      aria-label={module.name}
+                      checked={draft.modules.includes(module.id)}
+                      onChange={() => toggleModule(module.id)}
+                    />
+                    <span className="bs-wiz-module-top">
                       <ModuleIcon module={module} />
-                      <span className="bs-switch" aria-hidden="true" />
+                      <span className="bs-wiz-switch" aria-hidden="true" />
                     </span>
-                    <strong>{module.name}</strong>
-                    <p>{module.description}</p>
-                    <span className="bs-module-tags">
+                    <strong className="bs-wiz-module-name">{module.name}</strong>
+                    <p className="bs-wiz-module-desc">{module.description}</p>
+                    <span className="bs-wiz-module-tags">
                       {module.tags.map((tag) => (
                         <span key={tag}>{tag}</span>
                       ))}
@@ -390,133 +846,188 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
                   </label>
                 ))}
               </div>
-              {errors.modules && <p className="bs-error">{errors.modules}</p>}
-              <p className="bs-inline-note">Puedes comenzar sin módulos y activarlos más adelante.</p>
-            </section>
-          )}
-          {step === 2 && (
-            <section className="bs-panel bs-panel-enter" aria-labelledby={fieldId("boss-title")}>
-              <div className="bs-panel-heading">
-                <span className="bs-section-icon bs-purple" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <circle cx="10" cy="7" r="4" />
-                    <path d="M3 21v-3a7 7 0 0 1 14 0v3m0-11 2 2 4-4" />
-                  </svg>
-                </span>
-                <div>
-                  <h2 id={fieldId("boss-title")} tabIndex={-1} ref={(node) => void (headingRefs.current[2] = node)}>
-                    Una persona al frente
-                  </h2>
-                  <p>Cada negocio necesita un jefe responsable de su operación.</p>
-                </div>
-              </div>
-              {errors.boss && (
-                <p className="bs-error" role="alert">
-                  {errors.boss}
+
+              {errors.modules && (
+                <p className="bs-wiz-error" role="alert">
+                  {errors.modules}
                 </p>
               )}
-              {!draft.boss ? (
-                <div className="bs-leader-empty">
-                  <div className="bs-leader-illustration" aria-hidden="true">
-                    <span />
-                    <svg viewBox="0 0 64 64">
-                      <circle cx="32" cy="22" r="11" />
-                      <path d="M12 57v-6a20 20 0 0 1 40 0v6" />
-                    </svg>
-                    <i>+</i>
-                  </div>
-                  <h3>¿Quién liderará tu negocio?</h3>
-                  <p>Asígnale un nombre y un correo. Su acceso será con un código de un solo uso (OTP).</p>
-                  <button type="button" className="ws-primary" onClick={() => setBossOpen(true)}>
-                    Asignar jefe de negocio <span aria-hidden="true">+</span>
-                  </button>
-                  <span className="bs-leader-required">Obligatorio para crear el negocio</span>
-                </div>
-              ) : (
-                <div className="bs-leader-assigned">
-                  <div className="bs-person-row">
-                    <span className="bs-person-avatar" aria-hidden="true">
-                      {initialsOf(draft.boss.name)}
-                    </span>
-                    <div>
-                      <strong>{draft.boss.name}</strong>
-                      <span>{draft.boss.email}</span>
-                    </div>
-                    <span className="bs-ok-badge">Asignado</span>
-                  </div>
-                  <div className="bs-access-method">
-                    <span className="bs-access-icon" aria-hidden="true">
-                      <svg viewBox="0 0 24 24">
-                        <rect x="4" y="10" width="16" height="11" rx="3" />
-                        <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
-                      </svg>
-                    </span>
-                    <div>
-                      <strong>Acceso con correo + OTP</strong>
-                      <p>El jefe ingresa su correo y un código de un solo uso que le enviamos por correo.</p>
-                    </div>
-                  </div>
-                  <div className="bs-leader-actions">
-                    <button type="button" className="ws-secondary" onClick={() => setBossOpen(true)}>
-                      Cambiar responsable
-                    </button>
-                  </div>
-                  {editing && bossReplaced && (
-                    <p className="bs-replace-note">
-                      Al guardar, {business?.boss.name} dejará de tener acceso a este negocio y {draft.boss.name} recibirá una invitación.
-                    </p>
-                  )}
-                  {editing && !bossReplaced && originalBossEmail && draft.boss.name !== business?.boss.name && (
-                    <p className="bs-replace-note">Solo cambia el nombre: no se envía una invitación nueva.</p>
-                  )}
+
+              <p className="bs-wiz-footnote">
+                Puedes crear el negocio sin módulos activos y habilitarlos más adelante.
+              </p>
+            </section>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div key="step-2" className="bs-wiz-step-panel">
+            <section className="bs-wiz-card" aria-label="Datos del responsable">
+              {errors.boss && (
+                <div className="bs-wiz-alert bs-wiz-alert-inline" role="alert">
+                  <AlertCircleIcon />
+                  <p>{errors.boss}</p>
                 </div>
               )}
-              <div className="bs-ready-note">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Zm-4 9 3 3 5-6" />
-                </svg>
-                <p>El superadministrador conserva la gestión del negocio desde su workspace.</p>
+
+              <div className="bs-wiz-grid">
+                <div className={`bs-wiz-field${errors.bossName ? " has-error" : ""}`}>
+                  <Label htmlFor="bs-boss-name" className="bs-wiz-label">
+                    Nombre completo{" "}
+                    <span className="bs-wiz-req" aria-hidden="true">
+                      *
+                    </span>
+                  </Label>
+                  <Input
+                    id="bs-boss-name"
+                    name="bossName"
+                    value={bossName}
+                    onChange={(event) => updateBoss("name", event.target.value)}
+                    placeholder="Ej. Laura Martínez"
+                    maxLength={100}
+                    autoComplete="name"
+                    required
+                    error={Boolean(errors.bossName)}
+                    aria-describedby={errors.bossName ? "bs-boss-name-error" : undefined}
+                  />
+                  {errors.bossName && (
+                    <p id="bs-boss-name-error" className="bs-wiz-error">
+                      {errors.bossName}
+                    </p>
+                  )}
+                </div>
+
+                <div className={`bs-wiz-field${errors.bossEmail ? " has-error" : ""}`}>
+                  <Label htmlFor="bs-boss-email" className="bs-wiz-label">
+                    Correo electrónico{" "}
+                    <span className="bs-wiz-req" aria-hidden="true">
+                      *
+                    </span>
+                  </Label>
+                  <Input
+                    id="bs-boss-email"
+                    name="bossEmail"
+                    type="email"
+                    value={bossEmail}
+                    onChange={(event) => updateBoss("email", event.target.value)}
+                    placeholder="laura@tunegocio.com"
+                    maxLength={254}
+                    autoComplete="email"
+                    required
+                    error={Boolean(errors.bossEmail)}
+                    aria-describedby={errors.bossEmail ? "bs-boss-email-error" : undefined}
+                  />
+                  {errors.bossEmail && (
+                    <p id="bs-boss-email-error" className="bs-wiz-error">
+                      {errors.bossEmail}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className={`bs-wiz-access-preview${bossReplaced ? " is-warning" : ""}`}>
+                <div className="bs-wiz-access-top">
+                  <span className="bs-wiz-boss-avatar" aria-hidden="true">
+                    {bossInitials || <UserOutlineIcon />}
+                  </span>
+                  <div className="bs-wiz-access-identity">
+                    <strong className="bs-wiz-access-name">
+                      {bossName.trim() || "Responsable por asignar"}
+                    </strong>
+                    <span className="bs-wiz-access-email">
+                      {bossEmail.trim() || "Ingresa el correo para enviar la invitación"}
+                    </span>
+                  </div>
+                  <span className="bs-wiz-access-pill">
+                    <ShieldLockIcon />
+                    <span>{otpPillLabel}</span>
+                  </span>
+                </div>
+                <p className="bs-wiz-access-note">{otpMessage}</p>
               </div>
             </section>
-          )}
-          <footer className="bs-step-footer">
-            <span>Paso {step + 1} de 3</span>
-            <div>
-              <button type="button" className="ws-secondary" onClick={() => (step ? goTo(step - 1) : onCancel())} disabled={submitting}>
-                {step ? "← Atrás" : "Cancelar"}
-              </button>
-              <button type="submit" className="ws-primary" disabled={submitting}>
-                {submitting ? (
-                  "Guardando…"
-                ) : (
-                  <>
-                    {step === 2 ? (editing ? "Guardar cambios " : "Crear negocio ") : "Continuar "}
-                    <span aria-hidden="true">{step === 2 ? "✓" : "→"}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </footer>
-        </form>
-        <SummaryPanel
-          name={draft.name}
-          categoryText={categoryText}
-          modules={draft.modules}
-          identityReady={identityReady}
-          modulesReviewed={modulesReviewed}
-          bossName={draft.boss?.name ?? null}
-          completed={completed}
-        />
-      </div>
-      <BossDialog
-        open={bossOpen}
-        initial={draft.boss}
-        onClose={() => setBossOpen(false)}
-        onSave={(boss) => {
-          update("boss", boss);
-          setBossOpen(false);
-        }}
-      />
+
+            <section className="bs-wiz-review" aria-label="Resumen antes de guardar">
+              <div className="bs-wiz-review-header">
+                <h2 className="bs-wiz-review-title">Resumen antes de guardar</h2>
+              </div>
+              <div className="bs-wiz-review-grid">
+                <div className="bs-wiz-review-cell">
+                  <div className="bs-wiz-review-head">
+                    <span className="bs-wiz-review-label">
+                      <BuildingOutlineIcon />
+                      <span>Negocio</span>
+                    </span>
+                    <button type="button" className="bs-wiz-review-edit" onClick={() => goTo(0)}>
+                      Editar
+                    </button>
+                  </div>
+                  <strong className="bs-wiz-review-value">{draft.name.trim() || "Sin nombre"}</strong>
+                  <span className="bs-wiz-review-sub">
+                    {categoryText || "Sin categoría"} · {draft.currency}
+                  </span>
+                </div>
+
+                <div className="bs-wiz-review-cell">
+                  <div className="bs-wiz-review-head">
+                    <span className="bs-wiz-review-label">
+                      <GridModulesIcon />
+                      <span>Módulos</span>
+                    </span>
+                    <button type="button" className="bs-wiz-review-edit" onClick={() => goTo(1)}>
+                      Editar
+                    </button>
+                  </div>
+                  <strong className="bs-wiz-review-value">
+                    {draft.modules.length} {draft.modules.length === 1 ? "activo" : "activos"}
+                  </strong>
+                  <span className="bs-wiz-review-sub">
+                    {selectedModuleNames.length > 0 ? selectedModuleNames.join(", ") : "Sin módulos"}
+                  </span>
+                </div>
+
+                <div className="bs-wiz-review-cell">
+                  <div className="bs-wiz-review-head">
+                    <span className="bs-wiz-review-label">
+                      <UserOutlineIcon size={14} />
+                      <span>Responsable</span>
+                    </span>
+                  </div>
+                  <strong className="bs-wiz-review-value">{bossName.trim() || "Por definir"}</strong>
+                  <span className="bs-wiz-review-sub">{bossEmail.trim() || "—"}</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        <footer className="bs-wiz-footer">
+          <Button
+            type="button"
+            variant="outline"
+            className="bs-wiz-btn-secondary"
+            startIcon={step > 0 ? <ArrowLeftIcon size={15} /> : undefined}
+            onClick={() => (step > 0 ? goTo(step - 1) : onCancel())}
+            disabled={submitting}
+          >
+            {step > 0 ? "Atrás" : "Cancelar"}
+          </Button>
+
+          <div className="bs-wiz-footer-right">
+            <span className="bs-wiz-step-indicator">Paso {step + 1} de 3</span>
+            <Button
+              type="submit"
+              variant="primary"
+              className="bs-wiz-btn-primary"
+              loading={submitting}
+              disabled={submitting}
+              endIcon={step < 2 ? <ArrowRightIcon size={15} /> : undefined}
+            >
+              {submitting ? "Guardando…" : step === 2 ? (editing ? "Guardar cambios" : "Crear negocio") : "Continuar"}
+            </Button>
+          </div>
+        </footer>
+      </form>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router";
 import { BusinessWizard, businessErrorMessage, businessesApi, BusinessesError, type Business } from "@/modules/businesses";
 import { PageMeta } from "@/shell/meta";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
-import { WORKSPACE_PATH } from "../paths";
+import { BUSINESSES_PATH } from "../paths";
 
 type Loaded =
   | { state: "loading" }
@@ -41,7 +41,7 @@ export default function BusinessSetupPage() {
     };
   }, [id]);
 
-  const goBack = () => navigate(WORKSPACE_PATH);
+  const goBack = () => navigate(BUSINESSES_PATH);
   const isError = Boolean(id) && loaded.state === "error" && loaded.id === id;
   const isLoading = Boolean(id) && !isError && (loaded.state !== "ready" || loaded.business?.id !== id);
   const wizardBusiness = id && loaded.state === "ready" && loaded.business?.id === id ? loaded.business : undefined;

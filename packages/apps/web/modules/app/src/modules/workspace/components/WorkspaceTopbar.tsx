@@ -11,32 +11,69 @@ import {
   ThemeToggleButton,
   ToggleAppSidebar,
 } from "@/shell";
+import { cn } from "@/utils";
 import { initialsOf } from "../initials";
 import { WorkspaceBusinessSwitcher } from "./WorkspaceBusinessSwitcher";
 import { WorkspaceNotificationsDropdown } from "./WorkspaceNotificationsDropdown";
 import { WorkspaceRailMark } from "./WorkspaceSidebar";
 import { WorkspaceSupportDropdown } from "./WorkspaceSupportDropdown";
-import { NEW_BUSINESS_PATH, PROFILE_PATH, WORKSPACE_PATH } from "../paths";
+import { BUSINESSES_PATH, NEW_BUSINESS_PATH, PROFILE_PATH, WORKSPACE_PATH } from "../paths";
+
+interface WorkspaceTopbarProps {
+  section: string;
+  isAssistantOpen?: boolean;
+  onToggleAssistant?: () => void;
+}
+
+function AssistantSparkIcon({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+      <path d="M12 8.25v3m0 0v3m0-3h3m-3 0H9" strokeWidth="1.6" />
+    </svg>
+  );
+}
 
 /**
  * Workspace top navbar built with Shell's BaseAppHeader + ToggleAppSidebar + Elements Breadcrumb,
  * styled to match StockFlow's floating navbar and user account menu.
  */
-export const WorkspaceTopbar = observer(({ section }: { section: string }) => {
+export const WorkspaceTopbar = observer(
+  ({ section, isAssistantOpen = false, onToggleAssistant }: WorkspaceTopbarProps) => {
   const superAdmin = superAdminSessionStore.superAdmin;
   const username = superAdmin?.username ?? "Mi cuenta";
   const initials = initialsOf(superAdmin?.username);
 
   const breadcrumbItems: BreadcrumbItem[] =
-    section === "Negocios"
+    section === "Inicio"
       ? [
           { label: "Mi workspace", href: WORKSPACE_PATH, icon: <HomeIcon /> },
-          { label: "Negocios" },
+          { label: "Inicio" },
         ]
-      : [
-          { label: "Negocios", href: WORKSPACE_PATH, icon: <HomeIcon /> },
-          { label: section },
-        ];
+      : section === "Negocios"
+        ? [
+            { label: "Inicio", href: WORKSPACE_PATH, icon: <HomeIcon /> },
+            { label: "Negocios" },
+          ]
+        : section === "Crear negocio" || section === "Editar negocio"
+          ? [
+              { label: "Inicio", href: WORKSPACE_PATH, icon: <HomeIcon /> },
+              { label: "Negocios", href: BUSINESSES_PATH },
+              { label: section },
+            ]
+          : [
+              { label: "Inicio", href: WORKSPACE_PATH, icon: <HomeIcon /> },
+              { label: section },
+            ];
 
   return (
     <BaseAppHeader
@@ -86,6 +123,24 @@ export const WorkspaceTopbar = observer(({ section }: { section: string }) => {
 
         <ThemeToggleButton className="h-11 w-11" />
 
+        {onToggleAssistant && (
+          <button
+            type="button"
+            onClick={onToggleAssistant}
+            className={cn(
+              "relative flex items-center justify-center rounded-full border transition-colors h-10 w-10 sm:h-11 sm:w-11 cursor-pointer shadow-theme-xs shrink-0",
+              isAssistantOpen
+                ? "border-[#ff3f1a]/45 bg-[#fff2ed] text-[#a72a12] hover:bg-[#ffe7de] dark:border-[#ff805e]/45 dark:bg-[#ff805e]/15 dark:text-[#ff987c] dark:hover:bg-[#ff805e]/20"
+                : "border-gray-200/90 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white",
+            )}
+            title="Asistente Necto"
+            aria-label={isAssistantOpen ? "Cerrar Asistente Necto" : "Abrir Asistente Necto"}
+            aria-pressed={isAssistantOpen}
+          >
+            <AssistantSparkIcon />
+          </button>
+        )}
+
         <WorkspaceSupportDropdown />
 
         <WorkspaceNotificationsDropdown />
@@ -99,7 +154,8 @@ export const WorkspaceTopbar = observer(({ section }: { section: string }) => {
       </div>
     </BaseAppHeader>
   );
-});
+  },
+);
 
 interface WorkspaceUserDropdownProps {
   username: string;
@@ -186,6 +242,16 @@ function WorkspaceUserDropdown({
               onItemClick={() => setIsOpen(false)}
               tag="a"
               to={WORKSPACE_PATH}
+              className="flex items-center gap-2.5 px-3 py-2 font-medium text-gray-700 rounded-xl text-sm hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-white transition-colors"
+            >
+              Inicio del workspace
+            </ShellDropdownItem>
+          </li>
+          <li>
+            <ShellDropdownItem
+              onItemClick={() => setIsOpen(false)}
+              tag="a"
+              to={BUSINESSES_PATH}
               className="flex items-center gap-2.5 px-3 py-2 font-medium text-gray-700 rounded-xl text-sm hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-white transition-colors"
             >
               Directorio de negocios

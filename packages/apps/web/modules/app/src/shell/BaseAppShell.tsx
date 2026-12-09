@@ -7,6 +7,7 @@ interface BaseAppShellProps {
   sidebar: ReactNode;
   header: ReactNode;
   footer?: ReactNode;
+  rightPanel?: ReactNode;
   children: ReactNode;
   noCard?: boolean;
   pantallaFija?: boolean;
@@ -21,6 +22,7 @@ export const BaseAppShell: React.FC<BaseAppShellProps> = observer(({
   sidebar,
   header,
   footer,
+  rightPanel,
   children,
   noCard = false,
   pantallaFija = false,
@@ -61,6 +63,8 @@ export const BaseAppShell: React.FC<BaseAppShellProps> = observer(({
           </div>
         )}
       </div>
+
+      {rightPanel}
     </div>
   );
 });

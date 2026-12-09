@@ -5,6 +5,8 @@ export interface WorkspaceDetailContextValue {
   inspectedBusiness: Business | null;
   openBusinessDetail: (business: Business) => void;
   closeBusinessDetail: () => void;
+  isAssistantOpen: boolean;
+  setHomeAssistantInView: (inView: boolean) => void;
 }
 
 const WorkspaceDetailContext = createContext<WorkspaceDetailContextValue | null>(null);

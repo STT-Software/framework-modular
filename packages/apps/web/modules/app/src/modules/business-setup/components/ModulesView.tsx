@@ -1,380 +1,275 @@
 import { observer } from "mobx-react-lite";
-import { isConfigurableModule } from "../moduleNavigation";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Button } from "@/elements/ui/button";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { WorkspaceAnnouncementBanner } from "@/components/configuration/WorkspaceAnnouncementBanner";
-import { useElementVisibility } from "@/hooks";
-import { moduleInfo } from "@/modules/businesses";
+import { Button } from "@/elements/ui/button";
+import { initialsOf } from "../initials";
+import { isConfigurableModule } from "../moduleNavigation";
 import { businessSetupStore } from "../stores/businessSetup.store";
-import type { SetupStep } from "../types";
-import { ModuleCardDecor } from "./ModuleCardDecor";
-import { OperationsHeroArt, SetupHeroArt, TeamScheduleHeroArt } from "./SetupHeroArt";
+import { ModuleIcon } from "./ModuleIcon";
 
-const RESUME_LABELS: Record<SetupStep, string> = {
-  data: "Continuar con los datos",
-  schedule: "Continuar con horarios",
-  category: "Continuar con el tipo de negocio",
-  review: "Continuar con la revisión",
-};
-
-const HERO_SLIDE_INTERVAL_MS = 5600;
-
-type HeroSlideId = "workspace" | "operations" | "team";
+const HERO_IMAGE = "/images/access-entry/role-admin.jpg";
 
 interface ModulesViewProps {
   dashboardReady: boolean;
   onStart: () => void;
-  onOpenStep: (step: SetupStep) => void;
   onConfigure: (moduleId: string) => void;
   onOpenOperation: (moduleId?: string) => void;
 }
 
+function ArrowRightIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M5 12h14m-6-6 6 6-6 6"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CheckMiniIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M3.5 8.2 6.5 11.2 12.5 4.8"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ClockMiniIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M12 7.5V12l3 2"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="m9 6 6 6-6 6"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /**
- * Business Setup Home — NECTO Flat Editorial Workspace.
- * Rotating warm-cream hero banners (business storefront, connected operations, team & schedules)
- * with smart auto-pause + manual controls, clean module cards with organic corner geometry,
- * and collapsible NECTO announcements below.
+ * Business Setup Home (`/business/setup/:businessId`):
+ * Editorial business hero card with studio photography, tactile 2-column grid of assigned
+ * modules with direct configuration/operation links, and collapsible Necto announcements.
  */
 export const ModulesView = observer(
-  ({ dashboardReady, onStart, onOpenStep, onConfigure, onOpenOperation }: ModulesViewProps) => {
-    const { state, saving } = businessSetupStore;
-    const heading = useRef<HTMLHeadingElement>(null);
+  ({ dashboardReady, onStart, onConfigure, onOpenOperation }: ModulesViewProps) => {
+    const { state, saving, logoUrl } = businessSetupStore;
+    const headingRef = useRef<HTMLHeadingElement>(null);
     const newsRegionId = useId();
-    const { ref: heroRef, isVisible: heroVisible } = useElementVisibility<HTMLElement>();
-
-    const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
-    const [instantFocus, setInstantFocus] = useState(false);
     const [newsOpen, setNewsOpen] = useState(false);
 
-    const [slideIndex, setSlideIndex] = useState(0);
-    const [slideDir, setSlideDir] = useState<"next" | "prev">("next");
-    const [heroPaused, setHeroPaused] = useState(false);
-
     useEffect(() => {
-      heading.current?.focus({ preventScroll: true });
+      headingRef.current?.focus({ preventScroll: true });
     }, [state?.business.id]);
-
-    const handleHighlight = useCallback((moduleId: string | null, viaKeyboard = false) => {
-      setInstantFocus(viaKeyboard);
-      setActiveModuleId(moduleId);
-    }, []);
 
     const orderedModules = useMemo(() => {
       if (!state) return [];
-      const configurable = state.modules.filter((m) => isConfigurableModule(m.id));
-      const assigned = state.modules.filter((m) => !isConfigurableModule(m.id));
+      const configurable = state.modules.filter((mod) => isConfigurableModule(mod.id));
+      const assigned = state.modules.filter((mod) => !isConfigurableModule(mod.id));
       return [...configurable, ...assigned];
     }, [state]);
-
-    // Auto-rotate hero banners; pause on hover, active module interaction, hidden tab, offscreen, or reduced motion
-    useEffect(() => {
-      if (heroPaused || !heroVisible || activeModuleId !== null) return;
-      if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        return;
-      }
-
-      const id = window.setInterval(() => {
-        if (typeof document !== "undefined" && document.hidden) return;
-        setSlideDir("next");
-        setSlideIndex((prev) => (prev + 1) % 3);
-      }, HERO_SLIDE_INTERVAL_MS);
-
-      return () => window.clearInterval(id);
-    }, [heroPaused, heroVisible, activeModuleId]);
 
     if (!state) return null;
 
     const { profile, progress } = state;
-    const started = progress.visitedSteps.length > 0 || (progress.currentStep !== null && progress.currentStep !== "data");
+    const baseReady = progress.baseReady;
+    const started =
+      progress.visitedSteps.length > 0 ||
+      (progress.currentStep !== null && progress.currentStep !== "data");
 
-    const primaryLabel = progress.baseReady
-      ? "Revisar configuración base"
+    const heroDescription = baseReady
+      ? "La configuración base de tu negocio está lista. Administra tus módulos activos o actualiza sus ajustes cuando lo necesites."
       : started
-        ? RESUME_LABELS[progress.currentStep ?? "data"]
-        : "Continuar con los datos";
+        ? "Tu avance quedó guardado. Retoma la configuración base para dejar preparados tus módulos operativos."
+        : "Completa los datos, horarios y categoría de tu negocio para preparar su operación diaria.";
 
-    const subtitleText = progress.baseReady
-      ? "Tu configuración base está lista. Administra o ajusta los módulos de tu espacio."
-      : started
-        ? "Tu avance está guardado. Retoma la configuración desde el último paso."
-        : "Prepara los datos, horarios y tipo de negocio para dejar lista tu operación.";
+    const primaryCtaLabel = baseReady
+      ? "Editar configuración base"
+      : "Continuar configuración base";
 
-    const configurableModules = orderedModules.filter((m) => isConfigurableModule(m.id));
     const totalCount = orderedModules.length;
 
-    const readyModule = configurableModules.find((m) => m.settings.status === "ready");
-    const firstPending = configurableModules.find((m) => m.settings.status !== "ready");
-
-    const opsCtaLabel = dashboardReady
-      ? "Ir al dashboard general"
-      : readyModule
-        ? `Abrir operación de ${readyModule.name}`
-        : firstPending
-          ? `Configurar ${firstPending.name}`
-          : primaryLabel;
-
-    const handleOpsCta = () => {
-      if (dashboardReady) {
-        onOpenOperation();
-        return;
-      }
-      if (readyModule) {
-        onOpenOperation(readyModule.id);
-        return;
-      }
-      if (firstPending) {
-        onConfigure(firstPending.id);
-        return;
-      }
-      onStart();
-    };
-
-    const slides: ReadonlyArray<{
-      id: HeroSlideId;
-      eyebrow: string;
-      title: string;
-      subtitle: string;
-      ctaLabel: string;
-      onCta: () => void;
-      showDashboardSecondary?: boolean;
-      dotLabel: string;
-    }> = [
-      {
-        id: "workspace",
-        eyebrow: "ESPACIO DE TRABAJO",
-        title: profile.name,
-        subtitle: subtitleText,
-        ctaLabel: primaryLabel,
-        onCta: onStart,
-        showDashboardSecondary: dashboardReady,
-        dotLabel: `Espacio de ${profile.name}`,
-      },
-      {
-        id: "operations",
-        eyebrow: "OPERACIÓN CONECTADA",
-        title: "Tus módulos, en un solo pulso.",
-        subtitle:
-          "Supervisa filas, pedidos y estados desde un mismo espacio con todo conectado en tiempo real.",
-        ctaLabel: opsCtaLabel,
-        onCta: handleOpsCta,
-        dotLabel: "Operación conectada",
-      },
-      {
-        id: "team",
-        eyebrow: "HORARIOS Y EQUIPO",
-        title: "Un solo acceso para tu equipo.",
-        subtitle:
-          "Define el horario base una vez y da entrada a tus operadores con código único por correo.",
-        ctaLabel: "Revisar horarios",
-        onCta: () => onOpenStep("schedule"),
-        dotLabel: "Horarios y equipo",
-      },
-    ];
-
-    const currentSlide = slides[slideIndex] ?? slides[0];
-
-    const goToSlide = (targetIndex: number) => {
-      const normalized = (targetIndex + slides.length) % slides.length;
-      if (normalized === slideIndex) return;
-      setSlideDir(normalized > slideIndex ? "next" : "prev");
-      setSlideIndex(normalized);
-    };
-
     return (
-      <section
-        className="setup-home"
-        data-instant-focus={instantFocus || undefined}
-        aria-label={`Espacio de trabajo de ${profile.name}`}
-      >
-        {/* ROTATING HERO BANNER */}
-        <header
-          ref={heroRef}
-          className="sh-hero"
-          onMouseEnter={() => setHeroPaused(true)}
-          onMouseLeave={() => setHeroPaused(false)}
-        >
-          <div className="sh-hero-copy">
-            <div key={currentSlide.id} className="sh-hero-slide-copy" data-dir={slideDir}>
-              <span className="sh-hero-eyebrow">{currentSlide.eyebrow}</span>
-              {currentSlide.id === "workspace" ? (
-                <h1 id="setup-home-name" ref={heading} tabIndex={-1} className="sh-hero-title">
-                  {currentSlide.title}
-                </h1>
-              ) : (
-                <>
-                  <h1 id="setup-home-name" ref={heading} tabIndex={-1} className="no-sr-only">
-                    {profile.name}
-                  </h1>
-                  <h2 className="sh-hero-title">{currentSlide.title}</h2>
-                </>
-              )}
-              <p className="sh-hero-subtitle">{currentSlide.subtitle}</p>
-
-              <div className="sh-hero-actions">
-                <Button className="sh-hero-cta" disabled={saving} onClick={currentSlide.onCta}>
-                  <span>{currentSlide.ctaLabel}</span>
-                  <span className="sh-arrow" aria-hidden="true">→</span>
-                </Button>
-
-                {currentSlide.showDashboardSecondary && (
-                  <Button
-                    variant="outline"
-                    className="sh-hero-secondary"
-                    disabled={saving}
-                    onClick={() => onOpenOperation()}
-                  >
-                    <span>Ir al dashboard general</span>
-                    <span className="sh-arrow" aria-hidden="true">→</span>
-                  </Button>
+      <div className="bs-home" aria-label={`Espacio de trabajo de ${profile.name}`}>
+        {/* 1. Editorial Business Hero Card */}
+        <header className="bs-hero">
+          <div className="bs-hero-copy">
+            <div className="bs-hero-meta">
+              <div className="bs-hero-avatar" aria-hidden={!logoUrl}>
+                {logoUrl ? (
+                  <img src={logoUrl} alt={`Logo de ${profile.name}`} />
+                ) : (
+                  <span>{initialsOf(profile.name)}</span>
                 )}
               </div>
+
+              <span className={`bs-status-pill ${baseReady ? "is-ready" : "is-pending"}`}>
+                <span className="bs-status-indicator" aria-hidden="true">
+                  {baseReady ? <CheckMiniIcon /> : <span className="bs-status-dot" />}
+                </span>
+                <span>
+                  {baseReady ? "Configuración base lista" : "Configuración base pendiente"}
+                </span>
+              </span>
             </div>
 
-            <div className="sh-hero-dots" role="tablist" aria-label="Banners del espacio de trabajo">
-              {slides.map((slide, idx) => {
-                const isActive = idx === slideIndex;
-                return (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    aria-label={`Banner ${idx + 1}: ${slide.dotLabel}`}
-                    className="sh-hero-dot"
-                    data-active={isActive || undefined}
-                    onClick={() => goToSlide(idx)}
-                  />
-                );
-              })}
+            <div className="bs-hero-text">
+              <h1 id="setup-home-name" ref={headingRef} tabIndex={-1} className="bs-hero-title">
+                {profile.name}
+              </h1>
+              <p className="bs-hero-desc">{heroDescription}</p>
+            </div>
+
+            <div className="bs-hero-actions">
+              <Button
+                variant="primary"
+                className="bs-btn-primary"
+                disabled={saving}
+                endIcon={<ArrowRightIcon />}
+                onClick={onStart}
+              >
+                {primaryCtaLabel}
+              </Button>
+
+              {dashboardReady && (
+                <Button
+                  variant="outline"
+                  className="bs-btn-secondary"
+                  disabled={saving}
+                  endIcon={<ArrowRightIcon />}
+                  onClick={() => onOpenOperation()}
+                >
+                  Ir al dashboard
+                </Button>
+              )}
             </div>
           </div>
 
-          <div className="sh-hero-visual">
-            <div key={currentSlide.id} className="sh-hero-slide-art" data-dir={slideDir}>
-              {currentSlide.id === "workspace" && (
-                <SetupHeroArt
-                  businessName={profile.name}
-                  verified={dashboardReady}
-                  modules={orderedModules.map((mod) => ({
-                    id: mod.id,
-                    name: mod.name,
-                    ready: mod.settings.status === "ready",
-                  }))}
-                  activeModuleId={activeModuleId}
-                  saving={saving}
-                  onHighlight={handleHighlight}
-                  onSelectModule={onConfigure}
-                />
-              )}
-              {currentSlide.id === "operations" && <OperationsHeroArt />}
-              {currentSlide.id === "team" && <TeamScheduleHeroArt />}
-            </div>
+          <div className="bs-hero-media" aria-hidden="true">
+            <img
+              src={HERO_IMAGE}
+              alt=""
+              className="bs-hero-image"
+              loading="eager"
+              decoding="async"
+            />
           </div>
         </header>
 
-        {/* MODULES SECTION */}
-        <section className="sh-modules" aria-labelledby="sh-modules-heading">
-          <h2 id="sh-modules-heading" className="sh-section-title">
-            Tus módulos
-          </h2>
+        {/* 2. Assigned Modules Directory */}
+        <section className="bs-modules-section" aria-labelledby="bs-modules-heading">
+          <div className="bs-section-header">
+            <h2 id="bs-modules-heading" className="bs-section-title">
+              Módulos asignados
+            </h2>
+            <span className="bs-count-pill">
+              {totalCount} {totalCount === 1 ? "módulo" : "módulos"}
+            </span>
+          </div>
 
           {totalCount > 0 ? (
-            <ul className="sh-card-grid" data-single={totalCount === 1 || undefined}>
-              {orderedModules.map((mod, idx) => {
+            <ul className="bs-modules-grid" data-single={totalCount === 1 || undefined}>
+              {orderedModules.map((mod) => {
                 const configurable = isConfigurableModule(mod.id);
                 const ready = mod.settings.status === "ready";
-                const info = moduleInfo(mod.id);
-                const isActive = activeModuleId === mod.id;
-                const actionLabel = configurable
-                  ? ready
-                    ? "Ver configuración"
-                    : "Configurar"
-                  : "Ver datos del negocio";
-                const showOperationLink = ready && configurable;
+                const statusKind = ready ? "ready" : configurable ? "pending" : "active";
+                const statusLabel = ready ? "Listo" : configurable ? "Por configurar" : "Activo";
+                const scheduleLabel =
+                  mod.schedule.mode === "custom" ? "Horario propio" : "Horario del negocio";
 
                 return (
-                  <li
-                    key={mod.id}
-                    className="sh-card"
-                    data-active={isActive || undefined}
-                    onMouseEnter={() => handleHighlight(mod.id, false)}
-                    onMouseLeave={() => handleHighlight(null, false)}
-                    onFocus={() => handleHighlight(mod.id, true)}
-                    onBlur={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget)) {
-                        handleHighlight(null, true);
-                      }
-                    }}
-                  >
-                    <ModuleCardDecor variant={idx % 2 === 0 ? "a" : "b"} />
+                  <li key={mod.id} className="bs-module-card">
+                    <div className="bs-module-top">
+                      <ModuleIcon id={mod.id} />
 
-                    <div className="sh-card-top">
-                      <div className="sh-card-main">
-                        <span className="sh-card-icon" aria-hidden="true">
-                          {info ? (
-                            <svg
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.75"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              dangerouslySetInnerHTML={{ __html: info.icon }}
-                            />
-                          ) : null}
+                      <span className={`bs-status-pill is-${statusKind}`}>
+                        <span className="bs-status-indicator" aria-hidden="true">
+                          {ready ? <CheckMiniIcon /> : <span className="bs-status-dot" />}
                         </span>
-
-                        <div className="sh-card-copy">
-                          <h3 className="sh-card-title">{mod.name}</h3>
-                          <p className="sh-card-desc">{mod.description}</p>
-                        </div>
-                      </div>
-
-                      <span
-                        className="sh-card-status"
-                        data-kind={ready ? "ready" : configurable ? "pending" : "assigned"}
-                      >
-                        {ready ? (
-                          <span className="sh-status-badge-check" aria-hidden="true">
-                            <svg viewBox="0 0 16 16" fill="none">
-                              <path
-                                d="M4.2 8.2 6.8 10.8 11.8 5.4"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </span>
-                        ) : (
-                          <span className="sh-status-dot" aria-hidden="true" />
-                        )}
-                        <span>{ready ? "Configurado" : configurable ? "Por configurar" : "Asignado"}</span>
+                        <span>{statusLabel}</span>
                       </span>
                     </div>
 
-                    <div className="sh-card-actions">
-                      <button
-                        type="button"
-                        className="sh-card-link"
-                        disabled={saving}
-                        onClick={() => onConfigure(mod.id)}
-                      >
-                        <span>{actionLabel}</span>
-                        <span className="no-sr-only"> de {mod.name}</span>
-                        <span className="sh-arrow" aria-hidden="true">→</span>
-                      </button>
+                    <div className="bs-module-body">
+                      <h3 className="bs-module-name">{mod.name}</h3>
+                      <p className="bs-module-desc">{mod.description}</p>
+                      <span className="bs-schedule-badge">
+                        <ClockMiniIcon />
+                        <span>{scheduleLabel}</span>
+                      </span>
+                    </div>
 
-                      {showOperationLink && (
-                        <button
-                          type="button"
-                          className="sh-card-op-link"
+                    <div className="bs-module-footer">
+                      {configurable && ready ? (
+                        <>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            className="bs-btn-primary bs-btn-sm"
+                            disabled={saving}
+                            endIcon={<ArrowRightIcon size={14} />}
+                            onClick={() => onOpenOperation(mod.id)}
+                          >
+                            Abrir operación
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="bs-btn-secondary bs-btn-sm"
+                            disabled={saving}
+                            onClick={() => onConfigure(mod.id)}
+                          >
+                            Revisar configuración
+                          </Button>
+                        </>
+                      ) : configurable ? (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="bs-btn-primary bs-btn-sm"
                           disabled={saving}
-                          onClick={() => onOpenOperation(mod.id)}
+                          endIcon={<ArrowRightIcon size={14} />}
+                          onClick={() => onConfigure(mod.id)}
                         >
-                          <span>Abrir operación</span>
-                          <span className="sh-arrow" aria-hidden="true">→</span>
-                        </button>
+                          Configurar
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="bs-btn-secondary bs-btn-sm"
+                          disabled={saving}
+                          onClick={() => onConfigure(mod.id)}
+                        >
+                          Revisar configuración
+                        </Button>
                       )}
                     </div>
                   </li>
@@ -382,44 +277,44 @@ export const ModulesView = observer(
               })}
             </ul>
           ) : (
-            <div className="sh-empty">
-              <h3 className="sh-empty-title">Aún no hay módulos asignados</h3>
-              <p className="sh-empty-copy">
-                Puedes preparar los datos de tu negocio. Tu superadministrador podrá habilitar sus
-                funcionalidades desde su espacio.
+            <div className="bs-empty-card">
+              <h3>Aún no hay módulos asignados</h3>
+              <p>
+                Puedes preparar los datos, horarios y categoría de tu negocio. El dueño del
+                workspace podrá habilitar sus módulos desde su panel.
               </p>
             </div>
           )}
         </section>
 
-        {/* COLLAPSIBLE NECTO ANNOUNCEMENTS */}
-        <section className="sh-news" aria-label="Novedades de NECTO">
+        {/* 3. Collapsible Necto Announcements */}
+        <section className="bs-news" aria-label="Novedades de NECTO">
           <button
             type="button"
-            className="sh-news-trigger"
+            className="bs-news-trigger"
             aria-expanded={newsOpen}
             aria-controls={newsRegionId}
             data-open={newsOpen || undefined}
             onClick={() => setNewsOpen((prev) => !prev)}
           >
-            <svg className="sh-news-caret" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-              <path d="M4 2.2 8.8 6 4 9.8V2.2Z" fill="currentColor" />
-            </svg>
+            <span className="bs-news-caret" aria-hidden="true">
+              <ChevronRightIcon />
+            </span>
             <span>Novedades de NECTO</span>
           </button>
 
           <div
             id={newsRegionId}
-            className="sh-news-drawer"
+            className="bs-news-drawer"
             data-open={newsOpen || undefined}
             aria-hidden={!newsOpen}
           >
-            <div className="sh-news-drawer-inner">
+            <div className="bs-news-drawer-inner">
               {newsOpen ? <WorkspaceAnnouncementBanner /> : null}
             </div>
           </div>
         </section>
-      </section>
+      </div>
     );
   },
 );

@@ -7,86 +7,96 @@ import { ThemeIconButton } from "@/shell";
 import { PageMeta } from "@/shell/meta";
 import "../styles/access-entry.css";
 
-const roleIcons = {
-  owner: <>
-    <rect x="3" y="7" width="18" height="13" rx="2" />
-    <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-  </>,
-  admin: <>
-    <rect x="3" y="3" width="18" height="18" rx="2" />
-    <path d="M8 9h8m-8 6h8" />
-  </>,
-  operator: <>
-    <rect x="3" y="4" width="18" height="16" rx="2" />
-    <path d="M3 9h18m-13 5h3" />
-  </>,
-};
+type AccessRole = "owner" | "admin" | "operator";
 
-const businessAccess = "/business/access";
-const codeAction = "Entrar con código por correo";
+interface AccessChoice {
+  role: AccessRole;
+  eyebrow: string;
+  title: string;
+  description: string;
+  capabilities: readonly [string, string, string];
+  action: string;
+  authHint: string;
+  image: string;
+  to: string;
+}
 
-const choices = [
+const BUSINESS_ACCESS_PATH = "/business/access";
+const CODE_ACTION_LABEL = "Entrar con código por correo";
+const CODE_AUTH_HINT = "Sin contraseña · código OTP";
+
+const CHOICES: readonly AccessChoice[] = [
   {
     role: "owner",
+    eyebrow: "Cuenta principal",
     title: "Soy dueño",
-    description: "Gestiono los negocios que creé con mi cuenta de Necto.",
+    description: "Crea negocios, organiza tu portafolio y controla toda tu cuenta.",
+    capabilities: [
+      "Crear, editar o pausar negocios en tu workspace",
+      "Activar módulos y asignar al administrador",
+      "Revisar fichas, accesos y estado general",
+    ],
     action: "Entrar con contraseña",
+    authHint: "Correo y contraseña de dueño",
+    image: "/images/access-entry/role-owner.jpg",
     to: "/super/login",
   },
   {
     role: "admin",
+    eyebrow: "Administración",
     title: "Administro un negocio",
-    description: "Configuro el espacio, los módulos y los accesos del equipo.",
-    action: codeAction,
-    to: businessAccess,
+    description: "Configura tu espacio, los módulos activos y los permisos del equipo.",
+    capabilities: [
+      "Ajustar datos, horarios y catálogo del negocio",
+      "Invitar operadores y definir permisos por rol",
+      "Supervisar módulos y operación en tiempo real",
+    ],
+    action: CODE_ACTION_LABEL,
+    authHint: CODE_AUTH_HINT,
+    image: "/images/access-entry/role-admin.jpg",
+    to: BUSINESS_ACCESS_PATH,
   },
   {
     role: "operator",
+    eyebrow: "Operación diaria",
     title: "Atiendo el día a día",
-    description: "Trabajo en las tareas que el negocio me asignó.",
-    action: codeAction,
-    to: businessAccess,
+    description: "Trabaja directamente en las etapas y tareas asignadas por tu negocio.",
+    capabilities: [
+      "Confirmar, preparar o despachar pedidos y turnos",
+      "Atender novedades, entregas y conversaciones",
+      "Acceder solo a las pantallas de tu perfil",
+    ],
+    action: CODE_ACTION_LABEL,
+    authHint: CODE_AUTH_HINT,
+    image: "/images/access-entry/role-operator.jpg",
+    to: BUSINESS_ACCESS_PATH,
   },
-] as const;
+];
 
-const tracks = [
-  { role: "owner", y: 3, path: "M38 17H96C149 17 163 41 206 45" },
-  { role: "admin", y: 38, path: "M38 52H206" },
-  { role: "operator", y: 73, path: "M38 87H96C149 87 163 63 206 59" },
-] as const;
-
-function AccessIllustration() {
-  const id = useId();
+function CheckMiniIcon() {
   return (
-    <svg className="access-entry-motion-art" viewBox="0 0 280 104" width="280" height="104" aria-hidden="true">
-      <defs>
-        {tracks.map(({ role, path }) => <path key={role} id={`${id}-${role}`} pathLength="100" d={path} />)}
-      </defs>
-      <circle className="access-entry-motion-orbit" cx="230" cy="52" r="40" strokeDasharray="2 4" />
-      <circle className="access-entry-motion-orbit" cx="230" cy="52" r="34" />
-      {tracks.map(({ role, y }) => {
-        const href = `#${id}-${role}`;
-        return (
-          <g className="access-entry-motion-route" data-role={role} key={role}>
-            <use className="access-entry-motion-track" href={href} />
-            <use className="access-entry-motion-signal" href={href} />
-            <use className="access-entry-motion-response" href={href} />
-            <g className="access-entry-motion-node">
-              <rect className="access-entry-motion-node-tile" x="6" y={y} width="28" height="28" rx="8" />
-              <svg x="13" y={y + 7} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                {roleIcons[role]}
-              </svg>
-            </g>
-          </g>
-        );
-      })}
-      <g className="access-entry-motion-core">
-        <rect x="206" y="28" width="48" height="48" rx="14" />
-        <g transform="translate(219 41)">
-          <NectoLogo variant="mark" width={23} height={23} />
-        </g>
-      </g>
-      <path className="access-entry-motion-spark" d="M265 19l1.3 3.7L270 24l-3.7 1.3L265 29l-1.3-3.7L260 24l3.7-1.3z" />
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M3.2 8.4 6.4 11.6 12.8 4.4"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ArrowRightIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M5 12h14m-5-5 5 5-5 5"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -96,66 +106,109 @@ export default function AccessEntryPage() {
 
   return (
     <div className="access-entry">
-      <PageMeta title="Entrar a Necto" description="Elige cómo entrar a Necto según tu trabajo en el negocio." />
+      <PageMeta
+        title="Entrar a Necto"
+        description="Elige cómo entrar a Necto según tu trabajo en el negocio."
+      />
+
       <div className="access-entry-layout">
         <header className="access-entry-masthead">
-          <span className="access-entry-logo"><NectoLogo width={161} height={23} /></span>
+          <span className="access-entry-logo">
+            <NectoLogo width={144} height={21} />
+          </span>
           <div className="access-entry-header-actions">
-            <Link className="access-entry-header-link" to={HELP_PATH}>Centro de ayuda</Link>
+            <Link className="access-entry-header-link" to={HELP_PATH}>
+              Centro de ayuda
+            </Link>
             <ThemeIconButton className="access-entry-theme-button" />
           </div>
         </header>
 
-        <main>
-          <section className="access-entry-introduction" aria-labelledby={`${id}-title`}>
+        <main className="access-entry-main">
+          <section className="access-entry-hero" aria-labelledby={`${id}-title`}>
+            <span className="access-entry-eyebrow">Acceso a Necto</span>
             <h1 id={`${id}-title`}>
-              <span className="access-entry-title-line">Elige cómo</span>{" "}
-              <span className="access-entry-title-line">trabajas en <span className="access-entry-title-accent">Necto</span></span>
+              ¿Cómo vas a entrar hoy a{" "}
+              <span className="access-entry-title-accent">Necto</span>?
             </h1>
-            <div className="access-entry-intro-aside">
-              <AccessIllustration />
-              <p>Selecciona lo que vienes a hacer. Tu cuenta determina a qué negocios y funciones puedes acceder.</p>
-            </div>
+            <p>
+              Elige el perfil que corresponde a tu rol. Cada entrada te lleva directo al espacio y
+              a las herramientas que necesitas.
+            </p>
           </section>
 
           <nav className="access-entry-choices" aria-label="Formas de entrar">
-            {choices.map(({ role, title, description, action, to }) => {
-              const choiceId = `${id}-${role}`;
-              return (
-                <Link
-                  key={role}
-                  className="access-entry-choice-link"
-                  data-role={role}
-                  to={to}
-                  aria-labelledby={`${choiceId}-title ${choiceId}-action`}
-                  aria-describedby={`${choiceId}-description`}
-                >
-                  <Card className="access-entry-choice">
-                    <span className="access-entry-choice-icon" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                        {roleIcons[role]}
-                      </svg>
-                    </span>
-                    <h2 id={`${choiceId}-title`}>{title}</h2>
-                    <p id={`${choiceId}-description`}>{description}</p>
-                    <span className="access-entry-choice-action">
-                      <span id={`${choiceId}-action`}>{action}</span>
-                      <span className="access-entry-choice-arrow-button inline-flex items-center justify-center rounded-lg" aria-hidden="true">
-                        <svg className="access-entry-choice-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M4 12h15m-5-5 5 5-5 5" />
-                        </svg>
-                      </span>
-                    </span>
-                  </Card>
-                </Link>
-              );
-            })}
+            {CHOICES.map(
+              ({ role, eyebrow, title, description, capabilities, action, authHint, image, to }, index) => {
+                const choiceId = `${id}-${role}`;
+                return (
+                  <Link
+                    key={role}
+                    className="access-entry-choice-link"
+                    data-role={role}
+                    style={{ ["--ae-delay" as string]: `${70 + index * 75}ms` }}
+                    to={to}
+                    aria-labelledby={`${choiceId}-title ${choiceId}-action`}
+                    aria-describedby={`${choiceId}-description`}
+                  >
+                    <Card className="access-entry-choice">
+                      <div className="access-entry-choice-media">
+                        <img
+                          src={image}
+                          alt=""
+                          aria-hidden="true"
+                          className="access-entry-choice-image"
+                          loading="eager"
+                          decoding="async"
+                        />
+                      </div>
+
+                      <div className="access-entry-choice-body">
+                        <span className="access-entry-choice-eyebrow">{eyebrow}</span>
+                        <h2 id={`${choiceId}-title`}>{title}</h2>
+                        <p id={`${choiceId}-description`} className="access-entry-choice-desc">
+                          {description}
+                        </p>
+
+                        <ul className="access-entry-choice-list">
+                          {capabilities.map((item) => (
+                            <li key={item}>
+                              <span className="access-entry-choice-check" aria-hidden="true">
+                                <CheckMiniIcon />
+                              </span>
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="access-entry-choice-footer">
+                          <div className="access-entry-choice-cta-copy">
+                            <span id={`${choiceId}-action`} className="access-entry-choice-action">
+                              {action}
+                            </span>
+                            <span className="access-entry-choice-hint">{authHint}</span>
+                          </div>
+                          <span className="access-entry-choice-arrow" aria-hidden="true">
+                            <ArrowRightIcon />
+                          </span>
+                        </div>
+                      </div>
+                    </Card>
+                  </Link>
+                );
+              },
+            )}
           </nav>
         </main>
 
         <footer className="access-entry-footer">
-          <p><strong>¿Eres cliente del negocio?</strong> Escríbele por WhatsApp para continuar tu conversación.</p>
-          <Link className="access-entry-legal-link" to="/legal">Centro legal</Link>
+          <p>
+            <strong>¿Eres cliente del negocio?</strong> Escríbele por WhatsApp para continuar tu
+            conversación.
+          </p>
+          <Link className="access-entry-legal-link" to="/legal">
+            Centro legal
+          </Link>
         </footer>
       </div>
     </div>

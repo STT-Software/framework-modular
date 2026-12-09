@@ -33,7 +33,9 @@ export type DraftField =
   | "currency"
   | "timezone"
   | "modules"
-  | "boss";
+  | "boss"
+  | "bossName"
+  | "bossEmail";
 
 export const EMPTY_DRAFT: BusinessDraft = {
   name: "",
@@ -51,8 +53,35 @@ export const EMPTY_DRAFT: BusinessDraft = {
   boss: null,
 };
 
-/** The identity fields of the first step, in the order the page shows them (to focus the first wrong one). */
-export const IDENTITY_FIELDS: DraftField[] = ["name", "legalName", "taxId", "phone", "supportEmail", "address", "website", "category", "categoryOther"];
+/** Optional fiscal and contact fields grouped inside the collapsible block on step 1. */
+export const OPTIONAL_IDENTITY_FIELDS = ["legalName", "taxId", "phone", "supportEmail", "address", "website"] as const;
+
+export type OptionalIdentityField = (typeof OPTIONAL_IDENTITY_FIELDS)[number];
+
+/** The identity fields of the first step, in visual order (to focus the first wrong one). */
+export const IDENTITY_FIELDS: DraftField[] = [
+  "name",
+  "category",
+  "categoryOther",
+  "currency",
+  "timezone",
+  "legalName",
+  "taxId",
+  "phone",
+  "supportEmail",
+  "address",
+  "website",
+];
+
+/** Counts how many optional fiscal/contact fields currently have a non-empty value. */
+export function countFilledOptionalFields(draft: BusinessDraft): number {
+  return OPTIONAL_IDENTITY_FIELDS.reduce((total, field) => total + (draft[field].trim().length > 0 ? 1 : 0), 0);
+}
+
+/** True when any optional fiscal/contact field has a validation error. */
+export function hasOptionalIdentityError(errors: DraftErrors): boolean {
+  return OPTIONAL_IDENTITY_FIELDS.some((field) => Boolean(errors[field]));
+}
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TAX_ID = /^[A-Za-z0-9][A-Za-z0-9.-]{3,19}$/;
@@ -144,8 +173,8 @@ const SERVER_FIELD: Record<string, DraftField> = {
   timezone: "timezone",
   modules: "modules",
   boss: "boss",
-  "boss.name": "boss",
-  "boss.email": "boss",
+  "boss.name": "bossName",
+  "boss.email": "bossEmail",
 };
 
 const SERVER_FIELD_MESSAGE: Record<DraftField, string> = {
@@ -161,7 +190,9 @@ const SERVER_FIELD_MESSAGE: Record<DraftField, string> = {
   currency: "Revisa la moneda.",
   timezone: "Revisa la zona horaria.",
   modules: "Revisa los módulos elegidos.",
-  boss: "Revisa el nombre y el correo del jefe de negocio.",
+  boss: "Revisa los datos del responsable del negocio.",
+  bossName: "Revisa el nombre del responsable.",
+  bossEmail: "Revisa el correo electrónico del responsable.",
 };
 
 /** Turns the fields the service rejected into messages for the form. Unknown fields are ignored. */
@@ -177,6 +208,6 @@ export function serverFieldErrors(fields: Record<string, string[]>): DraftErrors
 /** Which step holds a field, so the form can go back to the first one with an error. */
 export function stepOf(field: DraftField): 0 | 1 | 2 {
   if (field === "modules") return 1;
-  if (field === "boss") return 2;
+  if (field === "boss" || field === "bossName" || field === "bossEmail") return 2;
   return 0;
 }

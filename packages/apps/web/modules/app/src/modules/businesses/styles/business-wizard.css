@@ -1,0 +1,1338 @@
+/*
+ * Editorial styles for the centered 3-step BusinessWizard flow (prefix `bs-wiz-`).
+ * Uses Necto workspace `--ws-*` tokens (light & `.dark .ws`) and harmonizes
+ * Elements `Input`, `Select`, `Label`, and `Button` without altering `src/elements/`.
+ */
+
+.bs-wiz {
+  width: 100%;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 4px 0 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* ── 1. Calm Top Bar ─────────────────────────────────────────────────────── */
+
+.bs-wiz-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bs-wiz-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px 6px 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ws-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.bs-wiz-back:hover {
+  color: var(--ws-ink);
+  background: color-mix(in srgb, var(--ws-border) 50%, transparent);
+}
+
+.bs-wiz-back:focus-visible {
+  outline: 2px solid var(--ws-blue);
+  outline-offset: 2px;
+}
+
+.bs-wiz-back svg {
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+
+.bs-wiz-back:hover svg {
+  transform: translateX(-2px);
+}
+
+.bs-wiz-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-surface);
+  color: var(--ws-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+}
+
+.bs-wiz-mode-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #ff3f1a;
+  flex-shrink: 0;
+}
+
+.bs-wiz-mode-badge.is-editing .bs-wiz-mode-dot {
+  background: #190088;
+}
+
+.dark .ws .bs-wiz-mode-badge.is-editing .bs-wiz-mode-dot {
+  background: #b7adff;
+}
+
+/* ── 2. Minimalist Pill-Segmented 3-Step Bar ─────────────────────────────── */
+
+.bs-wiz-stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-control);
+}
+
+.dark .ws .bs-wiz-stepper {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.bs-wiz-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ws-muted);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.bs-wiz-step-btn:hover:not([aria-current="step"]) {
+  color: var(--ws-ink);
+  background: color-mix(in srgb, var(--ws-surface) 60%, transparent);
+}
+
+.bs-wiz-step-btn:focus-visible {
+  outline: 2px solid var(--ws-blue);
+  outline-offset: 2px;
+}
+
+.bs-wiz-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--ws-border);
+  background: var(--ws-surface);
+  color: var(--ws-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.dark .ws .bs-wiz-step-badge {
+  background: rgba(12, 17, 29, 0.55);
+}
+
+.bs-wiz-step-label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bs-wiz-step-btn[aria-current="step"] {
+  background: var(--ws-surface);
+  border-color: color-mix(in srgb, var(--ws-border) 88%, transparent);
+  color: #190088;
+  box-shadow:
+    0 1px 3px rgba(16, 24, 40, 0.08),
+    0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.bs-wiz-step-btn[aria-current="step"] .bs-wiz-step-badge {
+  background: #190088;
+  border-color: #190088;
+  color: #ffffff;
+}
+
+.dark .ws .bs-wiz-step-btn[aria-current="step"] {
+  background: var(--ws-surface);
+  border-color: rgba(183, 173, 255, 0.22);
+  color: #b7adff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34);
+}
+
+.dark .ws .bs-wiz-step-btn[aria-current="step"] .bs-wiz-step-badge {
+  background: #b7adff;
+  border-color: #b7adff;
+  color: #0c111d;
+}
+
+.bs-wiz-step-btn.is-complete {
+  color: var(--ws-ink);
+}
+
+.bs-wiz-step-btn.is-complete .bs-wiz-step-badge {
+  background: #12b76a;
+  border-color: #12b76a;
+  color: #ffffff;
+}
+
+/* ── 3. Compact Editorial Step Context Card ──────────────────────────────── */
+
+.bs-wiz-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  align-items: stretch;
+  border-radius: 18px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-surface);
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+}
+
+.dark .ws .bs-wiz-banner {
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.24);
+}
+
+.bs-wiz-banner-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  padding: 22px 24px;
+  min-width: 0;
+}
+
+.bs-wiz-banner-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: var(--ws-muted);
+}
+
+.bs-wiz-banner-title {
+  margin: 0;
+  font-size: clamp(22px, 2.2vw, 24px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.22;
+  color: #190088;
+}
+
+.dark .ws .bs-wiz-banner-title {
+  color: #f2f4f7;
+}
+
+.bs-wiz-banner-title:focus {
+  outline: none;
+}
+
+.bs-wiz-banner-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ws-muted);
+  max-width: 52ch;
+}
+
+.bs-wiz-banner-media {
+  position: relative;
+  min-height: 138px;
+  overflow: hidden;
+  background: #eceff4;
+  border-left: 1px solid color-mix(in srgb, var(--ws-border) 78%, transparent);
+}
+
+.dark .ws .bs-wiz-banner-media {
+  background: #1b2436;
+}
+
+.bs-wiz-banner-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  animation: bs-wiz-media-fade 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dark .ws .bs-wiz-banner-image {
+  filter: brightness(0.88) contrast(1.04);
+}
+
+@keyframes bs-wiz-media-fade {
+  from {
+    opacity: 0;
+    transform: scale(1.025);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ── 4. Form & Alert Banner ──────────────────────────────────────────────── */
+
+.bs-wiz-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.bs-wiz-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(240, 68, 56, 0.28);
+  background: #fef3f2;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.bs-wiz-alert-inline {
+  margin-bottom: 18px;
+}
+
+.dark .ws .bs-wiz-alert {
+  border-color: rgba(240, 68, 56, 0.34);
+  background: rgba(240, 68, 56, 0.12);
+  color: #fda29b;
+}
+
+.bs-wiz-alert svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.bs-wiz-alert p {
+  margin: 0;
+}
+
+/* ── Step Panel Choreography & Editorial Surface Cards ───────────────────── */
+
+.bs-wiz-step-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: bs-wiz-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes bs-wiz-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bs-wiz-card {
+  border-radius: 18px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-surface);
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+}
+
+.dark .ws .bs-wiz-card {
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+}
+
+.bs-wiz-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.bs-wiz-section-head span {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ws-muted);
+}
+
+.bs-wiz-section-divider {
+  height: 1px;
+  margin: 24px 0 20px;
+  background: var(--ws-border);
+}
+
+/* ── Fields & Elements Harmonization ─────────────────────────────────────── */
+
+.bs-wiz-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 18px;
+}
+
+.bs-wiz-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bs-wiz-field-full {
+  grid-column: 1 / -1;
+}
+
+.bs-wiz .bs-wiz-label,
+.bs-wiz-fieldset legend {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ws-ink);
+}
+
+.bs-wiz-req {
+  color: var(--ws-accent);
+  font-weight: 600;
+}
+
+.bs-wiz .bs-wiz-field input,
+.bs-wiz .bs-wiz-field select {
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  font-size: 14px;
+  line-height: 1.4;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.bs-wiz .bs-wiz-field input::placeholder {
+  color: var(--ws-soft-text);
+}
+
+.dark .ws .bs-wiz .bs-wiz-field input,
+.dark .ws .bs-wiz .bs-wiz-field select {
+  background: rgba(12, 17, 29, 0.55);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f2f4f7;
+  box-shadow: none;
+}
+
+.dark .ws .bs-wiz .bs-wiz-field input::placeholder {
+  color: #667085;
+}
+
+.dark .ws .bs-wiz .bs-wiz-field select option {
+  background: #141e30;
+  color: #f2f4f7;
+}
+
+.bs-wiz .bs-wiz-field input:hover:not(:disabled),
+.bs-wiz .bs-wiz-field select:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ws-blue) 38%, var(--ws-border));
+}
+
+.bs-wiz .bs-wiz-field input:focus,
+.bs-wiz .bs-wiz-field input:focus-visible,
+.bs-wiz .bs-wiz-field select:focus,
+.bs-wiz .bs-wiz-field select:focus-visible {
+  outline: none;
+  border-color: var(--ws-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ws-blue) 15%, transparent);
+}
+
+.bs-wiz .bs-wiz-field.has-error input,
+.bs-wiz .bs-wiz-field.has-error select {
+  border-color: #f04438;
+}
+
+.bs-wiz .bs-wiz-field.has-error input:focus,
+.bs-wiz .bs-wiz-field.has-error input:focus-visible,
+.bs-wiz .bs-wiz-field.has-error select:focus,
+.bs-wiz .bs-wiz-field.has-error select:focus-visible {
+  outline: none;
+  border-color: #f04438;
+  box-shadow: 0 0 0 3px rgba(240, 68, 56, 0.16);
+}
+
+.bs-wiz-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #b42318;
+}
+
+.dark .ws .bs-wiz-error {
+  color: #fda29b;
+}
+
+/* ── Step 1: Tactile Category Card Grid ──────────────────────────────────── */
+
+.bs-wiz-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.bs-wiz-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bs-wiz-category-card {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.bs-wiz-category-card input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bs-wiz-category-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-control);
+  color: var(--ws-ink);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.bs-wiz-category-card:hover .bs-wiz-category-pill {
+  border-color: color-mix(in srgb, var(--ws-blue) 42%, var(--ws-border));
+  background: var(--ws-surface);
+}
+
+.bs-wiz-category-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ws-muted);
+  flex-shrink: 0;
+  transition: color 150ms ease;
+}
+
+.bs-wiz-category-name {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--ws-ink);
+}
+
+.bs-wiz-category-card input:checked + .bs-wiz-category-pill {
+  border-color: #190088;
+  background: rgba(25, 0, 136, 0.06);
+  box-shadow: 0 0 0 1px rgba(25, 0, 136, 0.14);
+}
+
+.bs-wiz-category-card input:checked + .bs-wiz-category-pill .bs-wiz-category-icon,
+.bs-wiz-category-card input:checked + .bs-wiz-category-pill .bs-wiz-category-name {
+  color: #190088;
+  font-weight: 600;
+}
+
+.dark .ws .bs-wiz-category-card input:checked + .bs-wiz-category-pill {
+  border-color: #b7adff;
+  background: rgba(183, 173, 255, 0.14);
+  box-shadow: 0 0 0 1px rgba(183, 173, 255, 0.22);
+}
+
+.dark .ws .bs-wiz-category-card input:checked + .bs-wiz-category-pill .bs-wiz-category-icon,
+.dark .ws .bs-wiz-category-card input:checked + .bs-wiz-category-pill .bs-wiz-category-name {
+  color: #ebe7ff;
+}
+
+.bs-wiz-category-card input:focus-visible + .bs-wiz-category-pill {
+  outline: 2px solid var(--ws-blue);
+  outline-offset: 2px;
+}
+
+.bs-wiz-category-other {
+  animation: bs-wiz-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ── Collapsible Optional Fiscal & Contact Block ─────────────────────────── */
+
+.bs-wiz-disclosure {
+  border-radius: 16px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-surface);
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.03);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.bs-wiz-disclosure:hover {
+  border-color: color-mix(in srgb, var(--ws-blue) 28%, var(--ws-border));
+}
+
+.dark .ws .bs-wiz-disclosure {
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
+}
+
+.bs-wiz-disclosure-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--ws-ink);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.bs-wiz-disclosure-trigger:hover {
+  background: var(--ws-control);
+}
+
+.bs-wiz-disclosure-trigger:focus-visible {
+  outline: 2px solid var(--ws-blue);
+  outline-offset: -2px;
+}
+
+.bs-wiz-disclosure-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bs-wiz-disclosure-copy strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--ws-ink);
+}
+
+.bs-wiz-disclosure-copy span {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ws-muted);
+}
+
+.bs-wiz-disclosure-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.bs-wiz-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-control);
+  color: var(--ws-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bs-wiz-pill.is-accent {
+  border-color: rgba(25, 0, 136, 0.22);
+  background: rgba(25, 0, 136, 0.07);
+  color: #190088;
+}
+
+.dark .ws .bs-wiz-pill.is-accent {
+  border-color: rgba(183, 173, 255, 0.28);
+  background: rgba(183, 173, 255, 0.14);
+  color: #dcd6ff;
+}
+
+.bs-wiz-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--ws-muted);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
+}
+
+.bs-wiz-disclosure-trigger[aria-expanded="true"] .bs-wiz-chevron {
+  transform: rotate(180deg);
+  color: var(--ws-ink);
+}
+
+.bs-wiz-disclosure-body {
+  padding: 20px 24px 24px;
+  border-top: 1px solid var(--ws-border);
+  animation: bs-wiz-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ── Step 2: Stripe / Linear-Grade Modules Grid ──────────────────────────── */
+
+.bs-wiz-modules-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.bs-wiz-modules-available {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ws-muted);
+}
+
+.bs-wiz-modules-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-control);
+  color: var(--ws-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.bs-wiz-modules-count.is-active {
+  border-color: rgba(25, 0, 136, 0.24);
+  background: rgba(25, 0, 136, 0.07);
+  color: #190088;
+}
+
+.dark .ws .bs-wiz-modules-count.is-active {
+  border-color: rgba(183, 173, 255, 0.3);
+  background: rgba(183, 173, 255, 0.14);
+  color: #dcd6ff;
+}
+
+.bs-wiz-module-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.bs-wiz-module-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-surface);
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease;
+}
+
+.bs-wiz-module-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--ws-blue) 38%, var(--ws-border));
+  box-shadow: 0 10px 24px -16px rgba(16, 24, 40, 0.24);
+}
+
+.dark .ws .bs-wiz-module-card:hover {
+  box-shadow: 0 12px 28px -14px rgba(0, 0, 0, 0.58);
+}
+
+.bs-wiz-module-card > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bs-wiz-module-card:has(input:focus-visible) {
+  outline: 2px solid var(--ws-blue);
+  outline-offset: 2px;
+}
+
+.bs-wiz-module-card:has(input:checked) {
+  border-color: #190088;
+  background: linear-gradient(180deg, rgba(25, 0, 136, 0.055) 0%, rgba(25, 0, 136, 0.012) 100%);
+  box-shadow:
+    0 0 0 1px rgba(25, 0, 136, 0.14),
+    0 8px 20px -16px rgba(25, 0, 136, 0.32);
+}
+
+.dark .ws .bs-wiz-module-card:has(input:checked) {
+  border-color: #b7adff;
+  background: linear-gradient(180deg, rgba(183, 173, 255, 0.14) 0%, rgba(183, 173, 255, 0.035) 100%);
+  box-shadow:
+    0 0 0 1px rgba(183, 173, 255, 0.24),
+    0 10px 24px -16px rgba(0, 0, 0, 0.6);
+}
+
+.bs-wiz-module-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.bs-wiz-module-card .bs-module-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+
+.bs-wiz-module-card .bs-module-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.bs-wiz-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 42px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 999px;
+  background: #d0d5dd;
+  flex-shrink: 0;
+  transition: background-color 180ms ease;
+}
+
+.dark .ws .bs-wiz-switch {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.bs-wiz-switch::after {
+  content: "";
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.24);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bs-wiz-module-card:has(input:checked) .bs-wiz-switch {
+  background: #ff3f1a;
+}
+
+.bs-wiz-module-card:has(input:checked) .bs-wiz-switch::after {
+  transform: translateX(18px);
+}
+
+.bs-wiz-module-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: var(--ws-ink);
+}
+
+.bs-wiz-module-desc {
+  margin: 6px 0 16px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ws-muted);
+  flex: 1;
+}
+
+.bs-wiz-module-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bs-wiz-module-tags span {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-control);
+  color: var(--ws-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.bs-wiz-module-card:has(input:checked) .bs-wiz-module-tags span {
+  border-color: color-mix(in srgb, var(--ws-blue) 22%, var(--ws-border));
+  background: color-mix(in srgb, var(--ws-blue) 8%, var(--ws-surface));
+  color: var(--ws-ink);
+}
+
+.bs-wiz-footnote {
+  margin: 18px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ws-muted);
+}
+
+/* ── Step 3: Live Access Preview & Compact Editorial Review Strip ────────── */
+
+.bs-wiz-access-preview {
+  margin-top: 22px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-control);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bs-wiz-access-preview.is-warning {
+  border-color: rgba(247, 144, 9, 0.38);
+  background: rgba(255, 250, 235, 0.85);
+}
+
+.dark .ws .bs-wiz-access-preview.is-warning {
+  border-color: rgba(251, 191, 36, 0.3);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.bs-wiz-access-top {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  flex-wrap: wrap;
+}
+
+.bs-wiz-boss-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: rgba(25, 0, 136, 0.09);
+  color: #190088;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.dark .ws .bs-wiz-boss-avatar {
+  background: rgba(183, 173, 255, 0.16);
+  color: #dcd6ff;
+}
+
+.bs-wiz-access-preview.is-warning .bs-wiz-boss-avatar {
+  background: rgba(247, 144, 9, 0.16);
+  color: #b54708;
+}
+
+.dark .ws .bs-wiz-access-preview.is-warning .bs-wiz-boss-avatar {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fde68a;
+}
+
+.bs-wiz-access-identity {
+  min-width: 0;
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bs-wiz-access-name {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--ws-ink);
+  overflow-wrap: anywhere;
+}
+
+.bs-wiz-access-email {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ws-muted);
+  overflow-wrap: anywhere;
+}
+
+.bs-wiz-access-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(25, 0, 136, 0.2);
+  background: rgba(25, 0, 136, 0.07);
+  color: #190088;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dark .ws .bs-wiz-access-pill {
+  border-color: rgba(183, 173, 255, 0.28);
+  background: rgba(183, 173, 255, 0.14);
+  color: #dcd6ff;
+}
+
+.bs-wiz-access-preview.is-warning .bs-wiz-access-pill {
+  border-color: rgba(247, 144, 9, 0.36);
+  background: rgba(247, 144, 9, 0.14);
+  color: #b54708;
+}
+
+.dark .ws .bs-wiz-access-preview.is-warning .bs-wiz-access-pill {
+  border-color: rgba(251, 191, 36, 0.34);
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde68a;
+}
+
+.bs-wiz-access-note {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--ws-border) 82%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ws-muted);
+  overflow-wrap: anywhere;
+}
+
+.bs-wiz-access-preview.is-warning .bs-wiz-access-note {
+  border-top-color: rgba(247, 144, 9, 0.24);
+  color: #7a2e0e;
+}
+
+.dark .ws .bs-wiz-access-preview.is-warning .bs-wiz-access-note {
+  border-top-color: rgba(251, 191, 36, 0.22);
+  color: #fef0c7;
+}
+
+/* ── Compact Editorial Review Strip (Step 3) ─────────────────────────────── */
+
+.bs-wiz-review {
+  border-radius: 18px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-surface);
+  padding: 20px 24px 22px;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.03);
+}
+
+.dark .ws .bs-wiz-review {
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
+}
+
+.bs-wiz-review-header {
+  margin-bottom: 14px;
+}
+
+.bs-wiz-review-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ws-muted);
+}
+
+.bs-wiz-review-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.bs-wiz-review-cell {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 15px;
+  border-radius: 13px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-control);
+}
+
+.bs-wiz-review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bs-wiz-review-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ws-muted);
+}
+
+.bs-wiz-review-label svg {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.bs-wiz-review-edit {
+  border: 0;
+  background: transparent;
+  padding: 2px 7px;
+  margin-right: -7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ws-blue);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.bs-wiz-review-edit:hover {
+  background: color-mix(in srgb, var(--ws-blue) 10%, transparent);
+}
+
+.bs-wiz-review-edit:focus-visible {
+  outline: 2px solid var(--ws-blue);
+  outline-offset: 2px;
+}
+
+.bs-wiz-review-value {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--ws-ink);
+  overflow-wrap: anywhere;
+}
+
+.bs-wiz-review-sub {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ws-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ── 5. Action Footer ────────────────────────────────────────────────────── */
+
+.bs-wiz-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.bs-wiz-footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.bs-wiz-step-indicator {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ws-muted);
+  white-space: nowrap;
+}
+
+.ws .bs-wiz-btn-secondary {
+  min-height: 42px;
+  height: auto;
+  padding: 9px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  border: 1px solid var(--ws-border);
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+.ws .bs-wiz-btn-secondary:hover:not(:disabled) {
+  background: var(--ws-control);
+  border-color: color-mix(in srgb, var(--ws-blue) 32%, var(--ws-border));
+}
+
+.ws .bs-wiz-btn-primary {
+  min-height: 42px;
+  height: auto;
+  padding: 9px 20px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #ff3f1a;
+  color: #ffffff;
+  border: 1px solid transparent;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+
+.ws .bs-wiz-btn-primary:hover:not(:disabled) {
+  background: #e5351a;
+  color: #ffffff;
+}
+
+.ws .bs-wiz-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* ── Responsive ──────────────────────────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  .bs-wiz-banner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bs-wiz-banner-media {
+    order: -1;
+    height: 136px;
+    min-height: 136px;
+    border-left: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--ws-border) 78%, transparent);
+  }
+
+  .bs-wiz-review-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 639px) {
+  .bs-wiz {
+    padding: 0 0 36px;
+    gap: 14px;
+  }
+
+  .bs-wiz-stepper {
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .bs-wiz-step-btn {
+    padding: 8px 6px;
+    gap: 6px;
+  }
+
+  .bs-wiz-step-badge {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+
+  .bs-wiz-step-label {
+    font-size: 12px;
+  }
+
+  .bs-wiz-banner-copy {
+    padding: 18px;
+  }
+
+  .bs-wiz-card {
+    padding: 20px 18px;
+  }
+
+  .bs-wiz-disclosure-trigger {
+    padding: 16px 18px;
+  }
+
+  .bs-wiz-disclosure-body {
+    padding: 18px;
+  }
+
+  .bs-wiz-grid,
+  .bs-wiz-module-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .bs-wiz-access-preview {
+    padding: 16px;
+  }
+
+  .bs-wiz-review {
+    padding: 18px;
+  }
+
+  .bs-wiz-footer {
+    gap: 12px;
+  }
+
+  .bs-wiz-step-indicator {
+    display: none;
+  }
+
+  .bs-wiz-footer-right {
+    flex: 1;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-wiz * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -37,7 +37,7 @@ Cuando MongoDB esté listo, inicia `npm run dev:api` y `npm run dev` en terminal
 | API | `http://localhost:8080/health` |
 | Correo de prueba | `http://127.0.0.1:8025` (Mailpit) |
 
-El SuperAdmin se registra en `/super/register`, inicia sesión en `/super/login` y administra sus negocios en `/workspace` después del onboarding. Los administradores y operadores entran por `/business/access` con un código por correo y eligen su espacio según los accesos asignados.
+La portada `/` muestra el selector de acceso. El SuperAdmin se registra en `/super/register`, inicia sesión en `/super/login` y administra sus negocios en `/workspace` después del onboarding. Los administradores y operadores entran por `/business/access` con un código por correo y eligen su espacio según los accesos asignados.
 
 | Área | Documentación |
 | --- | --- |

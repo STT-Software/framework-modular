@@ -1,4 +1,5 @@
 import type { AppModule } from "@/app/module";
+import { accessEntryModule } from "@/modules/access-entry";
 import { agendamientoModule } from "@/modules/agendamiento/public";
 import { businessAccessModule } from "@/modules/business-access";
 import { businessDashboardModule } from "@/modules/business-dashboard";
@@ -13,6 +14,7 @@ import { workspaceModule } from "@/modules/workspace";
 
 /** Módulos registrados. Para agregar uno: importarlo aquí y sumarlo a la lista. */
 export const modules: AppModule[] = [
+  accessEntryModule,
   superAdminAuthModule,
   onboardingModule,
   workspaceModule,

@@ -19,7 +19,7 @@ ignorada por git): marca y colores de Necto, tipografía DM Sans, tema claro/osc
 
 Solo se entra con sesión de SuperAdmin **y** con el perfil de onboarding completo; esas dos puertas las pone la app, no el módulo
 (`requiresSuperAdmin` y `requiresOnboardingCompleted` en su definición). Sin sesión lleva a `/super/login`; con sesión pero sin
-perfil completo, a `/welcome`. `/` redirige a `/workspace`.
+perfil completo, a `/welcome`. La ruta `/` muestra el selector de acceso, desde el que la tarjeta «Soy dueño» abre el inicio de sesión del SuperAdmin.
 
 En el primer acceso con perfil pendiente, `/super/login` lleva a `/welcome` y luego a los pasos necesarios del perfil. Tras `/welcome/ready`, «Comencemos juntos» abre el workspace. Los accesos posteriores pasan por «El cruce». [Onboarding](../onboarding/README.md)
 

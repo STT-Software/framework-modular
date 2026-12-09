@@ -12,11 +12,23 @@ import {
 import { uiStore } from "@/stores";
 import { cn } from "@/utils";
 import { PanelToggleIcon } from "@/icons";
-import { NEW_BUSINESS_PATH, PROFILE_PATH, WORKSPACE_PATH } from "../paths";
+import { BUSINESSES_PATH, NEW_BUSINESS_PATH, PROFILE_PATH, WORKSPACE_PATH } from "../paths";
 
 export interface WorkspaceSidebarProps {
   businessCount: number | null;
 }
+
+const HomeOutlineIcon = ({ className = "size-5" }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H14.5v-5.5a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1v5.5H5.5A1.5 1.5 0 0 1 4 19v-8.5Z"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
 const StoreIcon = ({ className = "size-5" }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
@@ -127,8 +139,9 @@ const WorkspaceSidebarContent = observer(({ businessCount }: WorkspaceSidebarPro
     });
   };
 
+  const isHomeActive = pathname === WORKSPACE_PATH;
   const isBusinessesActive =
-    pathname === WORKSPACE_PATH ||
+    pathname === BUSINESSES_PATH ||
     (pathname.startsWith("/workspace/businesses/") && pathname !== NEW_BUSINESS_PATH);
   const isNewBusinessActive = pathname === NEW_BUSINESS_PATH;
   const isProfileActive = pathname === PROFILE_PATH;
@@ -161,6 +174,16 @@ const WorkspaceSidebarContent = observer(({ businessCount }: WorkspaceSidebarPro
 
           <NavLink
             to={WORKSPACE_PATH}
+            end
+            aria-label="Inicio"
+            className={() => railButtonClass(isHomeActive)}
+          >
+            <HomeOutlineIcon className="h-5 w-5" />
+            <span className={RAIL_TOOLTIP_CLASSES}>Inicio</span>
+          </NavLink>
+
+          <NavLink
+            to={BUSINESSES_PATH}
             end
             aria-label={businessCount !== null ? `Negocios (${businessCount})` : "Negocios"}
             className={() => railButtonClass(isBusinessesActive)}
@@ -241,9 +264,15 @@ const WorkspaceSidebarContent = observer(({ businessCount }: WorkspaceSidebarPro
           >
             <ul className="flex flex-col gap-1" onClick={() => uiStore.closeMobileSidebar()}>
               <MenuItem
+                icon={<HomeOutlineIcon />}
+                name="Inicio"
+                path={WORKSPACE_PATH}
+                isActive={() => isHomeActive}
+              />
+              <MenuItem
                 icon={<StoreIcon />}
                 name="Negocios"
-                path={WORKSPACE_PATH}
+                path={BUSINESSES_PATH}
                 isActive={() => isBusinessesActive}
                 cuenta={businessCount}
               />

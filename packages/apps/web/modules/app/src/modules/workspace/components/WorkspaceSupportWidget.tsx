@@ -14,8 +14,10 @@ import {
 } from "../support/supportKnowledge";
 
 export type SupportWidgetTab = "home" | "chat";
+export type AssistantPanelView = "chat" | "history";
+export type AssistantPanelAction = "voice" | "attach";
 
-const SUPPORT_WIDGET_EVENT = "necto:open-support-widget";
+export const SUPPORT_WIDGET_EVENT = "necto:open-support-widget";
 const WHATSAPP_SUPPORT_URL = SUPPORT_WHATSAPP_URL;
 
 const AGENT_AVATARS = [
@@ -60,10 +62,35 @@ interface DragState {
   pointerId: number | null;
 }
 
+export interface OpenSupportWidgetOptions {
+  question?: string;
+  view?: AssistantPanelView;
+  action?: AssistantPanelAction;
+}
+
+export interface OpenSupportWidgetEventDetail {
+  tab?: SupportWidgetTab;
+  question?: string;
+  view?: AssistantPanelView;
+  action?: AssistantPanelAction;
+}
+
 /** Global trigger to open the floating support widget from any workspace control. */
-export function openSupportWidget(tab: SupportWidgetTab = "home"): void {
+export function openSupportWidget(
+  tab: SupportWidgetTab = "home",
+  options?: OpenSupportWidgetOptions,
+): void {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent<{ tab: SupportWidgetTab }>(SUPPORT_WIDGET_EVENT, { detail: { tab } }));
+    window.dispatchEvent(
+      new CustomEvent<OpenSupportWidgetEventDetail>(SUPPORT_WIDGET_EVENT, {
+        detail: {
+          tab,
+          question: options?.question,
+          view: options?.view,
+          action: options?.action,
+        },
+      }),
+    );
   }
 }
 
@@ -136,6 +163,8 @@ export function WorkspaceSupportWidget() {
     messageCount: messages.length,
   };
 
+  const dispatchQuestionRef = useRef<(rawQuestion: string) => void>(() => {});
+
   // Clear all pending timers on unmount.
   useEffect(() => {
     return () => {
@@ -173,11 +202,14 @@ export function WorkspaceSupportWidget() {
     return () => window.clearTimeout(closeTimerRef.current);
   }, [isOpen]);
 
-  // Listen for global open requests (e.g., from WorkspaceSupportDropdown).
+  // Listen for global open requests (e.g., from WorkspaceSupportDropdown or WorkspaceHomePage).
   useEffect(() => {
     const handleOpenEvent = (event: Event) => {
-      const customEvent = event as CustomEvent<{ tab?: SupportWidgetTab }>;
-      const requestedTab: SupportWidgetTab = customEvent.detail?.tab ?? "home";
+      const customEvent = event as CustomEvent<OpenSupportWidgetEventDetail>;
+      const initialQuestion = customEvent.detail?.question?.trim() ?? "";
+      const requestedTab: SupportWidgetTab = initialQuestion
+        ? "chat"
+        : (customEvent.detail?.tab ?? "home");
       const current = latestViewStateRef.current;
 
       if (!current.isOpen) {
@@ -186,16 +218,19 @@ export function WorkspaceSupportWidget() {
         setActiveTab(requestedTab);
         setOpenArticle(null);
         setIsOpen(true);
-        return;
+      } else {
+        const currentView = current.hasOpenArticle ? "article" : current.activeTab;
+        if (currentView !== requestedTab) {
+          setSlideDirection(requestedTab === "home" ? "backward" : "forward");
+          setAnimatedFromIndex(current.messageCount);
+        }
+        setActiveTab(requestedTab);
+        setOpenArticle(null);
       }
 
-      const currentView = current.hasOpenArticle ? "article" : current.activeTab;
-      if (currentView !== requestedTab) {
-        setSlideDirection(requestedTab === "home" ? "backward" : "forward");
-        setAnimatedFromIndex(current.messageCount);
+      if (initialQuestion) {
+        dispatchQuestionRef.current(initialQuestion);
       }
-      setActiveTab(requestedTab);
-      setOpenArticle(null);
     };
 
     window.addEventListener(SUPPORT_WIDGET_EVENT, handleOpenEvent);
@@ -266,6 +301,7 @@ export function WorkspaceSupportWidget() {
       setIsReplying(false);
     }, ASSISTANT_REPLY_DELAY_MS);
   };
+  dispatchQuestionRef.current = dispatchQuestion;
 
   const handleSubmitChat = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

@@ -2,14 +2,20 @@ import "../styles/workspace.css";
 import { observer } from "mobx-react-lite";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { NectoFooter } from "@/brand/NectoFooter";
 import { BusinessDetailDialog, businessesStore, type Business } from "@/modules/businesses";
 import { BaseAppShell } from "@/shell";
 import { cn } from "@/utils";
 import { editBusinessPath } from "../paths";
+import { WorkspaceAssistantDock } from "./WorkspaceAssistantDock";
+import { WorkspaceAssistantPanel } from "./WorkspaceAssistantPanel";
 import { WorkspaceDetailProvider } from "./WorkspaceDetailContext";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
-import { WorkspaceSupportWidget } from "./WorkspaceSupportWidget";
+import {
+  SUPPORT_WIDGET_EVENT,
+  type AssistantPanelAction,
+  type AssistantPanelView,
+  type OpenSupportWidgetEventDetail,
+} from "./WorkspaceSupportWidget";
 import { WorkspaceTopbar } from "./WorkspaceTopbar";
 
 interface WorkspaceLayoutProps {
@@ -28,10 +34,16 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
   const { pathname } = useLocation();
   const [inspectedBusiness, setInspectedBusiness] = useState<Business | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState(announcement);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+  const [isHomeAssistantInView, setIsHomeAssistantInView] = useState(false);
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const [requestedView, setRequestedView] = useState<AssistantPanelView | null>(null);
+  const [requestedAction, setRequestedAction] = useState<AssistantPanelAction | null>(null);
   const businessCount = businessesStore.count;
 
   useEffect(() => {
     setInspectedBusiness(null);
+    setIsHomeAssistantInView(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -43,6 +55,56 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
   useEffect(() => {
     setLiveAnnouncement(announcement);
   }, [announcement]);
+
+  useEffect(() => {
+    const handleOpenAssistant = (event: Event) => {
+      const customEvent = event as CustomEvent<OpenSupportWidgetEventDetail>;
+      const question = customEvent.detail?.question?.trim() ?? "";
+      setIsAssistantOpen(true);
+      if (question) {
+        setPendingQuestion(question);
+        setRequestedView("chat");
+        setRequestedAction(null);
+      } else {
+        if (customEvent.detail?.view === "history") {
+          setRequestedView("history");
+        } else if (customEvent.detail?.view === "chat") {
+          setRequestedView("chat");
+        }
+        if (customEvent.detail?.action === "voice" || customEvent.detail?.action === "attach") {
+          setRequestedAction(customEvent.detail.action);
+          setRequestedView("chat");
+        }
+      }
+    };
+
+    window.addEventListener(SUPPORT_WIDGET_EVENT, handleOpenAssistant);
+    return () => window.removeEventListener(SUPPORT_WIDGET_EVENT, handleOpenAssistant);
+  }, []);
+
+  const openAssistant = useCallback(() => {
+    setIsAssistantOpen(true);
+  }, []);
+
+  const toggleAssistant = useCallback(() => {
+    setIsAssistantOpen((prev) => !prev);
+  }, []);
+
+  const closeAssistant = useCallback(() => {
+    setIsAssistantOpen(false);
+  }, []);
+
+  const clearPendingQuestion = useCallback(() => {
+    setPendingQuestion(null);
+  }, []);
+
+  const clearRequestedView = useCallback(() => {
+    setRequestedView(null);
+  }, []);
+
+  const clearRequestedAction = useCallback(() => {
+    setRequestedAction(null);
+  }, []);
 
   const openBusinessDetail = useCallback((business: Business) => {
     setInspectedBusiness(business);
@@ -57,8 +119,10 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
       inspectedBusiness,
       openBusinessDetail,
       closeBusinessDetail,
+      isAssistantOpen,
+      setHomeAssistantInView: setIsHomeAssistantInView,
     }),
-    [inspectedBusiness, openBusinessDetail, closeBusinessDetail],
+    [inspectedBusiness, openBusinessDetail, closeBusinessDetail, isAssistantOpen],
   );
 
   return (
@@ -66,13 +130,34 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
       <BaseAppShell
         className={cn("ws", className)}
         sidebar={<WorkspaceSidebar businessCount={businessCount} />}
-        header={<WorkspaceTopbar section={section} />}
+        header={
+          <WorkspaceTopbar
+            section={section}
+            isAssistantOpen={isAssistantOpen}
+            onToggleAssistant={toggleAssistant}
+          />
+        }
+        rightPanel={
+          <WorkspaceAssistantPanel
+            isOpen={isAssistantOpen}
+            onClose={closeAssistant}
+            pendingQuestion={pendingQuestion}
+            onPendingQuestionConsumed={clearPendingQuestion}
+            requestedView={requestedView}
+            onRequestedViewConsumed={clearRequestedView}
+            requestedAction={requestedAction}
+            onRequestedActionConsumed={clearRequestedAction}
+          />
+        }
       >
         <div className="ws-shell-inner flex-1 flex flex-col">
           {children}
         </div>
 
-        <NectoFooter variant="compact" className="mt-auto" />
+        <WorkspaceAssistantDock
+          visible={!isAssistantOpen && !isHomeAssistantInView}
+          onOpenPanel={openAssistant}
+        />
 
         <p className="ws-sr-only" role="status" aria-live="polite">
           {liveAnnouncement}
@@ -91,8 +176,6 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
           }}
           onAnnounce={setLiveAnnouncement}
         />
-
-        <WorkspaceSupportWidget />
       </BaseAppShell>
     </WorkspaceDetailProvider>
   );

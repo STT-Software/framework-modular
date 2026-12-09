@@ -6,7 +6,7 @@ import { Skeleton, SkeletonGroup } from "@/components/skeleton";
 import { businessesStore, categoryLabel, initialsOf, type Business } from "@/modules/businesses";
 import { ShellDropdown } from "@/shell";
 import { cn } from "@/utils";
-import { editBusinessPath, NEW_BUSINESS_PATH, WORKSPACE_PATH } from "../paths";
+import { BUSINESSES_PATH, editBusinessPath, NEW_BUSINESS_PATH } from "../paths";
 import { useWorkspaceDetail } from "./WorkspaceDetailContext";
 
 function ChevronIcon({ open }: { open: boolean }) {
@@ -94,7 +94,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
 
-  const isWorkspaceRoot = Boolean(useMatch({ path: WORKSPACE_PATH, end: true }));
+  const isWorkspaceDirectory = Boolean(useMatch({ path: BUSINESSES_PATH, end: true }));
   const editMatch = useMatch("/workspace/businesses/:id/edit");
   const { inspectedBusiness, openBusinessDetail, closeBusinessDetail } = useWorkspaceDetail();
 
@@ -121,7 +121,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
 
   const { switcherItems, switcherTotal, switcherState, switcherError, count } = businessesStore;
   const totalCount = count ?? (switcherState === "ready" ? switcherTotal : null);
-  const isRootActive = isWorkspaceRoot && activeBusinessId === null;
+  const isRootActive = isWorkspaceDirectory && activeBusinessId === null;
 
   const closeMenu = () => setOpen(false);
 
@@ -134,7 +134,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
   const handleGoToWorkspace = () => {
     closeMenu();
     closeBusinessDetail();
-    navigate(WORKSPACE_PATH);
+    navigate(BUSINESSES_PATH);
   };
 
   const handleInspectBusiness = (business: Business) => {

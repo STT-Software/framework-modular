@@ -1,95 +1,202 @@
 import { observer } from "mobx-react-lite";
-import { BrandCardDecor } from "@/components/configuration/BrandBackdrop";
+import { Input } from "@/elements/form/input";
+import { Label } from "@/elements/form/label";
 import { businessSetupStore } from "../stores/businessSetup.store";
 import { CATEGORY_CARDS } from "./categories";
-import { MiniMark } from "./MiniMark";
 import { ModuleIcon } from "./ModuleIcon";
 
-/** Paso 3: la categoría que registró el superadministrador, para confirmarla o ajustarla. "Otra" pide su descripción. */
+function CheckIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M20 6 9 17l-5-5"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path
+        d="M4.79175 8.02075L10.0001 13.2291L15.2084 8.02075"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function InfoMiniIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M12 10.8v5.2m0-8.2h.01"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Step 3: Business category confirmation/selection, custom category input when "other" is selected,
+ * and Turnos service profile selector with suggested queue pills when the Turnos module is assigned.
+ */
 export const CategoryPanel = observer(() => {
   const store = businessSetupStore;
   const turnos = store.state?.turnos ?? null;
+  const selectedTurnosProfileId = store.turnosProfileDraft ?? turnos?.profile ?? "";
+  const chosenTurnosProfile =
+    turnos?.profiles.find((profile) => profile.id === selectedTurnosProfileId) ?? null;
+
   return (
-    <section className="no-panel no-panel-enter" aria-label="Tipo de negocio">
-      <div className="no-category-intro">
-        <span className="no-source-badge">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m5 12 4 4L19 6" />
-          </svg>
-          Desde superadministración
-        </span>
-        <p>Partimos de la categoría que ya registraste. Confírmala o ajústala para mantener la información de tu negocio al día.</p>
-      </div>
-      <fieldset className="no-category-fieldset">
-        <legend className="no-sr-only">Categoría del negocio</legend>
-        <div className="no-category-grid">
-          {CATEGORY_CARDS.map((category) => (
-            <label key={category.id} className="no-category-card">
-              <input
-                type="radio"
-                name="no-category"
-                value={category.id}
-                aria-label={category.name}
-                checked={store.categoryDraft === category.id}
-                onChange={() => store.chooseCategory(category.id)}
-              />
-              <ModuleIcon color={category.color} icon={category.icon} />
-              <strong>{category.name}</strong>
-              <p>{category.description}</p>
-              <span className="no-category-check" aria-hidden="true">
-                ✓
-              </span>
-            </label>
-          ))}
+    <section className="bs-step-panel" aria-label="Tipo de negocio">
+      <div className="bs-card">
+        <div className="bs-card-head">
+          <div>
+            <h2>Categoría principal</h2>
+            <p>
+              Partimos de la categoría registrada al crear el negocio. Confírmala o elige la que
+              mejor describa tu operación.
+            </p>
+          </div>
         </div>
-      </fieldset>
-      {store.categoryDraft === "other" && (
-        <div className="no-card no-other-category">
-          <BrandCardDecor />
-          <div className="no-field">
-            <label htmlFor="no-category-custom">
-              ¿Cuál es el tipo de negocio? <span>*</span>
-            </label>
-            <input
+
+        <fieldset className="bs-category-fieldset">
+          <legend className="bs-sr-only">Categoría del negocio</legend>
+          <div className="bs-category-grid">
+            {CATEGORY_CARDS.map((category) => (
+              <label key={category.id} className="bs-category-card">
+                <input
+                  type="radio"
+                  name="no-category"
+                  value={category.id}
+                  aria-label={category.name}
+                  checked={store.categoryDraft === category.id}
+                  onChange={() => store.chooseCategory(category.id)}
+                />
+                <span className="bs-category-face">
+                  <span className="bs-category-top">
+                    <ModuleIcon color={category.color} icon={category.icon} />
+                    <span className="bs-category-check" aria-hidden="true">
+                      <CheckIcon />
+                    </span>
+                  </span>
+                  <strong className="bs-category-name">{category.name}</strong>
+                  <span className="bs-category-desc">{category.description}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {store.categoryDraft === "other" && (
+          <div
+            className={`bs-field bs-category-other${store.categoryError ? " has-error" : ""}`}
+          >
+            <Label htmlFor="no-category-custom" className="bs-label">
+              ¿Cuál es el tipo de negocio?{" "}
+              <span className="bs-req" aria-hidden="true">
+                *
+              </span>
+            </Label>
+            <Input
               id="no-category-custom"
               value={store.categoryOther}
               maxLength={60}
-              placeholder="Ej. Centro de experiencias"
+              placeholder="Ej. Centro de experiencias, coworking o academia"
+              error={Boolean(store.categoryError)}
               aria-describedby="no-category-error"
-              aria-invalid={store.categoryError ? true : undefined}
               onChange={(event) => store.setCategoryOther(event.target.value)}
             />
           </div>
-        </div>
-      )}
-      <p id="no-category-error" className="no-error" role="status" hidden={!store.categoryError}>
-        {store.categoryError}
-      </p>
+        )}
+
+        <p id="no-category-error" className="bs-field-error" role="status" hidden={!store.categoryError}>
+          {store.categoryError}
+        </p>
+      </div>
+
       {turnos && (
-        <div className="no-card" style={{ marginTop: 24 }}>
-          <BrandCardDecor />
-          <div className="no-field">
-            <label htmlFor="no-turnos-profile">Perfil de atención de Turnos</label>
-            <select id="no-turnos-profile" value={store.turnosProfileDraft ?? turnos.profile} onChange={(event) => store.chooseTurnosProfile(event.target.value)}>
-              {turnos.profiles.map((profile) => (
-                <option key={profile.id} value={profile.id}>
-                  {profile.name}
-                </option>
-              ))}
-            </select>
-            <p className="no-field-note">
-              {(() => {
-                const chosen = turnos.profiles.find((profile) => profile.id === (store.turnosProfileDraft ?? turnos.profile));
-                return chosen && chosen.suggestedQueues.length > 0 ? `Filas sugeridas: ${chosen.suggestedQueues.join(" · ")}` : "Empieza sin filas sugeridas. Podrás crear las tuyas.";
-              })()}
-            </p>
+        <div className="bs-card bs-turnos-card">
+          <div className="bs-card-head">
+            <div>
+              <h2>Perfil de atención de Turnos</h2>
+              <p>
+                Sugiere las filas iniciales en el módulo de Turnos. Podrás editarlas o crear nuevas
+                al configurar ese módulo sin perder cambios previos.
+              </p>
+            </div>
           </div>
-          <p className="no-field-note">Este perfil se precarga en Turnos para sugerir filas. Podrás editarlas o crear otras al configurar el módulo.</p>
+
+          <div className="bs-field">
+            <Label htmlFor="no-turnos-profile" className="bs-label">
+              Perfil sugerido
+            </Label>
+            <div className="bs-select-wrap">
+              <select
+                id="no-turnos-profile"
+                className="bs-select"
+                value={selectedTurnosProfileId}
+                onChange={(event) => store.chooseTurnosProfile(event.target.value)}
+              >
+                {turnos.profiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.name}
+                  </option>
+                ))}
+              </select>
+              <span className="bs-select-chevron" aria-hidden="true">
+                <ChevronDownIcon />
+              </span>
+            </div>
+          </div>
+
+          {chosenTurnosProfile && (
+            <div className="bs-turnos-preview">
+              {chosenTurnosProfile.description && (
+                <p className="bs-turnos-desc">{chosenTurnosProfile.description}</p>
+              )}
+
+              {chosenTurnosProfile.suggestedQueues.length > 0 ? (
+                <div className="bs-queues-wrap">
+                  <span className="bs-queues-label">Filas sugeridas</span>
+                  <div className="bs-queues-list">
+                    {chosenTurnosProfile.suggestedQueues.map((queue) => (
+                      <span key={queue} className="bs-queue-pill">
+                        {queue}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="bs-turnos-empty">
+                  Empieza sin filas sugeridas. Podrás crear tus propias filas al configurar Turnos.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
-      <div className="no-category-context">
-        <MiniMark />
-        <p>Esta categoría identifica a tu negocio. Las reglas específicas de cada módulo se configurarán en la siguiente etapa.</p>
+
+      <div className="bs-callout">
+        <span className="bs-callout-icon" aria-hidden="true">
+          <InfoMiniIcon />
+        </span>
+        <p>
+          Esta categoría identifica a tu negocio dentro de Necto. Las reglas específicas de cada
+          módulo se configuran en la siguiente etapa.
+        </p>
       </div>
     </section>
   );

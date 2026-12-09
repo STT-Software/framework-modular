@@ -37,8 +37,6 @@ export default function App() {
         {renderModuleRoutes(modules.filter((module) => !module.requiresSuperAdmin))}
         {/* Módulos sin shell que exigen sesión (por ejemplo, la bienvenida) */}
         <Route element={<RequireSuperAdmin />}>
-          {/* "/" no tiene pantalla propia: la persona entra por su workspace */}
-          <Route path="/" element={<Navigate to="/workspace" replace />} />
           {renderModuleRoutes(
             modules.filter((module) => module.requiresSuperAdmin && !module.requiresOnboardingCompleted),
           )}
@@ -47,7 +45,7 @@ export default function App() {
             {renderModuleRoutes(modules.filter((module) => module.requiresOnboardingCompleted))}
           </Route>
         </Route>
-        {/* Cualquier otra URL vuelve a "/", que sin sesión lleva al login y con sesión al workspace */}
+        {/* Cualquier otra URL vuelve a la portada de acceso. */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <CookieConsentBanner />

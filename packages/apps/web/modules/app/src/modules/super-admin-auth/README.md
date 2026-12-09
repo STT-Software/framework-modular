@@ -64,7 +64,7 @@ Desde `@/modules/super-admin-auth`:
 
 ## Quién lo usa
 
-`src/app/RequireSuperAdmin.tsx` usa `superAdminSessionStore` para proteger el onboarding y el workspace. La navegación desde `/` o una ruta desconocida dirige al login de superadministración cuando falta esa sesión. El acceso de negocios usa su propia sesión. [Acceso de administradores y operadores](../business-access/README.md)
+`src/app/RequireSuperAdmin.tsx` usa `superAdminSessionStore` para proteger el onboarding y el workspace. Si falta la sesión al abrir una ruta protegida, se muestra el login de superadministración. El selector público en `/` enlaza a ese login desde «Soy dueño». El acceso de negocios usa su propia sesión. [Acceso de administradores y operadores](../business-access/README.md)
 
 ## Dependencias
 

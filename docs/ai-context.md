@@ -191,6 +191,7 @@ npm run dev
 
 | Comprobación | Dirección |
 | --- | --- |
+| Selector de acceso | `http://localhost:6020/` |
 | API directa | `http://localhost:8080/health` |
 | API por proxy de Vite | `http://localhost:6020/api/super-admin-auth/health` |
 | Mailpit | `http://127.0.0.1:8025` |
@@ -236,6 +237,10 @@ Las rutas completas, payloads y códigos de error están en el [README de `necto
 - Consulta el [README del módulo web](../packages/apps/web/modules/app/src/modules/agendamiento/README.md) para rutas, permisos y recorrido por rol.
 
 ## 10. Frontend: patrones y diseño
+
+El módulo web `access-entry` monta el selector público en `/` con o sin sesión. La tarjeta «Soy dueño» abre `/super/login`. «Administro un negocio» y «Atiendo el día a día» abren `/business/access`, donde se resuelven los permisos. Las rutas desconocidas vuelven al selector. Los enlaces directos conservan los guards de sesión y onboarding que correspondan.
+
+La portada incluye enlaces de ayuda y centro legal. Reutiliza el tema y el logotipo de Necto. Las tarjetas y la ilustración animada respetan la preferencia de movimiento reducido. La referencia visual `referencias html/necto-selector-acceso.html` se conserva en el directorio local de referencias.
 
 La portada de configuración muestra el estado de la base y el directorio de módulos habilitados. Los asistentes de configuración base, Turnos, Pedidos y Agendamiento comparten estilos de navegación, selección y acciones en `src/css/business-configuration.css`. Cada paso de Turnos, Pedidos y Agendamiento incluye una explicación ilustrada vinculada a la configuración activa. Las escenas SVG usan la misma marca, órbitas, sellos y estilos de registro que `RegisterScenes` mediante `brand/SceneArt.tsx` y `brand/scene-art.css`. La configuración aprovecha el ancho de la ventana. En los asistentes de módulo, los pasos aparecen en una barra lateral en escritorio y en una franja horizontal en móvil. El formulario comparte el área de trabajo con la ilustración cuando hay espacio. En Turnos, la vista móvil de Reglas muestra primero la numeración y los umbrales. Las transiciones de rutas, relojes, fichas y tiquetes responden a los ajustes y respetan la preferencia de movimiento reducido. La vista de Reglas conserva el tiquete y los umbrales efectivos de la primera fila. Pedidos persiste sus ajustes (`pedidos_configurations`) y su operación de pedidos (`pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`) contra `necto-api` vía `/api/pedidos`, reporta su estado (`ready`/`pending`) desde el servidor al directorio de `business-setup` y arranca sin precarga automática de datos demo.
 

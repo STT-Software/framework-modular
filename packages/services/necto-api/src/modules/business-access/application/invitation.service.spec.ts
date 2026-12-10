@@ -9,7 +9,7 @@ import { SIGN_IN_PURPOSES } from '../domain/challenge';
 import { AccessMailer } from './access-mailer';
 import { InvitationService } from './invitation.service';
 
-function setup(policyOverrides = {}) {
+function setup(policyOverrides = {}, ownerEmail = 'owner@example.test') {
   const directory = new FakeBusinessDirectory();
   const business = aBusiness();
   directory.set(business);
@@ -19,7 +19,9 @@ function setup(policyOverrides = {}) {
   const transport = new RecordingMailTransport();
   const codes = new AccessCodeService(challenges, new InMemoryRateLimiter(), policy, clock);
   const mailer = new AccessMailer(transport, challenges, policy, clock);
-  const invitations = new InvitationService(directory, codes, challenges, mailer, new InMemoryRateLimiter(), policy, clock);
+  const invitations = new InvitationService(directory, codes, challenges, mailer, new InMemoryRateLimiter(), policy, clock, {
+    findById: async (id) => ({ id, username: 'owner', email: ownerEmail }),
+  });
   const assigned = (overrides: Partial<{ assignmentId: string; name: string; email: string; replaces: string | null; name2: string }> = {}) =>
     new BossAssigned(
       business.id,
@@ -34,6 +36,13 @@ function setup(policyOverrides = {}) {
 }
 
 describe('the invitation sent when a boss is assigned', () => {
+  it('does not send an automatic OTP when the owner is the assigned administrator', async () => {
+    const w = setup({}, aBusiness().boss.email.toUpperCase());
+    await w.invitations.onBossAssigned(w.assigned());
+    await w.mailer.drain();
+    assert.equal(w.transport.sent.length, 0);
+  });
+
   it('emails the boss a code with the business name and a link that does not contain the code', async () => {
     const { invitations, assigned, mailer, transport, business } = setup();
     await invitations.onBossAssigned(assigned());

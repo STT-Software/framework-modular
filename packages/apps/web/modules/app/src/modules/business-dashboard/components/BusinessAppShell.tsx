@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BaseAppShell } from "@/shell";
 import { PageMeta } from "@/shell/meta";
 import { NectoFooter } from "@/brand/NectoFooter";
+import { superAdminSessionStore } from "@/modules/super-admin-auth";
 import { WorkspaceSupportWidget } from "@/modules/workspace";
 import { toastStore } from "../stores/toast.store";
 import "../styles/business-app.css";
@@ -91,6 +92,7 @@ export const BusinessAppShell = observer((props: BusinessAppShellProps) => {
             onOpenActivity={() => setActivityOpen(true)}
             onSignOut={props.onSignOut}
             accountLinks={[
+              ...(superAdminSessionStore.isAuthenticated ? [{ to: "/workspace", label: "Volver a mi workspace" }] : []),
               ...(props.businessesLink ? [{ to: props.businessesLink.to, label: props.businessesLink.label }] : []),
               ...(props.homeLink ? [{ to: props.homeLink.to, label: props.homeLink.label }] : []),
               ...accountItems.map((item) => ({ to: item.to, label: item.label })),

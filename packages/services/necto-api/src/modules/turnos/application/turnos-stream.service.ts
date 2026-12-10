@@ -52,7 +52,7 @@ export class TurnosStreamService {
       };
       const validate = async (): Promise<boolean> => {
         try {
-          await this.checks.requireSession(identity.sessionId, identity.email);
+          await this.checks.requireSession(identity.sessionId, identity.email, identity.businessId, identity.role);
           if (identity.role === 'admin') {
             await this.checks.requireAdministrator(identity.email, identity.businessId, TURNOS_MODULE_ID);
             scope = await this.access.forAdmin(identity.email, identity.businessId);

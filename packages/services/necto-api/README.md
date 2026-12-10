@@ -90,6 +90,7 @@ Si falta una variable obligatoria o el secreto es débil, el servicio no arranca
 | `POST` | `/businesses/:businessId/invitation/temporary-code` | Genera un **código temporal** para copiar y entregar al jefe (no se envía por correo). Solo el dueño. |
 | `POST` | `/business-access/otp/request` | Pide un código por correo `{ email }`. `202` si el correo tiene un acceso de administrador u operador vigente. `404 email-not-assigned` si carece de accesos. |
 | `POST` | `/business-access/otp/verify` | Canjea el código `{ email, code, remember? }`. Abre la sesión con cookie `HttpOnly` y devuelve el token y los accesos autorizados. |
+| `POST` | `/business-access/session/from-owner` | Con token de SuperAdmin y `{ businessId }`. Devuelve un grant de administrador limitado al negocio y reemplaza la cookie anterior por una de sesión `HttpOnly`. La API resuelve el correo desde la cuenta autenticada. Devuelve 401 si la cuenta ya no existe, 404 para negocio ajeno o inexistente y 403 (`business-paused` o `not-assigned-boss`) si la asignación impide entrar. |
 | `GET` | `/business-access/session` | ¿Hay una sesión vigente en este navegador? (cookie). |
 | `POST` | `/business-access/session/refresh` | Continúa con esa sesión sin otro código. Devuelve un token nuevo y los accesos vigentes. |
 | `DELETE` | `/business-access/session` | Cierra la sesión y olvida el dispositivo (revoca en el servidor y borra la cookie). |
@@ -340,6 +341,8 @@ Datos: colección `businesses`, índices `{ ownerId, idempotencyKey }` (único),
 `{ ownerId, status, category }`.
 
 ## Módulo business-access
+
+Además del ingreso por correo, un SuperAdmin puede abrir desde su workspace un negocio activo del que sea dueño y responsable. La API consulta la cuenta autenticada y su negocio antes de emitir una sesión aparte, restringida a ese negocio y al rol de administrador. Reasignarlo o pausarlo impide continuar. Elegir «Yo mismo» omite el correo de invitación automático. Si hay un cambio de responsable, los códigos de la asignación anterior se revocan también en este caso.
 
 Acceso de los **administradores de negocio** (el jefe asignado de cada negocio) y de los **operadores** de Turnos, Pedidos y Agendamiento,
 **sin contraseña**: el correo asignado y un código de 6 dígitos enviado a ese correo. **Es el mismo login para los dos roles**: la

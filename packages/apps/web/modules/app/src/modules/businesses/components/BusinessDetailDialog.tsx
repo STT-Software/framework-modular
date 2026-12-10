@@ -1,11 +1,15 @@
+import { observer } from "mobx-react-lite";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { NectoLogo } from "@/brand/NectoLogo";
+import { superAdminSessionStore } from "@/modules/super-admin-auth";
 import { businessesApi } from "../api/businessesApi";
 import { categoryLabel, CURRENCIES, displayId, initialsOf, MODULES, TIMEZONES } from "../catalog";
 import { businessErrorMessage } from "../errors";
+import { isOwnerAdmin } from "../ownerAccess";
 import type { Business } from "../types";
 import { InvitationPanel } from "./InvitationPanel";
 import { ModuleIcon } from "./ModuleIcon";
+import { OwnerBusinessButton } from "./OwnerBusinessButton";
 import { StatusBadge } from "./StatusBadge";
 
 export type BusinessDetailTab = "summary" | "modules" | "team";
@@ -36,7 +40,7 @@ function websiteLink(website: string | null): ReactNode {
 }
 
 /** The full sheet of a business: summary, modules and team (with the state of the boss's invitation). */
-export function BusinessDetailDialog({ business, initialTab = "summary", onClose, onEdit, onChanged, onAnnounce }: BusinessDetailDialogProps) {
+export const BusinessDetailDialog = observer(function BusinessDetailDialog({ business, initialTab = "summary", onClose, onEdit, onChanged, onAnnounce }: BusinessDetailDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const baseId = useId();
   const [tab, setTab] = useState(initialTab);
@@ -95,6 +99,7 @@ export function BusinessDetailDialog({ business, initialTab = "summary", onClose
     : [];
   const selected = business ? MODULES.filter((module) => business.modules.includes(module.id)) : [];
   const tabCount: Partial<Record<BusinessDetailTab, number>> = { modules: selected.length, team: 1 };
+  const ownerDirectAccess = Boolean(business && isOwnerAdmin(business, superAdminSessionStore.superAdmin?.email));
 
   return (
     <dialog
@@ -214,9 +219,20 @@ export function BusinessDetailDialog({ business, initialTab = "summary", onClose
                 </div>
                 <div className="bs-detail-team-foot">
                   <span className="bs-ok-badge">Jefe de negocio</span>
-                  <span>Acceso con correo + OTP</span>
+                  <span>{ownerDirectAccess ? "Acceso directo como dueño" : "Acceso con correo + OTP"}</span>
                 </div>
-                {tab === "team" && <InvitationPanel key={business.boss.email} business={business} />}
+                {tab === "team" && (
+                  ownerDirectAccess ? (
+                    <div className="bs-owner-direct-info">
+                      <strong>Acceso directo como dueño</strong>
+                      <p>
+                        Eres el responsable de este negocio. Puedes abrirlo directamente sin esperar un código OTP ni cerrar tu sesión de Superadministrador.
+                      </p>
+                    </div>
+                  ) : (
+                    <InvitationPanel key={business.boss.email} business={business} />
+                  )
+                )}
               </div>
             </section>
           </div>
@@ -229,22 +245,32 @@ export function BusinessDetailDialog({ business, initialTab = "summary", onClose
             <button type="button" className="bs-text-button" onClick={toggleState} disabled={busy}>
               {busy ? "Guardando…" : business.status === "paused" ? "Reanudar negocio" : "Pausar negocio"}
             </button>
-            <button
-              type="button"
-              className="ws-primary"
-              onClick={() => {
-                dialogRef.current?.close();
-                onEdit(business);
-              }}
-            >
-              <span>Editar configuración</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M7 17 17 7M9 7h8v8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
+            <div className="bs-detail-footer-actions">
+              <OwnerBusinessButton
+                business={business}
+                variant="outline"
+                size="sm"
+                className="ws-secondary bs-detail-open-btn"
+                onError={(message) => setError(message || null)}
+                onOpened={() => dialogRef.current?.close()}
+              />
+              <button
+                type="button"
+                className="ws-primary"
+                onClick={() => {
+                  dialogRef.current?.close();
+                  onEdit(business);
+                }}
+              >
+                <span>Editar configuración</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M7 17 17 7M9 7h8v8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
           </footer>
         </>
       )}
     </dialog>
   );
-}
+});

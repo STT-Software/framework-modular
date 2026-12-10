@@ -27,7 +27,8 @@ No registra rutas propias: sus piezas se montan dentro del layout del [workspace
   los mismos datos reutiliza la clave y el servidor devuelve el mismo negocio; si los datos cambian, se genera otra.
 - **Validación en dos lugares:** el formulario valida antes de enviar (nombre, teléfono, correos, sitio web, NIT, categoría) y, si el
   servidor rechaza un campo (`fields` en la respuesta `400`), lo marca en el paso que corresponde.
-- **Responsable del negocio:** se asigna directamente en el paso 3 (nombre y correo). Guardar el negocio solicita el envío de la invitación por correo con código OTP. Al editar, si cambia el **correo** del responsable se avisa que el anterior perderá el acceso y el nuevo recibirá una invitación; si solo cambia el nombre, no se invita de nuevo.
+- **Responsable del negocio.** «Yo mismo» usa el nombre y correo de la cuenta autenticada y habilita el acceso directo desde el workspace. «Asignar a otra persona» solicita nombre y correo y envía la invitación OTP. Al editar se preselecciona la asignación actual y se avisa si el responsable anterior perderá el acceso.
+- Los atajos de propietario usan los contratos públicos de `super-admin-auth` y `business-access`. El servidor comprueba la asignación en cada acceso.
 - **Invitación (pestaña Equipo):** muestra lo que se sabe. *Aceptada por el proveedor* **no** significa *recibida*: el texto lo dice
   expresamente. Si falló, indica el motivo (por ejemplo, correo no configurado) y permite reenviar (respetando la espera de 60 s y
   el límite por hora que impone el servidor). Mientras el envío está en curso se consulta unas veces más.

@@ -41,7 +41,7 @@ export class BusinessAdminGuard implements CanActivate {
     const user = request.user;
     if (!user) throw new UnauthorizedException();
     if (user.role !== 'business-admin') throw new ForbiddenException();
-    request.adminSession = await this.sessions.requireActive(user.sessionId, user.userId);
+    request.adminSession = await this.sessions.requireActive(user.sessionId, user.userId, request.params?.businessId, request.params?.role);
     return true;
   }
 }
@@ -121,6 +121,7 @@ export class OperatorModuleGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AdminRequest>();
     const email = request.adminSession?.email;
     if (!moduleId || !email) throw new UnauthorizedException();
+    if (request.adminSession?.ownerBusinessId) throw new ForbiddenException();
     request.accessGrant = await this.grants.requireOperator(email, request.params.businessId, moduleId);
     return true;
   }

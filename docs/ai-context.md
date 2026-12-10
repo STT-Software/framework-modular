@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-02**, con `origin/integration` en `baf1236` (PR #39 de Agendamiento). Si algo de aquí contradice el código, manda el código: verifica con `git log`, `git status` y leyendo los archivos. Y **actualízalo** cuando cambie el estado del proyecto (ver la última sección).
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-10**, con `origin/integration` en `07d4314` (PR #43 del workspace). Si algo de aquí contradice el código, manda el código: verifica con `git log`, `git status` y leyendo los archivos. Y **actualízalo** cuando cambie el estado del proyecto (ver la última sección).
 
 ## Índice
 
@@ -111,6 +111,8 @@ El inicio del workspace espera la carga del portafolio antes de ofrecer acciones
 En «Cuenta y seguridad» se puede editar el teléfono con el servicio de onboarding. El idioma y la zona horaria se guardan por cuenta en el navegador: el asistente usa el idioma para el dictado y la zona horaria para la hora de inicio de cada conversación, y la ficha de Equipo usa ambas preferencias para formatear invitaciones y vencimientos de códigos temporales.
 
 «Abrir Asistente Necto» abre el chat local del workspace. Si la consulta incluye un adjunto, el asistente busca en las preguntas frecuentes usando el texto escrito; si recibe solo el archivo, explica la limitación y ofrece WhatsApp y correo. El panel del workspace y el widget flotante de los demás shells comparten el evento definido en `workspace/support/supportEvents.ts`, cargando el JavaScript y CSS del widget flotante de forma diferida solo en rutas que lo montan.
+
+El dueño puede elegir «Yo mismo» al crear un negocio. Si el negocio está activo y su correo sigue siendo el del responsable, «Configurar negocio ahora» o «Abrir negocio» inicia una sesión de administrador limitada a ese negocio. El menú de cuenta permite volver al workspace con la sesión de SuperAdmin. Al delegar o pausar el negocio, el servidor vuelve a comprobar la asignación y deniega el acceso anterior. Los responsables delegados siguen entrando por correo y OTP.
 
 ### Pendientes de producto y operación
 

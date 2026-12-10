@@ -6,7 +6,7 @@
  */
 export abstract class BusinessAccessChecks {
   /** The session behind the token is still active and belongs to this email. */
-  abstract requireSession(sessionId: string, email: string): Promise<void>;
+  abstract requireSession(sessionId: string, email: string, businessId: string, role: 'admin' | 'operator'): Promise<void>;
   /** This email is the current boss of the active business, and it has the module enabled. */
   abstract requireAdministrator(email: string, businessId: string, moduleId: string): Promise<void>;
   /** This email is an operator of the module in that business, who can operate now, with the business active and the module enabled. */

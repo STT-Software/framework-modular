@@ -3,7 +3,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useMatch, useNavigate } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { Skeleton, SkeletonGroup } from "@/components/skeleton";
-import { businessesStore, categoryLabel, initialsOf, type Business } from "@/modules/businesses";
+import { superAdminSessionStore } from "@/modules/super-admin-auth";
+import { OwnerBusinessButton, isOwnerAdmin, businessesStore, categoryLabel, initialsOf, type Business } from "@/modules/businesses";
 import { ShellDropdown } from "@/shell";
 import { cn } from "@/utils";
 import { BUSINESSES_PATH, editBusinessPath, NEW_BUSINESS_PATH } from "../paths";
@@ -93,6 +94,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [ownerError, setOwnerError] = useState<string | null>(null);
 
   const isWorkspaceDirectory = Boolean(useMatch({ path: BUSINESSES_PATH, end: true }));
   const editMatch = useMatch("/workspace/businesses/:id/edit");
@@ -117,17 +119,23 @@ export const WorkspaceBusinessSwitcher = observer(() => {
   // Close the menu on any route transition (including browser Back/Forward).
   useEffect(() => {
     setOpen(false);
+    setOwnerError(null);
   }, [pathname]);
 
   const { switcherItems, switcherTotal, switcherState, switcherError, count } = businessesStore;
+  const directBusinesses = switcherItems.filter((business) => isOwnerAdmin(business, superAdminSessionStore.superAdmin?.email)).slice(0, 5);
   const totalCount = count ?? (switcherState === "ready" ? switcherTotal : null);
   const isRootActive = isWorkspaceDirectory && activeBusinessId === null;
 
-  const closeMenu = () => setOpen(false);
+  const closeMenu = () => {
+    setOpen(false);
+    setOwnerError(null);
+  };
 
   const handleToggle = () => {
     const next = !open;
     setOpen(next);
+    setOwnerError(null);
     if (next) void businessesStore.loadSwitcher();
   };
 
@@ -370,6 +378,16 @@ export const WorkspaceBusinessSwitcher = observer(() => {
                       <CheckIcon className="h-3.5 w-3.5 shrink-0 text-brand-500 dark:text-brand-400" />
                     )}
 
+                    {directBusinesses.includes(business) && (
+                      <OwnerBusinessButton
+                        business={business}
+                        iconOnly
+                        label="Abrir negocio"
+                        onError={(message) => setOwnerError(message || null)}
+                        onOpened={closeMenu}
+                      />
+                    )}
+
                     <button
                       type="button"
                       role="menuitem"
@@ -396,6 +414,23 @@ export const WorkspaceBusinessSwitcher = observer(() => {
               </button>
             )}
           </>
+        )}
+
+        {ownerError && (
+          <div
+            role="alert"
+            className="mt-1.5 flex items-start justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-2.5 py-2 text-[11px] leading-snug text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
+          >
+            <span>{ownerError}</span>
+            <button
+              type="button"
+              onClick={() => setOwnerError(null)}
+              aria-label="Cerrar aviso"
+              className="shrink-0 rounded p-0.5 text-current opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
         )}
 
         <div role="separator" className="my-1.5 border-t border-gray-100 dark:border-gray-800" />

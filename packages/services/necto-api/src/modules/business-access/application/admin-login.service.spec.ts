@@ -202,6 +202,7 @@ describe('a temporary code handed over by the owner', () => {
       new InMemoryRateLimiter(),
       setup.policy,
       setup.clock,
+      { findById: async () => null },
     );
     return invitations.issueTemporaryCode(setup.business.ownerId, setup.business.id);
   }

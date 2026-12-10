@@ -4,6 +4,8 @@ El acceso de los **administradores de negocio** y de los **operadores** de Turno
 de un solo uso. El servidor devuelve los accesos autorizados (`accesses`), con una entrada por rol de administrador del negocio o por módulo de
 operador. El diseño toma como referencia `necto-login-admin`, en `referencias html/`. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-business-access)
 
+El workspace puede iniciar una sesión desde el botón **Abrir negocio**. El cliente envía el token del SuperAdmin y solo el identificador del negocio a `POST /business-access/session/from-owner` a través del proxy estándar `/api/business-access`. El token de administrador queda en memoria y su cookie de sesión caduca al cerrar el navegador. La sesión del SuperAdmin se conserva. El atajo se limita al rol de administrador de ese negocio, incluso tras renovar la cookie.
+
 ## Ruta
 
 | Ruta | Pantalla |

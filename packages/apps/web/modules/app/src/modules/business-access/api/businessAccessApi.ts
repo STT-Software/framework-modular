@@ -18,6 +18,8 @@ export type AccessErrorKind =
   | "session-expired"
   | "reverification-required"
   | "validation"
+  | "business-paused"
+  | "not-assigned-boss"
   | "forbidden"
   | "not-found"
   | "email-not-assigned"
@@ -107,6 +109,7 @@ function kindOf(status: number, path: string, code: string | undefined): AccessE
     if (code === "session-expired") return "session-expired";
     return path === "/business-access/otp/verify" ? "invalid-code" : "session-expired";
   }
+  if (status === 403 && (code === "business-paused" || code === "not-assigned-boss")) return code;
   if (status === 403) return code === "reverification-required" ? "reverification-required" : "forbidden";
   if (status === 404) return code === "email-not-assigned" ? "email-not-assigned" : "not-found";
   if (status === 429) return "rate-limited";
@@ -147,6 +150,14 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
 }
 
 export const businessAccessApi = {
+  /** Starts a business-admin session scoped to one owned business from an active SuperAdmin token. */
+  startSessionFromOwner(businessId: string, superAdminToken: string): Promise<SessionGrant> {
+    return request<SessionGrant>("/business-access/session/from-owner", {
+      method: "POST",
+      body: { businessId },
+      token: superAdminToken,
+    });
+  },
   /** Pide el código. Si el correo no es jefe de ningún negocio activo, falla con `email-not-assigned`. */
   requestCode(email: string): Promise<CodeRules> {
     return request<CodeRules>("/business-access/otp/request", { method: "POST", body: { email } });

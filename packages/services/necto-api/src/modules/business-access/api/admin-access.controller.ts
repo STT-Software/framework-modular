@@ -1,12 +1,16 @@
 import { Body, Controller, Delete, Get, HttpCode, Ip, Param, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
+import type { SuperAdminPrincipal } from '../../../platform/security/authenticated-user';
+import { CurrentUser } from '../../../platform/security/current-user.decorator';
+import { SuperAdminOnly } from '../../../platform/security/super-admin-only.decorator';
+import { OwnerSessionService } from '../application/owner-session.service';
 import { AdminLoginService } from '../application/admin-login.service';
 import { AdminSessionService, type SessionGrant } from '../application/admin-session.service';
 import { AccessGrantsService } from '../application/access-grants.service';
 import { AdministeredBusinessesService } from '../application/administered-businesses.service';
 import { AccessPolicy } from '../domain/access-policy';
-import { ReverifyDto, RequestCodeDto, VerifyCodeDto } from './dto/admin-access.dto';
+import { OwnerSessionDto, ReverifyDto, RequestCodeDto, VerifyCodeDto } from './dto/admin-access.dto';
 import { BusinessAdminOnly, RecentlyVerified, type AdminRequest } from './business-admin.guards';
 import { clearSessionCookie, readCookie, SESSION_COOKIE, setSessionCookie } from './session-cookie';
 
@@ -35,6 +39,7 @@ export class AdminAccessController {
     private readonly businesses: AdministeredBusinessesService,
     private readonly grants: AccessGrantsService,
     private readonly policy: AccessPolicy,
+    private readonly ownerSessions: OwnerSessionService,
   ) {}
 
   @Post('otp/request')
@@ -56,6 +61,16 @@ export class AdminAccessController {
       remember: dto.remember === true,
       previousCookie: readCookie(request, SESSION_COOKIE),
     });
+    setSessionCookie(response, this.policy, started.cookieValue, started.cookieMaxAgeMs);
+    return toGrantResponse(grant);
+  }
+
+  @Post('session/from-owner')
+  @HttpCode(200)
+  @SuperAdminOnly()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async fromOwner(@CurrentUser() user: SuperAdminPrincipal, @Body() dto: OwnerSessionDto, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const { started, grant } = await this.ownerSessions.enter(user.userId, dto.businessId, readCookie(request, SESSION_COOKIE));
     setSessionCookie(response, this.policy, started.cookieValue, started.cookieMaxAgeMs);
     return toGrantResponse(grant);
   }
@@ -119,14 +134,15 @@ export class AdminAccessController {
   @Get('accesses')
   @BusinessAdminOnly()
   async listAccesses(@Req() request: AdminRequest) {
-    return { accesses: await this.grants.list(request.adminSession!.email) };
+    return { accesses: await this.grants.list(request.adminSession!.email, request.adminSession!.ownerBusinessId) };
   }
 
   /** Only the businesses this person administers right now (active, and they are its current boss). */
   @Get('businesses')
   @BusinessAdminOnly()
   async listBusinesses(@Req() request: AdminRequest) {
-    return { businesses: await this.businesses.list(request.adminSession!.email) };
+    const { email, ownerBusinessId } = request.adminSession!;
+    return { businesses: ownerBusinessId ? [await this.businesses.get(email, ownerBusinessId)] : await this.businesses.list(email) };
   }
 
   @Get('businesses/:businessId')

@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
-import { Link, NavLink, useLocation } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
+import { accessErrorMessage, adminAccessStore } from "@/modules/business-access/public";
+import { businessesStore, initialsOf, isOwnerAdmin } from "@/modules/businesses";
 import { superAdminSessionStore } from "@/modules/super-admin-auth";
 import {
   BaseAppSidebar,
@@ -68,6 +70,29 @@ const SignOutIcon = ({ className = "size-5" }: { className?: string }) => (
   </svg>
 );
 
+const ArrowUpRightIcon = ({ className = "size-3.5" }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M7 17 17 7M9 7h8v8"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const SidebarSpinner = ({ className = "size-3.5" }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" className={cn("animate-spin", className)} aria-hidden="true">
+    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3.5" />
+    <path
+      className="opacity-75"
+      fill="currentColor"
+      d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 0 1 4 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+    />
+  </svg>
+);
+
 const RAIL_TOOLTIP_CLASSES =
   "hidden xl:flex pointer-events-none absolute left-[52px] items-center gap-2 whitespace-nowrap rounded-xl border border-gray-200/90 bg-white/95 dark:bg-gray-900/95 dark:border-white/10 px-3 py-1.5 text-xs font-medium text-gray-900 dark:text-white shadow-theme-md backdrop-blur-md opacity-0 -translate-x-1 transition-all duration-150 group-hover/rail:opacity-100 group-hover/rail:translate-x-0 group-focus-visible/rail:opacity-100 group-focus-visible/rail:translate-x-0 z-50";
 
@@ -115,8 +140,45 @@ export const WorkspaceSidebar = observer(({ businessCount }: WorkspaceSidebarPro
 });
 
 const WorkspaceSidebarContent = observer(({ businessCount }: WorkspaceSidebarProps) => {
+  const navigate = useNavigate();
   const { pathname } = useLocation();
   const { isExpanded } = useSidebarContext();
+  const [directError, setDirectError] = useState<string | null>(null);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (superAdminSessionStore.isAuthenticated && businessesStore.switcherState === "idle") {
+      void businessesStore.loadSwitcher();
+    }
+  }, [superAdminSessionStore.isAuthenticated, businessesStore.switcherState]);
+
+  const superAdminToken = superAdminSessionStore.accessToken;
+  const superAdminEmail = superAdminSessionStore.superAdmin?.email;
+  const directBusinesses = businessesStore.switcherItems
+    .filter((business) => isOwnerAdmin(business, superAdminEmail))
+    .slice(0, 3);
+
+  async function enterDirectBusiness(businessId: string) {
+    if (!superAdminToken || adminAccessStore.enteringOwnerBusinessId) return;
+    const activeToken = superAdminToken;
+    setDirectError(null);
+    try {
+      const destination = await adminAccessStore.enterBusinessFromOwner(businessId, activeToken);
+      if (mounted.current && activeToken === superAdminSessionStore.accessToken) {
+        uiStore.closeMobileSidebar();
+        navigate(destination);
+      }
+    } catch (failure) {
+      if (mounted.current) setDirectError(accessErrorMessage(failure));
+    }
+  }
 
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>(() => {
     try {
@@ -285,6 +347,69 @@ const WorkspaceSidebarContent = observer(({ businessCount }: WorkspaceSidebarPro
             </ul>
           </div>
         </div>
+
+        {superAdminToken && directBusinesses.length > 0 && (
+          <div>
+            <MenuSectionHeader
+              title="Acceso directo"
+              collapsible
+              isCollapsed={Boolean(collapsedSections.directAccess)}
+              onToggle={() => toggleSection("directAccess")}
+            />
+            <div
+              className={`transition-all duration-200 ease-in-out overflow-hidden ${
+                collapsedSections.directAccess ? "max-h-0 opacity-0" : "max-h-96 opacity-100"
+              }`}
+            >
+              <ul className="flex flex-col gap-1">
+                {directBusinesses.map((business) => {
+                  const isOpening = adminAccessStore.enteringOwnerBusinessId === business.id;
+                  const isBusy = Boolean(adminAccessStore.enteringOwnerBusinessId);
+                  return (
+                    <li key={business.id}>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void enterDirectBusiness(business.id)}
+                        aria-label={`Abrir ${business.name}`}
+                        className="menu-item menu-item-inactive group w-full text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-55"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-secondary-600/10 text-[10px] font-semibold text-secondary-600 dark:bg-white/10 dark:text-accent-300"
+                        >
+                          {initialsOf(business.name)}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{business.name}</span>
+                        {isOpening ? (
+                          <SidebarSpinner className="size-3.5 shrink-0 text-secondary-600 dark:text-accent-300" />
+                        ) : (
+                          <ArrowUpRightIcon className="size-3.5 shrink-0 text-gray-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-secondary-600 dark:text-gray-500 dark:group-hover:text-accent-300" />
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {directError && (
+                <div
+                  role="alert"
+                  className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-2.5 py-2 text-[11px] leading-snug text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
+                >
+                  <span>{directError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setDirectError(null)}
+                    aria-label="Cerrar aviso"
+                    className="shrink-0 rounded p-0.5 text-current opacity-70 hover:opacity-100 cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         <div>
           <MenuSectionHeader

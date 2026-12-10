@@ -22,6 +22,13 @@ export class VerifyCodeDto extends RequestCodeDto {
   remember?: boolean;
 }
 
+export class OwnerSessionDto {
+  @IsString()
+  @Matches(/\S/, { message: 'businessId is required' })
+  @MaxLength(128)
+  businessId: string;
+}
+
 export class ReverifyDto {
   @IsString()
   @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })

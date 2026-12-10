@@ -1,4 +1,5 @@
 import "@/modules/workspace/styles/workspace.css";
+import { superAdminSessionStore } from "@/modules/super-admin-auth";
 import { CalenderIcon } from "@/icons";
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -588,7 +589,7 @@ const BusinessSidebarContent = observer(
   },
 );
 
-function BusinessUserDropdown({
+const BusinessUserDropdown = observer(function BusinessUserDropdown({
   personName,
   personEmail,
   roleLabel,
@@ -689,11 +690,11 @@ function BusinessUserDropdown({
             type="button"
             onClick={() => {
               setIsOpen(false);
-              navigate("/super/login");
+              navigate(superAdminSessionStore.isAuthenticated ? "/workspace" : "/super/login");
             }}
             className="flex items-center gap-2.5 px-3 py-2 font-medium text-gray-500 rounded-xl text-xs hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white transition-colors cursor-pointer text-left"
           >
-            Ir a Superadministrador
+            {superAdminSessionStore.isAuthenticated ? "Volver a mi workspace" : "Ir a Superadministrador"}
           </button>
         </div>
 
@@ -711,4 +712,4 @@ function BusinessUserDropdown({
       </ShellDropdown>
     </div>
   );
-}
+});

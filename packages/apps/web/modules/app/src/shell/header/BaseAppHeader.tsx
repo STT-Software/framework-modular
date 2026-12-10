@@ -38,7 +38,7 @@ export const BaseAppHeader: React.FC<BaseAppHeaderProps> = observer(({
           <button
             type="button"
             onClick={() => uiStore.toggleHeaderMenu()}
-            className="flex items-center justify-center w-10 h-10 text-gray-600 rounded-xl transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/[0.06] xl:hidden"
+            className="flex items-center justify-center w-10 h-10 shrink-0 text-gray-600 rounded-xl transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/[0.06] xl:hidden"
             aria-label="Abrir menú de cabecera"
             aria-expanded={uiStore.headerMenuOpen}
           >

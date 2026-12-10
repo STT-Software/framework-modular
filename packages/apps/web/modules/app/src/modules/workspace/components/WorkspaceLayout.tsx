@@ -2,10 +2,10 @@ import "../styles/workspace.css";
 import { observer } from "mobx-react-lite";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { BusinessDetailDialog, businessesStore, type Business, type BusinessDetailTab } from "@/modules/businesses";
+import { BusinessDetailDialog, businessesApi, businessesStore, businessErrorMessage, type Business, type BusinessDetailTab } from "@/modules/businesses";
 import { BaseAppShell } from "@/shell";
 import { cn } from "@/utils";
-import { editBusinessPath } from "../paths";
+import { BUSINESSES_PATH, editBusinessPath } from "../paths";
 import { WorkspaceAssistantDock } from "./WorkspaceAssistantDock";
 import { WorkspaceAssistantPanel } from "./WorkspaceAssistantPanel";
 import { WorkspaceDetailProvider } from "./WorkspaceDetailContext";
@@ -21,6 +21,8 @@ import { WorkspaceTopbar } from "./WorkspaceTopbar";
 interface WorkspaceLayoutProps {
   /** Name of the current section, shown in the breadcrumb ("Negocios", "Mi perfil"). */
   section: string;
+  onBusinessDeleted?: (business: Business) => void;
+  onSignOut?: () => void;
   /** Extra classes for the root: `ws-enter` plays the entrance animations, for example. */
   className?: string;
   /** Text for screen readers, announced when it changes. */
@@ -29,11 +31,32 @@ interface WorkspaceLayoutProps {
 }
 
 /** The frame of every workspace screen: built on BaseAppShell (floating sidebar, floating header and floating panel). */
-export const WorkspaceLayout = observer(({ section, className, announcement = "", children }: WorkspaceLayoutProps) => {
+export const WorkspaceLayout = observer(({ section, className, announcement = "", children, onSignOut, onBusinessDeleted }: WorkspaceLayoutProps) => {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search, hash, state } = useLocation();
+  const inDirectory = pathname === BUSINESSES_PATH;
+  const historyDetail: { id: string; initialTab: BusinessDetailTab } | undefined = inDirectory ? state?.workspaceDetail : undefined;
   const [detail, setDetail] = useState<{ business: Business; initialTab: BusinessDetailTab } | null>(null);
-  const inspectedBusiness = detail?.business ?? null;
+  const historyDetailId = historyDetail?.id;
+  const inspectedBusiness = inDirectory
+    ? businessesStore.items.find((item) => item.id === historyDetailId)
+      ?? businessesStore.switcherItems.find((item) => item.id === historyDetailId)
+      ?? (detail && detail.business.id === historyDetailId ? detail.business : null)
+    : detail?.business ?? null;
+  const initialTab = historyDetail?.initialTab ?? detail?.initialTab;
+
+  useEffect(() => {
+    if (!historyDetailId || inspectedBusiness) return;
+    let active = true;
+    businessesApi.get(historyDetailId).then((business) => {
+      if (active) setDetail({ business, initialTab: initialTab ?? "summary" });
+    }).catch((error: unknown) => {
+      if (!active) return;
+      businessesStore.setNotice(businessErrorMessage(error));
+      navigate({ pathname, search, hash }, { replace: true, state: null });
+    });
+    return () => { active = false; };
+  }, [historyDetailId, inspectedBusiness, initialTab, navigate, pathname, search, hash]);
   const [liveAnnouncement, setLiveAnnouncement] = useState(announcement);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [isHomeAssistantInView, setIsHomeAssistantInView] = useState(false);
@@ -109,11 +132,18 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
 
   const openBusinessDetail = useCallback((business: Business, initialTab: BusinessDetailTab = "summary") => {
     setDetail({ business, initialTab });
-  }, []);
+    if (inDirectory) {
+      navigate({ pathname, search, hash }, {
+        state: { ...state, workspaceDetail: { id: business.id, initialTab } },
+        replace: Boolean(historyDetailId),
+      });
+    }
+  }, [inDirectory, pathname, search, hash, state, historyDetailId, navigate]);
 
   const closeBusinessDetail = useCallback(() => {
     setDetail(null);
-  }, []);
+    if (historyDetailId) navigate(-1);
+  }, [historyDetailId, navigate]);
 
   const detailContextValue = useMemo(
     () => ({
@@ -130,10 +160,11 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
     <WorkspaceDetailProvider value={detailContextValue}>
       <BaseAppShell
         className={cn("ws", className)}
-        sidebar={<WorkspaceSidebar businessCount={businessCount} />}
+        sidebar={<WorkspaceSidebar businessCount={businessCount} onSignOut={onSignOut} />}
         header={
           <WorkspaceTopbar
             section={section}
+            onSignOut={onSignOut}
             isAssistantOpen={isAssistantOpen}
             onToggleAssistant={toggleAssistant}
           />
@@ -167,11 +198,14 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
         <BusinessDetailDialog
           key={inspectedBusiness?.id ?? "closed"}
           business={inspectedBusiness}
-          initialTab={detail?.initialTab}
+          initialTab={initialTab}
+          onTabChange={historyDetailId && inspectedBusiness
+            ? (tab) => openBusinessDetail(inspectedBusiness, tab)
+            : undefined}
           onClose={closeBusinessDetail}
           onEdit={(business) => {
-            closeBusinessDetail();
-            navigate(editBusinessPath(business.id));
+            setDetail(null);
+            navigate(editBusinessPath(business.id), { replace: Boolean(historyDetailId) });
           }}
           onChanged={(updated) => {
             businessesStore.replace(updated);
@@ -183,6 +217,7 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
             businessesStore.remove(deleted.id);
             businessesStore.setNotice(`Se eliminó "${deleted.name}" y se revocaron sus accesos.`);
             setLiveAnnouncement(`Se eliminó ${deleted.name}.`);
+            onBusinessDeleted?.(deleted);
           }}
         />
       </BaseAppShell>

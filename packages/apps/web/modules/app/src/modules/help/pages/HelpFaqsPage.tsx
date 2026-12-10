@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Link, NavLink, useLocation, useParams, useSearchParams } from "react-router";
 import { NectoFooter } from "@/brand/NectoFooter";
+import { WorkspaceReturnLink } from "../components/WorkspaceReturnLink";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { LEGAL_PATHS } from "@/modules/legal";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
@@ -242,7 +243,7 @@ export default function HelpFaqsPage() {
     setOpenArticleId(nextId);
 
     const baseUrl = `${pathname}${search}`;
-    window.history.replaceState(null, "", nextId ? `${baseUrl}#${nextId}` : baseUrl);
+    window.history.replaceState(window.history.state, "", nextId ? `${baseUrl}#${nextId}` : baseUrl);
   };
 
   const handleArticleFeedback = (articleId: string, vote: ArticleFeedback) => {
@@ -275,7 +276,8 @@ export default function HelpFaqsPage() {
           </Link>
 
           <nav className="help-nav" aria-label="Navegación del centro de ayuda">
-            <Link to={HELP_PATH}>Inicio</Link>
+            <WorkspaceReturnLink />
+            <Link to={HELP_PATH}>Inicio de Ayuda</Link>
             <NavLink to={HELP_FAQS_PATH} end={!activeCategory} aria-current="page">
               Preguntas frecuentes
             </NavLink>

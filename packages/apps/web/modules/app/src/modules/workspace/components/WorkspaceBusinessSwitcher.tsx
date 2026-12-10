@@ -98,7 +98,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
 
   const isWorkspaceDirectory = Boolean(useMatch({ path: BUSINESSES_PATH, end: true }));
   const editMatch = useMatch("/workspace/businesses/:id/edit");
-  const { inspectedBusiness, openBusinessDetail, closeBusinessDetail } = useWorkspaceDetail();
+  const { inspectedBusiness, openBusinessDetail } = useWorkspaceDetail();
 
   const editingBusinessId = editMatch?.params.id ?? null;
   const activeBusinessId = inspectedBusiness?.id ?? editingBusinessId;
@@ -139,9 +139,8 @@ export const WorkspaceBusinessSwitcher = observer(() => {
     if (next) void businessesStore.loadSwitcher();
   };
 
-  const handleGoToWorkspace = () => {
+  const handleGoToDirectory = () => {
     closeMenu();
-    closeBusinessDetail();
     navigate(BUSINESSES_PATH);
   };
 
@@ -152,13 +151,11 @@ export const WorkspaceBusinessSwitcher = observer(() => {
 
   const handleEditBusiness = (business: Business) => {
     closeMenu();
-    closeBusinessDetail();
     navigate(editBusinessPath(business.id));
   };
 
   const handleCreateBusiness = () => {
     closeMenu();
-    closeBusinessDetail();
     navigate(NEW_BUSINESS_PATH);
   };
 
@@ -234,7 +231,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
         <button
           type="button"
           role="menuitem"
-          onClick={handleGoToWorkspace}
+          onClick={handleGoToDirectory}
           className={cn(
             "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer",
             isRootActive
@@ -250,10 +247,10 @@ export const WorkspaceBusinessSwitcher = observer(() => {
           </span>
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block truncate text-xs font-semibold text-gray-900 dark:text-white">
-              Mi workspace
+              Todos mis negocios
             </span>
             <span className="mt-0.5 block truncate text-[11px] text-gray-500 dark:text-gray-400">
-              {totalCount !== null ? `Todos los negocios · ${totalCount}` : "Todos los negocios"}
+              {totalCount !== null ? `Directorio · ${totalCount}` : "Directorio"}
             </span>
           </span>
           {isRootActive && (
@@ -407,7 +404,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
               <button
                 type="button"
                 role="menuitem"
-                onClick={handleGoToWorkspace}
+                onClick={handleGoToDirectory}
                 className="mt-1 flex w-full items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-secondary-600 hover:bg-gray-100 dark:text-accent-300 dark:hover:bg-white/5 transition-colors cursor-pointer"
               >
                 Ver todos los negocios ({switcherTotal})

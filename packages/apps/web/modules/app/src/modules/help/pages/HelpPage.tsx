@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { NectoFooter } from "@/brand/NectoFooter";
+import { WorkspaceReturnLink } from "../components/WorkspaceReturnLink";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { LEGAL_PATHS } from "@/modules/legal";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button";
@@ -152,6 +153,7 @@ export default function HelpPage() {
           </div>
 
           <nav className="help-nav" aria-label="Secciones de ayuda">
+            <WorkspaceReturnLink />
             <button type="button" onClick={() => scrollToSection("canales")}>
               Canales
             </button>

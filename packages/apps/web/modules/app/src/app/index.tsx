@@ -1,6 +1,5 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
 import "@fontsource/dm-sans/latin-300.css";
 import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-500.css";
@@ -29,9 +28,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppMetaProvider>
       <ShellProvider>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <App />
       </ShellProvider>
     </AppMetaProvider>
   </StrictMode>

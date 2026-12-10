@@ -246,7 +246,7 @@ export const BusinessWorkspaceShell = observer(
                 {hideSidebar ? (
                   <Link
                     to={homePath}
-                    className="ws-brand setup-home-brand flex items-center shrink-0 pr-2"
+                    className="ws-brand setup-home-brand flex shrink-0 items-center pr-2 max-sm:[&_svg]:w-20"
                     title={`NECTO · ${businessName}`}
                     aria-label={`Necto, inicio de ${businessName}`}
                   >

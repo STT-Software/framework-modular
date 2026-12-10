@@ -17,6 +17,7 @@ import { PanelToggleIcon } from "@/icons";
 import { BUSINESSES_PATH, NEW_BUSINESS_PATH, PROFILE_PATH, WORKSPACE_PATH } from "../paths";
 
 export interface WorkspaceSidebarProps {
+  onSignOut?: () => void;
   businessCount: number | null;
 }
 
@@ -118,7 +119,7 @@ export function WorkspaceRailMark() {
  * floating white pills: centered in height, the expand button with the navigation; at the bottom profile and sign out.
  * The Necto N goes to the top-left corner (`WorkspaceRailMark`). The current section gets a soft circle.
  */
-export const WorkspaceSidebar = observer(({ businessCount }: WorkspaceSidebarProps) => {
+export const WorkspaceSidebar = observer(({ businessCount, onSignOut }: WorkspaceSidebarProps) => {
   return (
     <BaseAppSidebar
       logo={
@@ -134,12 +135,12 @@ export const WorkspaceSidebar = observer(({ businessCount }: WorkspaceSidebarPro
       }
       bareRail
     >
-      <WorkspaceSidebarContent businessCount={businessCount} />
+      <WorkspaceSidebarContent businessCount={businessCount} onSignOut={onSignOut} />
     </BaseAppSidebar>
   );
 });
 
-const WorkspaceSidebarContent = observer(({ businessCount }: WorkspaceSidebarProps) => {
+const WorkspaceSidebarContent = observer(({ businessCount, onSignOut = () => superAdminSessionStore.signOut() }: WorkspaceSidebarProps) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { isExpanded } = useSidebarContext();
@@ -159,6 +160,10 @@ const WorkspaceSidebarContent = observer(({ businessCount }: WorkspaceSidebarPro
     }
   }, [superAdminSessionStore.isAuthenticated, businessesStore.switcherState]);
 
+  const signOut = () => {
+    uiStore.closeMobileSidebar();
+    onSignOut();
+  };
   const superAdminToken = superAdminSessionStore.accessToken;
   const superAdminEmail = superAdminSessionStore.superAdmin?.email;
   const directBusinesses = businessesStore.switcherItems
@@ -279,7 +284,7 @@ const WorkspaceSidebarContent = observer(({ businessCount }: WorkspaceSidebarPro
           </NavLink>
           <button
             type="button"
-            onClick={() => superAdminSessionStore.signOut()}
+            onClick={signOut}
             aria-label="Cerrar sesión"
             className="group/rail relative flex items-center justify-center w-10 h-10 rounded-full text-error-700 hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
           >
@@ -454,7 +459,7 @@ const WorkspaceSidebarContent = observer(({ businessCount }: WorkspaceSidebarPro
         <div className="mt-4 border-t border-gray-200/70 dark:border-white/5 pt-3">
           <button
             type="button"
-            onClick={() => superAdminSessionStore.signOut()}
+            onClick={signOut}
             className="menu-item group text-error-700 hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10 cursor-pointer"
           >
             <span className="menu-item-icon-size text-error-700 dark:text-error-400">

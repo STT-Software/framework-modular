@@ -105,7 +105,7 @@ export function ConfigBusinessSwitcher({
   };
 
   return (
-    <div className={cn("relative inline-block shrink-0", className)}>
+    <div className={cn("relative inline-block min-w-0", className)}>
       <button
         ref={triggerRef}
         type="button"
@@ -117,7 +117,7 @@ export function ConfigBusinessSwitcher({
         title={canSwitch ? "Cambiar de negocio" : displayName}
         aria-label={`Negocio actual: ${displayName}`}
         className={cn(
-          "flex items-center gap-2.5 rounded-xl border px-3 py-1.5 text-left transition-colors select-none",
+          "flex w-full min-w-0 items-center gap-2.5 rounded-xl border px-3 py-1.5 text-left transition-colors select-none",
           canSwitch ? "cursor-pointer" : "cursor-default",
           open
             ? "border-[#190088]/30 bg-gray-100/90 dark:border-white/20 dark:bg-white/[0.08]"
@@ -135,7 +135,7 @@ export function ConfigBusinessSwitcher({
           <span className="block max-w-[140px] sm:max-w-[180px] truncate text-xs font-semibold text-gray-900 dark:text-white">
             {displayName}
           </span>
-          <span className="block text-[10px] text-gray-500 dark:text-gray-400">
+          <span className="block truncate text-[10px] text-gray-500 dark:text-gray-400">
             {subtitle}
           </span>
         </span>

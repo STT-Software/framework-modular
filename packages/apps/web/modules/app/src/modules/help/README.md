@@ -6,6 +6,7 @@ El Centro de Ayuda de Necto carga los artículos Markdown mediante `import.meta.
 
 - `/ayuda` reúne la búsqueda, las guías y los canales de soporte. `/soporte` redirige aquí.
 - `/ayuda/preguntas` y `/ayuda/preguntas/:categorySlug` muestran el directorio de artículos. `?q=...` conserva la búsqueda y `#article-id` abre un artículo específico.
+- La cabecera consulta la sesión mediante la puerta pública de `super-admin-auth`. Cuando hay una sesión del dueño en esta pestaña, ofrece volver al workspace desde la portada y las preguntas frecuentes.
 - La valoración «¿Te sirvió este artículo?» se mantiene en memoria durante la visita.
 
 ## Estructura

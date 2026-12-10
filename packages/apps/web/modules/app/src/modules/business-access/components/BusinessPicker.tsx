@@ -1,5 +1,7 @@
 import { CalenderIcon } from "@/icons";
 import { observer } from "mobx-react-lite";
+import { Link } from "react-router";
+import { superAdminSessionStore } from "@/modules/super-admin-auth";
 import { useId, useMemo, useState } from "react";
 import { categoryLabel, type CategoryId } from "@/modules/businesses";
 import type { AccessGrant } from "../api/businessAccessApi";
@@ -109,6 +111,9 @@ export const BusinessPicker = observer(() => {
                 </svg>
                 <span>{store.email}</span>
               </div>
+              {superAdminSessionStore.isAuthenticated && (
+                <Link to="/workspace/businesses" className="np-switch-account-btn">Ir a mis negocios</Link>
+              )}
               <button
                 type="button"
                 className="np-switch-account-btn"

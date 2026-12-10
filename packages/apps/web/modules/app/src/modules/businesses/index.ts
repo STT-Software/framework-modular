@@ -5,7 +5,7 @@ import "./styles/businesses.css";
  * que importa de aquí el store, el asistente de 3 pasos, las tarjetas y la ficha.
  */
 export { BusinessCard } from "./components/BusinessCard";
-export { BusinessDetailDialog } from "./components/BusinessDetailDialog";
+export { BusinessDetailDialog, type BusinessDetailTab } from "./components/BusinessDetailDialog";
 export { BusinessWizard } from "./components/BusinessWizard";
 export { businessesApi, BusinessesError } from "./api/businessesApi";
 export { CATEGORIES, categoryLabel, initialsOf, moduleInfo } from "./catalog";

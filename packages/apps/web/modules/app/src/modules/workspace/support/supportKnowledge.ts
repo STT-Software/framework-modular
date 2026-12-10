@@ -27,7 +27,7 @@ export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
     category: "Negocios",
     question: "¿Cómo creo y configuro un nuevo negocio?",
     answer:
-      "Haz clic en Crear negocio desde el directorio, la barra lateral o el selector superior para abrir el asistente de 3 pasos: Identidad (datos fiscales, contacto, categoría, moneda y zona horaria), Módulos y Jefe de negocio. Al guardar, el negocio queda activo de inmediato en tu workspace.",
+      "En Inicio (/workspace), selecciona Crear negocio. También puedes empezar desde el directorio, la barra lateral o el selector superior. En Identidad, completa los datos fiscales, el contacto, la categoría, la moneda y la zona horaria. Continúa con Módulos y Responsable. Al guardar, el negocio queda activo en tu workspace.",
     keywords: [
       "crear",
       "creo",
@@ -369,7 +369,13 @@ export function filterSupportFaqs(
  * Falls back to WhatsApp and email contact guidance when no FAQ reaches the relevance threshold.
  */
 export function replyToSupportQuestion(question: string): string {
-  const normalizedQuestion = normalizeText(question);
+  const message = question.trim();
+  const questionText = message.replace(/(?:^|\s)\[Archivo adjunto: [^\r\n]*\]$/u, "").trim();
+  if (message && !questionText) {
+    return `El asistente local todavía no puede leer archivos adjuntos. Describe tu consulta en el chat o contacta a soporte por WhatsApp o por correo en ${SUPPORT_EMAIL}.`;
+  }
+
+  const normalizedQuestion = normalizeText(questionText);
   if (!normalizedQuestion) {
     return SUPPORT_FALLBACK_REPLY;
   }
@@ -379,7 +385,7 @@ export function replyToSupportQuestion(question: string): string {
     return exactMatch.item.answer;
   }
 
-  const queryTokens = Array.from(new Set(tokenize(question)));
+  const queryTokens = Array.from(new Set(tokenize(questionText)));
   if (queryTokens.length === 0) {
     return SUPPORT_FALLBACK_REPLY;
   }

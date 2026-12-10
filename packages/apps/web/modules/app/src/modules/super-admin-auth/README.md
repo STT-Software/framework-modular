@@ -61,6 +61,7 @@ Desde `@/modules/super-admin-auth`:
 
 - `superAdminAuthModule`: sus rutas (las registra `src/app/modules.ts`).
 - `superAdminSessionStore`: `isAuthenticated`, `accessToken`, `superAdmin` y `signOut()`.
+- `loadProfilePreferences`, `saveProfilePreferences` y `useProfilePreferences` leen, guardan y observan el idioma y la zona horaria de una cuenta en este navegador. Las preferencias conservan la clave `ws_profile_prefs_<id>` de los perfiles existentes.
 
 ## Quién lo usa
 

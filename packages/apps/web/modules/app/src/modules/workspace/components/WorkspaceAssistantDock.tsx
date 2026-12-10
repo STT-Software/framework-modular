@@ -3,7 +3,7 @@ import { NectoLogo } from "@/brand/NectoLogo";
 import { cn } from "@/utils";
 import { appendDictationTranscript, composeAssistantMessage } from "../support/assistantPanelHelpers";
 import { useAssistantVoice } from "../support/useAssistantVoice";
-import { openSupportWidget } from "./WorkspaceSupportWidget";
+import { openSupportWidget } from "../support/supportEvents";
 
 export interface WorkspaceAssistantDockProps {
   visible: boolean;

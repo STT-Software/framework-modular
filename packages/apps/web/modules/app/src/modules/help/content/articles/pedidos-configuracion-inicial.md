@@ -11,7 +11,7 @@ keywords: [pedidos, configurar, perfil, modalidades, logistica, pagos, politicas
 related: [pedidos-operadores-y-atajos, negocios-crear-y-editar]
 ---
 
-Si eres administrador de un negocio con Pedidos habilitado, entra a **Mis módulos** y pulsa **Configurar** en la tarjeta de Pedidos.
+Si eres administrador de un negocio con Pedidos habilitado, busca su tarjeta en el directorio de módulos y pulsa **Configurar**.
 
 ## Secciones que debes completar
 
@@ -22,6 +22,8 @@ Si eres administrador de un negocio con Pedidos habilitado, entra a **Mis módul
 5. **Pagos y políticas**. Selecciona medios de pago, validaciones previas a la preparación y límites de cancelación.
 6. **Operadores**. Agrega personal si quieres delegar una o más etapas.
 7. **Revisión**. Verifica el resumen y pulsa **Guardar configuración de Pedidos**.
+
+Cuando la tarjeta de Pedidos muestre que el módulo está listo, pulsa **Abrir operación** para entrar a su espacio de trabajo.
 
 > [!TIP]
 > Cuando estés en el espacio operativo de Pedidos como administrador, puedes volver al asistente desde **Ajustes** al pie de la barra lateral.

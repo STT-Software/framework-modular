@@ -2,7 +2,7 @@ import "../styles/workspace.css";
 import { observer } from "mobx-react-lite";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { BusinessDetailDialog, businessesStore, type Business } from "@/modules/businesses";
+import { BusinessDetailDialog, businessesStore, type Business, type BusinessDetailTab } from "@/modules/businesses";
 import { BaseAppShell } from "@/shell";
 import { cn } from "@/utils";
 import { editBusinessPath } from "../paths";
@@ -15,7 +15,7 @@ import {
   type AssistantPanelAction,
   type AssistantPanelView,
   type OpenSupportWidgetEventDetail,
-} from "./WorkspaceSupportWidget";
+} from "../support/supportEvents";
 import { WorkspaceTopbar } from "./WorkspaceTopbar";
 
 interface WorkspaceLayoutProps {
@@ -32,7 +32,8 @@ interface WorkspaceLayoutProps {
 export const WorkspaceLayout = observer(({ section, className, announcement = "", children }: WorkspaceLayoutProps) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [inspectedBusiness, setInspectedBusiness] = useState<Business | null>(null);
+  const [detail, setDetail] = useState<{ business: Business; initialTab: BusinessDetailTab } | null>(null);
+  const inspectedBusiness = detail?.business ?? null;
   const [liveAnnouncement, setLiveAnnouncement] = useState(announcement);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [isHomeAssistantInView, setIsHomeAssistantInView] = useState(false);
@@ -42,7 +43,7 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
   const businessCount = businessesStore.count;
 
   useEffect(() => {
-    setInspectedBusiness(null);
+    setDetail(null);
     setIsHomeAssistantInView(false);
   }, [pathname]);
 
@@ -106,12 +107,12 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
     setRequestedAction(null);
   }, []);
 
-  const openBusinessDetail = useCallback((business: Business) => {
-    setInspectedBusiness(business);
+  const openBusinessDetail = useCallback((business: Business, initialTab: BusinessDetailTab = "summary") => {
+    setDetail({ business, initialTab });
   }, []);
 
   const closeBusinessDetail = useCallback(() => {
-    setInspectedBusiness(null);
+    setDetail(null);
   }, []);
 
   const detailContextValue = useMemo(
@@ -164,7 +165,9 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
         </p>
 
         <BusinessDetailDialog
+          key={inspectedBusiness?.id ?? "closed"}
           business={inspectedBusiness}
+          initialTab={detail?.initialTab}
           onClose={closeBusinessDetail}
           onEdit={(business) => {
             closeBusinessDetail();
@@ -172,7 +175,7 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
           }}
           onChanged={(updated) => {
             businessesStore.replace(updated);
-            setInspectedBusiness(updated);
+            setDetail((current) => current?.business.id === updated.id ? { ...current, business: updated } : current);
           }}
           onAnnounce={setLiveAnnouncement}
         />

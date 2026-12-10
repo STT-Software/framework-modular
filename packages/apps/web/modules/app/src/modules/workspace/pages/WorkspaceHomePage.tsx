@@ -2,6 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
+import { Skeleton, SkeletonGroup } from "@/components/skeleton";
 import { Button } from "@/elements/ui/button";
 import { businessesStore } from "@/modules/businesses";
 import { HELP_PATH } from "@/modules/help";
@@ -10,7 +11,7 @@ import { PageMeta } from "@/shell/meta";
 import { cn } from "@/utils";
 import { useWorkspaceDetail } from "../components/WorkspaceDetailContext";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
-import { openSupportWidget } from "../components/WorkspaceSupportWidget";
+import { openSupportWidget } from "../support/supportEvents";
 import { buildWorkspaceHomeSummary, extractFirstName } from "../home/workspaceHomeSummary";
 import { BUSINESSES_PATH, editBusinessPath, NEW_BUSINESS_PATH } from "../paths";
 import {
@@ -228,8 +229,8 @@ const WorkspaceHomeContent = observer(() => {
   }, [isAssistantOpen, setHomeAssistantInView]);
 
   const firstName = extractFirstName(superAdminSessionStore.superAdmin?.username);
-  const isPortfolioLoaded =
-    businessesStore.switcherState === "ready" || businessesStore.switcherItems.length > 0;
+  const portfolioState = businessesStore.switcherState;
+  const isPortfolioLoaded = portfolioState === "ready";
   const summary = buildWorkspaceHomeSummary(
     businessesStore.switcherItems,
     businessesStore.count,
@@ -288,11 +289,11 @@ const WorkspaceHomeContent = observer(() => {
   };
 
   const handleTeamAction = () => {
-    if (summary.primaryBusiness) {
-      openBusinessDetail(summary.primaryBusiness);
+    if (summary.totalBusinesses === 1 && summary.primaryBusiness) {
+      openBusinessDetail(summary.primaryBusiness, "team");
       return;
     }
-    navigate(NEW_BUSINESS_PATH);
+    navigate(workspacePrimaryTarget);
   };
 
   const handleToggleLaunchStrip = () => {
@@ -304,6 +305,12 @@ const WorkspaceHomeContent = observer(() => {
   };
 
   const workspacePrimaryTarget = summary.hasBusinesses ? BUSINESSES_PATH : NEW_BUSINESS_PATH;
+  let teamActionLabel = "Gestionar accesos";
+  if (isPortfolioLoaded) {
+    if (!summary.hasBusinesses) teamActionLabel = "Crear negocio primero";
+    else if (summary.totalBusinesses === 1) teamActionLabel = "Ver ficha y accesos";
+    else teamActionLabel = "Elegir negocio";
+  }
 
   return (
     <div className="ws-home">
@@ -319,6 +326,7 @@ const WorkspaceHomeContent = observer(() => {
           <button
             type="button"
             onClick={() => navigate(workspacePrimaryTarget)}
+            disabled={!isPortfolioLoaded}
             className="ws-home-inline-link"
           >
             tu workspace
@@ -469,6 +477,15 @@ const WorkspaceHomeContent = observer(() => {
           <h2 id="ws-home-setup-heading">Empieza a configurar tu workspace</h2>
         </div>
 
+        {portfolioState === "error" && (
+          <div className="bs-error-banner ws-directory-inline-error" role="alert">
+            <span>{businessesStore.switcherError}</span>
+            <Button variant="outline" className="ws-secondary" onClick={() => void businessesStore.loadSwitcher(true)}>
+              Reintentar
+            </Button>
+          </div>
+        )}
+
         <div className="ws-home-grid">
           {/* Card 1: Create first or additional business */}
           <article className="ws-home-card">
@@ -483,7 +500,7 @@ const WorkspaceHomeContent = observer(() => {
               />
             </div>
             <div className="ws-home-card-body">
-              <h3>{summary.hasBusinesses ? "Agrega un nuevo negocio" : "Crea tu primer negocio"}</h3>
+              <h3>{!isPortfolioLoaded ? "Crea un negocio" : summary.hasBusinesses ? "Agrega un nuevo negocio" : "Crea tu primer negocio"}</h3>
               <p>
                 Registra los datos generales, categoría y zona horaria para habilitar el espacio de tu negocio.
               </p>
@@ -517,7 +534,7 @@ const WorkspaceHomeContent = observer(() => {
                 Activa Pedidos, Turnos, Reservas, Inventario y más según la operación diaria de tu negocio.
               </p>
               <div className="ws-home-card-footer">
-                <Button variant="outline" className="ws-home-card-cta" onClick={handleModulesAction}>
+                <Button variant="outline" className="ws-home-card-cta" disabled={!isPortfolioLoaded} onClick={handleModulesAction}>
                   Gestionar módulos
                 </Button>
               </div>
@@ -542,8 +559,8 @@ const WorkspaceHomeContent = observer(() => {
                 Asigna al jefe del negocio, consulta el estado de su invitación o genera un código temporal.
               </p>
               <div className="ws-home-card-footer">
-                <Button variant="outline" className="ws-home-card-cta" onClick={handleTeamAction}>
-                  {summary.primaryBusiness ? "Ver ficha y accesos" : "Crear negocio primero"}
+                <Button variant="outline" className="ws-home-card-cta" disabled={!isPortfolioLoaded} onClick={handleTeamAction}>
+                  {teamActionLabel}
                 </Button>
               </div>
             </div>
@@ -583,7 +600,7 @@ const WorkspaceHomeContent = observer(() => {
       {/* 4. Collapsible readiness strip */}
       <section className="ws-home-launch" aria-labelledby="ws-home-launch-heading">
         <div className="ws-home-launch-head">
-          <h2 id="ws-home-launch-heading">Todo listo para operar en Necto</h2>
+          <h2 id="ws-home-launch-heading">{isPortfolioLoaded ? "Todo listo para operar en Necto" : "Estado de tus negocios"}</h2>
           <button
             type="button"
             onClick={handleToggleLaunchStrip}
@@ -594,7 +611,16 @@ const WorkspaceHomeContent = observer(() => {
           </button>
         </div>
 
-        {!launchHidden && (
+        {!launchHidden && (portfolioState === "idle" || portfolioState === "loading") && (
+          <SkeletonGroup className="sk-stack py-4" label="Cargando el estado de tus negocios">
+            <Skeleton width="42%" height={16} />
+            <Skeleton width="72%" />
+          </SkeletonGroup>
+        )}
+        {!launchHidden && portfolioState === "error" && (
+          <p>El estado de tus negocios no está disponible.</p>
+        )}
+        {!launchHidden && isPortfolioLoaded && (
           <button
             type="button"
             onClick={() => navigate(workspacePrimaryTarget)}

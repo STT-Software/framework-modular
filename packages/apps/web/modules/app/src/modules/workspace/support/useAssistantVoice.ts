@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { loadProfilePreferences, superAdminSessionStore } from "@/modules/super-admin-auth";
 
 interface SpeechRecognitionAlternativeLike {
   readonly transcript: string;
@@ -138,7 +139,7 @@ export function useAssistantVoice(): UseAssistantVoiceResult {
       }
 
       const recognition = new SpeechRecognitionCtor();
-      recognition.lang = "es-CO";
+      recognition.lang = loadProfilePreferences(superAdminSessionStore.superAdmin?.id).language;
       recognition.interimResults = true;
       recognition.continuous = false;
 

@@ -104,6 +104,14 @@ Los videotutoriales de Ayuda comparten una apertura animada de 2,5 segundos y un
 
 Las dos guías de Accesos incluyen videos del ingreso con un código por correo y de la generación y uso del código temporal. Ambos recorridos se comprobaron en un entorno local aislado, desde la solicitud o generación del código hasta el ingreso al negocio y rol seleccionados. Las capturas ocultan los dígitos.
 
+Las dos guías de Pedidos incluyen videos con capturas reales del asistente hasta publicar y abrir la operación, y de la asignación de una operadora a Confirmación y el ingreso con su propio código. También muestran los atajos Ajustes y Negocios. Los recorridos se comprobaron con datos ficticios en un entorno local aislado.
+
+El inicio del workspace espera la carga del portafolio antes de ofrecer acciones de equipo y módulos. Con un solo negocio, «Equipo y accesos OTP» abre su ficha directo en la pestaña Equipo; con varios, abre el directorio para elegir. El directorio permite editar desde cada tarjeta y exportar solo vistas con resultados, y el asistente de negocio confirma antes de descartar cambios sin guardar.
+
+En «Cuenta y seguridad» se puede editar el teléfono con el servicio de onboarding. El idioma y la zona horaria se guardan por cuenta en el navegador: el asistente usa el idioma para el dictado y la zona horaria para la hora de inicio de cada conversación, y la ficha de Equipo usa ambas preferencias para formatear invitaciones y vencimientos de códigos temporales.
+
+«Abrir Asistente Necto» abre el chat local del workspace. Si la consulta incluye un adjunto, el asistente busca en las preguntas frecuentes usando el texto escrito; si recibe solo el archivo, explica la limitación y ofrece WhatsApp y correo. El panel del workspace y el widget flotante de los demás shells comparten el evento definido en `workspace/support/supportEvents.ts`, cargando el JavaScript y CSS del widget flotante de forma diferida solo en rutas que lo montan.
+
 ### Pendientes de producto y operación
 
 - Agendamiento guarda las preferencias para WhatsApp. La bandeja de chats, el canal del cliente, los recordatorios, la fidelización y el acceso independiente del profesional siguen pendientes.

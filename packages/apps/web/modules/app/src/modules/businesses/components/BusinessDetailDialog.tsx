@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { businessesApi } from "../api/businessesApi";
 import { categoryLabel, CURRENCIES, displayId, initialsOf, MODULES, TIMEZONES } from "../catalog";
@@ -8,12 +8,13 @@ import { InvitationPanel } from "./InvitationPanel";
 import { ModuleIcon } from "./ModuleIcon";
 import { StatusBadge } from "./StatusBadge";
 
-type Tab = "summary" | "modules" | "team";
-const TABS: Tab[] = ["summary", "modules", "team"];
-const TAB_LABEL: Record<Tab, string> = { summary: "Resumen", modules: "Módulos", team: "Equipo" };
+export type BusinessDetailTab = "summary" | "modules" | "team";
+const TABS: BusinessDetailTab[] = ["summary", "modules", "team"];
+const TAB_LABEL: Record<BusinessDetailTab, string> = { summary: "Resumen", modules: "Módulos", team: "Equipo" };
 
 interface BusinessDetailDialogProps {
   business: Business | null;
+  initialTab?: BusinessDetailTab;
   onClose: () => void;
   onEdit: (business: Business) => void;
   /** Called with the business as the service returns it after pausing or resuming. */
@@ -21,11 +22,24 @@ interface BusinessDetailDialogProps {
   onAnnounce: (message: string) => void;
 }
 
+function websiteLink(website: string | null): ReactNode {
+  if (!website) return null;
+  try {
+    const url = new URL(website);
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      return <a className="underline" href={url.href} target="_blank" rel="noopener noreferrer">{website}</a>;
+    }
+  } catch {
+    // Older records can contain an incomplete address.
+  }
+  return website;
+}
+
 /** The full sheet of a business: summary, modules and team (with the state of the boss's invitation). */
-export function BusinessDetailDialog({ business, onClose, onEdit, onChanged, onAnnounce }: BusinessDetailDialogProps) {
+export function BusinessDetailDialog({ business, initialTab = "summary", onClose, onEdit, onChanged, onAnnounce }: BusinessDetailDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const baseId = useId();
-  const [tab, setTab] = useState<Tab>("summary");
+  const [tab, setTab] = useState(initialTab);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const businessId = business?.id ?? null;
@@ -33,13 +47,13 @@ export function BusinessDetailDialog({ business, onClose, onEdit, onChanged, onA
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (businessId && !dialog.open) {
-      setTab("summary");
+    if (businessId) {
+      setTab(initialTab);
       setError(null);
-      dialog.showModal();
+      if (!dialog.open) dialog.showModal();
     }
     if (!businessId && dialog.open) dialog.close();
-  }, [businessId]);
+  }, [businessId, initialTab]);
 
   async function toggleState() {
     if (!business || busy) return;
@@ -65,7 +79,7 @@ export function BusinessDetailDialog({ business, onClose, onEdit, onChanged, onA
     document.getElementById(`${baseId}-tab-${TABS[next]}`)?.focus();
   }
 
-  const data: [string, string | null][] = business
+  const data: [string, ReactNode][] = business
     ? [
         ["Nombre comercial", business.name],
         ["Razón social", business.legalName],
@@ -74,13 +88,13 @@ export function BusinessDetailDialog({ business, onClose, onEdit, onChanged, onA
         ["Teléfono de contacto", business.phone],
         ["Correo de asistencia", business.supportEmail],
         ["Dirección", business.address],
-        ["Sitio web", business.website],
+        ["Sitio web", websiteLink(business.website)],
         ["Moneda principal", CURRENCIES.find((item) => item.value === business.currency)?.label ?? business.currency],
         ["Zona horaria", TIMEZONES.find((item) => item.value === business.timezone)?.label ?? business.timezone],
       ]
     : [];
   const selected = business ? MODULES.filter((module) => business.modules.includes(module.id)) : [];
-  const tabCount: Partial<Record<Tab, number>> = { modules: selected.length, team: 1 };
+  const tabCount: Partial<Record<BusinessDetailTab, number>> = { modules: selected.length, team: 1 };
 
   return (
     <dialog
@@ -202,7 +216,7 @@ export function BusinessDetailDialog({ business, onClose, onEdit, onChanged, onA
                   <span className="bs-ok-badge">Jefe de negocio</span>
                   <span>Acceso con correo + OTP</span>
                 </div>
-                {tab === "team" && <InvitationPanel business={business} />}
+                {tab === "team" && <InvitationPanel key={business.boss.email} business={business} />}
               </div>
             </section>
           </div>

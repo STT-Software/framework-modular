@@ -18,7 +18,7 @@ ignorada por git): marca y colores de Necto, tipografía DM Sans, tema claro/osc
 | `/workspace/businesses` | Directorio de negocios (lista real con filtros, exportación CSV o estado vacío animado). |
 | `/workspace/businesses/new` | Crear un negocio (asistente de 3 pasos). |
 | `/workspace/businesses/:id/edit` | Editar un negocio conservando su id. |
-| `/workspace/profile` | Mi perfil: solo el nombre de la persona. |
+| `/workspace/profile` | Cuenta y seguridad, teléfono editable, preferencias regionales y dispositivo de la sesión. |
 
 Solo se entra con sesión de SuperAdmin **y** con el perfil de onboarding completo; esas dos puertas las pone la app, no el módulo
 (`requiresSuperAdmin` y `requiresOnboardingCompleted` en su definición). Sin sesión lleva a `/super/login`; con sesión pero sin
@@ -32,25 +32,25 @@ En el primer acceso con perfil pendiente, `/super/login` lleva a `/welcome` y lu
 - **Lateral flotante colapsable (`BaseAppSidebar`):**
   - Expandida: tarjeta flotante de `274 px` con logotipo, tarjeta de identidad ("Mi workspace"), secciones colapsables con `MenuSectionHeader` / `MenuItem` (*Inicio*, *Negocios* con contador, *Crear negocio* y *Mi perfil*), el remate decorativo de marca ("Todo empieza con una buena conexión.") y pie fijo con *Cerrar sesión*. En móviles actúa como cajón deslizante con `Backdrop`.
   - Contraída (modo riel, `BaseAppSidebar bareRail`): sin tarjeta, dos píldoras blancas flotantes. Centrada en altura, la del botón *Expandir* (círculo naranja en claro, índigo en oscuro) con *Inicio*, *Negocios* y *Crear negocio*; abajo *Mi perfil* y *Cerrar sesión*. La N de Necto (`WorkspaceRailMark`) ocupa la esquina superior izquierda en lugar del botón bento (`ToggleAppSidebar collapsedSlot`). Íconos simples dentro de cada píldora; la sección actual lleva un círculo gris suave, con punto de aviso y tooltips al pasar el cursor.
-- **Barra superior flotante (`BaseAppHeader`):** botón bento para alternar la barra lateral (`ToggleAppSidebar`; con el lateral contraído, la esquina superior izquierda muestra la N y el botón de expandir va en el riel), **selector de negocios (`WorkspaceBusinessSwitcher`)** — muestra el contexto activo ("Mi workspace / Administración" o el negocio en edición) y despliega el portafolio sin filtros mediante `ShellDropdown` para volver al directorio, abrir la ficha completa de cualquier negocio, ir directo a su edición o crear uno nuevo —, ruta de navegación con `Breadcrumb` de Elements, indicador de rol (*Superadministrador*, visible desde `xl`), selector de tema animado (`ThemeToggleButton`), botón de acceso directo al **Asistente Necto** (`onToggleAssistant`, con estado activo `aria-pressed`), **menú de ayuda y soporte (`WorkspaceSupportDropdown`)** — tarjeta de tutoriales en `/ayuda#guias`, *Central de ayuda* en `/ayuda`, *Chatear en Vivo* que abre el panel lateral del asistente y contacto directo por WhatsApp —, **centro de notificaciones (`WorkspaceNotificationsDropdown`)** — avisos reales de primeros pasos, negocios pausados con acceso a su ficha y anuncio oficial de Necto, con estado leído/descartado persistido por cuenta en `localStorage` — y menú de cuenta (`ShellDropdown`) con iniciales y cierre de sesión. Los dos menús comparten el mismo contenedor y el mismo estilo minimalista: filas de ícono + texto sin cajas, naranja solo como acento (punto de no leído y contador), y las ilustraciones en tarjeta gris (anuncio de Necto, tutoriales). Las ilustraciones solo se colorean con clases `ws-art-*` (variables de `ws-art-scope`), así respetan el tema claro/oscuro. Todos los menús desplegables y la ficha compartida se cierran automáticamente al cambiar de ruta.
+- **Barra superior flotante (`BaseAppHeader`):** botón bento para alternar la barra lateral (`ToggleAppSidebar`; con el lateral contraído, la esquina superior izquierda muestra la N y el botón de expandir va en el riel), **selector de negocios (`WorkspaceBusinessSwitcher`)** — muestra el contexto activo ("Mi workspace / Administración" o el negocio en edición) y despliega el portafolio sin filtros mediante `ShellDropdown` para volver al directorio, abrir la ficha completa de cualquier negocio, ir directo a su edición o crear uno nuevo —, ruta de navegación con `Breadcrumb` de Elements, indicador de rol (*Superadministrador*, visible desde `xl`), selector de tema animado (`ThemeToggleButton`), botón de acceso directo al **Asistente Necto** (`onToggleAssistant`, con estado activo `aria-pressed`), **menú de ayuda y soporte (`WorkspaceSupportDropdown`)** — tarjeta de tutoriales en `/ayuda#guias`, *Central de ayuda* en `/ayuda`, *Abrir Asistente Necto* que abre el panel lateral del asistente y contacto directo por WhatsApp —, **centro de notificaciones (`WorkspaceNotificationsDropdown`)** — avisos reales de primeros pasos, negocios pausados con acceso a su ficha y anuncio oficial de Necto, con estado leído/descartado persistido por cuenta en `localStorage` — y menú de cuenta (`ShellDropdown`) con iniciales y cierre de sesión. Los dos menús comparten el mismo contenedor y el mismo estilo minimalista: filas de ícono + texto sin cajas, naranja solo como acento (punto de no leído y contador), y las ilustraciones en tarjeta gris (anuncio de Necto, tutoriales). Las ilustraciones solo se colorean con clases `ws-art-*` (variables de `ws-art-scope`), así respetan el tema claro/oscuro. Todos los menús desplegables y la ficha compartida se cierran automáticamente al cambiar de ruta.
 - **Panel lateral del asistente (`WorkspaceAssistantPanel`):** panel derecho integrado en `WorkspaceLayout` a través del slot opcional `rightPanel` de `BaseAppShell`. En escritorio (`xl+`) se acopla lado a lado como una tarjeta flotante de altura completa (`388 px`), en pantallas menores a `1280 px` se despliega como cajón deslizante derecho con fondo oscurecido, y desde `sm+` permite alternar a **modo expandido a pantalla completa** (con margen exterior y columna centrada de `680 px` para hilo y compositor; al cerrar vuelve al modo acoplado). Al iniciar una conversación nueva muestra un estado vacío centrado (*¿Por dónde empezamos?*) con el acceso superior *Recientes* y temas rápidos (`SUPPORT_QUICK_TOPICS`). Su compositor inferior incorpora menú `+` (adjuntar archivo/imagen, *Centro de ayuda* y *WhatsApp*), dictado por voz en vivo y **Modo voz** con tarjeta de consentimiento *Comparte tu micrófono* y escucha con ondas animadas. Incluye vista de historial **Conversaciones** agrupada por *Hoy*, *Ayer* y *Anteriores* con tiempos relativos compactos, reanudación con clic, eliminación individual y persistencia aislada por cuenta de SuperAdmin en `localStorage` (`ws_assistant_history_<id>`, hasta 30 hilos). Escucha `SUPPORT_WIDGET_EVENT` (`necto:open-support-widget`) despachado por `openSupportWidget` (compatible con `question`, `view: "chat" | "history"` y `action: "voice" | "attach"`).
 - **Widget flotante de soporte (`WorkspaceSupportWidget`):** se mantiene exportado en `public.ts` junto con `openSupportWidget` para los demás shells de la aplicación (negocio, configuración de módulos y asistente de creación). Conserva su lanzador naranja arrastrable, buscador de preguntas frecuentes por categoría y chat local.
 - **Directorio:** título, *Exportar CSV* (apagado hasta que haya negocios; descarga los de la vista filtrada), *Crear negocio*,
   buscador y filtros por industria y estado (apagados mientras no haya negocios), tarjetas con paginación y, si no hay ninguno,
-  el estado vacío con la **tienda animada**. *Ver ficha completa* abre la ficha (Resumen, Módulos y Equipo).
+  el estado vacío con la **tienda animada**. *Ver ficha completa* abre la ficha (Resumen, Módulos y Equipo) y *Editar* abre el asistente del negocio. El CSV se habilita cuando la vista filtrada tiene resultados. El directorio confirma el inicio de la descarga y permite cerrar los avisos de éxito y error.
 - **Animación de la tienda:** al entrar, se arma (el edificio sube, el toldo cae, una línea se dibuja y el logotipo aparece) y
   después comienza un ciclo: la casa "respira", el toldo ondea, las fichas y el logotipo flotan, la chispa pulsa y la órbita punteada
   gira. El botón de la esquina del estado vacío repite la entrada. Las animaciones respetan `prefers-reduced-motion` y se pausan al ocultar la pestaña.
-- **Mi perfil:** una vista con el avatar y el **nombre** del usuario (el de su cuenta), y nada más. Se llega desde *Mi perfil* del
-  lateral o desde el avatar de la barra superior.
+- **Mi perfil.** Se accede desde el menú lateral o el avatar. La pantalla muestra el correo, el teléfono de contacto y la cantidad de negocios. Permite reintentar una consulta fallida y guardar el teléfono con el mismo servicio y validaciones del onboarding.
 
 ## Comportamiento a tener en cuenta
+
+- El inicio muestra un indicador de carga mientras consulta los negocios y permite reintentar si falla. «Equipo y accesos OTP» abre la creación si la cuenta está vacía, la pestaña Equipo si hay un negocio o el directorio si hay varios.
 
 - **Selector de negocios y ficha compartida:** `WorkspaceLayout` provee `WorkspaceDetailContext` y monta una única instancia de `BusinessDetailDialog` para todas las rutas `/workspace/*`. Tanto las tarjetas del directorio (*Ver ficha completa*) como el selector superior (`WorkspaceBusinessSwitcher`) abren la misma ficha; al pausar o reanudar se actualiza tanto el directorio como el selector (`businessesStore.replace`) y se anuncia en la región viva de `WorkspaceLayout`. El selector consulta su propia lista sin filtros (`businessesStore.loadSwitcher()`, hasta 50 negocios) sin afectar los filtros ni la paginación del directorio, y se invalida al crear o editar un negocio (`businessesStore.invalidate()`).
 - **Crear negocio** (el del inicio, el encabezado del directorio, el selector superior y el estado vacío) lleva a `/workspace/businesses/new`. Al guardar o cancelar, vuelve al directorio (`/workspace/businesses`) donde se muestra el aviso que se puede cerrar; el estado real de la invitación al jefe está en la ficha, pestaña Equipo.
 - Los **datos son del servidor**: cada superadmin ve solo sus negocios; uno ajeno o inexistente responde "no encontrado".
-- **Mi perfil** no lleva a los pasos de teléfono y origen del onboarding: esos ya quedaron resueltos y un perfil completo no los
-  repite. Muestra solo el nombre; si más adelante debe mostrar o editar otros datos, hay que definirlo.
+- Las preferencias regionales pertenecen a la cuenta en este navegador. El dictado usa la variante de español seleccionada. Las invitaciones y los códigos temporales muestran la hora según la región y zona elegidas. La hora de inicio de la conversación del asistente usa esa zona, en formato de 24 horas.
 - **Cerrar sesión** no está en la referencia: se añadió porque el workspace no usa el `AppShell` de la app (que es donde estaba ese
   botón) y sin él no habría cómo salir.
 - **Tema:** el botón usa el mismo `uiStore` que el resto de la app. La referencia abre en oscuro; aquí se respeta el tema de la app
@@ -73,7 +73,7 @@ workspace/
 │   ├── workspaceHomeSummary.ts     Cálculo puro de métricas, destinos de tarjetas y mensajes de estado operativo para el inicio
 │   └── workspaceHomeSummary.test.ts Pruebas unitarias (Vitest) de `extractFirstName` y `buildWorkspaceHomeSummary`
 ├── profile/
-│   ├── profileHelpers.ts           Helpers puros de formato de teléfono, detección de dispositivo y preferencias por cuenta
+│   ├── profileHelpers.ts           Formato de teléfono y detección de dispositivo
 │   └── profileHelpers.test.ts      Pruebas unitarias (Vitest) de `profileHelpers`
 ├── components/
 │   ├── WorkspaceLayout.tsx         Marco común: lateral, barra superior, región viva, `BusinessDetailDialog` único, `WorkspaceAssistantDock` flotante y `WorkspaceAssistantPanel` acoplado en `rightPanel`
@@ -84,7 +84,7 @@ workspace/
 │   ├── WorkspaceTopbar.tsx         Barra superior, migas de pan, botón del Asistente Necto y menú de cuenta
 │   ├── WorkspaceBusinessSwitcher.tsx      Selector superior de negocios (hub de portafolio con `businessesStore.loadSwitcher`)
 │   ├── WorkspaceSupportDropdown.tsx       Menú desplegable de ayuda y soporte con enlaces al Centro de Ayuda, WhatsApp y el asistente
-│   ├── WorkspaceSupportWidget.tsx         Widget flotante arrastrable de soporte (exporta `WorkspaceSupportWidget`, `openSupportWidget` y `SUPPORT_WIDGET_EVENT` para otros shells)
+│   ├── WorkspaceSupportWidget.tsx         Widget flotante arrastrable de soporte
 │   ├── WorkspaceNotificationsDropdown.tsx Centro de notificaciones conectado al portafolio de negocios y anuncio oficial de Necto
 │   ├── workspaceArt.tsx                   Ilustraciones de los menús (notificaciones vacías, anuncio Necto, tutoriales) e íconos por tipo de aviso, en el lenguaje de las escenas de Necto
 │   ├── BusinessDirectory.tsx       Encabezado, filtros, tarjetas y paginación (datos del store de `businesses`)
@@ -93,6 +93,7 @@ workspace/
 │   ├── assistantPanelHelpers.ts      Funciones puras del panel lateral (título dinámico, hora `HH:mm`, composición con adjunto, dictado, envío con teclado, agrupación y persistencia por cuenta en `localStorage`)
 │   ├── assistantPanelHelpers.test.ts Pruebas unitarias (Vitest) de los helpers del panel lateral
 │   ├── useAssistantVoice.ts          Hook de dictado por voz (Web Speech API) y solicitud segura de permisos de micrófono
+│   ├── supportEvents.ts            Evento y tipos compartidos entre el panel del workspace y el widget de otros shells
 │   ├── supportKnowledge.ts         Base de preguntas frecuentes de Necto, temas rápidos, filtrado por categoría/consulta y respuestas locales del chat
 │   └── supportKnowledge.test.ts    Pruebas unitarias (Vitest) de `filterSupportFaqs` y `replyToSupportQuestion`
 └── styles/
@@ -102,7 +103,7 @@ workspace/
 
 ## Dependencias
 
-- **Backend:** el de `businesses`, a través de ese módulo (el workspace no llama al servicio por su cuenta).
+- **Backend:** el directorio usa `businesses` y el perfil lee y guarda el teléfono mediante la puerta pública de `onboarding`. Las preferencias regionales se leen y guardan mediante `super-admin-auth`.
 - **Otros módulos**, solo por su puerta pública: `super-admin-auth` (`superAdminSessionStore`, para el nombre, el avatar y cerrar
   sesión), `businesses` (store, tarjetas, ficha y asistente) y `help` (ruta del Centro de Ayuda). El módulo `onboarding` usa `preloadWorkspacePage` para que el inicio del workspace esté listo al terminar la transición.
 - **Elements:** `Button`, `Input`, `Select` y `Breadcrumb`, con el acabado del diseño por `className` o composición; no se tocó `src/elements/`.

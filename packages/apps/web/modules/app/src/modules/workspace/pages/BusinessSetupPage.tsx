@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { Skeleton, SkeletonGroup } from "@/components/skeleton";
+import { Button } from "@/elements/ui/button";
 import { BusinessWizard, businessErrorMessage, businessesApi, BusinessesError, type Business } from "@/modules/businesses";
 import { PageMeta } from "@/shell/meta";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
@@ -14,6 +16,7 @@ type Loaded =
 export default function BusinessSetupPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded>(id ? { state: "loading" } : { state: "ready" });
 
   useEffect(() => {
@@ -39,7 +42,7 @@ export default function BusinessSetupPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, attempt]);
 
   const goBack = () => navigate(BUSINESSES_PATH);
   const isError = Boolean(id) && loaded.state === "error" && loaded.id === id;
@@ -50,16 +53,29 @@ export default function BusinessSetupPage() {
     <WorkspaceLayout section={id ? "Editar negocio" : "Crear negocio"}>
       <PageMeta title={id ? "Necto · Editar negocio" : "Necto · Crear negocio"} />
       {isLoading && (
-        <p className="bs-loading" role="status">
-          Cargando el negocio…
-        </p>
+        <SkeletonGroup className="bs-wiz" label="Cargando el negocio">
+          <Skeleton width="30%" height={20} />
+          <Skeleton height={48} radius={12} />
+          <section className="bs-wiz-card sk-stack" aria-hidden="true">
+            <Skeleton width="50%" height={26} />
+            <Skeleton width="75%" />
+            <Skeleton height={44} radius={8} />
+          </section>
+        </SkeletonGroup>
       )}
       {isError && loaded.state === "error" && (
         <div className="bs-state" role="alert">
           <p>{loaded.message}</p>
-          <button type="button" onClick={goBack}>
-            Volver a mis negocios
-          </button>
+          <div className="flex flex-wrap justify-center gap-3">
+            {!loaded.missing && (
+              <Button variant="primary" className="ws-primary" onClick={() => setAttempt((current) => current + 1)}>
+                Reintentar
+              </Button>
+            )}
+            <Button variant="outline" className="ws-secondary" onClick={goBack}>
+              Volver a mis negocios
+            </Button>
+          </div>
         </div>
       )}
       {!isLoading && !isError && (

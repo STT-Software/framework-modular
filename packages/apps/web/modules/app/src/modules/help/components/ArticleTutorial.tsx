@@ -49,6 +49,18 @@ const tutorials: Partial<Record<string, Tutorial>> = {
     aspectRatio: "1180 / 1080",
     captions: true,
   },
+  "pedidos-configuracion-inicial": {
+    title: "Configura y publica Pedidos",
+    file: "pedidos-configurar",
+    aspectRatio: "1180 / 1080",
+    captions: true,
+  },
+  "pedidos-operadores-y-atajos": {
+    title: "Asigna operadores en Pedidos",
+    file: "pedidos-operadores",
+    aspectRatio: "1180 / 1080",
+    captions: true,
+  },
   "accesos-codigo-temporal": {
     title: "Genera y usa un código temporal",
     file: "accesos-temporal",

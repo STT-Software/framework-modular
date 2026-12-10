@@ -121,7 +121,7 @@ export const WorkspaceTopbar = observer(
           Superadministrador
         </span>
 
-        <ThemeToggleButton className="h-11 w-11" />
+        <ThemeToggleButton className="h-10 w-10 sm:h-11 sm:w-11" />
 
         {onToggleAssistant && (
           <button
@@ -199,7 +199,7 @@ function WorkspaceUserDropdown({
         </span>
 
         <svg
-          className={`stroke-gray-500 dark:stroke-gray-400 transition-transform duration-200 ${
+          className={`hidden sm:block stroke-gray-500 dark:stroke-gray-400 transition-transform duration-200 ${
             isOpen ? "rotate-180" : ""
           }`}
           width="16"

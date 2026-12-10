@@ -723,7 +723,8 @@
   flex-direction: column;
   gap: 6px;
 }
-.ws-account-field label {
+.ws-account-field label,
+.ws-account-field-label {
   font-size: 13px;
   font-weight: 600;
   color: var(--ws-ink);

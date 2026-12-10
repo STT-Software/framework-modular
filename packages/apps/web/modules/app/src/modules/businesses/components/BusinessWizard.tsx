@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { comparer } from "mobx";
+import { ConfigModal } from "@/components/configuration/ConfigModal";
 import { Input } from "@/elements/form/input";
 import { Label } from "@/elements/form/label";
 import { Select } from "@/elements/form/select";
@@ -266,7 +268,9 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
   const baseId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<BusinessDraft>(() => (business ? fromBusiness(business) : EMPTY_DRAFT));
+  const [initialDraft] = useState(() => (business ? fromBusiness(business) : EMPTY_DRAFT));
+  const [draft, setDraft] = useState<BusinessDraft>(initialDraft);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [modulesReviewed, setModulesReviewed] = useState(editing);
   const [optionalOpen, setOptionalOpen] = useState(() =>
@@ -333,6 +337,13 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
   function goTo(next: number, focus = true) {
     setStep(next);
     if (focus) requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+  }
+
+  function requestCancel() {
+    const original = { ...initialDraft, modules: [...initialDraft.modules].sort() };
+    const current = { ...draft, modules: [...draft.modules].sort() };
+    if (comparer.structural(current, original)) onCancel();
+    else setConfirmDiscard(true);
   }
 
   function focusField(field: DraftField) {
@@ -542,7 +553,7 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
     <div className="bs-wiz">
       {/* 1. Calm top navigation bar */}
       <header className="bs-wiz-topbar">
-        <button type="button" className="bs-wiz-back" onClick={onCancel}>
+        <button type="button" className="bs-wiz-back" onClick={requestCancel} disabled={submitting}>
           <ArrowLeftIcon size={15} />
           <span>Volver a negocios</span>
         </button>
@@ -704,7 +715,6 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
                 <div className={`bs-wiz-field${errors.currency ? " has-error" : ""}`}>
                   <Label className="bs-wiz-label">Moneda</Label>
                   <Select
-                    key={`currency-${draft.currency}`}
                     name="currency"
                     aria-label="Moneda"
                     options={CURRENCIES}
@@ -723,7 +733,6 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
                 <div className={`bs-wiz-field${errors.timezone ? " has-error" : ""}`}>
                   <Label className="bs-wiz-label">Zona horaria</Label>
                   <Select
-                    key={`timezone-${draft.timezone}`}
                     name="timezone"
                     aria-label="Zona horaria"
                     options={TIMEZONES}
@@ -1007,7 +1016,7 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
             variant="outline"
             className="bs-wiz-btn-secondary"
             startIcon={step > 0 ? <ArrowLeftIcon size={15} /> : undefined}
-            onClick={() => (step > 0 ? goTo(step - 1) : onCancel())}
+            onClick={() => (step > 0 ? goTo(step - 1) : requestCancel())}
             disabled={submitting}
           >
             {step > 0 ? "Atrás" : "Cancelar"}
@@ -1028,6 +1037,16 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
           </div>
         </footer>
       </form>
+      <ConfigModal open={confirmDiscard} onClose={() => setConfirmDiscard(false)} labelledBy={fieldId("discard-title")} className="bs-dialog">
+        <div className="grid max-w-md gap-4 p-6">
+          <h2 id={fieldId("discard-title")} className="text-lg font-bold">¿Salir sin guardar?</h2>
+          <p>Si sales, se perderán los cambios que hiciste en este negocio.</p>
+          <div className="flex flex-wrap justify-end gap-3">
+            <Button variant="outline" className="ws-secondary" onClick={() => setConfirmDiscard(false)}>Seguir editando</Button>
+            <Button variant="primary" className="ws-primary" onClick={onCancel}>Descartar cambios</Button>
+          </div>
+        </div>
+      </ConfigModal>
     </div>
   );
 }

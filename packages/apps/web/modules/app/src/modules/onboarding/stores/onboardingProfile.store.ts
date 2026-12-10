@@ -86,10 +86,10 @@ export class OnboardingProfileStore {
     if (this.inFlight && this.inFlight.accountId === account) return this.inFlight.promise;
 
     const id = ++this.requestId;
+    this.loadError = null;
     if (!cached) {
       this.accountId = account;
       this.status = "loading";
-      this.loadError = null;
     }
     const promise = this.fetchProfile(id, account);
     this.inFlight = { accountId: account, promise };
@@ -111,7 +111,10 @@ export class OnboardingProfileStore {
       const failure = asOnboardingError(error);
       const fallback = this.currentProfile;
       // Revalidación en segundo plano que falla con un perfil válido: se sigue con él, sin cambiar `status`.
-      if (fallback && failure.kind !== "unauthorized") return fallback;
+      if (fallback && failure.kind !== "unauthorized") {
+        runInAction(() => { this.loadError = failure; });
+        return fallback;
+      }
       runInAction(() => {
         this.loadError = failure;
         this.status = "error";

@@ -1,9 +1,9 @@
 import { createContext, useContext } from "react";
-import type { Business } from "@/modules/businesses";
+import type { Business, BusinessDetailTab } from "@/modules/businesses";
 
 export interface WorkspaceDetailContextValue {
   inspectedBusiness: Business | null;
-  openBusinessDetail: (business: Business) => void;
+  openBusinessDetail: (business: Business, initialTab?: BusinessDetailTab) => void;
   closeBusinessDetail: () => void;
   isAssistantOpen: boolean;
   setHomeAssistantInView: (inView: boolean) => void;

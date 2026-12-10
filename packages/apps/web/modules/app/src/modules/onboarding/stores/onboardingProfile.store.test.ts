@@ -84,6 +84,9 @@ describe("OnboardingProfileStore · ensureLoaded", () => {
     response.reject(new OnboardingError("network", null, "offline"));
     await expect(revalidation).resolves.toEqual(profile({ phone: "+573001234567" }));
     expect(store.status).toBe("ready");
+    expect(store.loadError?.kind).toBe("network");
+    api.getProfile.mockResolvedValueOnce(profile());
+    await store.ensureLoaded({ maxAgeMs: 0 });
     expect(store.loadError).toBeNull();
   });
 

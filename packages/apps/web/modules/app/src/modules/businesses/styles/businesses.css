@@ -331,10 +331,14 @@
 }
 .ws-business-card-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-top: 14px;
+}
+.ws-business-edit {
+  margin-inline-start: auto;
 }
 .ws-business-id {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

@@ -2,8 +2,14 @@ import { categoryLabel, displayId, initialsOf } from "../catalog";
 import type { Business } from "../types";
 import { StatusBadge } from "./StatusBadge";
 
+interface BusinessCardProps {
+  business: Business;
+  onOpen: (business: Business) => void;
+  onEdit: () => void;
+}
+
 /** Summary card representing one business in the workspace directory. */
-export function BusinessCard({ business, onOpen }: { business: Business; onOpen: (business: Business) => void }) {
+export function BusinessCard({ business, onOpen, onEdit }: BusinessCardProps) {
   const modules = business.modules.length;
   return (
     <article className="ws-business-card">
@@ -38,6 +44,9 @@ export function BusinessCard({ business, onOpen }: { business: Business; onOpen:
 
       <div className="ws-business-card-footer">
         <span className="ws-business-id">{displayId(business.id)}</span>
+        <button type="button" className="bs-text-button ws-business-edit" aria-label={`Editar ${business.name}`} onClick={onEdit}>
+          Editar
+        </button>
         <button
           type="button"
           className="bs-text-button ws-business-open"

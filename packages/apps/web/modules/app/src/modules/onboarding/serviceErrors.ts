@@ -1,4 +1,5 @@
 import { OnboardingError } from "./api/onboardingApi";
+import { PHONE_FORMAT_ERROR } from "./phone";
 
 /** Texto del campo cuando otra cuenta ya usa el número. */
 export const PHONE_IN_USE_MESSAGE = "Este número ya está registrado con otra cuenta. Usa otro número.";
@@ -8,6 +9,12 @@ export const PHONE_REQUIRED_MESSAGE = "Antes de seguir, guarda tu número de tel
 /** Otra cuenta ya usa el número. Sin `code` (servicio anterior), cualquier 409 del paso 1 significaba eso. */
 export function isPhoneInUseError(error: unknown): boolean {
   return error instanceof OnboardingError && (error.code === "phone-in-use" || (error.kind === "conflict" && error.code === null));
+}
+
+export function phoneFieldError(error: unknown): string | null {
+  if (isPhoneInUseError(error)) return PHONE_IN_USE_MESSAGE;
+  if (error instanceof OnboardingError && error.kind === "validation") return PHONE_FORMAT_ERROR;
+  return null;
 }
 
 /** El servicio no tiene el teléfono: hay que volver al paso 1. */

@@ -187,6 +187,7 @@ describe("BusinessesStore · switcher slice", () => {
 
     store.invalidate();
     expect(store.count).toBeNull();
+    expect(store.switcherState).toBe("idle");
     expect(store.page).toBe(1);
 
     api.list.mockResolvedValueOnce(makePage([initial, created], 2));

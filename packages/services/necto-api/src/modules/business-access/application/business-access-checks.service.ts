@@ -12,8 +12,8 @@ export class BusinessAccessChecksService extends BusinessAccessChecks {
   ) {
     super();
   }
-  async requireSession(sessionId: string, email: string): Promise<void> {
-    await this.sessions.requireActive(sessionId, email);
+  async requireSession(sessionId: string, email: string, businessId: string, role: 'admin' | 'operator'): Promise<void> {
+    await this.sessions.requireActive(sessionId, email, businessId, role);
   }
   async requireAdministrator(email: string, businessId: string, moduleId: string): Promise<void> {
     await this.businesses.requireModule(email, businessId, moduleId);

@@ -7,7 +7,7 @@ import { ShellDropdown } from "@/shell";
 import { cn } from "@/utils";
 import "../styles/workspace.css";
 import { TutorialArt } from "./workspaceArt";
-import { openSupportWidget } from "./WorkspaceSupportWidget";
+import { openSupportWidget } from "../support/supportEvents";
 
 function QuestionMarkCircleIcon({ className = "size-5 stroke-[1.8]" }: { className?: string }) {
   return (
@@ -45,22 +45,6 @@ function PlayIcon({ className = "w-2.5 h-2.5 fill-current ml-0.5" }: { className
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
       <path d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
-    </svg>
-  );
-}
-
-function NewspaperIcon({ className = "w-5 h-5 stroke-[1.8]" }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M12 7.5h1.5m-1.5 3h1.5m-7.5 3h7.5m-7.5 3h7.5m3-9h3.375c.621 0 1.125.504 1.125 1.125V18a2.25 2.25 0 0 1-2.25 2.25M16.5 7.5V18a2.25 2.25 0 0 0 2.25 2.25M16.5 7.5V4.875c0-.621-.504-1.125-1.125-1.125H4.125C3.504 3.75 3 4.254 3 4.875V18a2.25 2.25 0 0 0 2.25 2.25h13.5M6 7.5h3v3H6v-3Z" />
     </svg>
   );
 }
@@ -109,7 +93,7 @@ interface WorkspaceSupportDropdownProps {
 /**
  * Help and support dropdown for the workspace topbar: minimal rows (line icon + label), the tutorials card with the
  * Necto video illustration (`TutorialArt`, colored through the `ws-art-scope` variables) and direct
- * contact (WhatsApp support, live chat).
+ * contact (WhatsApp support, local assistant).
  */
 export function WorkspaceSupportDropdown({
   className,
@@ -119,28 +103,11 @@ export function WorkspaceSupportDropdown({
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
-
-  const closeDropdown = () => {
-    setIsOpen(false);
-    setFeedback(null);
-  };
+  const closeDropdown = () => setIsOpen(false);
 
   useEffect(() => {
     setIsOpen(false);
-    setFeedback(null);
   }, [pathname]);
-
-  const handleToggle = () => {
-    setIsOpen((prev) => {
-      if (prev) setFeedback(null);
-      return !prev;
-    });
-  };
-
-  const showComingSoon = (label: string) => {
-    setFeedback(`${label} estará disponible próximamente.`);
-  };
 
   const handleContactSupport = () => {
     closeDropdown();
@@ -157,7 +124,7 @@ export function WorkspaceSupportDropdown({
     window.open(resolveAppUrl(`${HELP_PATH}#guias`), "_blank", "noopener,noreferrer");
   };
 
-  const handleOpenLiveChat = () => {
+  const handleOpenAssistant = () => {
     closeDropdown();
     openSupportWidget("chat");
   };
@@ -167,7 +134,7 @@ export function WorkspaceSupportDropdown({
       <button
         ref={triggerRef}
         type="button"
-        onClick={handleToggle}
+        onClick={() => setIsOpen((open) => !open)}
         className={cn(
           "relative flex items-center justify-center text-gray-600 transition-colors bg-white border border-gray-200/90 rounded-full hover:text-gray-900 h-10 w-10 sm:h-11 sm:w-11 hover:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white cursor-pointer shadow-theme-xs shrink-0",
           triggerClassName
@@ -188,7 +155,7 @@ export function WorkspaceSupportDropdown({
         isOpen={isOpen}
         onClose={closeDropdown}
         triggerRef={triggerRef}
-        className="ws-art-scope absolute right-0 mt-2.5 w-[330px] sm:w-[350px] max-w-[calc(100vw-2rem)] rounded-3xl bg-white dark:bg-gray-900 border border-gray-200/90 dark:border-gray-800 shadow-2xl z-50 p-5 flex flex-col gap-1 text-left animate-aparecer"
+        className="ws-art-scope fixed inset-x-0 mx-auto mt-2.5 w-[330px] max-w-[calc(100%-24px)] sm:w-[350px] md:absolute md:inset-x-auto md:right-0 md:mx-0 md:max-w-none rounded-3xl bg-white dark:bg-gray-900 border border-gray-200/90 dark:border-gray-800 shadow-2xl z-50 p-5 flex flex-col gap-1 text-left animate-aparecer"
       >
         {/* Centered header icon */}
         <div className="flex justify-center pt-1 pb-1">
@@ -289,49 +256,6 @@ export function WorkspaceSupportDropdown({
             </span>
             <ArrowTopRightOnSquareIcon />
           </button>
-
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => showComingSoon("Dejar sugerencias")}
-            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors text-left group cursor-pointer"
-          >
-            <span className="flex items-center gap-3 min-w-0">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                aria-hidden="true"
-                className="w-5 h-5 shrink-0 text-gray-700 dark:text-gray-300 group-hover:text-gray-900 dark:group-hover:text-white"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M8.625 9.75a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375m-13.5 3.01c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 01.778-.332 48.294 48.294 0 005.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v5.999z"
-                />
-              </svg>
-              <span className="truncate text-xs sm:text-[13px] font-medium text-gray-800 dark:text-gray-200">
-                Dejar sugerencias
-              </span>
-            </span>
-            <ChevronRightIcon className="w-4 h-4 shrink-0 text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200 stroke-[2]" />
-          </button>
-
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => showComingSoon("Novedades de la plataforma")}
-            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors text-left group cursor-pointer"
-          >
-            <span className="flex items-center gap-3 min-w-0">
-              <NewspaperIcon className="w-5 h-5 shrink-0 text-gray-700 dark:text-gray-300 group-hover:text-gray-900 dark:group-hover:text-white stroke-[1.8]" />
-              <span className="truncate text-xs sm:text-[13px] font-medium text-gray-800 dark:text-gray-200">
-                Novedades de la plataforma
-              </span>
-            </span>
-            <ChevronRightIcon className="w-4 h-4 shrink-0 text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200 stroke-[2]" />
-          </button>
         </div>
 
         <div role="separator" className="h-px bg-gray-100 dark:bg-gray-800 my-2" />
@@ -360,7 +284,7 @@ export function WorkspaceSupportDropdown({
           <button
             type="button"
             role="menuitem"
-            onClick={handleOpenLiveChat}
+            onClick={handleOpenAssistant}
             className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors text-left group cursor-pointer"
           >
             <span className="flex items-center gap-3 min-w-0">
@@ -368,23 +292,12 @@ export function WorkspaceSupportDropdown({
                 <ChatBubbleLeftRightIcon className="w-4 h-4 stroke-[2]" />
               </span>
               <span className="truncate text-xs sm:text-[13px] font-semibold text-gray-800 dark:text-gray-200">
-                Chatear en Vivo
+                Abrir Asistente Necto
               </span>
             </span>
             <ChevronRightIcon className="w-4 h-4 shrink-0 text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200 stroke-[2]" />
           </button>
         </div>
-
-        {/* Inline feedback note for upcoming items */}
-        {feedback && (
-          <p
-            role="status"
-            aria-live="polite"
-            className="mt-1.5 rounded-xl border border-gray-200/80 bg-[#F6F6F8] px-3 py-2 text-[11px] font-medium text-gray-700 dark:border-white/10 dark:bg-gray-800/80 dark:text-gray-200"
-          >
-            {feedback}
-          </p>
-        )}
 
         {/* Official Necto footer logo */}
         <div className="pt-3 pb-1 flex items-center justify-center">

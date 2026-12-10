@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadProfilePreferences, saveProfilePreferences } from "@/modules/super-admin-auth";
 import {
   formatPhoneDisplay,
-  loadProfilePreferences,
   parseBrowserDevice,
-  profilePrefsStorageKey,
-  saveProfilePreferences,
 } from "./profileHelpers";
 
 function createMemoryStorage() {
@@ -50,16 +48,40 @@ describe("profileHelpers", () => {
     const storage = createMemoryStorage();
     vi.stubGlobal("localStorage", storage);
 
-    expect(profilePrefsStorageKey("admin-1")).toBe("ws_profile_prefs_admin-1");
-    saveProfilePreferences("admin-1", {
+    expect(saveProfilePreferences("admin-1", {
       language: "es-MX",
       timezone: "America/Mexico_City",
-    });
+    })).toBe(true);
+    expect(storage.getItem("ws_profile_prefs_admin-1")).toBeTruthy();
 
     expect(loadProfilePreferences("admin-1")).toEqual({
       language: "es-MX",
       timezone: "America/Mexico_City",
     });
     expect(loadProfilePreferences("admin-2").language).toBe("es-CO");
+  });
+
+  it("recovers malformed preferences and validates each field independently", () => {
+    const storage = createMemoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    const defaults = loadProfilePreferences(undefined);
+    const key = "ws_profile_prefs_admin";
+    storage.setItem(key, "{");
+    expect(loadProfilePreferences("admin")).toEqual(defaults);
+    storage.setItem(key, JSON.stringify({ language: "es-ES", timezone: "Unknown/City" }));
+    expect(loadProfilePreferences("admin")).toEqual({ ...defaults, language: "es-ES" });
+    storage.setItem(key, JSON.stringify({ language: "invalid", timezone: "Europe/Madrid" }));
+    expect(loadProfilePreferences("admin")).toEqual({ ...defaults, timezone: "Europe/Madrid" });
+  });
+
+  it("reports failed writes without leaking preferences to another account", () => {
+    const storage = createMemoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    const prefs = { language: "es-PE", timezone: "America/Lima" };
+    expect(saveProfilePreferences(" ", prefs)).toBe(false);
+    expect(storage.setItem).not.toHaveBeenCalled();
+    storage.setItem.mockImplementation(() => { throw new Error("Storage unavailable"); });
+    expect(saveProfilePreferences("admin", prefs)).toBe(false);
+    expect(loadProfilePreferences("admin").language).toBe("es-CO");
   });
 });

@@ -13,7 +13,7 @@ import { useNavigate } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { SUPPORT_WHATSAPP_URL } from "@/brand/supportChannels";
 import { HELP_PATH } from "@/modules/help";
-import { superAdminSessionStore } from "@/modules/super-admin-auth";
+import { superAdminSessionStore, useProfilePreferences } from "@/modules/super-admin-auth";
 import { cn } from "@/utils";
 import {
   appendDictationTranscript,
@@ -33,7 +33,7 @@ import {
 } from "../support/assistantPanelHelpers";
 import { SUPPORT_QUICK_TOPICS, replyToSupportQuestion } from "../support/supportKnowledge";
 import { useAssistantVoice } from "../support/useAssistantVoice";
-import type { AssistantPanelAction, AssistantPanelView } from "./WorkspaceSupportWidget";
+import type { AssistantPanelAction, AssistantPanelView } from "../support/supportEvents";
 
 const ASSISTANT_REPLY_DELAY_MS = 360;
 const COMPOSER_MAX_HEIGHT_PX = 120;
@@ -398,6 +398,7 @@ export const WorkspaceAssistantPanel = observer(
   }: WorkspaceAssistantPanelProps) => {
     const navigate = useNavigate();
     const accountId = superAdminSessionStore.superAdmin?.id ?? null;
+    const preferences = useProfilePreferences(accountId);
 
     const [conversations, setConversations] = useState<AssistantConversation[]>(() =>
       loadAssistantHistory(accountId),
@@ -474,8 +475,8 @@ export const WorkspaceAssistantPanel = observer(
 
     const conversationTitle = useMemo(() => formatAssistantTitle(messages), [messages]);
     const formattedTimestamp = useMemo(
-      () => formatAssistantTimestamp(threadStartedAt),
-      [threadStartedAt],
+      () => formatAssistantTimestamp(threadStartedAt, preferences),
+      [threadStartedAt, preferences],
     );
 
     const historyReferenceDate = useMemo(() => new Date(), [conversations, view, isOpen]);
@@ -692,24 +693,27 @@ export const WorkspaceAssistantPanel = observer(
       onRequestedViewConsumed?.();
     }, [isOpen, requestedView, onRequestedViewConsumed]);
 
-    // Consume external action requests (e.g., Voice Mode or Attach from WorkspaceHomePage).
-    useEffect(() => {
-      if (!requestedAction || !isOpen) return;
+    const openComposerAction = useCallback((action: AssistantPanelAction) => {
       setView("chat");
       setIsSettingsOpen(false);
-      if (requestedAction === "voice") {
-        stopDictation();
-        clearVoiceError();
-        setIsAttachMenuOpen(false);
-        setVoiceCardError(null);
-        setVoiceLiveTranscript("");
-        setVoiceMode("consent");
-      } else if (requestedAction === "attach") {
+      if (action === "attach") {
         setVoiceMode("idle");
         setIsAttachMenuOpen(true);
+        return;
       }
+      stopDictation();
+      clearVoiceError();
+      setIsAttachMenuOpen(false);
+      setVoiceCardError(null);
+      setVoiceLiveTranscript("");
+      setVoiceMode("consent");
+    }, [stopDictation, clearVoiceError]);
+
+    useEffect(() => {
+      if (!requestedAction || !isOpen) return;
+      openComposerAction(requestedAction);
       onRequestedActionConsumed?.();
-    }, [isOpen, requestedAction, onRequestedActionConsumed, stopDictation, clearVoiceError]);
+    }, [isOpen, requestedAction, onRequestedActionConsumed, openComposerAction]);
 
     // Consume external pending questions exactly once, StrictMode-safe.
     useEffect(() => {
@@ -908,13 +912,9 @@ export const WorkspaceAssistantPanel = observer(
       });
     };
 
-    const handleOpenVoiceMode = () => {
-      stopDictation();
-      clearVoiceError();
-      setIsAttachMenuOpen(false);
-      setVoiceCardError(null);
-      setVoiceLiveTranscript("");
-      setVoiceMode("consent");
+    const toggleAttachMenu = () => {
+      if (isAttachMenuOpen) setIsAttachMenuOpen(false);
+      else openComposerAction("attach");
     };
 
     const handleExitVoiceMode = () => {
@@ -1633,7 +1633,7 @@ export const WorkspaceAssistantPanel = observer(
                             <button
                               ref={attachButtonRef}
                               type="button"
-                              onClick={() => setIsAttachMenuOpen((prev) => !prev)}
+                              onClick={toggleAttachMenu}
                               aria-label="Adjuntar archivo o abrir accesos rápidos"
                               title="Adjuntar o accesos rápidos"
                               aria-expanded={isAttachMenuOpen}
@@ -1682,7 +1682,7 @@ export const WorkspaceAssistantPanel = observer(
                             ) : (
                               <button
                                 type="button"
-                                onClick={handleOpenVoiceMode}
+                                onClick={() => openComposerAction("voice")}
                                 aria-label="Modo voz"
                                 title="Conversación por voz"
                                 className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gray-200/80 text-gray-700 transition-all hover:bg-gray-300/80 hover:text-gray-900 active:scale-95 dark:bg-white/10 dark:text-gray-200 dark:hover:bg-white/15 dark:hover:text-white"

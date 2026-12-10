@@ -12,7 +12,7 @@ import {
 } from '../domain/admin-session';
 import { AccessPolicy } from '../domain/access-policy';
 import { REVERIFY_PURPOSES } from '../domain/challenge';
-import { ReverificationRequiredError, SessionExpiredError, TooManyRequestsError } from '../domain/errors';
+import { BusinessNotAdministeredError, ReverificationRequiredError, SessionExpiredError, TooManyRequestsError } from '../domain/errors';
 import { SessionRepository } from '../domain/session.repository';
 import { AccessCodeService } from './access-code.service';
 import { AccessMailer } from './access-mailer';
@@ -59,7 +59,7 @@ export class AdminSessionService {
   ) {}
 
   /** Opens a session for an email that has just proven it. `remember` is the person's explicit choice. */
-  async start(input: { email: string; remember: boolean }): Promise<StartedSession> {
+  async start(input: { email: string; remember: boolean; ownerBusinessId?: string }): Promise<StartedSession> {
     const now = this.clock.now();
     const { id, secret, cookieValue } = newSessionSecret();
     const maxMs = input.remember ? Math.min(this.policy.rememberMaxMs, THIRTY_DAYS_MS) : this.policy.sessionMaxMs;
@@ -68,10 +68,12 @@ export class AdminSessionService {
     const session: AdminSession = {
       id,
       email: input.email,
+      ownerBusinessId: input.ownerBusinessId,
       secretHash: hashSessionSecret(secret),
       remember: input.remember,
       createdAt: now,
-      verifiedAt: now,
+      // An owner handoff is not a recent OTP confirmation for sensitive actions.
+      verifiedAt: input.ownerBusinessId ? new Date(0) : now,
       lastSeenAt: now,
       idleExpiresAt: this.idleDeadline(now, idleMs, absoluteExpiresAt),
       absoluteExpiresAt,
@@ -112,7 +114,7 @@ export class AdminSessionService {
    */
   async refresh(cookieValue: string | undefined): Promise<SessionGrant> {
     const session = await this.requireCookie(cookieValue);
-    const accesses = await this.grants.list(session.email);
+    const accesses = await this.grants.list(session.email, session.ownerBusinessId);
     const now = this.clock.now();
     if (accesses.length === 0) {
       await this.sessions.revoke(session.id, 'no-access', now);
@@ -144,9 +146,13 @@ export class AdminSessionService {
   }
 
   /** For the guard: the session a valid token points to must still be active and belong to the same email. */
-  async requireActive(sessionId: string, email: string): Promise<AdminSession> {
+  async requireActive(sessionId: string, email: string, businessId?: string, role?: string): Promise<AdminSession> {
     const session = await this.sessions.findById(sessionId);
     if (!session || session.email !== email || !isSessionActive(session, this.clock.now())) throw new SessionExpiredError();
+    if (session.ownerBusinessId) {
+      if ((businessId && businessId !== session.ownerBusinessId) || role === 'operator') throw new BusinessNotAdministeredError();
+      if (!(await this.grants.list(email, session.ownerBusinessId)).length) throw new SessionExpiredError();
+    }
     return session;
   }
 

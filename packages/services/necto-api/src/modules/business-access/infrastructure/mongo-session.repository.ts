@@ -10,6 +10,7 @@ function toDomain(record: AdminSessionRecord): AdminSession {
     id: record._id,
     email: record.email,
     secretHash: record.secretHash,
+    ownerBusinessId: record.ownerBusinessId,
     remember: record.remember,
     createdAt: record.createdAt,
     verifiedAt: record.verifiedAt,

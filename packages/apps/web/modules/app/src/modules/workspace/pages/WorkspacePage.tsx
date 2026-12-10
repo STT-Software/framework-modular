@@ -15,27 +15,30 @@ import { NEW_BUSINESS_PATH } from "../paths";
 const WorkspacePage = observer(() => {
   const navigate = useNavigate();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [announcement, setAnnouncement] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [exported, setExported] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const store = businessesStore;
-  const notice = store.notice;
-  const hasBusinesses = (store.count ?? store.total) > 0;
+  const notice = exported ? "Exportación lista. Se inició la descarga de negocios-necto.csv." : store.notice;
+  const canExport = store.state === "ready" && store.total > 0;
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
-    if (notice) setAnnouncement(notice);
-  }, [notice]);
+    if (!exported) return;
+    const timer = window.setTimeout(() => setExported(false), 6000);
+    return () => window.clearTimeout(timer);
+  }, [exported]);
 
   async function exportCsv() {
     setExporting(true);
     setExportError(null);
+    setExported(false);
     try {
       downloadBlob(await businessesApi.exportCsv(store.filters), "negocios-necto.csv");
-      setAnnouncement("Exportación lista: negocios-necto.csv");
+      setExported(true);
     } catch (failure) {
       setExportError(businessErrorMessage(failure));
     } finally {
@@ -44,7 +47,7 @@ const WorkspacePage = observer(() => {
   }
 
   return (
-    <WorkspaceLayout section="Negocios" className="ws-enter" announcement={announcement}>
+    <WorkspaceLayout section="Negocios" className="ws-enter">
       <PageMeta title="Necto · Directorio de negocios" />
       <div className="ws-businesses-page">
         <div className="ws-heading">
@@ -56,8 +59,8 @@ const WorkspacePage = observer(() => {
             <p>Administra los negocios de tu cuenta, revisa sus módulos activos y gestiona sus accesos.</p>
           </div>
           <div className="ws-heading-actions">
-            <span title={hasBusinesses ? "Exportar los negocios de esta vista" : "Disponible cuando tengas negocios para exportar"}>
-              <Button variant="outline" className="ws-secondary" disabled={!hasBusinesses || exporting} onClick={() => void exportCsv()}>
+            <span title={canExport ? "Exportar los negocios de esta vista" : "Disponible cuando la vista tenga resultados"}>
+              <Button variant="outline" className="ws-secondary" disabled={!canExport || exporting} onClick={() => void exportCsv()}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path d="M12 3v12m-4-4 4 4 4-4M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
@@ -82,19 +85,22 @@ const WorkspacePage = observer(() => {
               </svg>
               <span>{notice}</span>
             </span>
-            <button type="button" onClick={() => store.setNotice(null)}>
+            <button type="button" onClick={() => exported ? setExported(false) : store.setNotice(null)}>
               Cerrar
             </button>
           </div>
         )}
 
         {exportError && (
-          <div className="bs-error-banner" role="alert">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.8" />
-              <path d="M12 8v4.5m0 3.2h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span>{exportError}</span>
+          <div className="bs-error-banner bs-notice" role="alert">
+            <span className="bs-banner-body">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M12 8v4.5m0 3.2h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>{exportError}</span>
+            </span>
+            <button type="button" onClick={() => setExportError(null)}>Cerrar</button>
           </div>
         )}
 

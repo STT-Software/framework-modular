@@ -1,3 +1,5 @@
+import { loadProfilePreferences, superAdminSessionStore, type ProfilePreferences } from "@/modules/super-admin-auth";
+
 export const DEFAULT_ASSISTANT_TITLE = "Asistente Necto";
 export const MAX_STORED_CONVERSATIONS = 30;
 
@@ -55,12 +57,14 @@ export function formatAssistantTitle(messages: readonly AssistantTitleMessage[])
 }
 
 /**
- * Formats a Date into a 24-hour local `HH:mm` timestamp (e.g. `09:05`, `12:38`).
+ * Formats the conversation start time in the account's timezone, or local time when unspecified.
  */
-export function formatAssistantTimestamp(date: Date): string {
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${hours}:${minutes}`;
+export function formatAssistantTimestamp(date: Date, preferences?: ProfilePreferences): string {
+  const accountId = superAdminSessionStore.superAdmin?.id;
+  const region = preferences ?? (accountId ? loadProfilePreferences(accountId) : undefined);
+  return new Intl.DateTimeFormat(region?.language ?? "es-CO", {
+    timeZone: region?.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(date);
 }
 
 /**
@@ -80,18 +84,11 @@ export function composeAssistantMessage(
   attachedFileName?: string | null,
 ): string {
   const trimmedText = text.trim();
-  const trimmedFile = attachedFileName?.trim() ?? "";
+  const trimmedFile = attachedFileName?.trim().replace(/[\r\n]+/gu, " ") ?? "";
 
-  if (trimmedText && trimmedFile) {
-    return `${trimmedText}\n[Archivo adjunto: ${trimmedFile}]`;
-  }
-  if (trimmedText) {
-    return trimmedText;
-  }
-  if (trimmedFile) {
-    return `[Archivo adjunto: ${trimmedFile}]`;
-  }
-  return "";
+  if (!trimmedFile) return trimmedText;
+  const attachment = `[Archivo adjunto: ${trimmedFile}]`;
+  return trimmedText ? `${trimmedText}\n${attachment}` : attachment;
 }
 
 /**

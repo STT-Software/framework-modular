@@ -331,10 +331,54 @@
 }
 .ws-business-card-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
   margin-top: 14px;
+}
+.ws-business-card-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 14px;
+  margin-inline-start: auto;
+}
+.ws-business-edit {
+  margin-inline-start: 0;
+}
+.ws-business-enter-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(25, 0, 136, 0.22);
+  background: rgba(25, 0, 136, 0.05);
+  color: #190088;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+.ws-business-enter-btn:hover:not(:disabled) {
+  border-color: #190088;
+  background: #190088;
+  color: #ffffff;
+}
+.dark .ws-business-enter-btn {
+  border-color: rgba(183, 173, 255, 0.28);
+  background: rgba(183, 173, 255, 0.12);
+  color: #dcd6ff;
+}
+.dark .ws-business-enter-btn:hover:not(:disabled) {
+  border-color: #b7adff;
+  background: #b7adff;
+  color: #0c111d;
+}
+.ws-business-card-error {
+  margin-top: 10px;
+  font-size: 12.5px;
 }
 .ws-business-id {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -711,6 +755,35 @@ body:has(.bs-dialog[open]) {
   color: var(--ws-muted);
 }
 
+.bs-owner-direct-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 15px 16px;
+  margin-top: 16px;
+  border: 1px solid rgba(25, 0, 136, 0.18);
+  border-radius: 12px;
+  background: rgba(25, 0, 136, 0.045);
+}
+.dark .bs-owner-direct-info {
+  border-color: rgba(183, 173, 255, 0.24);
+  background: rgba(183, 173, 255, 0.1);
+}
+.bs-owner-direct-info strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #190088;
+}
+.dark .bs-owner-direct-info strong {
+  color: #dcd6ff;
+}
+.bs-owner-direct-info p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ws-muted);
+  margin: 0;
+}
+
 .bs-invite {
   display: flex;
   flex-direction: column;
@@ -792,12 +865,49 @@ body:has(.bs-dialog[open]) {
 }
 .bs-detail-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 18px 28px;
   border-top: 1px solid var(--ws-border);
   background: var(--ws-surface);
+}
+.bs-detail-footer-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+.bs-detail-open-btn {
+  min-height: 40px;
+  height: auto;
+  padding: 9px 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid rgba(25, 0, 136, 0.22);
+  background: rgba(25, 0, 136, 0.05);
+  color: #190088;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+.bs-detail-open-btn:hover:not(:disabled) {
+  border-color: #190088;
+  background: rgba(25, 0, 136, 0.1);
+  color: #190088;
+}
+.dark .bs-detail-open-btn {
+  border-color: rgba(183, 173, 255, 0.28);
+  background: rgba(183, 173, 255, 0.12);
+  color: #dcd6ff;
+}
+.dark .bs-detail-open-btn:hover:not(:disabled) {
+  border-color: #b7adff;
+  background: rgba(183, 173, 255, 0.2);
+  color: #ffffff;
 }
 .bs-detail-footer > .bs-text-button {
   color: var(--ws-muted);

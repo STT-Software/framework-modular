@@ -13,11 +13,12 @@ import {
   type SupportFaqItem,
 } from "../support/supportKnowledge";
 
-export type SupportWidgetTab = "home" | "chat";
-export type AssistantPanelView = "chat" | "history";
-export type AssistantPanelAction = "voice" | "attach";
+import {
+  SUPPORT_WIDGET_EVENT,
+  type OpenSupportWidgetEventDetail,
+  type SupportWidgetTab,
+} from "../support/supportEvents";
 
-export const SUPPORT_WIDGET_EVENT = "necto:open-support-widget";
 const WHATSAPP_SUPPORT_URL = SUPPORT_WHATSAPP_URL;
 
 const AGENT_AVATARS = [
@@ -60,38 +61,6 @@ interface DragState {
   initialY: number;
   hasDragged: boolean;
   pointerId: number | null;
-}
-
-export interface OpenSupportWidgetOptions {
-  question?: string;
-  view?: AssistantPanelView;
-  action?: AssistantPanelAction;
-}
-
-export interface OpenSupportWidgetEventDetail {
-  tab?: SupportWidgetTab;
-  question?: string;
-  view?: AssistantPanelView;
-  action?: AssistantPanelAction;
-}
-
-/** Global trigger to open the floating support widget from any workspace control. */
-export function openSupportWidget(
-  tab: SupportWidgetTab = "home",
-  options?: OpenSupportWidgetOptions,
-): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent<OpenSupportWidgetEventDetail>(SUPPORT_WIDGET_EVENT, {
-        detail: {
-          tab,
-          question: options?.question,
-          view: options?.view,
-          action: options?.action,
-        },
-      }),
-    );
-  }
 }
 
 function clampPosition(x: number, y: number): WidgetPosition {

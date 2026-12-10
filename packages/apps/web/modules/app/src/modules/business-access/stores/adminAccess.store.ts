@@ -22,12 +22,18 @@ export function accessErrorMessage(error: unknown): string {
       case "network":
       case "timeout":
         return "No pudimos conectar con el servicio. Revisa tu conexión e inténtalo de nuevo.";
+      case "session-expired":
+        return "Tu sesión expiró. Inicia sesión de nuevo para abrir el negocio.";
       case "validation":
         return "Revisa los datos ingresados.";
       case "email-not-assigned":
         return "Este correo todavía no está asignado a ningún negocio. Primero el superadministrador debe invitarte, o un administrador debe agregarte como operador.";
       case "not-found":
         return "Este negocio ya no está disponible para ti.";
+      case "business-paused":
+        return "Este negocio está pausado. Reanúdalo para entrar.";
+      case "not-assigned-boss":
+        return "El negocio está asignado a otra persona. Revisa el responsable en la ficha.";
       case "forbidden":
         return "No tienes permiso para hacer esto.";
       default:
@@ -67,6 +73,8 @@ class AdminAccessStore {
   /** The administered business behind the chosen access; null when the chosen access is an operator one. */
   business: AdministeredBusiness | null = null;
   private accessToken: string | null = null;
+
+  enteringOwnerBusinessId: string | null = null;
 
   constructor() {
     makeAutoObservable(this);
@@ -139,6 +147,19 @@ class AdminAccessStore {
         this.codeRequestedAt = Date.now();
       });
     });
+  }
+
+  /** Starts a business-admin session scoped to an owned business and returns its workspace route. */
+  async enterBusinessFromOwner(businessId: string, superAdminToken: string): Promise<string> {
+    if (this.enteringOwnerBusinessId) throw new Error("A business handoff is already in progress");
+    this.enteringOwnerBusinessId = businessId;
+    try {
+      const grant = await businessAccessApi.startSessionFromOwner(businessId, superAdminToken);
+      runInAction(() => this.applyGrant(grant));
+      return `/business/app/${encodeURIComponent(businessId)}`;
+    } finally {
+      runInAction(() => { this.enteringOwnerBusinessId = null; });
+    }
   }
 
   /** Returns true when the code was accepted; a wrong one throws the error to the caller, which counts the tries. */

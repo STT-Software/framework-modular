@@ -1,26 +1,23 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { Skeleton, SkeletonGroup } from "@/components/skeleton";
 import { Select } from "@/elements/form/select";
 import { Button } from "@/elements/ui/button";
 import { businessesStore } from "@/modules/businesses";
 import { HELP_PATH } from "@/modules/help";
-import { onboardingProfileStore } from "@/modules/onboarding";
-import { superAdminSessionStore } from "@/modules/super-admin-auth";
+import { onboardingProfileStore, serviceErrorMessage } from "@/modules/onboarding";
+import {
+  loadProfilePreferences, PROFILE_LANGUAGES, PROFILE_TIMEZONES, saveProfilePreferences,
+  superAdminSessionStore, useProfilePreferences, type ProfilePreferences,
+} from "@/modules/super-admin-auth";
 import { PageMeta } from "@/shell/meta";
 import { cn } from "@/utils";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
+import { ProfilePhoneField } from "../components/ProfilePhoneField";
 import { initialsOf } from "../initials";
 import { BUSINESSES_PATH } from "../paths";
-import {
-  PROFILE_LANGUAGES,
-  PROFILE_TIMEZONES,
-  formatPhoneDisplay,
-  loadProfilePreferences,
-  parseBrowserDevice,
-  saveProfilePreferences,
-  type ProfilePreferences,
-} from "../profile/profileHelpers";
+import { formatPhoneDisplay, parseBrowserDevice } from "../profile/profileHelpers";
 
 const FALLBACK_NAME = "Superadministrador";
 
@@ -170,7 +167,7 @@ function SignOutMiniIcon() {
 }
 
 /** Account and security profile page (`/workspace/profile`) backed by live SuperAdmin & onboarding data. */
-const ProfilePage = observer(function ProfilePage() {
+const AccountProfile = observer(function AccountProfile() {
   const navigate = useNavigate();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const superAdmin = superAdminSessionStore.superAdmin;
@@ -179,26 +176,31 @@ const ProfilePage = observer(function ProfilePage() {
   const email = superAdmin?.email ?? "";
   const onboardingProfile = onboardingProfileStore.currentProfile;
   const formattedPhone = formatPhoneDisplay(onboardingProfile?.phone);
-  const businessCount = businessesStore.count ?? businessesStore.switcherTotal;
+  const { status, loadError } = onboardingProfileStore;
+  const profilePending = status === "idle" || status === "loading";
+  const businessCount = businessesStore.count;
+  const countError = businessCount === null && businessesStore.countError !== null;
 
   const [securityOpen, setSecurityOpen] = useState(true);
-  const [prefs, setPrefs] = useState<ProfilePreferences>(() => loadProfilePreferences(accountId));
+  const prefs = useProfilePreferences(accountId);
   const [prefsSavedNotice, setPrefsSavedNotice] = useState(false);
+  const [unsavedPrefs, setUnsavedPrefs] = useState<ProfilePreferences | null>(null);
+  const [loadFailure, setLoadFailure] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const profileError = loadError ? serviceErrorMessage(loadError) : status === "error" ? loadFailure : null;
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
-    void onboardingProfileStore.ensureLoaded().catch(() => {
-      // Keep page functional even if onboarding profile endpoint is temporarily unreachable.
+    let active = true;
+    setLoadFailure(null);
+    void onboardingProfileStore.ensureLoaded(attempt ? { maxAgeMs: 0 } : {}).catch((failure) => {
+      if (active) setLoadFailure(serviceErrorMessage(failure));
     });
-    void businessesStore.ensureCount();
-  }, [accountId]);
-
-  useEffect(() => {
-    setPrefs(loadProfilePreferences(accountId));
-  }, [accountId]);
+    return () => { active = false; };
+  }, [attempt]);
 
   useEffect(() => {
     if (!prefsSavedNotice) return;
@@ -218,13 +220,14 @@ const ProfilePage = observer(function ProfilePage() {
 
   const shortAccountId = accountId ? `NECTO-${accountId.slice(-6).toUpperCase()}` : "—";
 
-  const updatePreference = <K extends keyof ProfilePreferences>(key: K, value: ProfilePreferences[K]) => {
-    setPrefs((current) => {
-      const next = { ...current, [key]: value };
-      saveProfilePreferences(accountId, next);
-      return next;
-    });
-    setPrefsSavedNotice(true);
+  function savePreferences(next: ProfilePreferences) {
+    const saved = saveProfilePreferences(accountId, next);
+    setPrefsSavedNotice(saved);
+    setUnsavedPrefs(saved ? null : next);
+  }
+
+  const updatePreference = (key: keyof ProfilePreferences, value: string) => {
+    savePreferences({ ...(unsavedPrefs ?? loadProfilePreferences(accountId)), [key]: value });
   };
 
   return (
@@ -265,16 +268,22 @@ const ProfilePage = observer(function ProfilePage() {
                   Correo electrónico verificado{email ? ` (${email})` : ""}
                 </span>
               </li>
-              <li className={formattedPhone ? "is-done" : "is-pending"}>
-                <span className="ws-account-check-icon" aria-hidden="true">
-                  {formattedPhone ? <CheckCircleIcon /> : <PendingCircleIcon />}
-                </span>
-                <span>
-                  {formattedPhone
-                    ? `Teléfono de contacto registrado (${formattedPhone})`
-                    : "Teléfono de contacto aún sin registrar"}
-                </span>
-              </li>
+              {profilePending ? (
+                <li><SkeletonGroup label="Cargando el estado del teléfono"><Skeleton width={190} /></SkeletonGroup></li>
+              ) : status === "error" ? (
+                <li>Estado del teléfono no disponible.</li>
+              ) : (
+                <li className={formattedPhone ? "is-done" : "is-pending"}>
+                  <span className="ws-account-check-icon" aria-hidden="true">
+                    {formattedPhone ? <CheckCircleIcon /> : <PendingCircleIcon />}
+                  </span>
+                  <span>
+                    {formattedPhone
+                      ? `Teléfono de contacto registrado (${formattedPhone})`
+                      : "Teléfono de contacto aún sin registrar"}
+                  </span>
+                </li>
+              )}
               <li className="is-done">
                 <span className="ws-account-check-icon" aria-hidden="true">
                   <CheckCircleIcon />
@@ -288,14 +297,22 @@ const ProfilePage = observer(function ProfilePage() {
             <span className="ws-account-banner-icon" aria-hidden="true">
               <InfoCircleIcon />
             </span>
-            <p>
-              Tu cuenta administra{" "}
-              <strong>
-                {businessCount} {businessCount === 1 ? "negocio" : "negocios"}
-              </strong>{" "}
-              en este workspace.{" "}
-              <Link to={HELP_PATH}>Más información</Link>
-            </p>
+            {countError && (
+              <div role="alert" className="flex flex-wrap items-center gap-2">
+                <span>No pudimos consultar cuántos negocios administras.</span>
+                <Button variant="outline" onClick={() => void businessesStore.ensureCount()}>Reintentar</Button>
+              </div>
+            )}
+            {businessCount === null && !countError && (
+              <SkeletonGroup label="Cargando la cantidad de negocios"><Skeleton width={180} /></SkeletonGroup>
+            )}
+            {businessCount !== null && (
+              <p>
+                Tu cuenta administra{" "}
+                <strong>{businessCount} {businessCount === 1 ? "negocio" : "negocios"}</strong>{" "}
+                en este workspace. <Link to={HELP_PATH}>Más información</Link>
+              </p>
+            )}
           </div>
         </section>
 
@@ -311,6 +328,12 @@ const ProfilePage = observer(function ProfilePage() {
           </div>
 
           <div className="ws-account-card ws-account-info-card">
+            {profileError && (
+              <div role="alert" className="bs-error-banner flex-wrap">
+                <span>{onboardingProfile ? "No pudimos actualizar el perfil. Se muestran los últimos datos guardados." : "No pudimos cargar tu perfil."} {profileError}</span>
+                <Button variant="outline" onClick={() => setAttempt((current) => current + 1)}>Reintentar</Button>
+              </div>
+            )}
             <div className="ws-account-identity">
               <div className="ws-account-identity-left">
                 <span className="ws-account-avatar" aria-hidden="true">
@@ -342,7 +365,11 @@ const ProfilePage = observer(function ProfilePage() {
               <div>
                 <dt>Teléfono de contacto</dt>
                 <dd className={formattedPhone ? undefined : "is-muted"}>
-                  {formattedPhone ?? "Sin registrar"}
+                  {profilePending ? (
+                    <SkeletonGroup label="Cargando el teléfono de contacto"><Skeleton width={144} /></SkeletonGroup>
+                  ) : status === "ready" && onboardingProfile ? (
+                    <ProfilePhoneField phone={onboardingProfile.phone} />
+                  ) : "No disponible"}
                 </dd>
               </div>
               <div>
@@ -355,34 +382,47 @@ const ProfilePage = observer(function ProfilePage() {
 
             <div className="ws-account-prefs">
               <div className="ws-account-field">
-                <label htmlFor="ws-profile-language">Idioma de preferencia</label>
+                <span className="ws-account-field-label">Idioma de preferencia</span>
                 <Select
-                  key={`lang-${accountId ?? "anon"}-${prefs.language}`}
+                  key={accountId}
                   name="language"
+                  aria-label="Idioma de preferencia"
+                  aria-describedby="ws-language-hint"
                   options={[...PROFILE_LANGUAGES]}
                   defaultValue={prefs.language}
                   onChange={(value) => updatePreference("language", value)}
                 />
-                <p className="ws-account-field-hint">
-                  Los números, las fechas y la moneda usan el formato regional de tu preferencia.
+                <p id="ws-language-hint" className="ws-account-field-hint">
+                  El dictado del asistente usa esta variante de español. Las fechas y horas de las invitaciones y los códigos temporales usan su formato regional.
                 </p>
               </div>
 
               <div className="ws-account-field">
-                <label htmlFor="ws-profile-timezone">Zona horaria</label>
+                <span className="ws-account-field-label">Zona horaria</span>
                 <Select
-                  key={`tz-${accountId ?? "anon"}-${prefs.timezone}`}
+                  key={accountId}
                   name="timezone"
+                  aria-label="Zona horaria"
+                  aria-describedby="ws-timezone-hint"
                   options={[...PROFILE_TIMEZONES]}
                   defaultValue={prefs.timezone}
                   onChange={(value) => updatePreference("timezone", value)}
                 />
+                <p id="ws-timezone-hint" className="ws-account-field-hint">
+                  Define la hora de inicio de las conversaciones del asistente y las horas que ves en las invitaciones y los códigos temporales.
+                </p>
               </div>
+              {unsavedPrefs && (
+                <div role="alert" className="bs-error-banner flex-wrap">
+                  <span>No se pudo guardar la preferencia en este navegador.</span>
+                  <Button variant="outline" onClick={() => savePreferences(unsavedPrefs)}>Reintentar</Button>
+                </div>
+              )}
             </div>
           </div>
 
           <p className="ws-account-footnote">
-            Para cambiar la zona horaria o moneda de un negocio específico, edítalo desde el directorio de negocios.
+            Estas preferencias se guardan para tu cuenta en este navegador. Cada negocio tiene su propia configuración en el directorio.
           </p>
         </section>
 
@@ -476,4 +516,6 @@ const ProfilePage = observer(function ProfilePage() {
   );
 });
 
-export default ProfilePage;
+export default observer(function ProfilePage() {
+  return <AccountProfile key={superAdminSessionStore.superAdmin?.id} />;
+});

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { superAdminSessionStore, useProfilePreferences } from "@/modules/super-admin-auth";
 import { businessesApi } from "../api/businessesApi";
 import { businessErrorMessage } from "../errors";
 import type { Business, DeliveryFailureCode, InvitationStatus, TemporaryCode } from "../types";
@@ -14,8 +15,6 @@ const FAILURE_TEXT: Record<DeliveryFailureCode, string> = {
   unknown: "El envío falló por un motivo que no pudimos identificar.",
 };
 
-const timeFormat = new Intl.DateTimeFormat("es-CO", { hour: "2-digit", minute: "2-digit" });
-
 /** The time format already ends with a period ("05:28 p. m."): do not add another one at the end of the sentence. */
 function sentence(text: string): string {
   return text.endsWith(".") ? text : `${text}.`;
@@ -30,6 +29,10 @@ function secondsUntil(iso: string | null, now: number): number {
  * ("accepted"), or it failed. It never says the person received it, because nothing can confirm that.
  */
 export function InvitationPanel({ business }: { business: Business }) {
+  const { language, timezone } = useProfilePreferences(superAdminSessionStore.superAdmin?.id);
+  const dateTimeFormat = useMemo(() => new Intl.DateTimeFormat(language, {
+    timeZone: timezone, dateStyle: "medium", timeStyle: "short",
+  }), [language, timezone]);
   const [invitation, setInvitation] = useState<InvitationStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -39,9 +42,11 @@ export function InvitationPanel({ business }: { business: Business }) {
   const [generating, setGenerating] = useState(false);
   const [copied, setCopied] = useState("");
   const codeRef = useRef<HTMLOutputElement>(null);
+  const accessLinkRef = useRef<HTMLSpanElement>(null);
   const businessId = business.id;
 
   const refresh = useCallback(async () => {
+    setError(null);
     try {
       setInvitation(await businessesApi.invitation(businessId));
       setError(null);
@@ -106,19 +111,19 @@ export function InvitationPanel({ business }: { business: Business }) {
     }
   }
 
-  async function copyCode() {
-    if (!temporary) return;
+  async function copyText(element: HTMLElement | null, label: "Código" | "Enlace") {
+    if (!element?.textContent) return;
     try {
-      await navigator.clipboard.writeText(temporary.code);
-      setCopied("Código copiado.");
+      await navigator.clipboard.writeText(element.textContent);
+      setCopied(`${label} copiado.`);
     } catch {
       // Without clipboard access (an insecure page, a blocked permission): select it so the person can copy it by hand.
       const range = document.createRange();
-      if (codeRef.current) range.selectNodeContents(codeRef.current);
+      range.selectNodeContents(element);
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
-      setCopied("Código seleccionado. Cópialo con el teclado.");
+      setCopied(`${label} seleccionado. Puedes copiarlo manualmente.`);
     }
   }
 
@@ -135,12 +140,12 @@ export function InvitationPanel({ business }: { business: Business }) {
       {invitation?.status === "accepted" && (
         <p>
           El proveedor de correo aceptó la invitación para {invitation.bossEmail}
-          {invitation.acceptedAt ? ` (a las ${timeFormat.format(new Date(invitation.acceptedAt))})` : ""}. Esto no confirma que la persona la haya
+          {invitation.acceptedAt ? ` (${dateTimeFormat.format(new Date(invitation.acceptedAt))})` : ""}. Esto no confirma que la persona la haya
           recibido.
           {invitation.expired
             ? " El código ya venció: envía una invitación nueva."
             : invitation.expiresAt
-              ? ` El código vence a las ${sentence(timeFormat.format(new Date(invitation.expiresAt)))}`
+              ? ` El código vence el ${sentence(dateTimeFormat.format(new Date(invitation.expiresAt)))}`
               : ""}
         </p>
       )}
@@ -150,6 +155,11 @@ export function InvitationPanel({ business }: { business: Business }) {
         </p>
       )}
       {error && <p role="alert">{error}</p>}
+      {invitation === null && error !== null && (
+        <button type="button" className="bs-text-button self-start" onClick={() => void refresh()}>
+          Reintentar
+        </button>
+      )}
       {paused && <p>Reanuda el negocio para poder enviar una invitación.</p>}
       {temporary && (
         <div className="bs-temp-code">
@@ -158,18 +168,23 @@ export function InvitationPanel({ business }: { business: Business }) {
             {temporary.code}
           </output>
           <div className="bs-temp-actions">
-            <button type="button" className="bs-text-button" onClick={() => void copyCode()}>
+            <button type="button" className="bs-text-button" onClick={() => void copyText(codeRef.current, "Código")}>
               Copiar código
             </button>
-            <span role="status">{copied}</span>
           </div>
           <p>
-            Vence a las {timeFormat.format(new Date(temporary.expiresAt))} y sirve una sola vez. La persona entra a {window.location.origin}/business/access, escribe su
-            correo y usa este código.
+            Vence el {dateTimeFormat.format(new Date(temporary.expiresAt))} y sirve una sola vez. La persona abre el enlace de acceso, escribe su correo y usa este código.
           </p>
           <p className="bs-temp-warning">Quien tenga este código puede entrar como esta persona: compártelo solo con ella. No volverás a verlo; si lo pierdes, genera otro.</p>
         </div>
       )}
+      <div className="bs-temp-actions">
+        <span ref={accessLinkRef} className="break-all">{window.location.origin}/business/access</span>
+        <button type="button" className="bs-text-button" onClick={() => void copyText(accessLinkRef.current, "Enlace")}>
+          Copiar enlace
+        </button>
+      </div>
+      {copied && <span role="status">{copied}</span>}
       {invitation && (
         <div className="bs-invite-actions">
           <button type="button" className="bs-text-button" onClick={resend} disabled={!canResend}>

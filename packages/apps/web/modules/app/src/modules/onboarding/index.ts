@@ -22,3 +22,5 @@ export const onboardingModule: AppModule = {
 // Para quien necesite saber si el perfil está completo (la app, antes de abrir el workspace) y a qué paso llevarlo.
 export { onboardingProfileStore } from "./stores/onboardingProfile.store";
 export { nextOnboardingPath } from "./flow";
+export { checkPhone, COUNTRIES, splitPhone } from "./phone";
+export { phoneFieldError, serviceErrorMessage } from "./serviceErrors";

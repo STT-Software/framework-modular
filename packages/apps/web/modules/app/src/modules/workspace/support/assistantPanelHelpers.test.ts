@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { replyToSupportQuestion } from "./supportKnowledge";
 import {
   DEFAULT_ASSISTANT_TITLE,
   MAX_STORED_CONVERSATIONS,
@@ -83,6 +84,14 @@ describe("assistantPanelHelpers · formatAssistantTitle", () => {
 });
 
 describe("assistantPanelHelpers · formatAssistantTimestamp", () => {
+  it("respects the selected timezone across midnight and daylight saving changes", () => {
+    const madrid = { language: "es-ES", timezone: "Europe/Madrid" };
+    const bogota = { language: "es-CO", timezone: "America/Bogota" };
+    const winter = new Date("2026-01-15T23:05:00Z");
+    expect(formatAssistantTimestamp(winter, madrid)).toBe("00:05");
+    expect(formatAssistantTimestamp(winter, bogota)).toBe("18:05");
+    expect(formatAssistantTimestamp(new Date("2026-07-15T23:05:00Z"), madrid)).toBe("01:05");
+  });
   it("formats 24-hour local hours and minutes with leading zeros", () => {
     expect(formatAssistantTimestamp(new Date(2026, 0, 15, 0, 5))).toBe("00:05");
     expect(formatAssistantTimestamp(new Date(2026, 0, 15, 9, 8))).toBe("09:08");
@@ -107,6 +116,15 @@ describe("assistantPanelHelpers · shouldSubmitComposerKey", () => {
 });
 
 describe("assistantPanelHelpers · composeAssistantMessage", () => {
+  it("keeps an uploaded filename out of the FAQ query even when it contains line breaks or brackets", () => {
+    const filename = "archivo [exportar CSV]\nfoto.png";
+    const attachmentOnly = composeAssistantMessage("", filename);
+    expect(attachmentOnly).toBe("[Archivo adjunto: archivo [exportar CSV] foto.png]");
+    expect(replyToSupportQuestion(attachmentOnly)).toContain("no puede leer archivos");
+    const question = "¿Cómo genero un código temporal?";
+    expect(replyToSupportQuestion(composeAssistantMessage(question, filename))).toBe(replyToSupportQuestion(question));
+  });
+
   it("combines trimmed text and attached filename cleanly", () => {
     expect(composeAssistantMessage("  ¿Cómo configuro pedidos?  ", "captura.png")).toBe(
       "¿Cómo configuro pedidos?\n[Archivo adjunto: captura.png]",

@@ -5,6 +5,7 @@ import { MailModule } from '../../platform/mail/mail.module';
 import { SecurityModule } from '../../platform/security/security.module';
 import { TimeModule } from '../../platform/time/time.module';
 import { AuthController } from './api/auth.controller';
+import { AccountDirectory, SuperAdminDirectory } from './application/super-admin-directory';
 import { AuthService } from './application/auth.service';
 import { RegistrationMailer } from './application/registration-mailer';
 import { PendingRegistrationRepository } from './domain/pending-registration.repository';
@@ -31,7 +32,9 @@ import { registrationPolicyFromConfig } from './registration-policy.provider';
     ]),
   ],
   controllers: [AuthController],
+  exports: [SuperAdminDirectory],
   providers: [
+    { provide: SuperAdminDirectory, useClass: AccountDirectory },
     AuthService,
     RegistrationMailer,
     { provide: RegistrationPolicy, inject: [ConfigService], useFactory: registrationPolicyFromConfig },

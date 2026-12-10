@@ -21,4 +21,8 @@ export const superAdminAuthModule: AppModule = {
 };
 
 export { superAdminSessionStore } from "./stores/superAdminSession.store";
+export {
+  loadProfilePreferences, saveProfilePreferences, useProfilePreferences,
+  PROFILE_LANGUAGES, PROFILE_TIMEZONES, type ProfilePreferences,
+} from "./profilePreferences";
 export type { SuperAdmin } from "./api/superAdminAuthApi";

@@ -6,26 +6,19 @@ import { Input } from "@/elements/form/input";
 import { Label } from "@/elements/form/label";
 import { Select } from "@/elements/form/select";
 import { cn } from "@/utils";
-import { OnboardingError, type Profile } from "../api/onboardingApi";
+import type { Profile } from "../api/onboardingApi";
 import { ProfileGate } from "../components/ProfileGate";
 import { ProfileSetupLayout } from "../components/ProfileSetupLayout";
 import { nextOnboardingPath } from "../flow";
 import { SOURCE_STEP_PATH } from "../paths";
 import { PhoneArt } from "../scenes/SetupArt";
-import { checkPhone, COUNTRIES, PHONE_FORMAT_ERROR, splitPhone } from "../phone";
-import { isPhoneInUseError, PHONE_IN_USE_MESSAGE, serviceErrorMessage } from "../serviceErrors";
+import { checkPhone, COUNTRIES, splitPhone } from "../phone";
+import { phoneFieldError, serviceErrorMessage } from "../serviceErrors";
 import { onboardingProfileStore } from "../stores/onboardingProfile.store";
 import { preloadSourceStepPage } from "./loaders";
 
 const HEADING_ID = "phone-heading";
 const COUNTRY_OPTIONS = COUNTRIES.map((country) => ({ value: country.dialCode, label: country.label }));
-
-/** Texto de error del campo cuando el servicio rechaza el número. */
-function phoneFieldError(error: unknown): string | null {
-  if (isPhoneInUseError(error)) return PHONE_IN_USE_MESSAGE;
-  if (error instanceof OnboardingError && error.kind === "validation") return PHONE_FORMAT_ERROR;
-  return null;
-}
 
 /** Aviso que deja otra pantalla al traer a la persona aquí (por ejemplo, el paso 2 cuando faltaba el teléfono). */
 function noticeFrom(state: unknown): string | null {

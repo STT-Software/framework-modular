@@ -1,8 +1,25 @@
 import { Injectable } from '@nestjs/common';
-import { BusinessDirectory, BusinessModuleAccess } from '../../businesses/public';
+import { normalizeEmail } from '../../../platform/text/normalize';
+import { BusinessDirectory, BusinessModuleAccess, type BusinessAccessView } from '../../businesses/public';
 import { grantKey, type AccessGrant } from '../domain/access-grant';
 import { BusinessNotAdministeredError } from '../domain/errors';
 import { MemberAccessRegistry } from './member-access.registry';
+
+export function administratorGrant(business: BusinessAccessView): AccessGrant {
+  return {
+    key: grantKey(business.id, 'admin'),
+    businessId: business.id,
+    businessName: business.name,
+    category: business.category,
+    categoryOther: business.categoryOther,
+    role: 'admin',
+    modules: [...business.modules],
+    personName: business.boss.name,
+    views: null,
+    firstView: null,
+    operable: true,
+  };
+}
 
 /**
  * Everything a person may enter, decided from the data as it is RIGHT NOW:
@@ -19,7 +36,11 @@ export class AccessGrantsService {
   ) {}
 
   /** Administrator grants first (oldest business first), then operator grants by business name. */
-  async list(email: string): Promise<AccessGrant[]> {
+  async list(email: string, ownerBusinessId?: string): Promise<AccessGrant[]> {
+    if (ownerBusinessId) {
+      const business = await this.directory.find(ownerBusinessId);
+      return business?.status === 'active' && normalizeEmail(business.boss.email) === email ? [administratorGrant(business)] : [];
+    }
     const [admin, operator] = await Promise.all([this.adminGrants(email), this.operatorGrants(email)]);
     return [...admin, ...operator];
   }
@@ -39,19 +60,7 @@ export class AccessGrantsService {
 
   private async adminGrants(email: string): Promise<AccessGrant[]> {
     const businesses = await this.directory.findActiveByBossEmail(email);
-    return businesses.map((business) => ({
-      key: grantKey(business.id, 'admin'),
-      businessId: business.id,
-      businessName: business.name,
-      category: business.category,
-      categoryOther: business.categoryOther,
-      role: 'admin' as const,
-      modules: [...business.modules],
-      personName: business.boss.name,
-      views: null,
-      firstView: null,
-      operable: true,
-    }));
+    return businesses.map(administratorGrant);
   }
 
   private async operatorGrants(email: string): Promise<AccessGrant[]> {

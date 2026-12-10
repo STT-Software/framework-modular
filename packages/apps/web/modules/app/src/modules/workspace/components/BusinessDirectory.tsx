@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { Skeleton, SkeletonGroup } from "@/components/skeleton";
 import { Input } from "@/elements/form/input";
 import { Select } from "@/elements/form/select";
@@ -13,6 +14,7 @@ import {
   type CategoryId,
 } from "@/modules/businesses";
 import { BusinessEmptyState } from "./BusinessEmptyState";
+import { editBusinessPath } from "../paths";
 import { useWorkspaceDetail } from "./WorkspaceDetailContext";
 
 const SEARCH_DELAY_MS = 300;
@@ -38,6 +40,7 @@ interface BusinessDirectoryProps {
  */
 export const BusinessDirectory = observer(({ onCreate }: BusinessDirectoryProps) => {
   const store = businessesStore;
+  const navigate = useNavigate();
   const { openBusinessDetail } = useWorkspaceDetail();
   const [searchText, setSearchText] = useState(store.filters.q);
   // The Select component is uncontrolled: a new key resets it to the default value.
@@ -194,7 +197,12 @@ export const BusinessDirectory = observer(({ onCreate }: BusinessDirectoryProps)
             aria-busy={store.state === "loading"}
           >
             {store.items.map((business) => (
-              <BusinessCard key={business.id} business={business} onOpen={openBusinessDetail} />
+              <BusinessCard
+                key={business.id}
+                business={business}
+                onOpen={openBusinessDetail}
+                onEdit={() => navigate(editBusinessPath(business.id))}
+              />
             ))}
           </div>
           {store.pageCount > 1 && (

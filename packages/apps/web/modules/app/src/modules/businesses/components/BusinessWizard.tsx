@@ -1,4 +1,9 @@
+import { observer } from "mobx-react-lite";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { superAdminSessionStore } from "@/modules/super-admin-auth";
+import { initialResponsibility } from "../ownerAccess";
+import { comparer } from "mobx";
+import { ConfigModal } from "@/components/configuration/ConfigModal";
 import { Input } from "@/elements/form/input";
 import { Label } from "@/elements/form/label";
 import { Select } from "@/elements/form/select";
@@ -154,6 +159,25 @@ function UserOutlineIcon({ size = 18 }: { size?: number }) {
   );
 }
 
+function UserDirectIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="9.5" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.75" />
+      <path d="M3.5 19.5a6 6 0 0 1 12 0" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      <path d="m16 11.5 1.8 1.8 3.2-3.6" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function MailInviteIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.75" />
+      <path d="m4.5 7 7.5 5.5L19.5 7" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function BuildingOutlineIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -261,12 +285,18 @@ function CategoryIcon({ id }: { id: CategoryId }) {
  * Centered three-step flow to create or edit a business: identity, operational modules, and responsible boss.
  * Client validation runs before advancing or submitting, and server-side validation errors map back to each field.
  */
-export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardProps) {
+export const BusinessWizard = observer(function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardProps) {
   const editing = Boolean(business);
   const baseId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<BusinessDraft>(() => (business ? fromBusiness(business) : EMPTY_DRAFT));
+  const owner = superAdminSessionStore.superAdmin;
+  const [initial] = useState(() => initialResponsibility(business, owner));
+  const [self, setSelf] = useState(initial.self);
+  const delegatedBoss = useRef(initial.self ? null : initial.boss);
+  const [initialDraft] = useState(() => ({ ...(business ? fromBusiness(business) : EMPTY_DRAFT), boss: initial.boss }));
+  const [draft, setDraft] = useState<BusinessDraft>(initialDraft);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [modulesReviewed, setModulesReviewed] = useState(editing);
   const [optionalOpen, setOptionalOpen] = useState(() =>
@@ -282,6 +312,9 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
   const bossName = draft.boss?.name ?? "";
   const bossEmail = draft.boss?.email ?? "";
   const bossValidation = validateBoss({ name: bossName, email: bossEmail });
+  if (!self && owner && bossEmail.trim().toLowerCase() === owner.email.toLowerCase()) {
+    bossValidation.email = "Para usar tu propio correo, selecciona «Yo mismo».";
+  }
   const bossReady = !bossValidation.name && !bossValidation.email;
 
   const identityReady =
@@ -312,6 +345,14 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
     setFormError(null);
   }
 
+  function selectResponsibility(nextSelf: boolean) {
+    if (self === nextSelf || !owner) return;
+    if (!self) delegatedBoss.current = draft.boss;
+    setSelf(nextSelf);
+    update("boss", nextSelf ? { name: owner.username, email: owner.email } : delegatedBoss.current);
+    setErrors((current) => ({ ...current, bossName: undefined, bossEmail: undefined }));
+  }
+
   function updateBoss(field: "name" | "email", value: string) {
     setDraft((current) => {
       const nextName = field === "name" ? value : (current.boss?.name ?? "");
@@ -333,6 +374,13 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
   function goTo(next: number, focus = true) {
     setStep(next);
     if (focus) requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+  }
+
+  function requestCancel() {
+    const original = { ...initialDraft, modules: [...initialDraft.modules].sort() };
+    const current = { ...draft, modules: [...draft.modules].sort() };
+    if (comparer.structural(current, original)) onCancel();
+    else setConfirmDiscard(true);
   }
 
   function focusField(field: DraftField) {
@@ -373,7 +421,7 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
 
   /** True when the inline responsible boss fields are valid; otherwise marks errors and focuses the first invalid input. */
   function checkBoss(): boolean {
-    const found = validateBoss({ name: bossName, email: bossEmail });
+    const found = bossValidation;
     if (found.name || found.email) {
       setErrors((current) => ({
         ...current,
@@ -418,8 +466,16 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
       const name = saved.name;
       businessesStore.setNotice(
         editing
-          ? `Configuración actualizada. ${name} conserva su espacio.${bossReplaced ? ` ${saved.boss.name} recibirá una invitación y el jefe anterior dejó de tener acceso.` : ""}`
-          : `Todo listo. ${name} ya está en tu workspace. Estamos enviando la invitación a ${saved.boss.email}: revisa su estado en la ficha, pestaña Equipo.`,
+          ? `Configuración actualizada. ${name} conserva su espacio.${
+              bossReplaced
+                ? self
+                  ? " El responsable anterior dejó de tener acceso."
+                  : ` El responsable anterior dejó de tener acceso y enviaremos una invitación con código OTP a ${saved.boss.email}.`
+                : ""
+            }`
+          : self
+            ? `Creaste ${name}. Puedes entrar a configurarlo desde tu workspace.`
+            : `Todo listo. ${name} ya está en tu workspace. Estamos enviando la invitación a ${saved.boss.email}: revisa su estado en la ficha, pestaña Equipo.`,
       );
       onSaved(saved);
     } catch (failure) {
@@ -525,12 +581,14 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
       ? "Define el nombre, la categoría y los ajustes regionales con los que operará este espacio."
       : step === 1
         ? "Activa solo las herramientas que tu equipo necesita hoy. Podrás cambiarlas en cualquier momento."
-        : "Esta persona administrará el negocio y recibirá un código OTP por correo para entrar sin contraseña.";
+        : "Elige si administrarás el negocio o si invitarás a otra persona por correo.";
   const bannerImage = STEP_MEDIA[step] ?? STEP_MEDIA[0];
 
   const bossInitials = initialsOf(bossName);
-  const otpPillLabel = editing && bossReplaced ? "Nueva invitación OTP" : "Acceso por código OTP";
-  const otpMessage = editing
+  const otpPillLabel = self ? "Acceso directo" : editing && bossReplaced ? "Nueva invitación OTP" : "Acceso por código OTP";
+  const otpMessage = self
+    ? `Podrás abrir este negocio desde tu workspace sin ingresar un código.${bossReplaced ? " Al guardar, el responsable anterior perderá el acceso." : ""}`
+    : editing
     ? bossReplaced
       ? `Al guardar, el responsable anterior perderá el acceso y enviaremos una nueva invitación OTP a ${bossEmail.trim()}.`
       : bossNameChangedOnly
@@ -542,7 +600,7 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
     <div className="bs-wiz">
       {/* 1. Calm top navigation bar */}
       <header className="bs-wiz-topbar">
-        <button type="button" className="bs-wiz-back" onClick={onCancel}>
+        <button type="button" className="bs-wiz-back" onClick={requestCancel} disabled={submitting}>
           <ArrowLeftIcon size={15} />
           <span>Volver a negocios</span>
         </button>
@@ -704,7 +762,6 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
                 <div className={`bs-wiz-field${errors.currency ? " has-error" : ""}`}>
                   <Label className="bs-wiz-label">Moneda</Label>
                   <Select
-                    key={`currency-${draft.currency}`}
                     name="currency"
                     aria-label="Moneda"
                     options={CURRENCIES}
@@ -723,7 +780,6 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
                 <div className={`bs-wiz-field${errors.timezone ? " has-error" : ""}`}>
                   <Label className="bs-wiz-label">Zona horaria</Label>
                   <Select
-                    key={`timezone-${draft.timezone}`}
                     name="timezone"
                     aria-label="Zona horaria"
                     options={TIMEZONES}
@@ -870,7 +926,55 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
                 </div>
               )}
 
-              <div className="bs-wiz-grid">
+              <fieldset className="bs-wiz-fieldset bs-wiz-owner-fieldset">
+                <legend>Responsable del negocio</legend>
+                <div className="bs-wiz-owner-modes">
+                  <label className={`bs-wiz-owner-mode${!owner || submitting ? " is-disabled" : ""}`}>
+                    <input
+                      type="radio"
+                      name="responsibility"
+                      checked={self}
+                      disabled={!owner || submitting}
+                      onChange={() => selectResponsibility(true)}
+                    />
+                    <span className="bs-wiz-owner-mode-top">
+                      <span className="bs-wiz-owner-mode-icon" aria-hidden="true">
+                        <UserDirectIcon />
+                      </span>
+                      <span className="bs-wiz-owner-mode-check" aria-hidden="true">
+                        <CheckIcon size={11} />
+                      </span>
+                    </span>
+                    <strong className="bs-wiz-owner-mode-title">Yo mismo</strong>
+                    <span className="bs-wiz-owner-mode-desc">
+                      Administrarás el negocio con acceso directo en 1 clic sin código OTP.
+                    </span>
+                  </label>
+
+                  <label className={`bs-wiz-owner-mode${submitting ? " is-disabled" : ""}`}>
+                    <input
+                      type="radio"
+                      name="responsibility"
+                      checked={!self}
+                      disabled={submitting}
+                      onChange={() => selectResponsibility(false)}
+                    />
+                    <span className="bs-wiz-owner-mode-top">
+                      <span className="bs-wiz-owner-mode-icon" aria-hidden="true">
+                        <MailInviteIcon />
+                      </span>
+                      <span className="bs-wiz-owner-mode-check" aria-hidden="true">
+                        <CheckIcon size={11} />
+                      </span>
+                    </span>
+                    <strong className="bs-wiz-owner-mode-title">Asignar a otra persona</strong>
+                    <span className="bs-wiz-owner-mode-desc">
+                      Enviaremos una invitación por correo con código OTP de un solo uso.
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+              {!self && <div className="bs-wiz-grid">
                 <div className={`bs-wiz-field${errors.bossName ? " has-error" : ""}`}>
                   <Label htmlFor="bs-boss-name" className="bs-wiz-label">
                     Nombre completo{" "}
@@ -923,7 +1027,7 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
                     </p>
                   )}
                 </div>
-              </div>
+              </div>}
 
               <div className={`bs-wiz-access-preview${bossReplaced ? " is-warning" : ""}`}>
                 <div className="bs-wiz-access-top">
@@ -1007,7 +1111,7 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
             variant="outline"
             className="bs-wiz-btn-secondary"
             startIcon={step > 0 ? <ArrowLeftIcon size={15} /> : undefined}
-            onClick={() => (step > 0 ? goTo(step - 1) : onCancel())}
+            onClick={() => (step > 0 ? goTo(step - 1) : requestCancel())}
             disabled={submitting}
           >
             {step > 0 ? "Atrás" : "Cancelar"}
@@ -1028,6 +1132,16 @@ export function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardPr
           </div>
         </footer>
       </form>
+      <ConfigModal open={confirmDiscard} onClose={() => setConfirmDiscard(false)} labelledBy={fieldId("discard-title")} className="bs-dialog">
+        <div className="grid max-w-md gap-4 p-6">
+          <h2 id={fieldId("discard-title")} className="text-lg font-bold">¿Salir sin guardar?</h2>
+          <p>Si sales, se perderán los cambios que hiciste en este negocio.</p>
+          <div className="flex flex-wrap justify-end gap-3">
+            <Button variant="outline" className="ws-secondary" onClick={() => setConfirmDiscard(false)}>Seguir editando</Button>
+            <Button variant="primary" className="ws-primary" onClick={onCancel}>Descartar cambios</Button>
+          </div>
+        </div>
+      </ConfigModal>
     </div>
   );
-}
+});

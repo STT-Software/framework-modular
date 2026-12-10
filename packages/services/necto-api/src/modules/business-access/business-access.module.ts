@@ -5,6 +5,8 @@ import { EventsModule } from '../../platform/events/events.module';
 import { MailModule } from '../../platform/mail/mail.module';
 import { SecurityModule } from '../../platform/security/security.module';
 import { TimeModule } from '../../platform/time/time.module';
+import { AuthModule } from '../auth/public';
+import { OwnerSessionService } from './application/owner-session.service';
 import { BusinessesModule } from '../businesses/public';
 import { accessPolicyFromConfig } from './access-policy.provider';
 import { AdminAccessController } from './api/admin-access.controller';
@@ -45,6 +47,7 @@ import { RateLimitRecord, RateLimitSchema } from './infrastructure/rate-limit.sc
     TimeModule,
     MailModule,
     BusinessesModule,
+    AuthModule,
     MongooseModule.forFeature([
       { name: AccessChallengeRecord.name, schema: AccessChallengeSchema },
       { name: RateLimitRecord.name, schema: RateLimitSchema },
@@ -66,6 +69,7 @@ import { RateLimitRecord, RateLimitSchema } from './infrastructure/rate-limit.sc
     { provide: BusinessAccessChecks, useClass: BusinessAccessChecksService },
     AdminSessionService,
     AdminLoginService,
+    OwnerSessionService,
     BusinessAdminGuard,
     RecentVerificationGuard,
     BusinessModuleGuard,

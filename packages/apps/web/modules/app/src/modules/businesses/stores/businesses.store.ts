@@ -29,6 +29,7 @@ export class BusinessesStore {
   error: string | null = null;
   /** How many businesses there are in total, or null until it is known. */
   count: number | null = null;
+  countError: string | null = null;
   /** A message to show once on the directory (for example after creating a business). */
   notice: string | null = null;
 
@@ -116,14 +117,16 @@ export class BusinessesStore {
   async ensureCount(): Promise<void> {
     if (this.count !== null) return;
     const request = ++this.countRequestId;
+    this.countError = null;
     try {
       const result = await this.api.list(NO_FILTERS, 1, 1);
       if (request !== this.countRequestId) return;
       runInAction(() => {
         if (this.count === null) this.count = result.total;
       });
-    } catch {
-      /* The sidebar shows nothing until it is known; the directory reports the error on its own. */
+    } catch (error) {
+      if (request !== this.countRequestId) return;
+      runInAction(() => { this.countError = businessErrorMessage(error); });
     }
   }
 
@@ -153,11 +156,12 @@ export class BusinessesStore {
   /** After creating, editing or deleting from outside the list: counts, paging and switcher cache are stale. */
   invalidate(): void {
     this.count = null;
+    this.countError = null;
     this.page = 1;
     this.switcherLoaded = false;
     this.switcherRequestId++;
     this.countRequestId++;
-    if (this.switcherState === "loading") this.switcherState = "idle";
+    this.switcherState = "idle";
   }
 
   setNotice(message: string | null): void {
@@ -175,6 +179,7 @@ export class BusinessesStore {
     this.state = "idle";
     this.error = null;
     this.count = null;
+    this.countError = null;
     this.notice = null;
     this.switcherItems = [];
     this.switcherTotal = 0;

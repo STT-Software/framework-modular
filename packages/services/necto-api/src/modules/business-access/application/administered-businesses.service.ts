@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { normalizeEmail } from '../../../platform/text/normalize';
 import { BusinessDirectory, BusinessModuleAccess, type BusinessAccessView, type BusinessModuleId } from '../../businesses/public';
 import { BusinessNotAdministeredError, ModuleNotEnabledError } from '../domain/errors';
 
@@ -43,7 +44,9 @@ export class AdministeredBusinessesService {
   /** One authorized business. Unknown, paused, someone else's and "not yours" all answer the same. */
   async get(email: string, businessId: string): Promise<AdministeredBusiness> {
     const business = await this.directory.find(businessId);
-    if (!business || business.status !== 'active' || business.boss.email !== email) throw new BusinessNotAdministeredError();
+    if (!business || business.status !== 'active' || normalizeEmail(business.boss.email) !== normalizeEmail(email)) {
+      throw new BusinessNotAdministeredError();
+    }
     return toAdministered(business);
   }
 

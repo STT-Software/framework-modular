@@ -16,7 +16,7 @@ El módulo de Pedidos permite repartir el trabajo entre tu equipo sin exponer co
 ## Operadores por etapa
 
 1. En el asistente de Pedidos, abre **Operadores**. Si ya estás en el espacio operativo, entra al asistente desde **Ajustes**.
-2. Registra el nombre y correo de cada integrante y elige una o más etapas entre **Confirmación**, **Preparación** y **Despacho**.
+2. Registra el nombre y correo de cada integrante, elige una o más etapas entre **Confirmación**, **Preparación** y **Despacho**, y pulsa **Agregar operador**. Revisa la asignación en el listado.
 3. El operador entra por el [acceso con código](/ayuda/preguntas/accesos-y-equipo#accesos-otp-administradores) y abre el espacio de Pedidos. Sus etapas se usan para controlar el avance de los pedidos.
 
 ## Atajos en la barra lateral
@@ -25,4 +25,4 @@ El módulo de Pedidos permite repartir el trabajo entre tu equipo sin exponer co
 - **Ajustes** abre la configuración de Pedidos y aparece solo para administradores.
 
 > [!NOTE]
-> La configuración y el equipo se guardan para el negocio. El catálogo y los registros operativos de Pedidos se guardan en el navegador donde trabajas.
+> El **permiso de caja** se asigna por separado. Habilítalo para quienes deban registrar cobros en efectivo.

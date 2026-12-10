@@ -29,6 +29,13 @@ export class InvitationBusinessNotFoundError extends DomainError {
   }
 }
 
+export class OwnerEntryDeniedError extends DomainError {
+  readonly kind = 'forbidden';
+  constructor(override readonly code: 'business-paused' | 'not-assigned-boss') {
+    super(code === 'business-paused' ? 'Business is paused' : 'Owner is not the assigned administrator');
+  }
+}
+
 export class InvitationNotAvailableError extends DomainError {
   readonly kind = 'conflict';
 

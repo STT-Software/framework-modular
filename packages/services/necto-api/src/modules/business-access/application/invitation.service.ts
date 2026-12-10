@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { normalizeEmail } from '../../../platform/text/normalize';
+import { SuperAdminDirectory } from '../../auth/public';
 import { Clock } from '../../../platform/time/clock';
 import { BossAssigned, BusinessDirectory, type BusinessAccessView } from '../../businesses/public';
 import { AccessPolicy } from '../domain/access-policy';
@@ -40,6 +42,7 @@ export class InvitationService {
     private readonly limiter: RateLimiter,
     private readonly policy: AccessPolicy,
     private readonly clock: Clock,
+    private readonly owners: SuperAdminDirectory,
   ) {}
 
   /**
@@ -49,6 +52,8 @@ export class InvitationService {
    */
   async onBossAssigned(event: BossAssigned): Promise<void> {
     await this.codes.revokeForBusinessExcept(event.businessId, event.assignmentId);
+    const owner = await this.owners.findById(event.ownerId);
+    if (owner && normalizeEmail(owner.email) === normalizeEmail(event.bossEmail)) return;
     await this.issueAndSend(
       { id: event.businessId, name: event.businessName },
       { assignmentId: event.assignmentId, name: event.bossName, email: event.bossEmail },

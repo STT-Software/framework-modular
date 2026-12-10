@@ -15,6 +15,8 @@ export type SessionEndReason = 'signed-out' | 'replaced' | 'revoked-by-user' | '
 export interface AdminSession {
   id: string;
   email: string;
+  /** Present only on one-click owner sessions. OTP sessions keep their normal email-wide grants. */
+  ownerBusinessId?: string;
   secretHash: string;
   remember: boolean;
   createdAt: Date;

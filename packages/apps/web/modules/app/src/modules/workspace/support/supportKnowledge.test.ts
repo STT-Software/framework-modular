@@ -47,6 +47,25 @@ describe("supportKnowledge · filterSupportFaqs", () => {
 });
 
 describe("supportKnowledge · replyToSupportQuestion", () => {
+  it("explains how to get help when a message contains only an attachment", () => {
+    const reply = replyToSupportQuestion("[Archivo adjunto: foto.png]");
+    expect(reply).toContain("no puede leer archivos");
+    expect(reply).toContain("Describe tu consulta");
+    expect(reply).toContain("WhatsApp");
+    expect(reply).toContain("soporte@necto.co");
+    expect(reply).not.toContain("Exportar CSV");
+  });
+
+  it("ignores attachment labels and filenames for both exact and keyword matches", () => {
+    const attachment = "\n[Archivo adjunto: exportar [directorio] negocios.csv]";
+    for (const faq of SUPPORT_FAQS) {
+      expect(replyToSupportQuestion(faq.question + attachment)).toBe(faq.answer);
+    }
+    expect(replyToSupportQuestion("código temporal" + attachment)).toBe(replyToSupportQuestion("código temporal"));
+    expect(replyToSupportQuestion("hola" + attachment)).toBe(SUPPORT_FALLBACK_REPLY);
+    expect(replyToSupportQuestion("hola [Archivo adjunto: exportar.csv]")).toBe(SUPPORT_FALLBACK_REPLY);
+  });
+
   it("answers every quick-topic prompt with a non-fallback Necto answer", () => {
     for (const topic of SUPPORT_QUICK_TOPICS) {
       const reply = replyToSupportQuestion(topic.question);

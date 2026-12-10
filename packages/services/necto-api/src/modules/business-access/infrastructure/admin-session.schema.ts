@@ -17,6 +17,9 @@ export class AdminSessionRecord {
   @Prop({ type: String, required: true })
   secretHash: string;
 
+  @Prop({ type: String })
+  ownerBusinessId?: string;
+
   @Prop({ type: Boolean, required: true, default: false })
   remember: boolean;
 

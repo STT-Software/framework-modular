@@ -9,43 +9,43 @@ import { IDENTITY_DOCUMENT_TYPES, type IdentityDocumentType } from '../domain/su
  */
 @Schema({ timestamps: true, collection: 'pending_registrations' })
 export class PendingRegistrationRecord {
-  @Prop({ required: true, index: true })
+  @Prop({ type: String, required: true, index: true })
   username: string;
 
-  @Prop({ required: true, index: true })
+  @Prop({ type: String, required: true, index: true })
   email: string;
 
-  @Prop({ required: true })
+  @Prop({ type: String, required: true })
   passwordHash: string;
 
-  @Prop({ required: true, enum: IDENTITY_DOCUMENT_TYPES })
+  @Prop({ type: String, required: true, enum: IDENTITY_DOCUMENT_TYPES })
   identityDocumentType: IdentityDocumentType;
 
-  @Prop({ required: true })
+  @Prop({ type: String, required: true })
   identityDocument: string;
 
-  @Prop({ required: true })
+  @Prop({ type: Date, required: true })
   termsAcceptedAt: Date;
 
-  @Prop({ required: true })
+  @Prop({ type: String, required: true })
   codeHmac: string;
 
-  @Prop({ required: true, default: 0 })
+  @Prop({ type: Number, required: true, default: 0 })
   attempts: number;
 
-  @Prop({ required: true })
+  @Prop({ type: Date, required: true })
   expiresAt: Date;
 
-  @Prop({ required: true })
+  @Prop({ type: Date, required: true })
   resendAvailableAt: Date;
 
-  @Prop({ required: true, default: 1 })
+  @Prop({ type: Number, required: true, default: 1 })
   sends: number;
 
-  @Prop({ required: true })
+  @Prop({ type: Date, required: true })
   windowStartedAt: Date;
 
-  @Prop({ required: true })
+  @Prop({ type: Date, required: true })
   purgeAt: Date;
 }
 

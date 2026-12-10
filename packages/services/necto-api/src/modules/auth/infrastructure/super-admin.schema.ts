@@ -10,22 +10,22 @@ import { IDENTITY_DOCUMENT_TYPES, type IdentityDocumentType } from '../domain/su
  */
 @Schema({ timestamps: true, collection: 'super_admins' })
 export class SuperAdminRecord {
-  @Prop({ required: true, unique: true, trim: true, lowercase: true })
+  @Prop({ type: String, required: true, unique: true, trim: true, lowercase: true })
   username: string;
 
-  @Prop({ required: true, unique: true, trim: true, lowercase: true })
+  @Prop({ type: String, required: true, unique: true, trim: true, lowercase: true })
   email: string;
 
-  @Prop({ required: true })
+  @Prop({ type: String, required: true })
   passwordHash: string;
 
-  @Prop({ required: true, enum: IDENTITY_DOCUMENT_TYPES })
+  @Prop({ type: String, required: true, enum: IDENTITY_DOCUMENT_TYPES })
   identityDocumentType: IdentityDocumentType;
 
-  @Prop({ required: true, trim: true })
+  @Prop({ type: String, required: true, trim: true })
   identityDocument: string;
 
-  @Prop({ required: true })
+  @Prop({ type: Date, required: true })
   termsAcceptedAt: Date;
 }
 

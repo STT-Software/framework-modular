@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { BusinessWizard, businessErrorMessage, businessesApi, BusinessesError, type Business } from "@/modules/businesses";
+import { Skeleton, SkeletonGroup } from "@/components/skeleton";
+import { Button } from "@/elements/ui/button";
+import { superAdminSessionStore } from "@/modules/super-admin-auth";
+import { isOwnerAdmin, OwnerBusinessButton, BusinessWizard, businessErrorMessage, businessesApi, businessesStore, BusinessesError, type Business } from "@/modules/businesses";
 import { PageMeta } from "@/shell/meta";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { BUSINESSES_PATH } from "../paths";
@@ -14,6 +17,8 @@ type Loaded =
 export default function BusinessSetupPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [created, setCreated] = useState<Business | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded>(id ? { state: "loading" } : { state: "ready" });
 
   useEffect(() => {
@@ -39,7 +44,7 @@ export default function BusinessSetupPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, attempt]);
 
   const goBack = () => navigate(BUSINESSES_PATH);
   const isError = Boolean(id) && loaded.state === "error" && loaded.id === id;
@@ -50,21 +55,79 @@ export default function BusinessSetupPage() {
     <WorkspaceLayout section={id ? "Editar negocio" : "Crear negocio"}>
       <PageMeta title={id ? "Necto · Editar negocio" : "Necto · Crear negocio"} />
       {isLoading && (
-        <p className="bs-loading" role="status">
-          Cargando el negocio…
-        </p>
+        <SkeletonGroup className="bs-wiz" label="Cargando el negocio">
+          <Skeleton width="30%" height={20} />
+          <Skeleton height={48} radius={12} />
+          <section className="bs-wiz-card sk-stack" aria-hidden="true">
+            <Skeleton width="50%" height={26} />
+            <Skeleton width="75%" />
+            <Skeleton height={44} radius={8} />
+          </section>
+        </SkeletonGroup>
       )}
       {isError && loaded.state === "error" && (
         <div className="bs-state" role="alert">
           <p>{loaded.message}</p>
-          <button type="button" onClick={goBack}>
-            Volver a mis negocios
-          </button>
+          <div className="flex flex-wrap justify-center gap-3">
+            {!loaded.missing && (
+              <Button variant="primary" className="ws-primary" onClick={() => setAttempt((current) => current + 1)}>
+                Reintentar
+              </Button>
+            )}
+            <Button variant="outline" className="ws-secondary" onClick={goBack}>
+              Volver a mis negocios
+            </Button>
+          </div>
         </div>
       )}
-      {!isLoading && !isError && (
+      {!id && created && (
+        <div className="bs-wiz bs-wiz-created">
+          <section className="bs-wiz-card bs-wiz-created-card" aria-label="Negocio creado">
+            <span className="bs-wiz-created-badge" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M20 6 9 17l-5-5"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            <span className="bs-wiz-created-eyebrow">Negocio creado</span>
+            <h1 className="bs-wiz-created-title">{created.name} está listo</h1>
+            <p className="bs-wiz-created-subtitle">
+              Puedes entrar directamente para configurar la operación de tu negocio sin código OTP, o volver a tu directorio cuando prefieras.
+            </p>
+            <div className="bs-wiz-created-actions">
+              <OwnerBusinessButton
+                business={created}
+                variant="primary"
+                size="md"
+                className="bs-wiz-btn-primary"
+                label="Configurar negocio ahora"
+                onOpened={() => businessesStore.setNotice(null)}
+              />
+              <Button
+                variant="outline"
+                className="bs-wiz-btn-secondary"
+                onClick={() => {
+                  businessesStore.setNotice(null);
+                  goBack();
+                }}
+              >
+                Volver a mis negocios
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
+      {(id || !created) && !isLoading && !isError && (
         // The key makes a different business start a fresh form instead of reusing the previous one's state.
-        <BusinessWizard key={wizardBusiness?.id ?? "new"} business={wizardBusiness} onCancel={goBack} onSaved={goBack} />
+        <BusinessWizard key={wizardBusiness?.id ?? "new"} business={wizardBusiness} onCancel={goBack} onSaved={(saved) => {
+          if (!id && isOwnerAdmin(saved, superAdminSessionStore.superAdmin?.email)) setCreated(saved);
+          else goBack();
+        }} />
       )}
     </WorkspaceLayout>
   );

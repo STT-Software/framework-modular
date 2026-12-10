@@ -87,6 +87,17 @@ export class BusinessRecord {
   @Prop({ type: Number, required: true, default: 1 })
   version: number;
 
+  /**
+   * Soft delete: a deleted business keeps its document for audit but is invisible to every read and
+   * write of live businesses. `null` (and a missing field, in old documents) means "not deleted".
+   */
+  @Prop({ type: Date, default: null })
+  deletedAt: Date | null;
+
+  /** Id of the super admin who deleted it. */
+  @Prop({ type: String, default: null })
+  deletedBy: string | null;
+
   /** Idempotency of the creation request, scoped to the owner (see the unique index below). Never exposed. */
   @Prop({ type: String, required: true })
   idempotencyKey: string;
@@ -105,5 +116,7 @@ BusinessSchema.index({ ownerId: 1, idempotencyKey: 1 }, { unique: true });
 // The owner's directory: newest first, optionally narrowed by status and category.
 BusinessSchema.index({ ownerId: 1, createdAt: -1 });
 BusinessSchema.index({ ownerId: 1, status: 1, category: 1 });
+// The owner's directory of live businesses (every query filters by `deletedAt: null`).
+BusinessSchema.index({ ownerId: 1, deletedAt: 1, createdAt: -1 });
 // Which businesses can the person with this email administer? (business-access sign-in)
 BusinessSchema.index({ 'boss.email': 1, status: 1 });

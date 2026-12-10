@@ -4,8 +4,8 @@ import { EventBus } from '../../../platform/events/event-bus';
 import { Clock } from '../../../platform/time/clock';
 import type { Business, BusinessDraft, BusinessProfile, BossAssignment, BusinessStatus } from '../domain/business';
 import { BusinessRepository, type ListQuery } from '../domain/business.repository';
-import { BusinessNotFoundError, ConcurrentModificationError } from '../domain/errors';
-import { BossAssigned } from '../domain/events';
+import { BusinessNotFoundError, BusinessDeleteConfirmationError, ConcurrentModificationError } from '../domain/errors';
+import { BossAssigned, BusinessDeleted } from '../domain/events';
 import { normalizeEmail } from '../../../platform/text/normalize';
 import { toCsv } from './csv';
 import { fingerprintOf } from './fingerprint';
@@ -24,7 +24,7 @@ const CSV_HEADER = [
   'Categoría', 'Moneda', 'Zona horaria', 'Módulos', 'Estado', 'Jefe', 'Correo del jefe', 'Creado',
 ] as const;
 
-/** Creating, listing, editing, pausing and exporting the businesses of a super admin. */
+/** Creating, listing, editing, pausing, deleting and exporting the businesses of a super admin. */
 @Injectable()
 export class BusinessService {
   constructor(
@@ -87,6 +87,21 @@ export class BusinessService {
   /** Resuming does not bring back a replaced boss or any expired code: it only lifts the pause. */
   resume(ownerId: string, id: string): Promise<Business> {
     return this.changeStatus(ownerId, id, 'active');
+  }
+
+  /**
+   * Soft deletes the business. Deleting is destructive and hides the business from the directory and from every
+   * module, so the owner must confirm it by typing its exact name. The document stays in MongoDB for audit.
+   */
+  async delete(ownerId: string, id: string, confirmName: string): Promise<void> {
+    const current = await this.requireOwned(ownerId, id);
+    if (confirmName.trim() !== current.name.trim()) throw new BusinessDeleteConfirmationError();
+
+    const deletedAt = this.clock.now();
+    const deleted = await this.businesses.softDelete(ownerId, id, current.version, deletedAt, ownerId);
+    if (!deleted) throw new ConcurrentModificationError();
+
+    await this.events.publish(new BusinessDeleted(current.id, current.name, current.ownerId, deletedAt));
   }
 
   async exportCsv(ownerId: string, filters: Pick<ListQuery, 'q' | 'category' | 'status'>): Promise<string> {

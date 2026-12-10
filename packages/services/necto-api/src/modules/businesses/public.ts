@@ -7,6 +7,7 @@
  * - `BusinessModuleAccess`: ask whether a business has a functionality enabled. A module that serves a
  *   functionality (reservas, turnos...) must check this on the server; hiding the option in the UI is not authorization.
  * - `BossAssigned`: published when a boss is assigned (business created or boss replaced).
+ * - `BusinessDeleted`: published when a business is soft deleted (its document stays, marked with `deletedAt`).
  * - `AdministeredBusinessProfiles`: what the administrator of a business may read and correct of it (contact data and
  *   category), always on the owner's business document. It cannot touch modules, boss, status, currency or time zone.
  * - `BusinessContactDto` / `BusinessCategoryDto`: the validation of those fields, so the owner's form and the administrator's
@@ -16,7 +17,7 @@
  */
 export { BusinessesModule } from './businesses.module';
 export { BusinessDirectory, BusinessModuleAccess, type BusinessAccessView } from './domain/business-directory';
-export { BossAssigned } from './domain/events';
+export { BossAssigned, BusinessDeleted } from './domain/events';
 export type { BusinessModuleId } from './domain/catalog';
 export type { BusinessStatus } from './domain/business';
 export {

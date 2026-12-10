@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, Headers, HttpCode, Param, Post, Put, Query, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { AuthenticatedUser } from '../../../platform/security/authenticated-user';
 import { CurrentUser } from '../../../platform/security/current-user.decorator';
@@ -7,6 +7,7 @@ import { BusinessService } from '../application/business.service';
 import { BUSINESS_CATEGORIES, BUSINESS_MODULES } from '../domain/catalog';
 import { toBusinessResponse } from './business.response';
 import { BusinessDto, toBusinessDraft } from './dto/business.dto';
+import { DeleteBusinessDto } from './dto/delete-business.dto';
 import { BusinessFiltersDto, ListBusinessesDto } from './dto/list-businesses.dto';
 
 const DEFAULT_PAGE_SIZE = 12;
@@ -88,5 +89,15 @@ export class BusinessesController {
   @HttpCode(200)
   async resume(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return toBusinessResponse(await this.businesses.resume(user.userId, id));
+  }
+
+  /**
+   * Soft deletes the business: it stops being listed and readable, and its modules stop working, but the
+   * document stays for audit. The body must repeat the exact name of the business as a confirmation.
+   */
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: DeleteBusinessDto) {
+    await this.businesses.delete(user.userId, id, dto.confirmName);
   }
 }

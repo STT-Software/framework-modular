@@ -90,6 +90,11 @@ export class AccessCodeService {
     return this.challenges.revokePendingForBusiness(businessId, currentAssignmentId);
   }
 
+  /** Cancels every pending invitation and manual code of the business, whichever boss they were issued for (it was deleted). */
+  revokeAllForBusiness(businessId: string): Promise<void> {
+    return this.challenges.revokePendingForBusiness(businessId, null);
+  }
+
   /**
    * Is there a manual code waiting to be used for this email? While one is, a sign-in request must not replace it
    * (a new code would cancel the one the owner handed over).

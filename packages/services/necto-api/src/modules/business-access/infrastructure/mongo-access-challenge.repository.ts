@@ -52,9 +52,15 @@ export class MongoAccessChallengeRepository extends ChallengeRepository {
     return record ? toDomain(record) : null;
   }
 
-  async revokePendingForBusiness(businessId: string, keepAssignmentId: string): Promise<void> {
+  async revokePendingForBusiness(businessId: string, keepAssignmentId: string | null): Promise<void> {
+    // `null` keeps no assignment: every pending code of the business is cancelled (the business was deleted).
     await this.model.updateMany(
-      { businessId, purpose: { $in: ['invitation', 'manual'] }, status: 'pending', assignmentId: { $ne: keepAssignmentId } },
+      {
+        businessId,
+        purpose: { $in: ['invitation', 'manual'] },
+        status: 'pending',
+        ...(keepAssignmentId === null ? {} : { assignmentId: { $ne: keepAssignmentId } }),
+      },
       { $set: { status: 'revoked' } },
     );
   }

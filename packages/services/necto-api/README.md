@@ -84,6 +84,7 @@ Si falta una variable obligatoria o el secreto es débil, el servicio no arranca
 | `GET` / `POST` | `/businesses` | Lista los negocios del superadmin / crea uno con su jefe y módulos (requiere cabecera `Idempotency-Key`). |
 | `GET` / `PUT` | `/businesses/:id` | Ficha / edición (perfil, módulos y jefe) conservando el id. |
 | `POST` | `/businesses/:id/pause` y `/resume` | Pausa o reanuda el negocio. |
+| `DELETE` | `/businesses/:id` | **Borrado lógico** (`204`): el cuerpo debe repetir el nombre exacto `{ confirmName }`; el negocio queda `paused` con `deletedAt`/`deletedBy` y desaparece de la lista, la ficha, el CSV y los módulos, pero el documento se conserva. `400` si el nombre no coincide, `404` si es de otro dueño o ya estaba borrado. |
 | `GET` | `/businesses/export.csv` | Exporta los negocios del superadmin (neutraliza fórmulas). |
 | `GET` | `/businesses/:businessId/invitation` | Estado de la invitación al jefe. |
 | `POST` | `/businesses/:businessId/invitation/resend` | Envía un código nuevo al jefe vigente. |
@@ -332,13 +333,22 @@ los negocios de quien los creó** (un negocio ajeno responde `404`, igual que un
   pasa al historial y se publica `BossAssigned`; si solo cambia el nombre, no se invita de nuevo. Guarda con control de
   concurrencia por `version` (dos escrituras simultáneas: la perdedora recibe `409`).
 - **Pausar / reanudar.** Un negocio pausado deja de aparecer para su administrador y bloquea sus módulos (no recibe códigos de acceso).
+- **Eliminar (`DELETE /businesses/:id`).** Borrado **lógico**: el cuerpo debe repetir el nombre exacto del negocio
+  (`{ confirmName }`; se recorta y se compara con el guardado) o responde `400`. En **una sola escritura** el negocio queda
+  `paused`, se marca con `deletedAt` y `deletedBy`, sube `version` y se publica el evento `BusinessDeleted`; el documento se
+  conserva para auditoría. `BusinessStatus` sigue siendo solo `'active' | 'paused'`: lo borrado se reconoce por `deletedAt`
+  (los documentos anteriores no tienen el campo y siguen vivos). Deja de aparecer en la lista, la ficha, el CSV y el
+  directorio público, y `business-access` revoca al instante sus invitaciones y códigos manuales pendientes, así que el jefe
+  y los operadores pierden el acceso (las sesiones abiertas también: cada petición revalida el negocio). Responde `204`; un
+  negocio ajeno o ya eliminado, `404`; si alguien lo cambió en medio, `409`.
 - **Ficha.** Resumen, módulos y equipo; `summary.hasActivity` es `false` (no se inventan métricas). Nunca expone códigos,
   hashes ni secretos.
-- **Puerta pública** (`public.ts`): `BusinessDirectory` (consulta de un negocio y su jefe vigente), el evento `BossAssigned`
+- **Puerta pública** (`public.ts`): `BusinessDirectory` (consulta de un negocio y su jefe vigente), los eventos `BossAssigned`
+  y `BusinessDeleted` (publicado al borrar, para que otros módulos retiren lo que dependía del negocio)
   y `BusinessModuleAccess` (para que un módulo futuro compruebe en el servidor si un módulo está habilitado), más `AdministeredBusinessProfiles` (lo que el administrador puede leer y corregir de su negocio: contacto y categoría; nunca módulos, jefe, estado, moneda ni zona horaria), los DTOs `BusinessContactDto` y `BusinessCategoryDto` (la misma validación en el formulario del dueño y en el del administrador) y el catálogo.
 
-Datos: colección `businesses`, índices `{ ownerId, idempotencyKey }` (único), `{ ownerId, createdAt }` y
-`{ ownerId, status, category }`.
+Datos: colección `businesses`, índices `{ ownerId, idempotencyKey }` (único), `{ ownerId, createdAt }`,
+`{ ownerId, status, category }` y `{ ownerId, deletedAt, createdAt }` (el directorio de los negocios vivos).
 
 ## Módulo business-access
 
@@ -389,6 +399,9 @@ identidad es el correo, y una misma persona puede administrar varios negocios y 
   `401 Invalid or expired code`. Las otras respuestas visibles son `429` con `Retry-After` y, al **pedir** el código, `404 email-not-assigned`.
 - **Límites** (MongoDB, ventana fija; cada solicitud cuenta aunque se rechace): por correo y por IP, para intentos (10 y 30 por 15 min) y
   para envíos (5 y 20 por hora). Pedir códigos nuevos no reinicia los intentos. Además, `@Throttle` por ruta.
+- **Revocación al borrar el negocio.** `business-access` escucha `BusinessDeleted` y marca como `revoked` todos los códigos
+  `pending` de ese negocio, sean `invitation` o `manual` y de cualquier jefe (antes de esta ruta solo se revocaban los del jefe
+  reemplazado). Un código revocado ya no se puede canjear: la verificación responde `401` como con cualquier código inválido.
 
 ### Código temporal del superadmin
 

@@ -157,4 +157,16 @@ describe('business session from the owner workspace', () => {
     const listed = await controller.listBusinesses({ adminSession: started.session } as AdminRequest);
     assert.deepEqual(listed.businesses.map((item) => item.id), [w.business.id]);
   });
+
+  it('rejects entry with not-found and invalidates an open owner session once the business is soft-deleted', async () => {
+    const w = fixture();
+    const { started } = await w.service.enter(w.account.id, w.business.id);
+
+    // Soft-deleted businesses are filtered out by BusinessDirectory (`deletedAt: null`).
+    w.directory.businesses.delete(w.business.id);
+
+    await assert.rejects(w.service.enter(w.account.id, w.business.id), { kind: 'not-found' });
+    await assert.rejects(w.sessions.requireActive(started.session.id, started.session.email, w.business.id), SessionExpiredError);
+    await assert.rejects(w.sessions.refresh(started.cookieValue), SessionExpiredError);
+  });
 });

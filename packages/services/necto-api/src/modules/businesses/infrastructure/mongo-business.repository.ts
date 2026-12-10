@@ -74,6 +74,8 @@ export class MongoBusinessRepository extends BusinessRepository {
         boss: business.boss,
         bossHistory: [],
         version: 1,
+        deletedAt: null,
+        deletedBy: null,
         idempotencyKey: mark.key,
         fingerprint: mark.fingerprint,
       });
@@ -90,26 +92,26 @@ export class MongoBusinessRepository extends BusinessRepository {
 
   async findOwned(ownerId: string, id: string): Promise<Business | null> {
     if (!OBJECT_ID.test(id)) return null;
-    const record = await this.model.findOne({ _id: id, ownerId }).lean<Lean>();
+    const record = await this.model.findOne({ _id: id, ownerId, deletedAt: null }).lean<Lean>();
     return record ? toDomain(record) : null;
   }
 
   async findById(id: string): Promise<Business | null> {
     if (!OBJECT_ID.test(id)) return null;
-    const record = await this.model.findById(id).lean<Lean>();
+    const record = await this.model.findOne({ _id: id, deletedAt: null }).lean<Lean>();
     return record ? toDomain(record) : null;
   }
 
   async findActiveByBossEmail(email: string): Promise<Business[]> {
     const records = await this.model
-      .find({ 'boss.email': email, status: 'active' }, { bossHistory: 0 })
+      .find({ 'boss.email': email, status: 'active', deletedAt: null }, { bossHistory: 0 })
       .sort({ createdAt: 1, _id: 1 })
       .lean<Lean[]>();
     return records.map(toDomain);
   }
 
   async list(ownerId: string, query: ListQuery): Promise<{ items: Business[]; total: number }> {
-    const filter: QueryFilter<BusinessRecord> = { ownerId };
+    const filter: QueryFilter<BusinessRecord> = { ownerId, deletedAt: null };
     if (query.category) filter.category = query.category;
     if (query.status) filter.status = query.status;
     const text = query.q?.trim();
@@ -137,14 +139,16 @@ export class MongoBusinessRepository extends BusinessRepository {
     };
     if (change.revokedBoss) update.$push = { bossHistory: change.revokedBoss };
     const record = await this.model
-      .findOneAndUpdate({ _id: id, ownerId, version: expectedVersion }, update, { returnDocument: 'after' })
+      .findOneAndUpdate({ _id: id, ownerId, version: expectedVersion, deletedAt: null }, update, { returnDocument: 'after' })
       .lean<Lean>();
     return record ? toDomain(record) : null;
   }
 
   async findAdministered(bossEmail: string, id: string): Promise<Business | null> {
     if (!OBJECT_ID.test(id)) return null;
-    const record = await this.model.findOne({ _id: id, 'boss.email': bossEmail, status: 'active' }).lean<Lean>();
+    const record = await this.model
+      .findOne({ _id: id, 'boss.email': bossEmail, status: 'active', deletedAt: null })
+      .lean<Lean>();
     return record ? toDomain(record) : null;
   }
 
@@ -152,7 +156,11 @@ export class MongoBusinessRepository extends BusinessRepository {
     if (!OBJECT_ID.test(id)) return null;
     // The boss and the status are part of the filter: if the boss was replaced or the business paused a moment ago, nothing is written.
     const record = await this.model
-      .findOneAndUpdate({ _id: id, 'boss.email': bossEmail, status: 'active' }, { $set: patch, $inc: { version: 1 } }, { returnDocument: 'after' })
+      .findOneAndUpdate(
+        { _id: id, 'boss.email': bossEmail, status: 'active', deletedAt: null },
+        { $set: patch, $inc: { version: 1 } },
+        { returnDocument: 'after' },
+      )
       .lean<Lean>();
     return record ? toDomain(record) : null;
   }
@@ -160,8 +168,21 @@ export class MongoBusinessRepository extends BusinessRepository {
   async setStatus(ownerId: string, id: string, status: BusinessStatus): Promise<Business | null> {
     if (!OBJECT_ID.test(id)) return null;
     const record = await this.model
-      .findOneAndUpdate({ _id: id, ownerId }, { $set: { status }, $inc: { version: 1 } }, { returnDocument: 'after' })
+      .findOneAndUpdate({ _id: id, ownerId, deletedAt: null }, { $set: { status }, $inc: { version: 1 } }, { returnDocument: 'after' })
       .lean<Lean>();
     return record ? toDomain(record) : null;
+  }
+
+  async softDelete(ownerId: string, id: string, expectedVersion: number, deletedAt: Date, deletedBy: string): Promise<boolean> {
+    if (!OBJECT_ID.test(id)) return false;
+    // Pausing and marking the deletion are the same write: a deleted business can never stay active.
+    const record = await this.model
+      .findOneAndUpdate(
+        { _id: id, ownerId, version: expectedVersion, deletedAt: null },
+        { $set: { status: 'paused', deletedAt, deletedBy }, $inc: { version: 1 } },
+        { returnDocument: 'after' },
+      )
+      .lean<Lean>();
+    return Boolean(record);
   }
 }

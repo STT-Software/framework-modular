@@ -246,3 +246,89 @@ describe("BusinessesStore · switcher slice", () => {
     expect(store.count).toBeNull();
   });
 });
+
+describe("BusinessesStore · remove()", () => {
+  it("drops the business from both lists and lowers each count once, without another request", async () => {
+    const { api, store } = setup();
+    const kept = makeBusiness({ id: "biz-1", name: "Casa Oliva" });
+    const deleted = makeBusiness({ id: "biz-2", name: "Boutique Luna" });
+
+    api.list.mockResolvedValueOnce(makePage([kept, deleted], 2, 1, 12));
+    await store.load();
+    api.list.mockResolvedValueOnce(makePage([kept, deleted], 2, 1, SWITCHER_PAGE_SIZE));
+    await store.loadSwitcher();
+    expect(store.count).toBe(2);
+
+    store.remove(deleted.id);
+
+    expect(store.items).toEqual([kept]);
+    expect(store.switcherItems).toEqual([kept]);
+    expect(store.total).toBe(1);
+    expect(store.switcherTotal).toBe(1);
+    expect(store.count).toBe(1);
+    expect(api.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores an id that is not on screen and never lowers a count below zero", async () => {
+    const { api, store } = setup();
+    const business = makeBusiness();
+
+    api.list.mockResolvedValueOnce(makePage([business], 1, 1, 12));
+    await store.load();
+    api.list.mockResolvedValueOnce(makePage([business], 1, 1, SWITCHER_PAGE_SIZE));
+    await store.loadSwitcher();
+
+    store.remove("biz-unknown");
+    expect(store.items).toEqual([business]);
+    expect(store.total).toBe(1);
+    expect(store.switcherTotal).toBe(1);
+    expect(store.count).toBe(1);
+
+    store.remove(business.id);
+    store.remove(business.id);
+    expect(store.items).toEqual([]);
+    expect(store.switcherItems).toEqual([]);
+    expect(store.total).toBe(0);
+    expect(store.switcherTotal).toBe(0);
+    expect(store.count).toBe(0);
+  });
+
+  it("drops the switcher cache when it no longer holds every business", async () => {
+    const { api, store } = setup();
+    const page = Array.from({ length: SWITCHER_PAGE_SIZE }, (_, index) => makeBusiness({ id: `biz-${index}`, name: `Negocio ${index}` }));
+
+    api.list.mockResolvedValueOnce(makePage(page, 60, 1, SWITCHER_PAGE_SIZE));
+    await store.loadSwitcher();
+    expect(store.switcherTotal).toBe(60);
+    expect(api.list).toHaveBeenCalledTimes(1);
+
+    store.remove(page[0].id);
+    expect(store.switcherTotal).toBe(59);
+    expect(store.switcherItems).toHaveLength(SWITCHER_PAGE_SIZE - 1);
+
+    // 59 businesses but 49 loaded: the cached slice is incomplete, so the next load asks the service again.
+    api.list.mockResolvedValueOnce(makePage(page.slice(1), 59, 1, SWITCHER_PAGE_SIZE));
+    await store.loadSwitcher();
+    expect(api.list).toHaveBeenCalledTimes(2);
+    expect(store.switcherTotal).toBe(59);
+  });
+
+  it("goes back one page and reloads when the page was left empty", async () => {
+    const { api, store } = setup();
+    const lastOfPageTwo = makeBusiness({ id: "biz-13", name: "Clínica Sol" });
+
+    api.list.mockResolvedValueOnce(makePage([lastOfPageTwo], 13, 2, 12));
+    store.page = 2;
+    await store.load();
+    expect(store.items).toHaveLength(1);
+
+    api.list.mockResolvedValueOnce(makePage([makeBusiness({ id: "biz-1", name: "Casa Oliva" })], 12, 1, 12));
+    store.remove(lastOfPageTwo.id);
+
+    await vi.waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    expect(store.page).toBe(1);
+    expect(api.list).toHaveBeenLastCalledWith({ q: "", category: "", status: "" }, 1, 12);
+    await vi.waitFor(() => expect(store.items).toHaveLength(1));
+    expect(store.total).toBe(12);
+  });
+});

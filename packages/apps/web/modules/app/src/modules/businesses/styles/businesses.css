@@ -916,6 +916,206 @@ body:has(.bs-dialog[open]) {
   color: var(--ws-ink);
 }
 
+/* ── Danger zone (in the sheet) and delete confirmation ─────────────────── */
+.bs-danger-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 24px;
+  padding: 16px 18px;
+  border: 1px solid rgba(240, 68, 56, 0.22);
+  border-radius: 12px;
+  background: #fffbfa;
+}
+.bs-danger-zone h3 {
+  margin: 0;
+  font-size: 14px;
+  color: #b42318;
+}
+.bs-danger-zone p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ws-muted);
+}
+.bs-danger-zone-button {
+  margin-top: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid rgba(240, 68, 56, 0.35);
+  border-radius: 9px;
+  background: transparent;
+  color: #b42318;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.bs-danger-zone-button:hover:not(:disabled) {
+  background: #fef3f2;
+  border-color: rgba(240, 68, 56, 0.55);
+  color: #912018;
+}
+.dark .bs-danger-zone {
+  border-color: rgba(253, 162, 155, 0.24);
+  background: rgba(240, 68, 56, 0.08);
+}
+.dark .bs-danger-zone h3,
+.dark .bs-danger-zone-button {
+  color: #fda29b;
+}
+.dark .bs-danger-zone-button:hover:not(:disabled) {
+  background: rgba(240, 68, 56, 0.16);
+  border-color: rgba(253, 162, 155, 0.4);
+  color: #fecdd3;
+}
+
+.bs-delete-dialog {
+  width: 520px;
+}
+.bs-delete-form {
+  display: flex;
+  flex-direction: column;
+}
+.bs-delete-body {
+  padding: 26px 28px 8px;
+}
+.bs-delete-body h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ws-ink);
+}
+.bs-delete-lead {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ws-ink);
+}
+.bs-delete-lead strong,
+.bs-delete-impact strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.bs-delete-impact {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-control);
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ws-muted);
+}
+.bs-delete-impact li {
+  position: relative;
+  padding-left: 16px;
+}
+.bs-delete-impact li + li {
+  margin-top: 8px;
+}
+.bs-delete-impact li::before {
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(240, 68, 56, 0.55);
+}
+.bs-delete-alert {
+  margin: 12px 0 0;
+  padding: 11px 14px;
+  border: 1px solid rgba(240, 68, 56, 0.3);
+  border-radius: 10px;
+  background: #fef3f2;
+  color: #b42318;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.55;
+}
+.dark .bs-delete-alert {
+  border-color: rgba(253, 162, 155, 0.28);
+  background: rgba(240, 68, 56, 0.12);
+  color: #fda29b;
+}
+.bs-delete-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+}
+.bs-delete-confirm label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ws-ink);
+  overflow-wrap: anywhere;
+}
+.bs-delete-confirm input {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  font-size: 14px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.bs-delete-confirm input:focus {
+  outline: none;
+  border-color: var(--ws-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ws-blue) 14%, transparent);
+}
+.bs-delete-confirm input[aria-invalid="true"] {
+  border-color: rgba(240, 68, 56, 0.55);
+}
+.bs-delete-error {
+  margin: 12px 0 0;
+  padding: 0;
+}
+.bs-delete-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 18px 28px;
+  border-top: 1px solid var(--ws-border);
+}
+.bs-danger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #d92d20;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+.bs-danger-button:hover:not(:disabled) {
+  background: #b42318;
+  color: #ffffff;
+}
+.bs-danger-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.bs-danger-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 /* ── Banners, pagination, loading & empty states ────────────────────────── */
 .bs-complete-banner {
   display: flex;
@@ -1139,6 +1339,23 @@ body:has(.bs-dialog[open]) {
     background: var(--ws-surface);
     box-shadow: 0 -6px 20px rgba(16, 24, 40, 0.06);
     padding: 14px 18px;
+  }
+  .bs-danger-zone {
+    padding: 14px 16px;
+  }
+  .bs-delete-dialog {
+    width: calc(100vw - 24px);
+  }
+  .bs-delete-body {
+    padding: 20px 18px 6px;
+  }
+  .bs-delete-footer {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px 18px;
+  }
+  .bs-delete-footer > button {
+    width: 100%;
   }
   .bs-pager {
     padding: 0 16px 20px;

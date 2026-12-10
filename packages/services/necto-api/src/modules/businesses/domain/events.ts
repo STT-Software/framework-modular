@@ -15,3 +15,17 @@ export class BossAssigned {
     readonly replacedAssignmentId: string | null,
   ) {}
 }
+
+/**
+ * A business was soft deleted: it is no longer listed, readable or operable, but its document stays in
+ * MongoDB with `deletedAt`/`deletedBy` for audit. Other modules use this to drop what depended on it.
+ * Part of the module's public door.
+ */
+export class BusinessDeleted {
+  constructor(
+    readonly businessId: string,
+    readonly businessName: string,
+    readonly ownerId: string,
+    readonly deletedAt: Date,
+  ) {}
+}

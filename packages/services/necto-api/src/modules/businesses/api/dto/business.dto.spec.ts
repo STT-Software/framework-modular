@@ -4,6 +4,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { validationExceptionFactory } from '../../../../platform/errors/validation-exception.factory';
 import { BusinessDto, toBusinessDraft } from './business.dto';
+import { DeleteBusinessDto } from './delete-business.dto';
 
 const valid = {
   name: 'Café Central',
@@ -92,5 +93,25 @@ describe('business request validation', () => {
     assert.ok((await check({ ...valid, status: 'paused' })).fields.status);
     assert.ok((await check({ ...valid, role: 'superadmin' })).fields.role);
     assert.ok((await check({ ...valid, boss: { ...valid.boss, assignmentId: 'x' } })).fields['boss.assignmentId']);
+  });
+});
+
+describe('delete business request validation', () => {
+  async function checkDelete(body: Record<string, unknown>) {
+    const dto = plainToInstance(DeleteBusinessDto, body);
+    const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
+    const fields = (validationExceptionFactory(errors).getResponse() as { fields: Record<string, string[]> }).fields;
+    return { dto, errors, fields };
+  }
+
+  it('trims a valid confirmName and rejects blank, oversized or unknown fields', async () => {
+    const ok = await checkDelete({ confirmName: '  Café Central  ' });
+    assert.deepEqual(ok.errors, []);
+    assert.equal(ok.dto.confirmName, 'Café Central');
+
+    assert.ok((await checkDelete({ confirmName: '   ' })).fields.confirmName);
+    assert.ok((await checkDelete({})).fields.confirmName);
+    assert.ok((await checkDelete({ confirmName: 'a'.repeat(121) })).fields.confirmName);
+    assert.ok((await checkDelete({ confirmName: 'Café Central', deletedBy: 'attacker' })).fields.deletedBy);
   });
 });

@@ -62,4 +62,17 @@ export abstract class BusinessRepository {
    */
   abstract updateAdministered(bossEmail: string, id: string, patch: Partial<BusinessProfile>): Promise<Business | null>;
   abstract setStatus(ownerId: string, id: string, status: BusinessStatus): Promise<Business | null>;
+
+  /**
+   * Soft deletes the business: it is paused and marked with `deletedAt`/`deletedBy` in one write, so every read
+   * of live businesses stops finding it while the document stays for audit. Only if it still has
+   * `expectedVersion` and was not deleted already. Returns false when it did not match.
+   */
+  abstract softDelete(
+    ownerId: string,
+    id: string,
+    expectedVersion: number,
+    deletedAt: Date,
+    deletedBy: string,
+  ): Promise<boolean>;
 }

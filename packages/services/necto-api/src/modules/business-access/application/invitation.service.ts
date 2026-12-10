@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { normalizeEmail } from '../../../platform/text/normalize';
 import { SuperAdminDirectory } from '../../auth/public';
 import { Clock } from '../../../platform/time/clock';
-import { BossAssigned, BusinessDirectory, type BusinessAccessView } from '../../businesses/public';
+import { BossAssigned, BusinessDeleted, BusinessDirectory, type BusinessAccessView } from '../../businesses/public';
 import { AccessPolicy } from '../domain/access-policy';
 import type { DeliveryFailureCode } from '../domain/challenge';
 import { ChallengeRepository } from '../domain/challenge.repository';
@@ -58,6 +58,15 @@ export class InvitationService {
       { id: event.businessId, name: event.businessName },
       { assignmentId: event.assignmentId, name: event.bossName, email: event.bossEmail },
     );
+  }
+
+  /**
+   * The business was deleted (soft delete). Every pending invitation and temporary code issued for it stops working
+   * at once: a code that opened a business that is no longer there must not open anything. Its sessions need no
+   * cleanup here, because every request re-checks the business through the directory, which no longer returns it.
+   */
+  async onBusinessDeleted(event: BusinessDeleted): Promise<void> {
+    await this.codes.revokeAllForBusiness(event.businessId);
   }
 
   async status(ownerId: string, businessId: string): Promise<InvitationStatus> {

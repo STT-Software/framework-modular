@@ -25,3 +25,12 @@ export class ConcurrentModificationError extends DomainError {
     super('The business was changed by someone else; reload it and try again');
   }
 }
+
+/** Deleting a business is destructive, so the owner has to type its exact name first. */
+export class BusinessDeleteConfirmationError extends DomainError {
+  readonly kind = 'invalid';
+
+  constructor() {
+    super('Business name confirmation does not match');
+  }
+}

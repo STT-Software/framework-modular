@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-10**, con `origin/integration` en `07d4314` (PR #43 del workspace). Si algo de aquí contradice el código, manda el código: verifica con `git log`, `git status` y leyendo los archivos. Y **actualízalo** cuando cambie el estado del proyecto (ver la última sección).
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-10**, con `origin/integration` en `b455478` (PR #45: acceso directo del dueño en 1 clic, pulido del workspace y tutoriales de pedidos). Si algo de aquí contradice el código, manda el código: verifica con `git log`, `git status` y leyendo los archivos. Y **actualízalo** cuando cambie el estado del proyecto (ver la última sección).
 
 ## Índice
 
@@ -81,7 +81,7 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
 | Área | Disponible en `integration` |
 | --- | --- |
 | Cuenta y onboarding | Registro con OTP de correo, inicio de sesión con contraseña, bienvenida, teléfono único en E.164 y encuesta de origen opcional. El perfil completo habilita el workspace. |
-| Negocios y acceso | Creación, edición, pausa, reanudación y exportación de negocios. Acceso OTP compartido para administradores y operadores, selector por negocio y rol, código temporal del SuperAdmin, sesión de servidor y revocación. |
+| Negocios y acceso | Creación, edición, pausa, reanudación, **borrado lógico** (confirmando el nombre exacto) y exportación de negocios. Acceso OTP compartido para administradores y operadores, selector por negocio y rol, código temporal del SuperAdmin, sesión de servidor y revocación. |
 | Configuración base y dashboard | Datos y logo del negocio, horario con herencia, directorio de módulos y progreso. El dashboard general abre cuando la base y todos los módulos configurables están listos. El directorio permite abrir los que ya estén listos. |
 | Turnos | Configuración de filas, reglas y operadores. Creación, llamada y resolución de turnos, tablero, métricas, exportación y eventos en vivo. La API admite encuestas, con formulario público pendiente en la web. |
 | Pedidos | La configuración (con borrador paralelo sobre `publishedSnapshot`), el equipo de operadores (con permiso explícito de caja `canCollectCash` y trazabilidad `cashGrant`/`cashRevokedAt`) y la operación de pedidos (pedidos versionados, políticas comerciales activas, 7 transportadoras canónicas + envío propio, direcciones de clientes, transiciones de etapa, logística, programación, novedades de entrega, cancelaciones, cierres de pago con `authorizedBy`/`cashCustodian` y RBAC por sección) persisten en MongoDB mediante `necto-api`, sin precarga automática de datos ficticios ni claves API en el navegador. Catálogo, recogidas y conversaciones siguen en almacenamiento local/simulado del navegador. |
@@ -232,7 +232,7 @@ Las rutas completas, payloads y códigos de error están en el [README de `necto
 | --- | --- |
 | Auth | `POST /auth/super/register` inicia el registro (`202`). `register/verify` crea la cuenta y devuelve el token. `register/resend` reenvía. `POST /auth/super/login` y `GET /auth/super/me` completan el acceso del SuperAdmin. |
 | Onboarding | `/onboarding/profile/*` guarda el teléfono, los orígenes y el estado de la intro de la cuenta autenticada. |
-| Negocios | `/businesses` gestiona los negocios que pertenecen al SuperAdmin. El alta usa `Idempotency-Key`. Las rutas de invitación reenvían el correo o generan un código temporal para su responsable vigente. |
+| Negocios | `/businesses` gestiona los negocios que pertenecen al SuperAdmin. El alta usa `Idempotency-Key`. Las rutas de invitación reenvían el correo o generan un código temporal para su responsable vigente. `DELETE /businesses/:id` hace el **borrado lógico**: exige `{ confirmName }` con el nombre exacto, deja el negocio `paused` con `deletedAt`/`deletedBy`, lo oculta de todas las lecturas y publica `BusinessDeleted`, con el que `business-access` revoca sus códigos pendientes. |
 | Acceso de negocio | `/business-access/otp/request` y `/otp/verify` autentican el correo y devuelven `accesses[]` según sus asignaciones. `/business-access/session` permite consultar, renovar por cookie en `/session/refresh` y cerrar con `DELETE`. |
 | Base y dashboard | `/business-setup/businesses/:id` gestiona perfil, logo, horario y progreso. `GET /dashboard/businesses/:id` informa si la entrada es `setup` o `dashboard` y el estado de los módulos asignados. |
 | Turnos | `/turnos/businesses/:id` configura filas, reglas y equipo. `/operation` y `/insights` operan con permisos y eventos SSE. `GET/POST /turnos/surveys/:token` ofrece la API de encuestas. |
@@ -348,6 +348,7 @@ o vuelve a clonarla; no inventes su contenido.
 ### Decisiones vigentes
 
 - **Datos del negocio.** El SuperAdmin asigna jefe, módulos, moneda y zona horaria. El administrador puede editar el perfil operativo y el horario base. Los módulos calculan la herencia del horario al leerlo. La moneda y la zona horaria definen el contexto de la operación.
+- **Borrado de negocios.** Es **lógico**, no físico: el dueño confirma escribiendo el nombre exacto y el negocio queda `paused` con `deletedAt`/`deletedBy` en el mismo documento (no se borra nada de la base). `BusinessStatus` no gana estados nuevos: lo eliminado se reconoce por `deletedAt`, y `{ deletedAt: null }` también encuentra los documentos anteriores que no tienen el campo. Toda lectura y escritura de negocios vivos filtra por ese campo, así que desaparece de la lista, la ficha, el CSV, el directorio de otros módulos y de la configuración base. El evento `BusinessDeleted` es lo que permite a `business-access` revocar de inmediato invitaciones y códigos manuales pendientes, y con ellos el acceso del jefe y de los operadores (las sesiones abiertas caen en la siguiente petición). No hay restauración: si se necesita, es producto nuevo.
 - **Acceso por correo.** Los módulos conservan sus propias asignaciones. El registro de fuentes permite a `business-access` resolverlas en cada petición. `404 email-not-assigned` informa que el correo carece de un acceso asignado. Los límites de OTP reducen el número de consultas.
 - **Turnos.** El administrador y el operador autorizado pueden atender. Un operador atiende un turno a la vez. Completar llama al siguiente en filas automáticas. Si un operador pierde acceso mientras atiende, el turno vuelve a su fila.
 - **Agendamiento.** Una vez publicado el módulo, las ediciones preservan el acceso operativo. La verificación de horarios y las escrituras de citas se coordinan por negocio en el proceso de la API. El índice de MongoDB evita reservas solapadas.

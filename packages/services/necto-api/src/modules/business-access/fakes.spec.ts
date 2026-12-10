@@ -71,11 +71,11 @@ export class InMemoryChallengeRepository extends ChallengeRepository {
     return found ? { ...found } : null;
   }
 
-  async revokePendingForBusiness(businessId: string, keepAssignmentId: string) {
+  async revokePendingForBusiness(businessId: string, keepAssignmentId: string | null) {
     for (const item of this.items) {
-      if (item.businessId === businessId && ['invitation', 'manual'].includes(item.purpose) && item.status === 'pending' && item.assignmentId !== keepAssignmentId) {
-        item.status = 'revoked';
-      }
+      if (item.businessId !== businessId || !['invitation', 'manual'].includes(item.purpose) || item.status !== 'pending') continue;
+      if (keepAssignmentId !== null && item.assignmentId === keepAssignmentId) continue;
+      item.status = 'revoked';
     }
   }
 

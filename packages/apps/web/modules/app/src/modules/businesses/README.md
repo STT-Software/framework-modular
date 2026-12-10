@@ -1,6 +1,6 @@
 # Módulo businesses (frontend)
 
-Los **negocios** del superadmin: lista, asistente de creación y edición en 3 pasos, ficha y exportación. Habla con el módulo
+Los **negocios** del superadmin: lista, asistente de creación y edición en 3 pasos, ficha, borrado y exportación. Habla con el módulo
 `businesses` del backend (`necto-api`, ver su README para el contrato). El diseño sale de la referencia visual
 `necto-negocio-completo` (carpeta `referencias html/`, ignorada por git).
 
@@ -11,9 +11,9 @@ No registra rutas propias: sus piezas se montan dentro del layout del [workspace
 
 | Pieza | Para qué |
 |-------|----------|
-| `businessesStore`, `PAGE_SIZE`, `SWITCHER_PAGE_SIZE` | Página actual de negocios con filtros aplicados **por el servidor**, porción sin filtros (`switcherItems` + `loadSwitcher()`, hasta `SWITCHER_PAGE_SIZE = 50`) para el selector superior y avisos, conteo total (lateral) y aviso tras guardar. Se vacía al cerrar sesión. |
+| `businessesStore`, `PAGE_SIZE`, `SWITCHER_PAGE_SIZE` | Página actual de negocios con filtros aplicados **por el servidor**, porción sin filtros (`switcherItems` + `loadSwitcher()`, hasta `SWITCHER_PAGE_SIZE = 50`) para el selector superior y avisos, conteo total (lateral) y aviso tras guardar. `remove(id)` descuenta un negocio ya eliminado de ambas listas sin otra llamada. Se vacía al cerrar sesión. |
 | `BusinessCard` | Tarjeta del directorio. |
-| `BusinessDetailDialog` | Ficha con pestañas **Resumen**, **Módulos** y **Equipo** (teclado: flechas, Inicio y Fin). Pausar/reanudar y *Editar configuración*. |
+| `BusinessDetailDialog` | Ficha con pestañas **Resumen**, **Módulos** y **Equipo** (teclado: flechas, Inicio y Fin). Pausar/reanudar, *Editar configuración* y **Zona de peligro** (al final de Resumen) para eliminar. |
 | `BusinessWizard` | Flujo centrado de 3 pasos: Identidad (con bloque desplegable opcional de datos fiscales y contacto), Módulos y Responsable en línea con resumen antes de guardar. Sirve para crear y editar. |
 | `businessesApi`, `BusinessesError` | Cliente HTTP (`/api/businesses`, que Vite redirige al backend; `VITE_BUSINESSES_API_URL` en otros entornos). |
 | `downloadBlob`, `businessErrorMessage`, `CATEGORIES`, `categoryLabel`, `initialsOf`, `moduleInfo` | Utilidades y catálogo visual (incluye cálculo de iniciales `initialsOf`). |
@@ -36,6 +36,12 @@ No registra rutas propias: sus piezas se montan dentro del layout del [workspace
   sola vez** (el servidor no lo guarda legible), con "Copiar código", la hora en que vence y la advertencia de que quien lo tenga entra como
   el jefe. Vive solo en el panel: al cerrar la ficha o cambiar de pestaña desaparece; si se pierde, se genera otro (reemplaza al anterior).
 - **Pausar** bloquea el acceso de administradores y operadores a ese negocio hasta reanudarlo. Los accesos a otros negocios dependen de sus respectivas asignaciones.
+- **Eliminar** (ficha → Resumen → *Zona de peligro*) es un **borrado lógico** y **no se deshace desde el workspace**: pide escribir
+  el nombre exacto del negocio y el botón destructivo sigue deshabilitado hasta que coincida. Se envía `DELETE /businesses/:id` con
+  `{ confirmName }` y el servidor responde `204` sin cuerpo (por eso el cliente no lee JSON); allí el documento se conserva con
+  `deletedAt`/`deletedBy` y se publica `BusinessDeleted`. Al confirmar, el negocio desaparece de la lista, el selector y el CSV, y el
+  servidor bloquea de inmediato el acceso de su responsable y de sus operadores y revoca los códigos pendientes. La ficha se cierra y
+  el directorio muestra el aviso; si la página quedó vacía, vuelve a la anterior.
 - **Exportar CSV:** se pide al servidor con el token (no es un enlace directo) y se guarda como archivo; respeta los filtros.
 - **Módulos:** el catálogo visual (nombre, descripción, color e icono) vive en `catalog.ts`; los identificadores son los que acepta el
   servidor. Se puede crear un negocio con 0 a 6 módulos.
@@ -50,8 +56,8 @@ businesses/
 ├── api/businessesApi.ts
 ├── stores/
 │   ├── businesses.store.ts         Estado del directorio, conteo total y porción sin filtros (`switcherItems` / `loadSwitcher`)
-│   └── businesses.store.test.ts    Pruebas unitarias (Vitest) de la porción del selector, concurrencia, invalidación y reinicio
-├── components/         BusinessCard, BusinessDetailDialog, InvitationPanel, BusinessWizard, ModuleIcon, StatusBadge
+│   └── businesses.store.test.ts    Pruebas unitarias (Vitest) de la porción del selector, concurrencia, invalidación, reinicio y borrado
+├── components/         BusinessCard, BusinessDetailDialog, DeleteBusinessDialog, InvitationPanel, BusinessWizard, ModuleIcon, StatusBadge
 └── styles/
     ├── businesses.css          Prefijos `bs-` y `ws-business-*` para el directorio, la ficha y estados compartidos
     └── business-wizard.css     Prefijo `bs-wiz-*` para el asistente centrado de 3 pasos; usa las variables `--ws-*` del workspace

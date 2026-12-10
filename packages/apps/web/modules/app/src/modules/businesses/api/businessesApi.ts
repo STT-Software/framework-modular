@@ -80,6 +80,11 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   return (await send(path, init)).json() as Promise<T>;
 }
 
+/** For `204 No Content`: the response has no body, so reading it as JSON would throw. */
+async function noContent(path: string, init?: RequestInit): Promise<void> {
+  await send(path, init);
+}
+
 function filterQuery(filters: Partial<BusinessFilters>): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.q?.trim()) params.set("q", filters.q.trim());
@@ -110,6 +115,13 @@ export const businessesApi = {
   },
   resume(id: string): Promise<Business> {
     return json<Business>(`/businesses/${encodeURIComponent(id)}/resume`, { method: "POST" });
+  },
+  /**
+   * Deletes the business (soft delete). `confirmName` must repeat its exact name: the service rejects it otherwise.
+   * Answers `204 No Content`, so there is no body to read.
+   */
+  remove(id: string, confirmName: string): Promise<void> {
+    return noContent(`/businesses/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify({ confirmName }) });
   },
   invitation(id: string): Promise<InvitationStatus> {
     return json<InvitationStatus>(`/businesses/${encodeURIComponent(id)}/invitation`);

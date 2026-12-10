@@ -10,8 +10,11 @@ export abstract class ChallengeRepository {
   /** The newest code of this email that is still pending and not expired, whatever its tries. Null if there is none. */
   abstract findLatestPending(query: { email: string; purposes: readonly ChallengePurpose[]; now: Date }): Promise<AccessChallenge | null>;
 
-  /** Revokes the pending invitations and manual codes of the business that do not belong to `keepAssignmentId` (the boss was replaced). */
-  abstract revokePendingForBusiness(businessId: string, keepAssignmentId: string): Promise<void>;
+  /**
+   * Revokes the pending invitations and manual codes of the business. With `keepAssignmentId` it spares the codes of
+   * that assignment (the boss was replaced); with `null` it revokes every one of them (the business was deleted).
+   */
+  abstract revokePendingForBusiness(businessId: string, keepAssignmentId: string | null): Promise<void>;
 
   /**
    * Takes one try against the newest usable code of this email with one of these purposes, and returns it with

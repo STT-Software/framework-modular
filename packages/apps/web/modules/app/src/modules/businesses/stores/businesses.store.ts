@@ -153,6 +153,31 @@ export class BusinessesStore {
     this.switcherItems = this.switcherItems.map((item) => (item.id === updated.id ? updated : item));
   }
 
+  /**
+   * Drops a business that was just deleted (soft delete) from what is on screen, without another round trip.
+   * Each count goes down only when the business was actually in that slice, and never below zero. When the
+   * switcher slice no longer holds every business, its cache is dropped so the next load fills the gap; and if
+   * the page was left empty, the directory goes back one page and loads it.
+   */
+  remove(id: string): void {
+    const inItems = this.items.some((item) => item.id === id);
+    const inSwitcher = this.switcherItems.some((item) => item.id === id);
+
+    this.items = this.items.filter((item) => item.id !== id);
+    this.switcherItems = this.switcherItems.filter((item) => item.id !== id);
+
+    if (inItems) this.total = Math.max(0, this.total - 1);
+    if (inSwitcher) this.switcherTotal = Math.max(0, this.switcherTotal - 1);
+    if ((inItems || inSwitcher) && this.count !== null) this.count = Math.max(0, this.count - 1);
+
+    if (this.switcherTotal > this.switcherItems.length) this.switcherLoaded = false;
+
+    if (this.items.length === 0 && this.page > 1) {
+      this.page -= 1;
+      void this.load();
+    }
+  }
+
   /** After creating, editing or deleting from outside the list: counts, paging and switcher cache are stale. */
   invalidate(): void {
     this.count = null;

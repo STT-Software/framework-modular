@@ -3,8 +3,13 @@ import { describe, it } from 'node:test';
 import { EventBus } from '../../../platform/events/event-bus';
 import { FixedClock } from '../../../platform/time/fixed-clock.spec';
 import type { BusinessDraft } from '../domain/business';
-import { BusinessNotFoundError, ConcurrentModificationError, IdempotencyKeyReusedError } from '../domain/errors';
-import { BossAssigned } from '../domain/events';
+import {
+  BusinessDeleteConfirmationError,
+  BusinessNotFoundError,
+  ConcurrentModificationError,
+  IdempotencyKeyReusedError,
+} from '../domain/errors';
+import { BossAssigned, BusinessDeleted } from '../domain/events';
 import { InMemoryBusinessRepository } from '../fakes.spec';
 import { AdministeredBusinessProfilesService } from './administered-business-profiles.service';
 import { BusinessDirectoryService, BusinessModuleAccessService } from './business-directory.service';
@@ -38,11 +43,16 @@ function setup() {
   const repository = new InMemoryBusinessRepository();
   const events = new EventBus();
   const announced: BossAssigned[] = [];
+  const deleted: BusinessDeleted[] = [];
   events.subscribe(BossAssigned, (event) => {
     announced.push(event);
   });
-  const service = new BusinessService(repository, events, new FixedClock());
-  return { repository, service, announced };
+  events.subscribe(BusinessDeleted, (event) => {
+    deleted.push(event);
+  });
+  const clock = new FixedClock();
+  const service = new BusinessService(repository, events, clock);
+  return { repository, service, announced, deleted, clock };
 }
 
 describe('BusinessService.create', () => {
@@ -198,6 +208,94 @@ describe('BusinessService pause and resume', () => {
     const resumed = await service.resume(OWNER, business.id);
     assert.equal(resumed.status, 'active');
     assert.equal(resumed.boss.assignmentId, business.boss.assignmentId);
+  });
+});
+
+describe('BusinessService.delete', () => {
+  it('deletes with the exact name: the business disappears from list, get, export, the directory and the boss lookup, and the deletion is announced', async () => {
+    const { service, repository, deleted, clock } = setup();
+    const { business } = await service.create(OWNER, draft(), 'key-0000001');
+    const directory = new BusinessDirectoryService(repository);
+    const access = new BusinessModuleAccessService(repository);
+
+    await service.delete(OWNER, business.id, '  Café Central  ');
+
+    assert.equal(deleted.length, 1);
+    assert.equal(deleted[0].businessId, business.id);
+    assert.equal(deleted[0].businessName, 'Café Central');
+    assert.equal(deleted[0].ownerId, OWNER);
+    assert.equal(deleted[0].deletedAt.getTime(), clock.now().getTime());
+
+    assert.deepEqual((await service.list(OWNER, { page: 1, pageSize: 10 })).items, []);
+    assert.equal((await service.list(OWNER, { page: 1, pageSize: 10 })).total, 0);
+    await assert.rejects(service.get(OWNER, business.id), BusinessNotFoundError);
+    assert.ok(!(await service.exportCsv(OWNER, {})).includes('Café Central'), 'a deleted business is not exported');
+    assert.equal(await directory.find(business.id), null);
+    assert.equal(await directory.findOwned(OWNER, business.id), null);
+    assert.deepEqual(await directory.findActiveByBossEmail('ana@cafecentral.co'), []);
+    assert.equal(await access.isEnabled(business.id, 'reservas'), false, 'its modules stop working');
+
+    const stored = repository.items.get(business.id);
+    assert.equal(stored?.status, 'paused', 'a deleted business is never left active');
+    assert.equal(stored?.deletedBy, OWNER);
+    assert.equal(stored?.deletedAt?.getTime(), clock.now().getTime());
+    assert.equal(stored?.name, 'Café Central', 'the document stays, with its data, for audit');
+  });
+
+  it('refuses a different name: nothing is deleted and no event is published', async () => {
+    const { service, repository, deleted } = setup();
+    const { business } = await service.create(OWNER, draft(), 'key-0000001');
+
+    await assert.rejects(service.delete(OWNER, business.id, 'Café Central Norte'), BusinessDeleteConfirmationError);
+    assert.equal(deleted.length, 0);
+    assert.equal(repository.items.get(business.id)?.deletedAt, null);
+    assert.equal((await service.get(OWNER, business.id)).name, 'Café Central');
+  });
+
+  it('answers "not found" for another owner\'s business and for one already deleted', async () => {
+    const { service, deleted } = setup();
+    const { business } = await service.create(OWNER, draft(), 'key-0000001');
+
+    await assert.rejects(service.delete(OTHER_OWNER, business.id, 'Café Central'), BusinessNotFoundError);
+    await service.delete(OWNER, business.id, 'Café Central');
+    await assert.rejects(service.delete(OWNER, business.id, 'Café Central'), BusinessNotFoundError);
+    await assert.rejects(service.delete(OWNER, 'missing', 'Café Central'), BusinessNotFoundError);
+    assert.equal(deleted.length, 1, 'deleting twice does not announce a second deletion');
+  });
+
+  it('a deleted business cannot be edited, paused or resumed', async () => {
+    const { service, repository } = setup();
+    const { business } = await service.create(OWNER, draft(), 'key-0000001');
+    await service.delete(OWNER, business.id, 'Café Central');
+
+    await assert.rejects(service.update(OWNER, business.id, draft({ name: 'Cambio tardío' })), BusinessNotFoundError);
+    await assert.rejects(service.pause(OWNER, business.id), BusinessNotFoundError);
+    await assert.rejects(service.resume(OWNER, business.id), BusinessNotFoundError);
+    assert.equal(repository.items.get(business.id)?.name, 'Café Central');
+    assert.equal(repository.items.get(business.id)?.status, 'paused');
+  });
+
+  it('can also delete a paused business and hides it from administered profiles', async () => {
+    const { service, repository, deleted } = setup();
+    const { business } = await service.create(OWNER, draft(), 'key-0000001');
+    const profiles = new AdministeredBusinessProfilesService(repository);
+    await service.pause(OWNER, business.id);
+
+    await service.delete(OWNER, business.id, 'Café Central');
+
+    assert.equal(deleted.length, 1);
+    assert.equal(await profiles.find('ana@cafecentral.co', business.id), null);
+    assert.equal(await profiles.updateCategory('ana@cafecentral.co', business.id, { category: 'retail', categoryOther: null }), null);
+  });
+
+  it('rejects a concurrent change during delete without publishing BusinessDeleted', async () => {
+    const { service, repository, deleted } = setup();
+    const { business } = await service.create(OWNER, draft(), 'key-0000001');
+    repository.raceOnce = true;
+
+    await assert.rejects(service.delete(OWNER, business.id, 'Café Central'), ConcurrentModificationError);
+    assert.equal(deleted.length, 0);
+    assert.equal(repository.items.get(business.id)?.deletedAt, null);
   });
 });
 

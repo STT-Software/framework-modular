@@ -178,6 +178,12 @@ export const WorkspaceLayout = observer(({ section, className, announcement = ""
             setDetail((current) => current?.business.id === updated.id ? { ...current, business: updated } : current);
           }}
           onAnnounce={setLiveAnnouncement}
+          onDeleted={(deleted) => {
+            closeBusinessDetail();
+            businessesStore.remove(deleted.id);
+            businessesStore.setNotice(`Se eliminó "${deleted.name}" y se revocaron sus accesos.`);
+            setLiveAnnouncement(`Se eliminó ${deleted.name}.`);
+          }}
         />
       </BaseAppShell>
     </WorkspaceDetailProvider>

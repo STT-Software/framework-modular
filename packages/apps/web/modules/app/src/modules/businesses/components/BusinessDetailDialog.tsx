@@ -20,6 +20,7 @@ const TAB_LABEL: Record<BusinessDetailTab, string> = { summary: "Resumen", modul
 interface BusinessDetailDialogProps {
   business: Business | null;
   initialTab?: BusinessDetailTab;
+  onTabChange?: (tab: BusinessDetailTab) => void;
   onClose: () => void;
   onEdit: (business: Business) => void;
   /** Called with the business as the service returns it after pausing or resuming. */
@@ -43,7 +44,7 @@ function websiteLink(website: string | null): ReactNode {
 }
 
 /** The full sheet of a business: summary, modules and team (with the state of the boss's invitation). */
-export const BusinessDetailDialog = observer(function BusinessDetailDialog({ business, initialTab = "summary", onClose, onEdit, onChanged, onAnnounce, onDeleted }: BusinessDetailDialogProps) {
+export const BusinessDetailDialog = observer(function BusinessDetailDialog({ business, initialTab = "summary", onTabChange, onClose, onEdit, onChanged, onAnnounce, onDeleted }: BusinessDetailDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const baseId = useId();
   const [tab, setTab] = useState(initialTab);
@@ -81,12 +82,17 @@ export const BusinessDetailDialog = observer(function BusinessDetailDialog({ bus
     }
   }
 
+  function selectTab(next: BusinessDetailTab) {
+    setTab(next);
+    if (next !== tab) onTabChange?.(next);
+  }
+
   function handleTabKey(event: KeyboardEvent, index: number) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const next =
       event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
-    setTab(TABS[next]);
+    selectTab(TABS[next]);
     document.getElementById(`${baseId}-tab-${TABS[next]}`)?.focus();
   }
 
@@ -154,7 +160,7 @@ export const BusinessDetailDialog = observer(function BusinessDetailDialog({ bus
                   aria-selected={tab === name}
                   aria-controls={`${baseId}-panel-${name}`}
                   tabIndex={tab === name ? 0 : -1}
-                  onClick={() => setTab(name)}
+                  onClick={() => selectTab(name)}
                   onKeyDown={(event) => handleTabKey(event, index)}
                 >
                   {TAB_LABEL[name]}
@@ -267,15 +273,11 @@ export const BusinessDetailDialog = observer(function BusinessDetailDialog({ bus
                   size="sm"
                   className="ws-secondary bs-detail-open-btn"
                   onError={(message) => setError(message || null)}
-                  onOpened={() => dialogRef.current?.close()}
                 />
               <button
                 type="button"
                 className="ws-primary"
-                onClick={() => {
-                  dialogRef.current?.close();
-                  onEdit(business);
-                }}
+                onClick={() => onEdit(business)}
               >
                 <span>Editar configuración</span>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -293,7 +295,6 @@ export const BusinessDetailDialog = observer(function BusinessDetailDialog({ bus
         onClose={() => setConfirmingDelete(false)}
         onDeleted={(deleted) => {
           setConfirmingDelete(false);
-          dialogRef.current?.close();
           onDeleted?.(deleted);
         }}
       />

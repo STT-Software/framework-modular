@@ -1,5 +1,7 @@
 # Módulo business-access (frontend)
 
+El selector ofrece **Ir a mis negocios** cuando `super-admin-auth` informa de una sesión del dueño en la pestaña. El enlace abre el directorio del workspace; los permisos de la sesión del negocio siguen limitados a los accesos devueltos por la API.
+
 El acceso de los **administradores de negocio** y de los **operadores** de Turnos, Pedidos y Agendamiento usa el correo de la persona y un código
 de un solo uso. El servidor devuelve los accesos autorizados (`accesses`), con una entrada por rol de administrador del negocio o por módulo de
 operador. El diseño toma como referencia `necto-login-admin`, en `referencias html/`. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-business-access)

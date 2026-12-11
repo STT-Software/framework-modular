@@ -1,9 +1,8 @@
 import { observer } from "mobx-react-lite";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { superAdminSessionStore } from "@/modules/super-admin-auth";
 import { initialResponsibility } from "../ownerAccess";
 import { comparer } from "mobx";
-import { ConfigModal } from "@/components/configuration/ConfigModal";
 import { Input } from "@/elements/form/input";
 import { Label } from "@/elements/form/label";
 import { Select } from "@/elements/form/select";
@@ -49,6 +48,7 @@ interface BusinessWizardProps {
   business?: Business;
   /** The person leaves without saving. */
   onCancel: () => void;
+  onDraftChange: (dirty: boolean, saving: boolean) => void;
   /** The business was saved. */
   onSaved: (business: Business) => void;
 }
@@ -285,7 +285,7 @@ function CategoryIcon({ id }: { id: CategoryId }) {
  * Centered three-step flow to create or edit a business: identity, operational modules, and responsible boss.
  * Client validation runs before advancing or submitting, and server-side validation errors map back to each field.
  */
-export const BusinessWizard = observer(function BusinessWizard({ business, onCancel, onSaved }: BusinessWizardProps) {
+export const BusinessWizard = observer(function BusinessWizard({ business, onCancel, onDraftChange, onSaved }: BusinessWizardProps) {
   const editing = Boolean(business);
   const baseId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -296,7 +296,6 @@ export const BusinessWizard = observer(function BusinessWizard({ business, onCan
   const delegatedBoss = useRef(initial.self ? null : initial.boss);
   const [initialDraft] = useState(() => ({ ...(business ? fromBusiness(business) : EMPTY_DRAFT), boss: initial.boss }));
   const [draft, setDraft] = useState<BusinessDraft>(initialDraft);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [modulesReviewed, setModulesReviewed] = useState(editing);
   const [optionalOpen, setOptionalOpen] = useState(() =>
@@ -376,12 +375,14 @@ export const BusinessWizard = observer(function BusinessWizard({ business, onCan
     if (focus) requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
   }
 
-  function requestCancel() {
-    const original = { ...initialDraft, modules: [...initialDraft.modules].sort() };
-    const current = { ...draft, modules: [...draft.modules].sort() };
-    if (comparer.structural(current, original)) onCancel();
-    else setConfirmDiscard(true);
-  }
+  const dirty = !comparer.structural(
+    { ...initialDraft, modules: [...initialDraft.modules].sort() },
+    { ...draft, modules: [...draft.modules].sort() },
+  );
+  useLayoutEffect(() => {
+    onDraftChange(dirty, submitting);
+    return () => onDraftChange(false, false);
+  }, [dirty, submitting, onDraftChange]);
 
   function focusField(field: DraftField) {
     if (field === "boss" || field === "bossName") {
@@ -600,7 +601,7 @@ export const BusinessWizard = observer(function BusinessWizard({ business, onCan
     <div className="bs-wiz">
       {/* 1. Calm top navigation bar */}
       <header className="bs-wiz-topbar">
-        <button type="button" className="bs-wiz-back" onClick={requestCancel} disabled={submitting}>
+        <button type="button" className="bs-wiz-back" onClick={onCancel} disabled={submitting}>
           <ArrowLeftIcon size={15} />
           <span>Volver a negocios</span>
         </button>
@@ -1111,7 +1112,7 @@ export const BusinessWizard = observer(function BusinessWizard({ business, onCan
             variant="outline"
             className="bs-wiz-btn-secondary"
             startIcon={step > 0 ? <ArrowLeftIcon size={15} /> : undefined}
-            onClick={() => (step > 0 ? goTo(step - 1) : requestCancel())}
+            onClick={() => (step > 0 ? goTo(step - 1) : onCancel())}
             disabled={submitting}
           >
             {step > 0 ? "Atrás" : "Cancelar"}
@@ -1132,16 +1133,6 @@ export const BusinessWizard = observer(function BusinessWizard({ business, onCan
           </div>
         </footer>
       </form>
-      <ConfigModal open={confirmDiscard} onClose={() => setConfirmDiscard(false)} labelledBy={fieldId("discard-title")} className="bs-dialog">
-        <div className="grid max-w-md gap-4 p-6">
-          <h2 id={fieldId("discard-title")} className="text-lg font-bold">¿Salir sin guardar?</h2>
-          <p>Si sales, se perderán los cambios que hiciste en este negocio.</p>
-          <div className="flex flex-wrap justify-end gap-3">
-            <Button variant="outline" className="ws-secondary" onClick={() => setConfirmDiscard(false)}>Seguir editando</Button>
-            <Button variant="primary" className="ws-primary" onClick={onCancel}>Descartar cambios</Button>
-          </div>
-        </div>
-      </ConfigModal>
     </div>
   );
 });

@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from "react-router";
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from "react-router";
 import { AppShell } from "@/app/AppShell";
 import { renderModuleRoutes } from "@/app/ModuleRoutes";
 import { RequireOnboardingCompleted } from "@/app/RequireOnboardingCompleted";
@@ -14,41 +14,47 @@ import { CookieConsentBanner } from "@/modules/legal";
  *
  * @kgId d91162d0d213
  */
-export default function App() {
-  return (
-    <>
-      <Routes>
-        {/* ════════════════════════════════════════════════════════════════════
-            RUTAS CON SHELL
-            Páginas que comparten el layout AppShell (sidebar + header)
-            ════════════════════════════════════════════════════════════════════ */}
-        <Route element={<RequireSuperAdmin />}>
-          <Route element={<AppShell />}>
-            {/* Agregar tus rutas aquí */}
-          </Route>
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <Route element={
+      <>
+        <Outlet />
+        <CookieConsentBanner />
+      </>
+    }>
+      {/* ════════════════════════════════════════════════════════════════════
+          RUTAS CON SHELL
+          Páginas que comparten el layout AppShell (sidebar + header)
+          ════════════════════════════════════════════════════════════════════ */}
+      <Route element={<RequireSuperAdmin />}>
+        <Route element={<AppShell />}>
+          {/* Agregar tus rutas aquí */}
         </Route>
+      </Route>
 
-        {/* ════════════════════════════════════════════════════════════════════
-            RUTAS STANDALONE
-            Páginas sin shell - tienen su propio layout completo
-            Ejemplo: <Route path="/login" element={<LoginPage />} />
-            ════════════════════════════════════════════════════════════════════ */}
-        {/* Rutas de los módulos (cada una dentro de su ModuleBoundary) */}
-        {renderModuleRoutes(modules.filter((module) => !module.requiresSuperAdmin))}
-        {/* Módulos sin shell que exigen sesión (por ejemplo, la bienvenida) */}
-        <Route element={<RequireSuperAdmin />}>
-          {renderModuleRoutes(
-            modules.filter((module) => module.requiresSuperAdmin && !module.requiresOnboardingCompleted),
-          )}
-          {/* Módulos que además exigen el perfil de onboarding completo (por ejemplo, el workspace) */}
-          <Route element={<RequireOnboardingCompleted />}>
-            {renderModuleRoutes(modules.filter((module) => module.requiresOnboardingCompleted))}
-          </Route>
+      {/* ════════════════════════════════════════════════════════════════════
+          RUTAS STANDALONE
+          Páginas sin shell - tienen su propio layout completo
+          Ejemplo: <Route path="/login" element={<LoginPage />} />
+          ════════════════════════════════════════════════════════════════════ */}
+      {/* Rutas de los módulos (cada una dentro de su ModuleBoundary) */}
+      {renderModuleRoutes(modules.filter((module) => !module.requiresSuperAdmin))}
+      {/* Módulos sin shell que exigen sesión (por ejemplo, la bienvenida) */}
+      <Route element={<RequireSuperAdmin />}>
+        {renderModuleRoutes(
+          modules.filter((module) => module.requiresSuperAdmin && !module.requiresOnboardingCompleted),
+        )}
+        {/* Módulos que además exigen el perfil de onboarding completo (por ejemplo, el workspace) */}
+        <Route element={<RequireOnboardingCompleted />}>
+          {renderModuleRoutes(modules.filter((module) => module.requiresOnboardingCompleted))}
         </Route>
-        {/* Cualquier otra URL vuelve a la portada de acceso. */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-      <CookieConsentBanner />
-    </>
-  );
+      </Route>
+      {/* Cualquier otra URL vuelve a la portada de acceso. */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Route>,
+  ),
+);
+
+export default function App() {
+  return <RouterProvider router={router} />;
 }

@@ -20,6 +20,7 @@ import { WorkspaceSupportDropdown } from "./WorkspaceSupportDropdown";
 import { BUSINESSES_PATH, NEW_BUSINESS_PATH, PROFILE_PATH, WORKSPACE_PATH } from "../paths";
 
 interface WorkspaceTopbarProps {
+  onSignOut?: () => void;
   section: string;
   isAssistantOpen?: boolean;
   onToggleAssistant?: () => void;
@@ -48,7 +49,7 @@ function AssistantSparkIcon({ className = "size-5" }: { className?: string }) {
  * styled to match StockFlow's floating navbar and user account menu.
  */
 export const WorkspaceTopbar = observer(
-  ({ section, isAssistantOpen = false, onToggleAssistant }: WorkspaceTopbarProps) => {
+  ({ section, isAssistantOpen = false, onToggleAssistant, onSignOut = () => superAdminSessionStore.signOut() }: WorkspaceTopbarProps) => {
   const superAdmin = superAdminSessionStore.superAdmin;
   const username = superAdmin?.username ?? "Mi cuenta";
   const initials = initialsOf(superAdmin?.username);
@@ -149,7 +150,7 @@ export const WorkspaceTopbar = observer(
           username={username}
           email={superAdmin?.email}
           initials={initials}
-          onSignOut={() => superAdminSessionStore.signOut()}
+          onSignOut={onSignOut}
         />
       </div>
     </BaseAppHeader>

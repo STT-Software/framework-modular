@@ -16,6 +16,14 @@
  * Never the repository, the schema or the controller of `businesses`.
  */
 export { BusinessesModule } from './businesses.module';
+export { BusinessCustomerDirectory } from './domain/business-customer-directory';
+export {
+  BusinessSupportOperations,
+  type BusinessSupportChange,
+  type BusinessSupportOperation,
+  type BusinessSupportReceipt,
+  type BusinessSupportSnapshot,
+} from './domain/business-support-operations';
 export { BusinessDirectory, BusinessModuleAccess, type BusinessAccessView } from './domain/business-directory';
 export { BossAssigned, BusinessDeleted } from './domain/events';
 export type { BusinessModuleId } from './domain/catalog';

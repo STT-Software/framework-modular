@@ -1,4 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { BusinessSupportReceipt, BusinessSupportSnapshot } from '../domain/business-support-operations';
+import type { BossInput } from '../domain/business';
+import type { StoredBusinessSupportReceipt } from '../domain/business.repository';
 import { BUSINESS_CATEGORY_IDS, BUSINESS_MODULE_IDS, type BusinessCategoryId, type BusinessModuleId } from '../domain/catalog';
 
 @Schema({ _id: false })
@@ -24,6 +27,63 @@ export class RevokedBossRecord extends BossRecord {
   revokedAt: Date;
 }
 const RevokedBossRecordSchema = SchemaFactory.createForClass(RevokedBossRecord);
+
+@Schema({ _id: false })
+class BusinessSupportAdministratorRecord implements BossInput {
+  @Prop({ type: String, required: true })
+  name: string;
+
+  @Prop({ type: String, required: true })
+  email: string;
+}
+const BusinessSupportAdministratorSchema = SchemaFactory.createForClass(BusinessSupportAdministratorRecord);
+
+@Schema({ _id: false })
+class BusinessSupportSnapshotRecord implements BusinessSupportSnapshot {
+  @Prop({ type: String, required: true })
+  id: string;
+
+  @Prop({ type: String, required: true })
+  ownerId: string;
+
+  @Prop({ type: String, required: true })
+  name: string;
+
+  @Prop({ type: Boolean, required: true })
+  active: boolean;
+
+  @Prop({ type: Number, required: true })
+  version: number;
+
+  @Prop({ type: String, default: null })
+  contactEmail: string | null;
+
+  @Prop({ type: BusinessSupportAdministratorSchema, required: true })
+  administrator: BossInput;
+}
+const BusinessSupportSnapshotSchema = SchemaFactory.createForClass(BusinessSupportSnapshotRecord);
+
+@Schema({ _id: false })
+class BusinessSupportReceiptRecord implements StoredBusinessSupportReceipt {
+  @Prop({ type: String, required: true })
+  operationId: string;
+
+  @Prop({ type: String, required: true })
+  kind: BusinessSupportReceipt['kind'];
+
+  @Prop({ type: BusinessSupportSnapshotSchema, required: true })
+  before: BusinessSupportSnapshot;
+
+  @Prop({ type: BusinessSupportSnapshotSchema, required: true })
+  after: BusinessSupportSnapshot;
+
+  @Prop({ type: Date, required: true })
+  appliedAt: Date;
+
+  @Prop({ type: String, required: true })
+  fingerprint: string;
+}
+const BusinessSupportReceiptSchema = SchemaFactory.createForClass(BusinessSupportReceiptRecord);
 
 /**
  * MongoDB record of a business (collection `businesses`, owned by the businesses module).
@@ -98,12 +158,22 @@ export class BusinessRecord {
   @Prop({ type: String, default: null })
   deletedBy: string | null;
 
-  /** Idempotency of the creation request, scoped to the owner (see the unique index below). Never exposed. */
+  /** Legacy owner-scoped creation key. Transfers move this slot into a reserved namespace. Never exposed. */
   @Prop({ type: String, required: true })
   idempotencyKey: string;
 
+  /** The creation identity remains attached to the original request even after transfers. */
+  @Prop({ type: String })
+  creationOwnerId?: string;
+
+  @Prop({ type: String })
+  creationIdempotencyKey?: string;
+
   @Prop({ type: String, required: true })
   fingerprint: string;
+
+  @Prop({ type: [BusinessSupportReceiptSchema], default: [], select: false })
+  supportReceipts: StoredBusinessSupportReceipt[];
 
   createdAt: Date;
   updatedAt: Date;
@@ -113,6 +183,10 @@ export const BusinessSchema = SchemaFactory.createForClass(BusinessRecord);
 
 // The same owner cannot create the same business twice with the same key, even with two requests at once.
 BusinessSchema.index({ ownerId: 1, idempotencyKey: 1 }, { unique: true });
+BusinessSchema.index({ creationOwnerId: 1, creationIdempotencyKey: 1 }, {
+  unique: true,
+  partialFilterExpression: { creationOwnerId: { $type: 'string' }, creationIdempotencyKey: { $type: 'string' } },
+});
 // The owner's directory: newest first, optionally narrowed by status and category.
 BusinessSchema.index({ ownerId: 1, createdAt: -1 });
 BusinessSchema.index({ ownerId: 1, status: 1, category: 1 });

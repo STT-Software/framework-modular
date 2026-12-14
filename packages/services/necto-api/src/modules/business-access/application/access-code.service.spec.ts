@@ -4,7 +4,7 @@ import { FixedClock } from '../../../platform/time/fixed-clock.spec';
 import { REVERIFY_PURPOSES, SIGN_IN_PURPOSES } from '../domain/challenge';
 import { generateCode, hmacCode, sameHmac } from '../../../platform/otp/code-hmac';
 import { InvalidAccessCodeError, TooManyRequestsError } from '../domain/errors';
-import { InMemoryChallengeRepository, InMemoryRateLimiter, testPolicy } from '../fakes.spec';
+import { FakeBusinessDirectory, InMemoryChallengeRepository, InMemoryRateLimiter, testPolicy } from '../fakes.spec';
 import { AccessCodeService } from './access-code.service';
 
 const EMAIL = 'ana@cafecentral.co';
@@ -14,7 +14,7 @@ function setup(policyOverrides = {}) {
   const challenges = new InMemoryChallengeRepository();
   const clock = new FixedClock();
   const policy = testPolicy(policyOverrides);
-  const codes = new AccessCodeService(challenges, new InMemoryRateLimiter(), policy, clock);
+  const codes = new AccessCodeService(challenges, new InMemoryRateLimiter(), policy, clock, new FakeBusinessDirectory());
   const issue = (overrides = {}) => codes.issue({ email: EMAIL, purpose: 'login', ...overrides });
   const verify = (code: string, overrides = {}) => codes.verify({ email: EMAIL, code, ip: IP, purposes: SIGN_IN_PURPOSES, ...overrides });
   return { challenges, clock, policy, codes, issue, verify };

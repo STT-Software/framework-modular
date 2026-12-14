@@ -20,6 +20,7 @@ export interface SetupPatch {
 /** What the module needs to persist the setup of a business. The business id always comes from an already authorized request. */
 export abstract class BusinessSetupRepository {
   abstract find(businessId: string): Promise<BusinessSetup | null>;
+  abstract findReadyBusinessIds(businessIds: readonly string[]): Promise<string[]>;
   abstract findLogo(businessId: string): Promise<LogoFile | null>;
   /** Creates the setup if it does not exist yet and applies the patch, in one write per business. */
   abstract apply(businessId: string, patch: SetupPatch, now: Date): Promise<BusinessSetup>;

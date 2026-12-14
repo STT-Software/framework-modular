@@ -80,13 +80,13 @@ export class AdminLoginService {
     remember: boolean;
     previousCookie?: string;
   }): Promise<{ started: StartedSession; grant: SessionGrant }> {
-    await this.codes.verify({ email: input.email, code: input.code, ip: input.ip, purposes: SIGN_IN_PURPOSES });
+    const manualAccess = await this.codes.verify({ email: input.email, code: input.code, ip: input.ip, purposes: SIGN_IN_PURPOSES });
     // The email is proven: modules may finish what waited for this first sign-in (a pending operator becomes active) before the accesses are read.
     await this.events.publish(new MemberSignedIn(input.email));
     const accesses = await this.grants.list(input.email);
     if (accesses.length === 0) throw new InvalidAccessCodeError();
     if (input.previousCookie) await this.sessions.endByCookie(input.previousCookie, 'replaced');
-    const started = await this.sessions.start({ email: input.email, remember: input.remember });
+    const started = await this.sessions.start({ email: input.email, remember: input.remember, manualAccess });
     return { started, grant: await this.sessions.grant(started.session, accesses) };
   }
 }

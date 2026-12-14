@@ -1,4 +1,5 @@
 import type { Business, BusinessProfile, BusinessStatus, BossAssignment, RevokedBossAssignment } from './business';
+import type { BusinessSupportReceipt, BusinessSupportSnapshot } from './business-support-operations';
 import type { BusinessCategoryId } from './catalog';
 
 export interface NewBusiness {
@@ -30,7 +31,18 @@ export interface BusinessChange {
   revokedBoss: RevokedBossAssignment | null;
 }
 
-/** What the businesses module needs to persist businesses. Every read and write is scoped to the owner. */
+export interface StoredBusinessSupportReceipt extends BusinessSupportReceipt {
+  fingerprint: string;
+}
+
+export interface BusinessSupportPatch {
+  ownerId?: string;
+  supportEmail?: string;
+  boss?: BossAssignment;
+  revokedBoss?: RevokedBossAssignment | null;
+}
+
+/** Business persistence. Mutable owner-scoped records use the current owner and version as write conditions. */
 export abstract class BusinessRepository {
   /**
    * Creates the business with its boss in one write. If the owner already created one with the same key,
@@ -47,6 +59,16 @@ export abstract class BusinessRepository {
   /** Any owner: the active businesses whose current boss has this email. Only for the public directory contract. */
   abstract findActiveByBossEmail(email: string): Promise<Business[]>;
   abstract list(ownerId: string, query: ListQuery): Promise<{ items: Business[]; total: number }>;
+
+  abstract listSupportOwned(ownerId: string): Promise<BusinessSupportSnapshot[]>;
+
+  /** A durable receipt remains readable even when the business has since moved owners or been deleted. */
+  abstract findSupportReceipt(businessId: string, operationId: string): Promise<StoredBusinessSupportReceipt | null>;
+
+  /** Apply the patch and record the receipt in the same version-checked write. */
+  abstract applySupportPatch(
+    patch: BusinessSupportPatch, receipt: StoredBusinessSupportReceipt,
+  ): Promise<Business | null>;
 
   /** Saves the change only if the business still has `expectedVersion`. Returns null if it does not match. */
   abstract updateOwned(ownerId: string, id: string, expectedVersion: number, change: BusinessChange): Promise<Business | null>;

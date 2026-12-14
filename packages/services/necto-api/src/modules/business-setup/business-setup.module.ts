@@ -7,9 +7,11 @@ import { BusinessesModule } from '../businesses/public';
 import { TurnosModule } from '../turnos/public';
 import { BusinessSetupController } from './api/business-setup.controller';
 import { BusinessScheduleReaderService } from './application/business-schedule-reader.service';
+import { BusinessSetupCustomerDirectoryService } from './application/business-setup-customer-directory.service';
 import { BusinessSetupOverviewService } from './application/business-setup-overview.service';
 import { BusinessSetupService } from './application/business-setup.service';
 import { BusinessSetupOverview } from './domain/setup-overview';
+import { BusinessSetupCustomerDirectory } from './domain/business-setup-customer-directory';
 import { ModuleSetupStatusRegistry } from './application/module-setup-status.registry';
 import { BusinessScheduleReader } from './domain/business-schedule-reader';
 import { BusinessSetupRepository } from './domain/business-setup.repository';
@@ -35,9 +37,10 @@ import { MongoBusinessSetupRepository } from './infrastructure/mongo-business-se
     BusinessSetupService,
     ModuleSetupStatusRegistry,
     { provide: BusinessSetupOverview, useClass: BusinessSetupOverviewService },
+    { provide: BusinessSetupCustomerDirectory, useClass: BusinessSetupCustomerDirectoryService },
     { provide: BusinessScheduleReader, useClass: BusinessScheduleReaderService },
     { provide: BusinessSetupRepository, useClass: MongoBusinessSetupRepository },
   ],
-  exports: [ModuleSetupStatusRegistry, BusinessScheduleReader, BusinessSetupOverview],
+  exports: [ModuleSetupStatusRegistry, BusinessScheduleReader, BusinessSetupOverview, BusinessSetupCustomerDirectory],
 })
 export class BusinessSetupModule {}

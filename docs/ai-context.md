@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-14**, con `origin/integration` en `bd42457` (PR #47: navegación del workspace, confirmación al salir y retorno desde Ayuda). Si algo de aquí contradice el código, manda el código: verifica con `git log`, `git status` y leyendo los archivos. Y **actualízalo** cuando cambie el estado del proyecto (ver la última sección).
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-14**, con `origin/integration` en `13d9bdc` (PR #48, escenas editoriales y unificación de los accesos). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
 
 ## Índice
 
@@ -75,6 +75,7 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
 - **SuperAdmin.** Se registra con verificación de correo, inicia sesión con usuario o correo y contraseña, completa el onboarding y administra desde `/workspace` sus negocios, módulos y responsables.
 - **Administrador de negocio.** Entra por `/business/access` con un código por correo. Configura la base y los módulos habilitados, administra el equipo y opera desde el dashboard de su negocio.
 - **Operador.** Usa el mismo acceso por código. El negocio, los módulos y el alcance salen de sus asignaciones en el servidor. Una persona puede tener varios accesos con el mismo correo.
+- **Equipo interno de Necto.** Sus cuentas de SuperAdmin autorizadas por ID consultan el directorio de clientes y gestionan casos de soporte en `/interno/clientes`.
 
 ## 3. Estado actual
 
@@ -87,6 +88,8 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
 | Pedidos | La configuración (con borrador paralelo sobre `publishedSnapshot`), el equipo de operadores (con permiso explícito de caja `canCollectCash` y trazabilidad `cashGrant`/`cashRevokedAt`) y la operación de pedidos (pedidos versionados, políticas comerciales activas, 7 transportadoras canónicas + envío propio, direcciones de clientes, transiciones de etapa, logística, programación, novedades de entrega, cancelaciones, cierres de pago con `authorizedBy`/`cashCustodian` y RBAC por sección) persisten en MongoDB mediante `necto-api`, sin precarga automática de datos ficticios ni claves API en el navegador. Catálogo, recogidas y conversaciones siguen en almacenamiento local/simulado del navegador. |
 | Agendamiento | Configuración de profesionales, horarios, reglas y operadores, más agenda, calendario, gestión de citas, disponibilidad y analítica con datos en MongoDB. El alcance del operador se limita a sus profesionales y permisos. [PR #39](https://github.com/STT-Software/framework-modular/pull/39) |
 | Ayuda y Legal | `/ayuda` y `/ayuda/preguntas` ofrecen guías, artículos Markdown y búsqueda. `/terminos`, `/privacidad` y `/cookies` comparten la fuente de contenido legal y ofrecen descarga, impresión y opciones de accesibilidad. El registro usa el diálogo de términos y la app muestra el aviso de cookies. |
+
+El panel interno reúne el resumen de activación, el directorio de SuperAdmins, sus negocios y módulos, y la bandeja de soporte persistida en MongoDB. Desde un caso abierto se puede cambiar el correo de contacto, reemplazar al administrador o transferir un negocio a otra cuenta de SuperAdmin. El historial registra los cambios y su motivo. El panel ofrece acceso directo en el modo de prueba local y acceso por cuenta autorizada en los demás entornos. [Panel interno de Necto](../packages/apps/web/modules/app/src/modules/necto-internal/README.md)
 
 El recorrido de Agendamiento de la PR #39 se verificó en Chromium con `necto-api`, MongoDB y Mailpit. Cubrió publicación, permisos, creación y cambios de estado de las citas, cruces de horarios y revocación de acceso. La revisión visual usó `necto-agendamiento.html` en escritorio y móvil. La validación de esa PR reportó 704 pruebas del backend con MongoDB y 112 de la web.
 
@@ -124,6 +127,7 @@ El dueño puede elegir «Yo mismo» al crear un negocio. Si el negocio está act
 - Pedidos aún requiere persistencia en servidor para catálogo, recogidas y bandeja real de conversaciones, además de integración con StockFlow y WhatsApp.
 - Reservas, Referidos e Inventario aparecen en el catálogo. El dashboard permite entrar con estos módulos asignados porque todavía carecen de configuración propia.
 - El registro del SuperAdmin está abierto. La compra de suscripciones sigue pendiente.
+- El restablecimiento de contraseña y la verificación y aplicación de cambios de correo de SuperAdmins quedan para una iteración posterior al panel interno.
 - Mailpit permite verificar el envío local de OTP. La entrega a destinatarios reales depende del proveedor SMTP y del remitente del entorno desplegado.
 
 ## 4. Mapa del repo
@@ -136,7 +140,7 @@ framework-modular/
 ├── .github/workflows/              Promociones entre ramas
 ├── packages/services/necto-api/    Backend NestJS
 │   ├── src/platform/               Seguridad, correo, datos y servicios transversales
-│   ├── src/modules/                Nueve capacidades del backend
+│   ├── src/modules/                Capacidades del backend
 │   └── scripts/                    Utilidades de mantenimiento
 └── packages/apps/web/modules/app/  Web React y Vite
     └── src/
@@ -146,7 +150,7 @@ framework-modular/
         └── elements/               Catálogo de componentes UI instalado
 ```
 
-Los módulos backend son `auth`, `onboarding`, `businesses`, `business-access`, `business-setup`, `business-dashboard`, `turnos`, `pedidos` y `agendamiento`. En la web, `super-admin-auth` consume `auth`, `orders-config` corresponde a Pedidos y `workspace` monta las rutas de `businesses`. El [README raíz](../README.md) enlaza los documentos de cada área.
+Los módulos backend son `auth`, `onboarding`, `businesses`, `business-access`, `business-setup`, `business-dashboard`, `turnos`, `pedidos`, `agendamiento` y `necto-internal`. En la web, `super-admin-auth` consume `auth`, `orders-config` corresponde a Pedidos y `workspace` monta las rutas de `businesses`. El [README raíz](../README.md) enlaza los documentos de cada área.
 
 ## 5. Stack, lenguajes y versiones
 
@@ -211,8 +215,11 @@ npm run dev
 | Mailpit | `http://127.0.0.1:8025` |
 | SuperAdmin | `http://localhost:6020/super/register` y `/super/login` |
 | Administrador y operador | `http://localhost:6020/business/access` |
+| Panel interno de Necto | `http://localhost:6020/interno/clientes` |
 
 El SuperAdmin completa el onboarding y crea un negocio con el módulo y el correo del administrador. El administrador entra por OTP, guarda la base y configura el módulo desde «Mis módulos». Para probar un operador, agrega su correo y permisos en el módulo y entra con esa cuenta. En Agendamiento, publica la configuración con al menos un profesional antes de probar el acceso operativo.
+
+Para abrir el panel interno sin iniciar sesión en desarrollo, inicia la API con `NODE_ENV=development NECTO_INTERNAL_LOCAL_ACCESS=true npm run dev:api` y la web con `NECTO_INTERNAL_LOCAL_ACCESS=true npm run dev`. Ambos servicios escuchan en `127.0.0.1` en este modo. Para probar el acceso habitual, desactiva el modo local y autoriza por ID de SuperAdmin mediante `NECTO_STAFF_ACCOUNT_IDS`. [Procedimiento de prueba](../packages/apps/web/modules/app/src/modules/necto-internal/README.md#prueba-local)
 
 **Verificaciones del repo**
 
@@ -242,6 +249,7 @@ Las rutas completas, payloads y códigos de error están en el [README de `necto
 | Turnos | `/turnos/businesses/:id` configura filas, reglas y equipo. `/operation` y `/insights` operan con permisos y eventos SSE. `GET/POST /turnos/surveys/:token` ofrece la API de encuestas. |
 | Pedidos | `/pedidos/businesses/:id` guarda el asistente (borrador paralelo + `publishedSnapshot` al publicar) y el equipo (`canCollectCash`); `/operator` devuelve la vista acotada del operador; `/operation/:role/*` persiste pedidos, direcciones, transiciones, novedades de entrega, cancelaciones y libro de cobros en MongoDB aplicando políticas comerciales, permiso de caja, bloqueo optimista e idempotencia. La operación web abre en `/business/app/:id/pedidos/:section?` con RBAC por sección. |
 | Agendamiento | `GET/PUT /agendamiento/businesses/:id` gestiona configuración versionada. `POST …/complete` publica. `/operation/:role` expone agenda, citas, equipo administrativo, disponibilidad y analítica. |
+| Panel interno | `GET /necto-internal/dashboard` trae clientes, negocios y casos. Las rutas de `/necto-internal/cases` abren casos, registran notas y permiten ejecutar acciones sobre los negocios de su cliente. Las rutas usan la autorización interna o el acceso de pruebas de desarrollo en loopback. |
 
 ### Agendamiento
 
@@ -253,6 +261,8 @@ Las rutas completas, payloads y códigos de error están en el [README de `necto
 ## 10. Frontend: patrones y diseño
 
 El módulo web `access-entry` monta el selector público en `/` con o sin sesión. La tarjeta «Soy dueño» abre `/super/login`. «Administro un negocio» y «Atiendo el día a día» abren `/business/access`, donde se resuelven los permisos. Las rutas desconocidas vuelven al selector. Los enlaces directos conservan los guards de sesión y onboarding que correspondan. Cada perfil se presenta con fotografía de estudio 3D propia (`public/images/access-entry/`), tres capacidades concretas y el método de autenticación (contraseña o código OTP).
+
+El panel `necto-internal` usa el diseño del workspace del SuperAdmin para la barra lateral, el encabezado y las superficies en tema claro y oscuro. Conserva la organización de vistas y fichas de `referencias html/necto-dashboard-clientes.html`. Usa controles de Elements y los datos de `necto-api` para calcular los estados y el seguimiento.
 
 La portada incluye enlaces de ayuda y centro legal. Reutiliza el tema y el logotipo de Necto, y sus transiciones respetan la preferencia de movimiento reducido.
 
@@ -324,7 +334,7 @@ Son **solo para consultar**. No se versionan en este repo.
 
 | Ubicación | Qué es | Cómo usarla |
 |-----------|--------|-------------|
-| `/workspaces/framework-modular/referencias html/` | Diseños HTML de referencia. Incluye `necto-configuracion-turnos.html`, `necto-dashboard-admin.html`, `necto-dashboard-turnos.html`, `necto-login-admin.html`, `necto-workspace.html`, `necto-centro-legal.html`, `necto-agendamiento.html` (configuración y operación de administrador y operador), `necto-superlogin.html` (login y registro), `necto-negocios-configuracion.html` (configuración inicial del negocio), `necto-onboardingBienvenida.html` (animación de bienvenida), `necto-telefono.html` y `necto-origen` (este último sin extensión). Está en `.gitignore`. | Ábrelos en el navegador para comparar el diseño. Los datos y las integraciones simuladas del HTML de Agendamiento son material de referencia. |
+| `/workspaces/framework-modular/referencias html/` | Diseños HTML de referencia. Incluye `necto-configuracion-turnos.html`, `necto-dashboard-admin.html`, `necto-dashboard-turnos.html`, `necto-login-admin.html`, `necto-workspace.html`, `necto-centro-legal.html`, `necto-agendamiento.html` (configuración y operación de administrador y operador), `necto-superlogin.html` (login y registro), `necto-dashboard-clientes.html` (panel interno de clientes y soporte), `necto-negocios-configuracion.html` (configuración inicial del negocio), `necto-onboardingBienvenida.html` (animación de bienvenida), `necto-telefono.html` y `necto-origen` (este último sin extensión). Está en `.gitignore`. | Ábrelos en el navegador para comparar el diseño. Los datos y las integraciones simuladas son material de referencia. |
 | `/workspaces/Repo-prueba` | Repo de la persona: **Turnos** y **Agendamiento**. Remoto `STT-Software/STT-Necto-Turnos-Agendamiento`, rama `master`. Backend Express + Bun + DynamoDB con el SDK de WebIAI; frontend React con stores *mock* (localStorage). Tiene también un SuperAdmin/negocios/OTP *mock* y el backend de Referidos ya portado (`ReferidosDAO`) con su dominio de frontend, **sin pantallas de referidos**. | Referencia de **qué hacen** Turnos y Agendamiento. Docs útiles en `docs/`: `flujo-modulo-turnos.md`, `flujo-modulo-agendamiento.md`, `flujo-superadmin.md`, `correr-local.md`, `arquitectura-infraestructura.md`. **Su arquitectura es distinta** (WebIAI/DynamoDB); no la copies, tradúcela a la de este repo. |
 | `/workspaces/_necto_referidos_src` | Clon superficial (`--depth 1`) y **solo lectura** de `STT-Software/necto_reservas_y_referidos` (rama `main`), repo del compañero: **Reservas** y **Referidos**. Backend: Lambda única con DynamoDB y JWT de Cognito. | Documentación de producto en `Docs/`: `Modulo-Referidos.md`, `Modulo-Reservas.md`, `Producto-Necto-MVP.md`. Referidos: backend en `packages/services/core/src/referrals/`, frontend en `packages/web/app/src/{domain,pages}/referrals/`. **No lo modifiques.** |
 
@@ -354,6 +364,7 @@ o vuelve a clonarla; no inventes su contenido.
 - **Datos del negocio.** El SuperAdmin asigna jefe, módulos, moneda y zona horaria. El administrador puede editar el perfil operativo y el horario base. Los módulos calculan la herencia del horario al leerlo. La moneda y la zona horaria definen el contexto de la operación.
 - **Borrado de negocios.** Es **lógico**, no físico: el dueño confirma escribiendo el nombre exacto y el negocio queda `paused` con `deletedAt`/`deletedBy` en el mismo documento (no se borra nada de la base). `BusinessStatus` no gana estados nuevos: lo eliminado se reconoce por `deletedAt`, y `{ deletedAt: null }` también encuentra los documentos anteriores que no tienen el campo. Toda lectura y escritura de negocios vivos filtra por ese campo, así que desaparece de la lista, la ficha, el CSV, el directorio de otros módulos y de la configuración base. El evento `BusinessDeleted` es lo que permite a `business-access` revocar de inmediato invitaciones y códigos manuales pendientes, y con ellos el acceso del jefe y de los operadores (las sesiones abiertas caen en la siguiente petición). No hay restauración: si se necesita, es producto nuevo.
 - **Acceso por correo.** Los módulos conservan sus propias asignaciones. El registro de fuentes permite a `business-access` resolverlas en cada petición. `404 email-not-assigned` informa que el correo carece de un acceso asignado. Los límites de OTP reducen el número de consultas.
+- **Transferencias desde Soporte.** El negocio conserva su ID, configuración y datos. La transferencia rota la asignación que valida los códigos temporales del propietario. Las sesiones iniciadas con un código temporal vinculado a la asignación anterior pierden vigencia y un administrador delegado puede seguir entrando con su correo.
 - **Turnos.** El administrador y el operador autorizado pueden atender. Un operador atiende un turno a la vez. Completar llama al siguiente en filas automáticas. Si un operador pierde acceso mientras atiende, el turno vuelve a su fila.
 - **Agendamiento.** Una vez publicado el módulo, las ediciones preservan el acceso operativo. La verificación de horarios y las escrituras de citas se coordinan por negocio en el proceso de la API. El índice de MongoDB evita reservas solapadas.
 - **Correo.** Un proveedor puede aceptar un mensaje sin confirmar que llegó al buzón. En desarrollo, Mailpit captura los mensajes en local.

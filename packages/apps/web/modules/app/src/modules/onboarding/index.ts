@@ -24,3 +24,4 @@ export { onboardingProfileStore } from "./stores/onboardingProfile.store";
 export { nextOnboardingPath } from "./flow";
 export { checkPhone, COUNTRIES, splitPhone } from "./phone";
 export { phoneFieldError, serviceErrorMessage } from "./serviceErrors";
+export { SOURCE_OPTIONS } from "./sources";

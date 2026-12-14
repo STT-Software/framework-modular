@@ -23,6 +23,7 @@ import { inspectLogo, type LogoFile, type LogoInfo } from '../domain/logo';
 import type { SetupStep } from '../domain/setup-steps';
 import { defaultWeekSchedule, isOpenAt, parseWeekSchedule, type WeekSchedule } from '../domain/week-schedule';
 import { ModuleSetupStatusRegistry } from './module-setup-status.registry';
+import { readModuleStatus } from './read-module-status';
 
 /** One assigned module as the setup shows it. Its own settings (queues, rules, staff...) are not part of this stage. */
 export interface SetupModuleView {
@@ -221,7 +222,6 @@ export class BusinessSetupService {
 
   private async stateOf(business: AdministeredBusinessProfile, setup: BusinessSetup | null): Promise<SetupState> {
     const now = this.clock.now();
-    const turnosStatus = business.modules.includes('turnos') ? await this.turnos.statusOf(business.id) : null;
     const baseSchedule = setup?.baseSchedule ?? defaultWeekSchedule();
     const enabledModules = BUSINESS_MODULES.filter((module) => business.modules.includes(module.id));
     const modules = await Promise.all(
@@ -229,21 +229,11 @@ export class BusinessSetupService {
         const entry = setup?.moduleSchedules[module.id];
         const inherit = entry?.inherit ?? true;
         const effectiveSchedule = inherit || !entry?.schedule ? baseSchedule : entry.schedule;
-        let settings: SetupModuleView['settings'] = { status: 'pending', summary: null };
-        if (module.id === 'turnos' && turnosStatus) {
-          settings = {
-            status: turnosStatus.ready ? 'ready' : 'pending',
-            summary: { queueCount: turnosStatus.queueCount, operatorCount: turnosStatus.operatorCount },
-          };
-        } else {
-          const registeredStatus = await this.statusRegistry.statusOf(module.id, business.id);
-          if (registeredStatus) {
-            settings = {
-              status: registeredStatus.ready ? 'ready' : 'pending',
-              summary: registeredStatus.summary ?? null,
-            };
-          }
-        }
+        const status = await readModuleStatus(this.statusRegistry, this.turnos, module.id, business.id);
+        const settings: SetupModuleView['settings'] = {
+          status: status?.ready ? 'ready' : 'pending',
+          summary: status?.summary ?? null,
+        };
         return {
           id: module.id,
           name: module.name,
@@ -265,7 +255,7 @@ export class BusinessSetupService {
       baseScheduleSaved: setup?.baseSchedule != null,
       baseOpenNow: isOpenAt(baseSchedule, business.timezone, now),
       modules,
-      turnos: turnosStatus ? await this.turnosInfo(business) : null,
+      turnos: business.modules.includes('turnos') ? await this.turnosInfo(business) : null,
       progress: {
         currentStep: setup?.currentStep ?? null,
         visitedSteps: setup?.visitedSteps ?? [],

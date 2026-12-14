@@ -55,6 +55,10 @@ export class MongoBusinessSetupRepository extends BusinessSetupRepository {
     return record ? toDomain(record) : null;
   }
 
+  async findReadyBusinessIds(businessIds: readonly string[]): Promise<string[]> {
+    return this.model.distinct('businessId', { businessId: { $in: businessIds }, baseReadyAt: { $ne: null } }).exec();
+  }
+
   async findLogo(businessId: string): Promise<LogoFile | null> {
     const record = await this.model.findOne({ businessId }, { logo: 1 }).lean<Lean>();
     if (!record?.logo) return null;

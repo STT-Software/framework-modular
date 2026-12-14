@@ -4,7 +4,9 @@ import svgr from 'vite-plugin-svgr';
 import path from 'path';
 
 // Dónde corre el backend (necto-api). SUPER_ADMIN_AUTH_URL se sigue aceptando por compatibilidad.
-const API_URL = process.env.API_URL ?? process.env.SUPER_ADMIN_AUTH_URL ?? "http://localhost:8080";
+const localInternalAccess = process.env.NECTO_INTERNAL_LOCAL_ACCESS === "true";
+const API_URL = process.env.API_URL ?? process.env.SUPER_ADMIN_AUTH_URL ??
+  (localInternalAccess ? "http://127.0.0.1:8080" : "http://localhost:8080");
 
 export default defineConfig({
   resolve: {
@@ -23,6 +25,7 @@ export default defineConfig({
     }),
   ],
   server: {
+    host: localInternalAccess ? "127.0.0.1" : undefined,
     port: 6020,
     proxy: {
       // Un solo backend: el navegador llama a /api/<módulo> y Vite lo reenvía a necto-api (evita CORS y
@@ -31,6 +34,12 @@ export default defineConfig({
         target: API_URL,
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api\/super-admin-auth/, ""),
+      },
+      "/api/necto-internal": {
+        target: API_URL,
+        // Preserve the original host and forward the client address for the local-only access check.
+        xfwd: true,
+        rewrite: (p) => p.replace(/^\/api\/necto-internal/, ""),
       },
       // Mismo backend; prefijo propio del módulo onboarding.
       "/api/onboarding": {

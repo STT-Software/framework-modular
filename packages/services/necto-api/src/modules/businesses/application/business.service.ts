@@ -1,12 +1,12 @@
-import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { EventBus } from '../../../platform/events/event-bus';
 import { Clock } from '../../../platform/time/clock';
-import type { Business, BusinessDraft, BusinessProfile, BossAssignment, BusinessStatus } from '../domain/business';
+import type { Business, BusinessDraft, BusinessProfile, BusinessStatus } from '../domain/business';
 import { BusinessRepository, type ListQuery } from '../domain/business.repository';
 import { BusinessNotFoundError, BusinessDeleteConfirmationError, ConcurrentModificationError } from '../domain/errors';
-import { BossAssigned, BusinessDeleted } from '../domain/events';
+import { BusinessDeleted } from '../domain/events';
 import { normalizeEmail } from '../../../platform/text/normalize';
+import { announceBoss, newBossAssignment, planBossChange } from './boss-assignment';
 import { toCsv } from './csv';
 import { fingerprintOf } from './fingerprint';
 
@@ -38,13 +38,13 @@ export class BusinessService {
    * business instead of a second one (double click, retry after a timeout).
    */
   async create(ownerId: string, draft: BusinessDraft, idempotencyKey: string): Promise<CreatedBusiness> {
-    const boss = this.newAssignment(draft.boss.name, draft.boss.email);
+    const boss = newBossAssignment(draft.boss, this.clock.now());
     const { business, created } = await this.businesses.insert(
       { ownerId, profile: this.canonicalProfile(draft.profile), boss },
       { key: idempotencyKey, fingerprint: fingerprintOf({ ...draft, boss: { ...draft.boss, email: normalizeEmail(draft.boss.email) } }) },
     );
     // Only a real creation tells the world a boss was assigned; a repeated request must not send a second invitation.
-    if (created) await this.announceBoss(business, null);
+    if (created) await announceBoss(this.events, business, null);
     return { business, created };
   }
 
@@ -62,21 +62,16 @@ export class BusinessService {
    */
   async update(ownerId: string, id: string, draft: BusinessDraft): Promise<Business> {
     const current = await this.requireOwned(ownerId, id);
-    const email = normalizeEmail(draft.boss.email);
-    const replaced = email !== current.boss.email;
-
-    const boss: BossAssignment = replaced
-      ? this.newAssignment(draft.boss.name, email)
-      : { ...current.boss, name: draft.boss.name.trim() };
+    const { boss, revokedBoss } = planBossChange(current.boss, draft.boss, this.clock.now());
 
     const updated = await this.businesses.updateOwned(ownerId, id, current.version, {
       profile: this.canonicalProfile(draft.profile),
       boss,
-      revokedBoss: replaced ? { ...current.boss, revokedAt: this.clock.now() } : null,
+      revokedBoss,
     });
     if (!updated) throw new ConcurrentModificationError();
 
-    if (replaced) await this.announceBoss(updated, current.boss.assignmentId);
+    if (revokedBoss) await announceBoss(this.events, updated, revokedBoss.assignmentId);
     return updated;
   }
 
@@ -140,18 +135,8 @@ export class BusinessService {
     return business;
   }
 
-  private newAssignment(name: string, email: string): BossAssignment {
-    return { assignmentId: randomUUID(), name: name.trim(), email: normalizeEmail(email), assignedAt: this.clock.now() };
-  }
-
   /** "Other" is the only category that keeps its own text. */
   private canonicalProfile(profile: BusinessProfile): BusinessProfile {
     return { ...profile, categoryOther: profile.category === 'other' ? profile.categoryOther : null };
-  }
-
-  private announceBoss(business: Business, replacedAssignmentId: string | null): Promise<void> {
-    return this.events.publish(
-      new BossAssigned(business.id, business.name, business.ownerId, business.boss.assignmentId, business.boss.name, business.boss.email, replacedAssignmentId),
-    );
   }
 }

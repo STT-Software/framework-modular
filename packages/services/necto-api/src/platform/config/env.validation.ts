@@ -23,6 +23,18 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     throw new Error('OTP_SECRET must be different from JWT_SECRET');
   }
 
+  const staffAccountIds = text('NECTO_STAFF_ACCOUNT_IDS');
+  if (staffAccountIds && staffAccountIds.split(',').some((id) => !/^[a-f0-9]{24}$/.test(id.trim()))) {
+    throw new Error('NECTO_STAFF_ACCOUNT_IDS must be a comma-separated list of lowercase MongoDB account IDs');
+  }
+  const localStaffAccess = text('NECTO_INTERNAL_LOCAL_ACCESS');
+  if (localStaffAccess && localStaffAccess !== 'true' && localStaffAccess !== 'false') {
+    throw new Error('NECTO_INTERNAL_LOCAL_ACCESS must be true or false');
+  }
+  if (localStaffAccess === 'true' && text('NODE_ENV') !== 'development') {
+    throw new Error('NECTO_INTERNAL_LOCAL_ACCESS requires NODE_ENV=development');
+  }
+
   // Mail is optional, but if an SMTP host is set the rest has to make sense.
   if (text('MAIL_SMTP_HOST') !== '') {
     if (text('MAIL_FROM') === '') {

@@ -27,6 +27,8 @@ export class SuperAdminRecord {
 
   @Prop({ type: Date, required: true })
   termsAcceptedAt: Date;
+
+  createdAt: Date;
 }
 
 export type SuperAdminRecordDocument = HydratedDocument<SuperAdminRecord>;

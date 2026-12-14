@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import type { ManualAccess } from './challenge';
 
 /** Why a session was ended. Kept for audit; it never reaches the person. */
 export type SessionEndReason = 'signed-out' | 'replaced' | 'revoked-by-user' | 'no-access';
@@ -17,6 +18,8 @@ export interface AdminSession {
   email: string;
   /** Present only on one-click owner sessions. OTP sessions keep their normal email-wide grants. */
   ownerBusinessId?: string;
+  /** A session started with a temporary owner-issued code requires that grant to remain current. */
+  manualAccess?: ManualAccess;
   secretHash: string;
   remember: boolean;
   createdAt: Date;

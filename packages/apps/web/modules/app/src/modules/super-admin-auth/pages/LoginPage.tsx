@@ -1,67 +1,12 @@
-import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { AuthRoleTabs, RoleGuideTrigger } from "@/components/auth/AuthRoleTabs";
-import { Alert } from "@/elements/ui/alert";
 import { PageMeta } from "@/shell/meta";
-import { superAdminAuthApi, SuperAdminAuthError } from "../api/superAdminAuthApi";
 import { AuthCrossLinks } from "../components/AuthCrossLinks";
-import { PasswordField, TextField } from "../components/AuthFields";
 import { FormHeading } from "../components/FormHeading";
-import { SubmitButton } from "../components/SubmitButton";
-import { superAdminSessionStore } from "../stores/superAdminSession.store";
-import { validateIdentifier, validateLoginPassword } from "../validation";
-
-/** Texto que ve el usuario según el tipo de error del servicio. */
-function loginErrorMessage(error: unknown): string {
-  if (error instanceof SuperAdminAuthError) {
-    switch (error.kind) {
-      case "unauthorized":
-        return "Usuario o contraseña incorrectos.";
-      case "rate-limited":
-        return "Demasiados intentos. Espera un minuto e inténtalo de nuevo.";
-      case "network":
-      case "timeout":
-        return "No pudimos conectar con el servicio. Revisa tu conexión e inténtalo de nuevo.";
-      case "validation":
-        return "Revisa los datos ingresados.";
-      default:
-        return "Ocurrió un problema en el servicio. Inténtalo de nuevo en unos minutos.";
-    }
-  }
-  return "Ocurrió un error inesperado.";
-}
+import SuperAdminLoginForm from "../components/SuperAdminLoginForm";
 
 export default function LoginPage() {
   const navigate = useNavigate();
-
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [errors, setErrors] = useState<{ identifier?: string | null; password?: string | null }>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setFormError(null);
-
-    const nextErrors = {
-      identifier: validateIdentifier(identifier),
-      password: validateLoginPassword(password),
-    };
-    setErrors(nextErrors);
-    if (nextErrors.identifier || nextErrors.password) return;
-
-    setLoading(true);
-    try {
-      const result = await superAdminAuthApi.login({ identifier: identifier.trim(), password });
-      superAdminSessionStore.signIn(result);
-      navigate("/welcome", { replace: true });
-    } catch (error) {
-      setFormError(loginErrorMessage(error));
-    } finally {
-      setLoading(false);
-    }
-  }
 
   return (
     <section className="sa-fade-in" aria-labelledby="login-title">
@@ -75,38 +20,7 @@ export default function LoginPage() {
 
       <AuthRoleTabs active="owner" />
 
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
-        <TextField
-          id="login-identifier"
-          name="identifier"
-          label="Usuario o correo"
-          placeholder="Ingresa tu usuario o correo"
-          value={identifier}
-          onChange={setIdentifier}
-          error={errors.identifier}
-          autoComplete="username"
-          maxLength={254}
-          required
-        />
-        <PasswordField
-          id="login-password"
-          name="password"
-          label="Contraseña"
-          placeholder="Ingresa tu contraseña"
-          value={password}
-          onChange={setPassword}
-          error={errors.password}
-          autoComplete="current-password"
-          required
-        />
-        <SubmitButton loading={loading}>Iniciar sesión</SubmitButton>
-      </form>
-
-      {formError && (
-        <div className="mt-5" aria-live="polite">
-          <Alert variant="error" title="No pudimos iniciar sesión" message={formError} />
-        </div>
-      )}
+      <SuperAdminLoginForm onSuccess={() => navigate("/welcome", { replace: true })} />
 
       <AuthCrossLinks
         prompt="¿Aún no tienes una cuenta?"

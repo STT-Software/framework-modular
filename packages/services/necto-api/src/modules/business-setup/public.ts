@@ -9,6 +9,7 @@
  *   hours of a module (inherited from the business or its own override).
  */
 export { BusinessSetupModule } from './business-setup.module';
+export { BusinessSetupCustomerDirectory } from './domain/business-setup-customer-directory';
 export { ModuleSetupStatusRegistry } from './application/module-setup-status.registry';
 export { ModuleSetupStatusSource, type ModuleSetupStatus } from './domain/module-setup-status';
 export { BusinessScheduleReader, type EffectiveModuleSchedule } from './domain/business-schedule-reader';

@@ -15,8 +15,8 @@ base de datos. La web reúne los módulos de negocio y las áreas de interfaz en
 
 | Parte | Estado |
 |-------|--------|
-| Backend | `packages/services/necto-api` contiene la infraestructura en `platform/` y nueve módulos en `modules/`: `auth`, `onboarding`, `businesses`, `business-access`, `business-setup`, `business-dashboard`, `turnos`, `pedidos` y `agendamiento`. |
-| Frontend | `src/modules/` reúne el acceso y onboarding del SuperAdmin, workspace y negocios, acceso de negocio, configuración base, dashboard, Turnos, Pedidos (`orders-config`), Agendamiento, Legal y Ayuda. `businesses` se monta desde `workspace`. `src/app/modules.ts` registra las definiciones con rutas y `ModuleRoutes` las renderiza con `ModuleBoundary`. |
+| Backend | `packages/services/necto-api` contiene la infraestructura en `platform/` y los módulos `auth`, `onboarding`, `businesses`, `business-access`, `business-setup`, `business-dashboard`, `turnos`, `pedidos`, `agendamiento` y `necto-internal` en `modules/`. |
+| Frontend | `src/modules/` reúne el acceso y onboarding del SuperAdmin, workspace y negocios, acceso de negocio, configuración base, dashboard, Turnos, Pedidos (`orders-config`), Agendamiento, el panel interno, Legal y Ayuda. `businesses` se monta desde `workspace`. `src/app/modules.ts` registra las definiciones con rutas y `ModuleRoutes` las renderiza con `ModuleBoundary`. |
 
 ## Principios
 
@@ -108,7 +108,8 @@ packages/services/necto-api/           ← el backend (el nombre es el de la apl
         ├── business-dashboard/ ...    ← entrada y dashboard general del administrador
         ├── turnos/ ...                ← configuración, atención, tablero, encuestas y eventos en vivo
         ├── pedidos/ ...               ← configuración y acceso del equipo de Pedidos
-        └── agendamiento/ ...          ← configuración, disponibilidad y operación de citas
+        ├── agendamiento/ ...          ← configuración, disponibilidad y operación de citas
+        └── necto-internal/ ...        ← directorio de clientes y casos de soporte interno
 
 infra/                                 ← infraestructura de desarrollo compartida
 ├── docker-compose.yml                 ← MongoDB y Mailpit
@@ -149,6 +150,7 @@ La plataforma autentica el JWT. Los módulos aplican sus permisos sobre la ident
 |-----------------|-------|---------|
 | Identidad y sesión | `platform/security` | `AuthenticationGuard` verifica el token (HS256) y deja la identidad (`{ userId, role }`) en la petición. No decide sobre roles. |
 | Autorización por rol | `platform/security` | `SuperAdminGuard` solo comprueba el rol `superadmin` de una identidad ya autenticada (`403` si es otro). Se usa con `@SuperAdminOnly()`. |
+| Acceso del equipo de Necto | `modules/necto-internal` | Requiere una sesión de SuperAdmin y comprueba que el ID pertenezca a una cuenta existente incluida en `NECTO_STAFF_ACCOUNT_IDS`. |
 | Sesión y permisos del negocio | `modules/business-access` | Comprueba la sesión OTP vigente y resuelve permisos por negocio, módulo y rol. Expone `@AdministersBusiness()`, `@RequiresBusinessModule()` y `@OperatesModule()`. Los módulos operativos aplican sus permisos por vista, fila o profesional. |
 | Reglas de negocio | cada módulo | Qué rol recibe quien inicia sesión (`auth`), quién puede usar cada capacidad, unicidad del teléfono (`onboarding`)... |
 
@@ -266,6 +268,7 @@ export const agendamientoModule: AppModule = {
 - Turnos, Pedidos y Agendamiento registran sus fuentes en `MemberAccessRegistry`. `business-access` resuelve las asignaciones actuales por correo y solo concede acceso si el negocio está activo y el módulo habilitado.
 - `business-setup` usa `AdministeredBusinessProfiles` para leer y actualizar el documento del negocio y `TurnosBaseSetup` para el perfil de atención de Turnos. Pedidos y Agendamiento consultan el horario efectivo con `BusinessScheduleReader` y publican su estado en `ModuleSetupStatusRegistry`.
 - `business-dashboard` combina `BusinessSetupOverview` con los indicadores publicados por Turnos. Identifica Agendamiento como módulo operativo y usa el estado devuelto por la configuración base.
+- `necto-internal` reúne las proyecciones de cuentas, onboarding, negocios y configuración de módulos mediante sus contratos públicos. Gestiona la persistencia y el historial de sus propios casos de soporte.
 - `DomainError` admite `kind: 'invalid'` (`400`) con `fields` por ruta para validaciones de dominio como `schedule.mon.ranges.0.end`.
 
 Las pruebas de arquitectura corren con `npm run test:api`. Las pruebas de integración con MongoDB se habilitan mediante `NECTO_TEST_MONGODB_URI`. El [runbook](ai-context.md#8-levantar-y-verificar-todo-runbook) describe cómo ejecutarlas.

@@ -52,6 +52,7 @@ export class InvitationService {
    */
   async onBossAssigned(event: BossAssigned): Promise<void> {
     await this.codes.revokeForBusinessExcept(event.businessId, event.assignmentId);
+    if (!event.notifyBoss) return;
     const owner = await this.owners.findById(event.ownerId);
     if (owner && normalizeEmail(owner.email) === normalizeEmail(event.bossEmail)) return;
     await this.issueAndSend(

@@ -1,5 +1,20 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { SessionEndReason } from '../domain/admin-session';
+import type { ManualAccess } from '../domain/challenge';
+
+@Schema({ _id: false })
+class ManualAccessRecord implements ManualAccess {
+  @Prop({ type: String, required: true })
+  businessId: string;
+
+  @Prop({ type: String, required: true })
+  assignmentId: string;
+
+  @Prop({ type: String, required: true })
+  issuedBy: string;
+}
+
+const ManualAccessSchema = SchemaFactory.createForClass(ManualAccessRecord);
 
 /**
  * MongoDB record of an administrator's session (collection `admin_sessions`, owned by the business-access module).
@@ -19,6 +34,9 @@ export class AdminSessionRecord {
 
   @Prop({ type: String })
   ownerBusinessId?: string;
+
+  @Prop({ type: ManualAccessSchema, default: undefined })
+  manualAccess?: ManualAccessRecord;
 
   @Prop({ type: Boolean, required: true, default: false })
   remember: boolean;

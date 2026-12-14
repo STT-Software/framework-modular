@@ -1,0 +1,7 @@
+/* Override the space-y utility to keep the action at the original distance from the fields. */
+.sa-submit { margin-top: 24px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sa-arrow { transition: transform 0.2s; }
+  .sa-submit:hover .sa-arrow { transform: translateX(3px); }
+}

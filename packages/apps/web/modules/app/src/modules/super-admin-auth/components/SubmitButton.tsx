@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "@/elements/ui/button";
+import "../styles/auth-submit.css";
 
 interface SubmitButtonProps {
   children: ReactNode;

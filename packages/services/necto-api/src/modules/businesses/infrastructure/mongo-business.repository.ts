@@ -2,14 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter } from 'mongoose';
 import type { Business, BusinessProfile, BusinessStatus } from '../domain/business';
+import type { BusinessSupportSnapshot } from '../domain/business-support-operations';
 import {
   BusinessRepository,
   type BusinessChange,
+  type BusinessSupportPatch,
   type IdempotencyMark,
   type ListQuery,
   type NewBusiness,
+  type StoredBusinessSupportReceipt,
 } from '../domain/business.repository';
-import { IdempotencyKeyReusedError } from '../domain/errors';
+import { BusinessCreationTransferredError, IdempotencyKeyReusedError } from '../domain/errors';
 import { BusinessRecord } from './business.schema';
 
 type Lean = BusinessRecord & { _id: unknown };
@@ -77,15 +80,22 @@ export class MongoBusinessRepository extends BusinessRepository {
         deletedAt: null,
         deletedBy: null,
         idempotencyKey: mark.key,
+        creationOwnerId: business.ownerId,
+        creationIdempotencyKey: mark.key,
         fingerprint: mark.fingerprint,
       });
       return { business: toDomain(record.toObject() as Lean), created: true };
     } catch (error) {
-      if (!isDuplicateKeyError(error) || !error.keyPattern || !('idempotencyKey' in error.keyPattern)) throw error;
+      if (!isDuplicateKeyError(error) || !error.keyPattern
+        || !('idempotencyKey' in error.keyPattern || 'creationIdempotencyKey' in error.keyPattern)) throw error;
       // The same owner already created a business with this key (a double click, or a retry): return it.
-      const existing = await this.model.findOne({ ownerId: business.ownerId, idempotencyKey: mark.key }).lean<Lean>();
+      const existing = await this.model.findOne({ $or: [
+        { creationOwnerId: business.ownerId, creationIdempotencyKey: mark.key },
+        { ownerId: business.ownerId, idempotencyKey: mark.key },
+      ] }).lean<Lean>();
       if (!existing) throw error;
       if (existing.fingerprint !== mark.fingerprint) throw new IdempotencyKeyReusedError();
+      if (existing.ownerId !== business.ownerId) throw new BusinessCreationTransferredError();
       return { business: toDomain(existing), created: false };
     }
   }
@@ -129,6 +139,55 @@ export class MongoBusinessRepository extends BusinessRepository {
       this.model.countDocuments(filter),
     ]);
     return { items: records.map(toDomain), total };
+  }
+
+  async listSupportOwned(ownerId: string): Promise<BusinessSupportSnapshot[]> {
+    const records = await this.model.find({ ownerId, deletedAt: null }, {
+      ownerId: 1, name: 1, status: 1, version: 1, supportEmail: 1, boss: 1,
+    }).sort({ createdAt: -1, _id: -1 }).lean();
+    return records.map((record) => ({
+      id: record._id.toHexString(),
+      ownerId: record.ownerId,
+      name: record.name,
+      active: record.status === 'active',
+      version: record.version,
+      contactEmail: record.supportEmail ?? null,
+      administrator: { name: record.boss.name, email: record.boss.email },
+    }));
+  }
+
+  async findSupportReceipt(businessId: string, operationId: string): Promise<StoredBusinessSupportReceipt | null> {
+    if (!OBJECT_ID.test(businessId)) return null;
+    const record = await this.model.findOne({ _id: businessId, 'supportReceipts.operationId': operationId }, {
+      supportReceipts: { $elemMatch: { operationId } },
+    }).lean();
+    return record?.supportReceipts?.[0] ?? null;
+  }
+
+  async applySupportPatch(patch: BusinessSupportPatch, receipt: StoredBusinessSupportReceipt): Promise<Business | null> {
+    const { id, ownerId, version } = receipt.before;
+    if (!OBJECT_ID.test(id)) return null;
+    const filter = { _id: id, ownerId, version, deletedAt: null, 'supportReceipts.operationId': { $ne: receipt.operationId } };
+    const fields: Partial<BusinessRecord> = {};
+    if (patch.supportEmail !== undefined) fields.supportEmail = patch.supportEmail;
+    if (patch.boss) fields.boss = patch.boss;
+    if (patch.ownerId !== undefined) {
+      // Establish the unique creation index before moving a legacy document into the new namespace.
+      await this.model.init();
+      const mark = await this.model.findOne(filter, { idempotencyKey: 1, creationOwnerId: 1, creationIdempotencyKey: 1 }).lean();
+      if (!mark) return null;
+      fields.ownerId = patch.ownerId;
+      fields.creationOwnerId = mark.creationOwnerId ?? ownerId;
+      fields.creationIdempotencyKey = mark.creationIdempotencyKey ?? mark.idempotencyKey;
+      // A colon cannot appear in a client Idempotency-Key, and this reserved key is unique to the business.
+      fields.idempotencyKey = `transferred:${id}`;
+    }
+
+    const $push = { supportReceipts: receipt, ...(patch.revokedBoss ? { bossHistory: patch.revokedBoss } : {}) };
+    const record = await this.model.findOneAndUpdate(
+      filter, { $set: fields, $inc: { version: 1 }, $push }, { returnDocument: 'after' },
+    ).lean<Lean>();
+    return record ? toDomain(record) : null;
   }
 
   async updateOwned(ownerId: string, id: string, expectedVersion: number, change: BusinessChange): Promise<Business | null> {

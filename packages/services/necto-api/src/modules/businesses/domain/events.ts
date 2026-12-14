@@ -13,6 +13,8 @@ export class BossAssigned {
     readonly bossEmail: string,
     /** The assignment this one replaced, or null when the business was just created. */
     readonly replacedAssignmentId: string | null,
+    /** Ownership changes can invalidate old assignment codes without sending a second invitation to the same delegate. */
+    readonly notifyBoss = true,
   ) {}
 }
 

@@ -95,7 +95,7 @@ const SidebarSpinner = ({ className = "size-3.5" }: { className?: string }) => (
 );
 
 const RAIL_TOOLTIP_CLASSES =
-  "hidden xl:flex pointer-events-none absolute left-[52px] items-center gap-2 whitespace-nowrap rounded-xl border border-gray-200/90 bg-white/95 dark:bg-gray-900/95 dark:border-white/10 px-3 py-1.5 text-xs font-medium text-gray-900 dark:text-white shadow-theme-md backdrop-blur-md opacity-0 -translate-x-1 transition-all duration-150 group-hover/rail:opacity-100 group-hover/rail:translate-x-0 group-focus-visible/rail:opacity-100 group-focus-visible/rail:translate-x-0 z-50";
+  "hidden xl:flex pointer-events-none absolute left-[52px] items-center gap-2 whitespace-nowrap rounded-xl border border-gray-200/90 bg-white/95 dark:bg-gray-900/95 dark:border-white/10 px-3 py-1.5 text-xs font-normal text-[#212121] dark:text-[#ececec] shadow-theme-md backdrop-blur-md opacity-0 -translate-x-1 transition-all duration-150 group-hover/rail:opacity-100 group-hover/rail:translate-x-0 group-focus-visible/rail:opacity-100 group-focus-visible/rail:translate-x-0 z-50";
 
 /**
  * The Necto N in an indigo circle, linking to the workspace home. With the sidebar collapsed it sits in the top-left
@@ -264,7 +264,7 @@ const WorkspaceSidebarContent = observer(({ businessCount, onSignOut = () => sup
             <span className={RAIL_TOOLTIP_CLASSES}>
               <span>Negocios</span>
               {businessCount !== null && (
-                <span className="rounded-md bg-gray-100 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-gray-600 dark:text-gray-300">
+                <span className="rounded-md bg-gray-100 dark:bg-white/10 px-1.5 py-0.5 text-xs font-bold tabular-nums text-[#212121] dark:text-[#ececec]">
                   {businessCount}
                 </span>
               )}
@@ -307,10 +307,10 @@ const WorkspaceSidebarContent = observer(({ businessCount, onSignOut = () => sup
           <NectoLogo variant="mark" width={18} height={18} />
         </span>
         <div className="min-w-0">
-          <strong className="block truncate text-sm font-semibold text-gray-900 dark:text-white leading-tight">
+          <strong className="block truncate text-sm font-bold text-[#190088] dark:text-white leading-tight">
             Mi workspace
           </strong>
-          <span className="block truncate text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+          <span className="block truncate text-xs text-[#212121]/70 dark:text-[#ececec]/70 mt-0.5">
             Tu espacio en Necto
           </span>
         </div>
@@ -381,7 +381,7 @@ const WorkspaceSidebarContent = observer(({ businessCount, onSignOut = () => sup
                       >
                         <span
                           aria-hidden="true"
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-secondary-600/10 text-[10px] font-semibold text-secondary-600 dark:bg-white/10 dark:text-accent-300"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-secondary-600/10 text-xs font-bold text-[#190088] dark:bg-white/10 dark:text-[#97d6df]"
                         >
                           {initialsOf(business.name)}
                         </span>
@@ -399,7 +399,7 @@ const WorkspaceSidebarContent = observer(({ businessCount, onSignOut = () => sup
               {directError && (
                 <div
                   role="alert"
-                  className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-2.5 py-2 text-[11px] leading-snug text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
+                  className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-2.5 py-2 text-xs leading-snug text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
                 >
                   <span>{directError}</span>
                   <button

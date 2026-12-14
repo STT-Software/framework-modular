@@ -480,10 +480,10 @@ export function WorkspaceSupportWidget() {
 
                 {/* Subheader: brand support title + availability status */}
                 <div className="mt-3">
-                  <div className="text-[14px] font-bold text-white tracking-tight leading-tight">
+                  <div className="text-sm font-bold text-white tracking-tight leading-tight">
                     Plataforma de soporte Necto
                   </div>
-                  <div className="flex items-center gap-1.5 mt-0.5 text-[11px] font-medium text-[#97D6DF]">
+                  <div className="flex items-center gap-1.5 mt-0.5 text-xs font-normal text-[#97D6DF]">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#10B981] animate-pulse motion-reduce:animate-none" />
                     <span>Disponible 24/7</span>
                   </div>
@@ -491,10 +491,10 @@ export function WorkspaceSupportWidget() {
 
                 {/* Greeting */}
                 <div className="mt-3.5">
-                  <h3 className="text-[22px] font-bold text-white tracking-tight leading-tight">
+                  <h3 className="text-2xl font-bold text-white tracking-tight leading-tight">
                     ¡Hola!
                   </h3>
-                  <p className="mt-1 text-[14px] font-medium text-white/90">
+                  <p className="mt-1 text-sm font-normal text-white/90">
                     ¿Cómo podemos ayudarte hoy?
                   </p>
                 </div>
@@ -504,9 +504,9 @@ export function WorkspaceSupportWidget() {
                   <button
                     type="button"
                     onClick={navigateToChat}
-                    className="group flex w-full h-[52px] items-center justify-between rounded-[20px] bg-[#FF3F1A] hover:bg-[#e03512] p-1.5 pl-6 text-white shadow-md transition-all active:scale-[0.98] cursor-pointer"
+                    className="group flex w-full h-[52px] items-center justify-between rounded-[20px] bg-[#FF3F1A] hover:bg-[#e5351a] p-1.5 pl-6 text-white shadow-md transition-all active:scale-[0.98] cursor-pointer"
                   >
-                    <span className="flex-1 text-center text-[13px] font-bold tracking-wider uppercase text-white pr-2">
+                    <span className="flex-1 text-center text-sm font-bold tracking-wider uppercase text-white pr-2">
                       INICIAR CONVERSACIÓN
                     </span>
                     <div className="flex h-9 w-9 items-center justify-center rounded-[14px] bg-white text-[#FF3F1A] shadow-xs shrink-0 group-hover:scale-105 transition-transform">
@@ -532,8 +532,8 @@ export function WorkspaceSupportWidget() {
               {/* Compact body: channels, quick search, category pills, results, footer */}
               <div className="ws-support-stagger flex flex-col">
                 {/* Middle card: favorite support channels */}
-                <div className="mx-4 my-3 p-3.5 rounded-[24px] bg-[#F4F6F9] dark:bg-white/[0.04] border border-gray-100/80 dark:border-white/5 text-center">
-                  <p className="text-[13px] font-semibold text-gray-700 dark:text-gray-200">
+                <div className="mx-4 my-3 p-3.5 rounded-[24px] bg-[#ececec]/60 dark:bg-white/[0.04] border border-gray-100/80 dark:border-white/5 text-center">
+                  <p className="text-sm font-bold text-[#212121] dark:text-[#ececec]">
                     Hablemos por tus canales favoritos
                   </p>
 
@@ -584,7 +584,7 @@ export function WorkspaceSupportWidget() {
 
                 {/* Bottom section: quick answers search and categories */}
                 <div className="px-4 pt-1 pb-5 flex flex-col">
-                  <h4 className="text-[14px] font-bold text-gray-900 dark:text-white mb-2 px-1">
+                  <h4 className="text-sm font-bold text-[#190088] dark:text-white mb-2 px-1">
                     Encuentra respuestas rápidas
                   </h4>
 
@@ -596,7 +596,7 @@ export function WorkspaceSupportWidget() {
                       onChange={(event) => setSearchQuery(event.target.value)}
                       placeholder="Buscar en el centro de ayuda..."
                       aria-label="Buscar en el centro de ayuda"
-                      className="flex-1 bg-transparent px-3 text-[13px] text-gray-800 placeholder:text-gray-400 focus:outline-hidden dark:text-gray-100 dark:placeholder:text-gray-500"
+                      className="flex-1 bg-transparent px-3 text-sm text-[#212121] placeholder:text-[#212121]/50 focus:outline-hidden dark:text-[#ececec] dark:placeholder:text-[#ececec]/50"
                     />
 
                     {searchQuery && (
@@ -658,10 +658,10 @@ export function WorkspaceSupportWidget() {
                           onClick={() => setSelectedCategory(isActive ? null : category)}
                           aria-pressed={isActive}
                           className={cn(
-                            "shrink-0 rounded-[13px] px-3.5 py-1.5 text-[12px] font-semibold transition-all cursor-pointer",
+                            "shrink-0 rounded-[13px] px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
                             isActive
                               ? "bg-[#190088] text-white shadow-xs"
-                              : "bg-[#EEF2F6] dark:bg-white/10 text-[#465FFF] dark:text-[#97D6DF] hover:bg-[#E2E8F0] dark:hover:bg-white/15",
+                              : "bg-[#ececec] dark:bg-white/10 text-[#190088] dark:text-[#97D6DF] hover:bg-[#e2e2e2] dark:hover:bg-white/15",
                           )}
                         >
                           {category}
@@ -674,7 +674,7 @@ export function WorkspaceSupportWidget() {
                   {(searchQuery.trim() || selectedCategory) && (
                     <div className="space-y-2 mt-3 pt-2.5 border-t border-gray-100 dark:border-white/5 animate-aparecer max-h-[160px] overflow-y-auto custom-scrollbar">
                       {filteredArticles.length === 0 ? (
-                        <div className="py-3 text-center text-[12px] text-gray-400">
+                        <div className="py-3 text-center text-xs text-[#212121]/60 dark:text-[#ececec]/60">
                           No se encontraron resultados para esta búsqueda.
                         </div>
                       ) : (
@@ -685,7 +685,7 @@ export function WorkspaceSupportWidget() {
                             onClick={() => handleOpenArticle(item)}
                             className="group flex w-full items-center justify-between gap-3 rounded-[16px] bg-gray-50/80 hover:bg-gray-100/90 dark:bg-white/[0.04] dark:hover:bg-white/[0.07] border border-gray-200/60 dark:border-white/10 p-2.5 px-3 text-left transition-all active:scale-[0.99] cursor-pointer"
                           >
-                            <span className="text-[12px] font-medium text-gray-800 dark:text-gray-200 line-clamp-2">
+                            <span className="text-xs font-normal text-[#212121] dark:text-[#ececec] line-clamp-2">
                               {item.question}
                             </span>
                             <svg
@@ -710,9 +710,9 @@ export function WorkspaceSupportWidget() {
                 </div>
 
                 {/* Brand footer */}
-                <div className="py-2 text-center text-[11px] text-gray-400 dark:text-gray-500 border-t border-gray-100 dark:border-white/5 select-none">
+                <div className="py-2 text-center text-xs text-[#212121]/55 dark:text-[#ececec]/55 border-t border-gray-100 dark:border-white/5 select-none">
                   Powered by{" "}
-                  <span className="font-bold underline text-gray-700 dark:text-gray-300">
+                  <span className="font-bold underline text-[#212121] dark:text-[#ececec]">
                     Necto
                   </span>
                 </div>
@@ -731,7 +731,7 @@ export function WorkspaceSupportWidget() {
               <button
                 type="button"
                 onClick={handleCloseArticle}
-                className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#FF3F1A] hover:underline mb-3 cursor-pointer self-start"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FF3F1A] hover:underline mb-3 cursor-pointer self-start"
               >
                 <svg
                   width="14"
@@ -749,11 +749,11 @@ export function WorkspaceSupportWidget() {
                 <span>Volver al inicio</span>
               </button>
 
-              <h4 className="text-[16px] font-bold text-[#190088] dark:text-white mb-2 leading-snug">
+              <h4 className="text-base font-bold text-[#190088] dark:text-white mb-2 leading-snug">
                 {openArticle.question}
               </h4>
 
-              <div className="rounded-2xl bg-gray-50 p-4 text-[13px] text-gray-700 leading-relaxed dark:bg-white/[0.04] dark:text-[#ECECEC] border border-gray-100 dark:border-white/10">
+              <div className="rounded-2xl bg-gray-50 p-4 text-sm text-[#212121] leading-relaxed dark:bg-white/[0.04] dark:text-[#ECECEC] border border-gray-100 dark:border-white/10">
                 {openArticle.answer}
               </div>
 
@@ -761,7 +761,7 @@ export function WorkspaceSupportWidget() {
                 <button
                   type="button"
                   onClick={() => handleAskQuickQuestion(openArticle.question)}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#190088] hover:bg-[#150070] text-white text-[13px] font-bold shadow-md transition-all active:scale-[0.98] cursor-pointer"
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#190088] hover:bg-[#17016c] text-white text-sm font-bold shadow-md transition-all active:scale-[0.98] cursor-pointer"
                 >
                   <span>Preguntar al asistente sobre esto</span>
                 </button>
@@ -778,7 +778,7 @@ export function WorkspaceSupportWidget() {
                   <button
                     type="button"
                     onClick={navigateToHome}
-                    className="flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 px-3 py-1 text-[12px] font-medium text-white transition-all cursor-pointer"
+                    className="flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 px-3 py-1 text-xs font-normal text-white transition-all cursor-pointer"
                     title="Volver al inicio"
                     aria-label="Volver al inicio del soporte"
                   >
@@ -837,19 +837,19 @@ export function WorkspaceSupportWidget() {
                     </div>
                   </div>
 
-                  <h3 className="text-[16px] font-bold text-white tracking-tight leading-snug">
+                  <h3 className="text-base font-bold text-white tracking-tight leading-snug">
                     Plataforma de soporte Necto
                   </h3>
 
-                  <div className="flex items-center gap-1.5 mt-0.5 text-[12px]">
+                  <div className="flex items-center gap-1.5 mt-0.5 text-xs">
                     <span className="h-2 w-2 rounded-full bg-[#10B981] animate-pulse motion-reduce:animate-none" />
-                    <span className="font-medium text-[#97D6DF]">Disponible 24/7</span>
+                    <span className="font-normal text-[#97D6DF]">Disponible 24/7</span>
                   </div>
                 </div>
               </div>
 
               {/* Chat transcript */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3.5 custom-scrollbar text-[14px]">
+              <div className="flex-1 overflow-y-auto p-4 space-y-3.5 custom-scrollbar text-sm">
                 {/* Initial assistant greeting */}
                 <div className="flex items-start gap-2.5">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#190088] text-white shadow-xs ws-support-mark-on-indigo">
@@ -890,7 +890,7 @@ export function WorkspaceSupportWidget() {
                             <path d="M4 4v9a4 4 0 0 0 4 4h12" />
                             <polyline points="15 12 20 17 15 22" />
                           </svg>
-                          <span className="text-[14px] font-normal text-[#97D6DF] group-hover:text-white leading-snug">
+                          <span className="text-sm font-normal text-[#97D6DF] group-hover:text-white leading-snug">
                             {topic.label}
                           </span>
                         </button>
@@ -927,7 +927,7 @@ export function WorkspaceSupportWidget() {
                       )}
                       <div
                         className={cn(
-                          "rounded-2xl px-4 py-2.5 text-[14px] font-normal leading-relaxed max-w-[85%]",
+                          "rounded-2xl px-4 py-2.5 text-sm font-normal leading-relaxed max-w-[85%]",
                           isUser
                             ? "bg-[#190088] text-white rounded-tr-sm shadow-sm"
                             : "bg-[#2b2b2b] border border-white/[0.08] text-[#ECECEC] rounded-tl-sm",
@@ -944,7 +944,7 @@ export function WorkspaceSupportWidget() {
                   <div
                     role="status"
                     aria-live="polite"
-                    className="ws-support-message--assistant flex items-center gap-2 text-[12px] font-light text-[#97D6DF] pl-10"
+                    className="ws-support-message--assistant flex items-center gap-2 text-xs font-light text-[#97D6DF] pl-10"
                   >
                     <span className="ws-support-typing flex items-center gap-1" aria-hidden="true">
                       <span className="h-1.5 w-1.5 rounded-full bg-[#97D6DF]" />
@@ -963,7 +963,7 @@ export function WorkspaceSupportWidget() {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="shrink-0 flex items-center justify-between gap-2 px-4 py-1.5 bg-[#181818] border-t border-white/[0.06] text-[11px] text-[#97D6DF]"
+                  className="shrink-0 flex items-center justify-between gap-2 px-4 py-1.5 bg-[#181818] border-t border-white/[0.06] text-xs text-[#97D6DF]"
                 >
                   <span>{attachHint}</span>
                   <button
@@ -1002,7 +1002,7 @@ export function WorkspaceSupportWidget() {
                     onChange={(event) => setInputText(event.target.value)}
                     placeholder="Escribe un mensaje..."
                     aria-label="Escribe un mensaje"
-                    className="flex-1 bg-transparent text-[14px] font-normal text-[#ECECEC] placeholder:text-gray-500 focus:outline-hidden pr-2"
+                    className="flex-1 bg-transparent text-sm font-normal text-[#ECECEC] placeholder:text-[#ececec]/50 focus:outline-hidden pr-2"
                   />
 
                   <div className="flex items-center gap-2.5 shrink-0 text-gray-400">
@@ -1082,9 +1082,9 @@ export function WorkspaceSupportWidget() {
               </form>
 
               {/* Brand footer */}
-              <div className="py-1.5 text-center text-[11px] text-gray-400 dark:text-gray-500 bg-[#181818] border-t border-white/[0.08] select-none">
+              <div className="py-1.5 text-center text-xs text-[#ececec]/55 bg-[#181818] border-t border-white/[0.08] select-none">
                 Powered by{" "}
-                <span className="font-bold underline text-gray-300">
+                <span className="font-bold underline text-[#ececec]">
                   Necto
                 </span>
               </div>

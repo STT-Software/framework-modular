@@ -95,16 +95,13 @@
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
   background: #ecfdf3;
   color: #027a48;
   border: 1px solid rgba(18, 183, 106, 0.22);
-}
-.bs-ok-badge {
-  font-size: 12px;
 }
 .dark .bs-ok-badge,
 .dark .bs-status-badge {
@@ -140,14 +137,14 @@
   padding: 6px 0;
   border: 0;
   background: transparent;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1.3;
   color: #190088;
   transition: color 150ms ease;
 }
 .dark .bs-text-button {
-  color: #c9c0ff;
+  color: #97d6df;
 }
 .bs-text-button:hover:not(:disabled) {
   color: var(--ws-accent);
@@ -165,7 +162,7 @@
 }
 .bs-error {
   color: #b42318;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   margin: 6px 0 0;
 }
@@ -184,7 +181,7 @@
   background: color-mix(in srgb, var(--ws-accent) 10%, var(--ws-surface));
   border: 1px solid color-mix(in srgb, var(--ws-accent) 18%, transparent);
   color: var(--ws-active-ink);
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -222,7 +219,7 @@
   box-shadow: 0 10px 24px -16px rgba(16, 24, 40, 0.22);
 }
 .dark .ws-business-card:not(.ws-business-card-skeleton):hover {
-  border-color: color-mix(in srgb, #b7adff 40%, var(--ws-border));
+  border-color: color-mix(in srgb, #97d6df 40%, var(--ws-border));
   box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.52);
 }
 .ws-business-card-top {
@@ -234,15 +231,15 @@
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  font-size: 17px;
+  font-size: 16px;
 }
 .ws-business-card-heading {
   min-width: 0;
   flex: 1;
 }
 .ws-business-category {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   line-height: 1.3;
@@ -251,11 +248,11 @@
   overflow-wrap: anywhere;
 }
 .ws-business-card h3 {
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.3;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--ws-ink);
+  color: var(--ws-title);
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -267,7 +264,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ws-muted);
   margin: 16px 0 18px;
@@ -298,14 +295,14 @@
 }
 .ws-business-meta-label {
   display: block;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.35;
   color: var(--ws-muted);
 }
 .ws-business-meta strong {
   display: block;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1.35;
   color: var(--ws-ink);
   margin-top: 3px;
@@ -318,16 +315,16 @@
   padding: 5px 10px;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.25;
   color: #190088;
   background: rgba(25, 0, 136, 0.06);
-  border: 1px solid rgba(25, 0, 136, 0.1);
+  border: 1px solid rgba(25, 0, 136, 0.12);
 }
 .dark .ws-business-modules-pill {
-  color: #c9c0ff;
-  background: rgba(183, 173, 255, 0.12);
-  border-color: rgba(183, 173, 255, 0.2);
+  color: #97d6df;
+  background: rgba(151, 214, 223, 0.12);
+  border-color: rgba(151, 214, 223, 0.26);
 }
 .ws-business-card-footer {
   display: flex;
@@ -355,8 +352,8 @@
   border: 1px solid rgba(25, 0, 136, 0.22);
   background: rgba(25, 0, 136, 0.05);
   color: #190088;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   line-height: 1;
   box-shadow: none;
   --tw-ring-shadow: 0 0 #0000;
@@ -367,34 +364,34 @@
   color: #ffffff;
 }
 .dark .ws-business-enter-btn {
-  border-color: rgba(183, 173, 255, 0.28);
-  background: rgba(183, 173, 255, 0.12);
-  color: #dcd6ff;
+  border-color: rgba(151, 214, 223, 0.34);
+  background: rgba(151, 214, 223, 0.12);
+  color: #97d6df;
 }
 .dark .ws-business-enter-btn:hover:not(:disabled) {
-  border-color: #b7adff;
-  background: #b7adff;
-  color: #0c111d;
+  border-color: #97d6df;
+  background: #97d6df;
+  color: #212121;
 }
 .ws-business-card-error {
   margin-top: 10px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .ws-business-id {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: 0.02em;
   color: var(--ws-muted);
 }
 .ws-business-open {
   color: #190088;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   padding: 4px 0;
 }
 .dark .ws-business-open {
-  color: #c9c0ff;
+  color: #97d6df;
 }
 .ws-business-open svg {
   transition: transform 160ms ease;
@@ -492,16 +489,16 @@ body:has(.bs-dialog[open]) {
   flex-wrap: wrap;
 }
 .bs-detail-title-row h2 {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.25;
-  color: var(--ws-ink);
+  color: var(--ws-title);
   margin: 0;
   overflow-wrap: anywhere;
 }
 .bs-detail-identity p {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ws-muted);
   line-height: 1.5;
   margin: 4px 0 0;
@@ -522,8 +519,8 @@ body:has(.bs-dialog[open]) {
   border: 0;
   background: transparent;
   color: var(--ws-muted);
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 400;
   transition: color 150ms ease;
 }
 .bs-detail-tabs button:hover {
@@ -531,7 +528,7 @@ body:has(.bs-dialog[open]) {
 }
 .bs-detail-tabs button[aria-selected="true"] {
   color: var(--ws-active-ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 .bs-detail-tabs button[aria-selected="true"]::after {
   position: absolute;
@@ -552,7 +549,7 @@ body:has(.bs-dialog[open]) {
   padding: 0 6px;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   background: var(--ws-control);
   border: 1px solid var(--ws-border);
@@ -589,22 +586,22 @@ body:has(.bs-dialog[open]) {
 }
 .bs-detail-intro strong {
   display: block;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--ws-ink);
 }
 .bs-detail-intro p {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ws-muted);
   line-height: 1.55;
   margin: 3px 0 0;
 }
 
 .bs-detail-body h3 {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   letter-spacing: -0.015em;
-  color: var(--ws-ink);
+  color: var(--ws-title);
   margin: 0 0 16px;
 }
 .bs-detail-data {
@@ -618,12 +615,12 @@ body:has(.bs-dialog[open]) {
 }
 .bs-detail-data dt {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ws-muted);
   margin-bottom: 5px;
 }
 .bs-detail-data dd {
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.55;
   color: var(--ws-ink);
   margin: 0;
@@ -654,18 +651,18 @@ body:has(.bs-dialog[open]) {
 }
 .bs-activity-empty strong {
   display: block;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--ws-ink);
 }
 .bs-activity-empty p {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.55;
   margin: 3px 0 0;
 }
 
 .bs-detail-description {
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--ws-muted);
   margin: -6px 0 20px;
@@ -686,8 +683,8 @@ body:has(.bs-dialog[open]) {
 }
 .bs-detail-module strong {
   display: block;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--ws-ink);
 }
 .bs-detail-module p {
@@ -717,12 +714,12 @@ body:has(.bs-dialog[open]) {
   flex-shrink: 0;
   border-radius: 999px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ws-blue);
   background: rgba(25, 0, 136, 0.08);
 }
 .dark .bs-person-avatar {
-  background: rgba(183, 173, 255, 0.14);
+  background: rgba(151, 214, 223, 0.14);
 }
 .bs-person-row > div {
   min-width: 0;
@@ -730,13 +727,13 @@ body:has(.bs-dialog[open]) {
 .bs-person-row strong {
   display: block;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ws-ink);
   overflow-wrap: anywhere;
 }
 .bs-person-row > div > span {
   display: block;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ws-muted);
   margin-top: 3px;
   overflow-wrap: anywhere;
@@ -751,7 +748,7 @@ body:has(.bs-dialog[open]) {
   padding-top: 16px;
 }
 .bs-detail-team-foot > span:last-child {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--ws-muted);
 }
 
@@ -766,19 +763,19 @@ body:has(.bs-dialog[open]) {
   background: rgba(25, 0, 136, 0.045);
 }
 .dark .bs-owner-direct-info {
-  border-color: rgba(183, 173, 255, 0.24);
-  background: rgba(183, 173, 255, 0.1);
+  border-color: rgba(151, 214, 223, 0.28);
+  background: rgba(151, 214, 223, 0.1);
 }
 .bs-owner-direct-info strong {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   color: #190088;
 }
 .dark .bs-owner-direct-info strong {
-  color: #dcd6ff;
+  color: #97d6df;
 }
 .bs-owner-direct-info p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.55;
   color: var(--ws-muted);
   margin: 0;
@@ -795,12 +792,12 @@ body:has(.bs-dialog[open]) {
   background: var(--ws-control);
 }
 .bs-invite strong {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--ws-ink);
 }
 .bs-invite p {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--ws-muted);
   margin: 0;
@@ -835,14 +832,14 @@ body:has(.bs-dialog[open]) {
 .bs-temp-code output {
   display: block;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 28px;
-  font-weight: 600;
+  font-size: 24px;
+  font-weight: 700;
   letter-spacing: 0.2em;
   color: var(--ws-blue);
   padding-left: 0.2em;
 }
 .bs-temp-code p {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--ws-muted);
   margin: 0;
@@ -855,7 +852,7 @@ body:has(.bs-dialog[open]) {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--ws-muted);
 }
 
@@ -886,8 +883,8 @@ body:has(.bs-dialog[open]) {
   height: auto;
   padding: 9px 15px;
   border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   border: 1px solid rgba(25, 0, 136, 0.22);
   background: rgba(25, 0, 136, 0.05);
   color: #190088;
@@ -900,13 +897,13 @@ body:has(.bs-dialog[open]) {
   color: #190088;
 }
 .dark .bs-detail-open-btn {
-  border-color: rgba(183, 173, 255, 0.28);
-  background: rgba(183, 173, 255, 0.12);
-  color: #dcd6ff;
+  border-color: rgba(151, 214, 223, 0.34);
+  background: rgba(151, 214, 223, 0.12);
+  color: #97d6df;
 }
 .dark .bs-detail-open-btn:hover:not(:disabled) {
-  border-color: #b7adff;
-  background: rgba(183, 173, 255, 0.2);
+  border-color: #97d6df;
+  background: rgba(151, 214, 223, 0.2);
   color: #ffffff;
 }
 .bs-detail-footer > .bs-text-button {
@@ -931,11 +928,12 @@ body:has(.bs-dialog[open]) {
 .bs-danger-zone h3 {
   margin: 0;
   font-size: 14px;
+  font-weight: 700;
   color: #b42318;
 }
 .bs-danger-zone p {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--ws-muted);
 }
@@ -947,8 +945,8 @@ body:has(.bs-dialog[open]) {
   border-radius: 9px;
   background: transparent;
   color: #b42318;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 .bs-danger-zone-button:hover:not(:disabled) {
@@ -982,10 +980,10 @@ body:has(.bs-dialog[open]) {
 }
 .bs-delete-body h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--ws-ink);
+  color: var(--ws-title);
 }
 .bs-delete-lead {
   margin: 10px 0 0;
@@ -995,7 +993,7 @@ body:has(.bs-dialog[open]) {
 }
 .bs-delete-lead strong,
 .bs-delete-impact strong {
-  font-weight: 600;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 .bs-delete-impact {
@@ -1005,7 +1003,7 @@ body:has(.bs-dialog[open]) {
   border-radius: 10px;
   background: var(--ws-control);
   list-style: none;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--ws-muted);
 }
@@ -1033,8 +1031,8 @@ body:has(.bs-dialog[open]) {
   border-radius: 10px;
   background: #fef3f2;
   color: #b42318;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 400;
   line-height: 1.55;
 }
 .dark .bs-delete-alert {
@@ -1049,8 +1047,8 @@ body:has(.bs-dialog[open]) {
   margin-top: 18px;
 }
 .bs-delete-confirm label {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1.5;
   color: var(--ws-ink);
   overflow-wrap: anywhere;
@@ -1097,8 +1095,8 @@ body:has(.bs-dialog[open]) {
   border-radius: 10px;
   background: #d92d20;
   color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
@@ -1123,7 +1121,7 @@ body:has(.bs-dialog[open]) {
   gap: 12px;
   padding: 13px 16px;
   margin: 0 0 20px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.55;
   color: #027a48;
   background: #ecfdf3;
@@ -1142,7 +1140,7 @@ body:has(.bs-dialog[open]) {
   gap: 10px;
   padding: 13px 16px;
   margin: 0 0 20px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.55;
   color: #b42318;
   background: #fef3f2;
@@ -1172,8 +1170,8 @@ body:has(.bs-dialog[open]) {
   background: transparent;
   padding: 4px 6px;
   border-radius: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -1186,7 +1184,7 @@ body:has(.bs-dialog[open]) {
   justify-content: center;
   gap: 14px;
   padding: 0 24px 24px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ws-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1197,8 +1195,8 @@ body:has(.bs-dialog[open]) {
   border-radius: 10px;
   color: var(--ws-ink);
   background: var(--ws-surface);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 400;
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 .bs-pager button:hover:not(:disabled) {
@@ -1230,8 +1228,8 @@ body:has(.bs-dialog[open]) {
   border: 0;
   background: transparent;
   color: var(--ws-blue);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1301,10 +1299,10 @@ body:has(.bs-dialog[open]) {
     width: 42px;
     height: 42px;
     border-radius: 11px;
-    font-size: 18px;
+    font-size: 16px;
   }
   .bs-detail-title-row h2 {
-    font-size: 20px;
+    font-size: 16px;
   }
   .bs-detail-tabs {
     padding: 0 18px;
@@ -1312,7 +1310,7 @@ body:has(.bs-dialog[open]) {
   }
   .bs-detail-tabs button {
     min-height: 42px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .bs-detail-body {
     padding: 20px 18px;

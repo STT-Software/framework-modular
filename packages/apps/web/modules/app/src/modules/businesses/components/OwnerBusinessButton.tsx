@@ -132,7 +132,7 @@ export const OwnerBusinessButton = observer(function OwnerBusinessButton({
       disabled={isDisabled}
       endIcon={<ArrowUpRightIcon size={14} />}
       className={cn(
-        compact && "h-auto rounded-full px-3 py-1 text-xs font-semibold",
+        compact && "h-auto rounded-full px-3 py-1 text-xs font-bold",
         className,
       )}
       onClick={() => void enter(token)}

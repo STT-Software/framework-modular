@@ -11,7 +11,7 @@ import {
   type SessionEndReason,
 } from '../domain/admin-session';
 import { AccessPolicy } from '../domain/access-policy';
-import { REVERIFY_PURPOSES } from '../domain/challenge';
+import { REVERIFY_PURPOSES, type ManualAccess } from '../domain/challenge';
 import { BusinessNotAdministeredError, ReverificationRequiredError, SessionExpiredError, TooManyRequestsError } from '../domain/errors';
 import { SessionRepository } from '../domain/session.repository';
 import { AccessCodeService } from './access-code.service';
@@ -59,7 +59,7 @@ export class AdminSessionService {
   ) {}
 
   /** Opens a session for an email that has just proven it. `remember` is the person's explicit choice. */
-  async start(input: { email: string; remember: boolean; ownerBusinessId?: string }): Promise<StartedSession> {
+  async start(input: { email: string; remember: boolean; ownerBusinessId?: string; manualAccess?: ManualAccess }): Promise<StartedSession> {
     const now = this.clock.now();
     const { id, secret, cookieValue } = newSessionSecret();
     const maxMs = input.remember ? Math.min(this.policy.rememberMaxMs, THIRTY_DAYS_MS) : this.policy.sessionMaxMs;
@@ -69,6 +69,7 @@ export class AdminSessionService {
       id,
       email: input.email,
       ownerBusinessId: input.ownerBusinessId,
+      ...(input.manualAccess && { manualAccess: input.manualAccess }),
       secretHash: hashSessionSecret(secret),
       remember: input.remember,
       createdAt: now,
@@ -98,7 +99,7 @@ export class AdminSessionService {
     if (!parsed) return null;
     const session = await this.sessions.findById(parsed.id);
     if (!session || !sameSecret(parsed.secret, session.secretHash)) return null;
-    return isSessionActive(session, this.clock.now()) ? session : null;
+    return (await this.isActive(session)) ? session : null;
   }
 
   /** Same as `resolveCookie`, for callers that need a session or a "start over" answer. */
@@ -148,7 +149,7 @@ export class AdminSessionService {
   /** For the guard: the session a valid token points to must still be active and belong to the same email. */
   async requireActive(sessionId: string, email: string, businessId?: string, role?: string): Promise<AdminSession> {
     const session = await this.sessions.findById(sessionId);
-    if (!session || session.email !== email || !isSessionActive(session, this.clock.now())) throw new SessionExpiredError();
+    if (!session || session.email !== email || !(await this.isActive(session))) throw new SessionExpiredError();
     if (session.ownerBusinessId) {
       if ((businessId && businessId !== session.ownerBusinessId) || role === 'operator') throw new BusinessNotAdministeredError();
       if (!(await this.grants.list(email, session.ownerBusinessId)).length) throw new SessionExpiredError();
@@ -213,5 +214,10 @@ export class AdminSessionService {
 
   private idleDeadline(now: Date, idleMs: number, absoluteExpiresAt: Date): Date {
     return new Date(Math.min(now.getTime() + idleMs, absoluteExpiresAt.getTime()));
+  }
+
+  private async isActive(session: AdminSession): Promise<boolean> {
+    return isSessionActive(session, this.clock.now())
+      && (!session.manualAccess || (await this.codes.isManualAccessCurrent(session.manualAccess, session.email)));
   }
 }

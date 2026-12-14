@@ -73,3 +73,10 @@ export interface AccessChallenge {
 }
 
 export type NewChallenge = Omit<AccessChallenge, 'attempts' | 'status' | 'consumedAt'>;
+
+/** A temporary code granted by a specific owner for the current administrator of a business. */
+export interface ManualAccess {
+  businessId: string;
+  assignmentId: string;
+  issuedBy: string;
+}

@@ -41,14 +41,6 @@
 .dark .sa-theme-icon { border-color: rgba(236, 236, 236, 0.14); background: #0c111d; color: rgba(236, 236, 236, 0.72); }
 .dark .sa-theme-icon:hover { background: rgba(236, 236, 236, 0.06); color: #ECECEC; }
 
-/* Separación del botón principal. Va fuera de las capas de Tailwind a propósito:
-   así reemplaza el margen que le pone "space-y-*" (igual que el diseño de referencia). */
-.sa-submit { margin-top: 24px; }
-
-/* Flecha del botón principal: se desplaza al pasar el cursor. */
-.sa-arrow { transition: transform 0.2s; }
-.group:hover .sa-arrow { transform: translateX(3px); }
-
 /* Slide suave desde la izquierda al entrar en Dueño. */
 @keyframes sa-fade-in {
   from { opacity: 0; transform: translate3d(-44px, 0, 0); }

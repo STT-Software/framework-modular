@@ -5,6 +5,7 @@ import { BusinessAccessModule } from './modules/business-access/public';
 import { BusinessDashboardModule } from './modules/business-dashboard/public';
 import { BusinessSetupModule } from './modules/business-setup/public';
 import { BusinessesModule } from './modules/businesses/public';
+import { NectoInternalModule } from './modules/necto-internal/public';
 import { OnboardingModule } from './modules/onboarding/public';
 import { PedidosModule } from './modules/pedidos/public';
 import { TurnosModule } from './modules/turnos/public';
@@ -36,6 +37,7 @@ import { RateLimitModule } from './platform/security/rate-limit.module';
     TurnosModule,
     PedidosModule,
     AgendamientoModule,
+    NectoInternalModule,
   ],
 })
 export class AppModule {}

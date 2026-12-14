@@ -10,8 +10,10 @@ import { AuthService } from './application/auth.service';
 import { RegistrationMailer } from './application/registration-mailer';
 import { PendingRegistrationRepository } from './domain/pending-registration.repository';
 import { RegistrationPolicy } from './domain/registration-policy';
+import { SuperAdminCustomerDirectory } from './domain/super-admin-customer-directory';
 import { SuperAdminRepository } from './domain/super-admin.repository';
 import { MongoPendingRegistrationRepository } from './infrastructure/mongo-pending-registration.repository';
+import { MongoSuperAdminCustomerDirectory } from './infrastructure/mongo-super-admin-customer-directory';
 import { MongoSuperAdminRepository } from './infrastructure/mongo-super-admin.repository';
 import { PendingRegistrationRecord, PendingRegistrationSchema } from './infrastructure/pending-registration.schema';
 import { SuperAdminRecord, SuperAdminSchema } from './infrastructure/super-admin.schema';
@@ -32,9 +34,10 @@ import { registrationPolicyFromConfig } from './registration-policy.provider';
     ]),
   ],
   controllers: [AuthController],
-  exports: [SuperAdminDirectory],
+  exports: [SuperAdminDirectory, SuperAdminCustomerDirectory],
   providers: [
     { provide: SuperAdminDirectory, useClass: AccountDirectory },
+    { provide: SuperAdminCustomerDirectory, useClass: MongoSuperAdminCustomerDirectory },
     AuthService,
     RegistrationMailer,
     { provide: RegistrationPolicy, inject: [ConfigService], useFactory: registrationPolicyFromConfig },

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import compression from 'compression';
 import { AppModule } from './app.module';
+import { isNectoInternalLocalAccessEnabled } from './platform/config/necto-internal-local-access';
 import { validationExceptionFactory } from './platform/errors/validation-exception.factory';
 
 async function bootstrap() {
@@ -27,7 +28,11 @@ async function bootstrap() {
   app.enableCors({ origin: config.get<string>('CORS_ORIGIN', 'http://localhost:6020'), credentials: true });
 
   const port = config.get<number>('PORT', 8080);
-  await app.listen(port);
+  if (isNectoInternalLocalAccessEnabled(config)) {
+    await app.listen(port, '127.0.0.1');
+  } else {
+    await app.listen(port);
+  }
   Logger.log(`necto-api listening on port ${port}`, 'Bootstrap');
 }
 

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { BusinessDirectory } from '../../businesses/public';
 import { Clock } from '../../../platform/time/clock';
 import { AccessPolicy } from '../domain/access-policy';
-import { purposeFamily, SIGN_IN_PURPOSES, type AccessChallenge, type ChallengePurpose, type NewChallenge } from '../domain/challenge';
+import { purposeFamily, SIGN_IN_PURPOSES, type AccessChallenge, type ChallengePurpose, type ManualAccess, type NewChallenge } from '../domain/challenge';
 import { ChallengeRepository } from '../domain/challenge.repository';
 import { generateCode, hmacCode, sameHmac } from '../../../platform/otp/code-hmac';
 import { InvalidAccessCodeError, TooManyRequestsError } from '../domain/errors';
@@ -33,9 +34,13 @@ export interface VerifyInput {
   purposes: readonly ChallengePurpose[];
 }
 
+function manualAccessOf(challenge: AccessChallenge): ManualAccess | undefined {
+  const { purpose, businessId, assignmentId, issuedBy } = challenge;
+  return purpose === 'manual' && businessId && assignmentId && issuedBy ? { businessId, assignmentId, issuedBy } : undefined;
+}
+
 /**
- * The one-time codes themselves: issuing, protecting, verifying and limiting them. It knows nothing about
- * businesses: a code belongs to an email address and a purpose.
+ * Issues, protects, verifies and limits one-time codes. Temporary owner-issued codes also depend on the current assignment.
  */
 @Injectable()
 export class AccessCodeService {
@@ -44,6 +49,7 @@ export class AccessCodeService {
     private readonly limiter: RateLimiter,
     private readonly policy: AccessPolicy,
     private readonly clock: Clock,
+    private readonly businesses: BusinessDirectory,
   ) {}
 
   /** Counts a request for a new code against the per-IP and per-email limits. */
@@ -101,7 +107,13 @@ export class AccessCodeService {
    */
   async hasPendingManualCode(email: string): Promise<boolean> {
     const pending = await this.challenges.findLatestPending({ email, purposes: SIGN_IN_PURPOSES, now: this.clock.now() });
-    return pending?.purpose === 'manual';
+    const manualAccess = pending && manualAccessOf(pending);
+    return manualAccess ? this.isManualAccessCurrent(manualAccess, email) : false;
+  }
+
+  async isManualAccessCurrent(access: ManualAccess, email: string): Promise<boolean> {
+    const business = await this.businesses.findOwned(access.issuedBy, access.businessId);
+    return business?.status === 'active' && business.boss.assignmentId === access.assignmentId && business.boss.email === email;
   }
 
   /** When the newest code of this email in the family of `purpose` was issued (to enforce the time between codes). */
@@ -114,7 +126,7 @@ export class AccessCodeService {
    * the tries are counted and the code is consumed with conditional writes that only one caller can win.
    * Every failure is the same `InvalidAccessCodeError`.
    */
-  async verify(input: VerifyInput): Promise<void> {
+  async verify(input: VerifyInput): Promise<ManualAccess | undefined> {
     await this.enforce(
       [
         [`verify:ip:${input.ip}`, this.policy.ipAttemptLimit],
@@ -132,7 +144,12 @@ export class AccessCodeService {
       if (challenge.attempts >= challenge.maxAttempts) await this.challenges.lock(challenge.id);
       throw new InvalidAccessCodeError();
     }
+    const manualAccess = manualAccessOf(challenge);
+    if (challenge.purpose === 'manual' && (!manualAccess || !(await this.isManualAccessCurrent(manualAccess, input.email)))) {
+      throw new InvalidAccessCodeError();
+    }
     if (!(await this.challenges.consume(challenge.id, now))) throw new InvalidAccessCodeError();
+    return manualAccess;
   }
 
   /** Counts the event under every rule (so none is skipped) and fails if any of them is over its limit. */

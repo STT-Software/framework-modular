@@ -17,7 +17,7 @@ function setup(policyOverrides = {}, ownerEmail = 'owner@example.test') {
   const clock = new FixedClock();
   const policy = testPolicy(policyOverrides);
   const transport = new RecordingMailTransport();
-  const codes = new AccessCodeService(challenges, new InMemoryRateLimiter(), policy, clock);
+  const codes = new AccessCodeService(challenges, new InMemoryRateLimiter(), policy, clock, directory);
   const mailer = new AccessMailer(transport, challenges, policy, clock);
   const invitations = new InvitationService(directory, codes, challenges, mailer, new InMemoryRateLimiter(), policy, clock, {
     findById: async (id) => ({ id, username: 'owner', email: ownerEmail }),

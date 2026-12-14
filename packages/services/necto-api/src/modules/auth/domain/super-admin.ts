@@ -3,8 +3,8 @@ export const IDENTITY_DOCUMENT_TYPES = ['CC', 'CE', 'PA', 'NIT'] as const;
 export type IdentityDocumentType = (typeof IDENTITY_DOCUMENT_TYPES)[number];
 
 /**
- * SuperAdmin: the account that manages the whole platform. It is independent from a business admin
- * (which will have its own login). Uniqueness rules, enforced when saving: `username` and `email` are
+ * SuperAdmin: the customer account that owns and manages businesses. It is independent from a business admin,
+ * which uses its own login. Uniqueness rules, enforced when saving: `username` and `email` are
  * unique, and the identity document is unique together with its type (a CC and a passport can share a number).
  */
 export interface SuperAdmin {

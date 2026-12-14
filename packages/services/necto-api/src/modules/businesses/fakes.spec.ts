@@ -3,18 +3,22 @@ import type { Business, BusinessProfile, BusinessStatus } from './domain/busines
 import {
   BusinessRepository,
   type BusinessChange,
+  type BusinessSupportPatch,
   type IdempotencyMark,
   type ListQuery,
   type NewBusiness,
+  type StoredBusinessSupportReceipt,
 } from './domain/business.repository';
-import { IdempotencyKeyReusedError } from './domain/errors';
+import { BusinessCreationTransferredError, IdempotencyKeyReusedError } from './domain/errors';
 
 interface Stored extends Business {
   idempotencyKey: string;
+  creationOwnerId: string;
   fingerprint: string;
   bossHistory: Array<{ assignmentId: string; email: string }>;
   deletedAt: Date | null;
   deletedBy: string | null;
+  supportReceipts: StoredBusinessSupportReceipt[];
 }
 
 /** In-memory repository with the same rules as the MongoDB one: owner scoping, idempotency, version checks and soft delete. */
@@ -24,9 +28,10 @@ export class InMemoryBusinessRepository extends BusinessRepository {
   raceOnce = false;
 
   async insert(business: NewBusiness, mark: IdempotencyMark) {
-    const existing = [...this.items.values()].find((item) => item.ownerId === business.ownerId && item.idempotencyKey === mark.key);
+    const existing = [...this.items.values()].find((item) => item.creationOwnerId === business.ownerId && item.idempotencyKey === mark.key);
     if (existing) {
       if (existing.fingerprint !== mark.fingerprint) throw new IdempotencyKeyReusedError();
+      if (existing.ownerId !== business.ownerId) throw new BusinessCreationTransferredError();
       return { business: this.copy(existing), created: false };
     }
     const now = new Date();
@@ -40,10 +45,12 @@ export class InMemoryBusinessRepository extends BusinessRepository {
       createdAt: now,
       updatedAt: now,
       idempotencyKey: mark.key,
+      creationOwnerId: business.ownerId,
       fingerprint: mark.fingerprint,
       bossHistory: [],
       deletedAt: null,
       deletedBy: null,
+      supportReceipts: [],
     };
     this.items.set(stored.id, stored);
     return { business: this.copy(stored), created: true };
@@ -75,6 +82,32 @@ export class InMemoryBusinessRepository extends BusinessRepository {
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     const start = (query.page - 1) * query.pageSize;
     return { items: matching.slice(start, start + query.pageSize).map((item) => this.copy(item)), total: matching.length };
+  }
+
+  async listSupportOwned(ownerId: string) {
+    return [...this.items.values()].filter((item) => item.ownerId === ownerId && item.deletedAt === null)
+      .map((item) => ({
+        id: item.id, ownerId, name: item.name, active: item.status === 'active', version: item.version,
+        contactEmail: item.supportEmail, administrator: { name: item.boss.name, email: item.boss.email },
+      }));
+  }
+
+  async findSupportReceipt(businessId: string, operationId: string) {
+    return this.items.get(businessId)?.supportReceipts.find((receipt) => receipt.operationId === operationId) ?? null;
+  }
+
+  async applySupportPatch(patch: BusinessSupportPatch, receipt: StoredBusinessSupportReceipt) {
+    const item = this.items.get(receipt.before.id);
+    if (!item || item.ownerId !== receipt.before.ownerId || item.deletedAt !== null) return null;
+    if (item.version !== receipt.before.version || item.supportReceipts.some((stored) => stored.operationId === receipt.operationId)) return null;
+    if (patch.ownerId !== undefined) item.ownerId = patch.ownerId;
+    if (patch.supportEmail !== undefined) item.supportEmail = patch.supportEmail;
+    if (patch.boss) item.boss = patch.boss;
+    if (patch.revokedBoss) item.bossHistory.push(patch.revokedBoss);
+    item.version += 1;
+    item.updatedAt = receipt.appliedAt;
+    item.supportReceipts.push(receipt);
+    return this.copy(item);
   }
 
   async updateOwned(ownerId: string, id: string, expectedVersion: number, change: BusinessChange) {
@@ -129,10 +162,12 @@ export class InMemoryBusinessRepository extends BusinessRepository {
   private copy(item: Stored): Business {
     const {
       idempotencyKey: _key,
+      creationOwnerId: _creator,
       fingerprint: _fingerprint,
       bossHistory: _history,
       deletedAt: _deletedAt,
       deletedBy: _deletedBy,
+      supportReceipts: _supportReceipts,
       ...business
     } = item;
     return { ...business, modules: [...business.modules], boss: { ...business.boss } };

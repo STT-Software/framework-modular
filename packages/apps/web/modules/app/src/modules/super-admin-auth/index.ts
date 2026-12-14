@@ -20,6 +20,7 @@ export const superAdminAuthModule: AppModule = {
   ],
 };
 
+export const SuperAdminLoginForm = lazy(() => import("./components/SuperAdminLoginForm"));
 export { superAdminSessionStore } from "./stores/superAdminSession.store";
 export {
   loadProfilePreferences, saveProfilePreferences, useProfilePreferences,

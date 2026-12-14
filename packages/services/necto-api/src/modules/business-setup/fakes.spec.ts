@@ -88,6 +88,10 @@ export class InMemoryBusinessSetupRepository extends BusinessSetupRepository {
     return item ? structuredClone(item) : null;
   }
 
+  async findReadyBusinessIds(businessIds: readonly string[]) {
+    return businessIds.filter((id) => this.items.get(id)?.baseReadyAt != null);
+  }
+
   async findLogo(businessId: string) {
     return this.logos.get(businessId) ?? null;
   }

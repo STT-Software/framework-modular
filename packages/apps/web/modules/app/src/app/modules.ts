@@ -6,6 +6,7 @@ import { businessDashboardModule } from "@/modules/business-dashboard";
 import { businessSetupModule } from "@/modules/business-setup";
 import { helpModule } from "@/modules/help";
 import { legalModule } from "@/modules/legal";
+import { nectoInternalModule } from "@/modules/necto-internal";
 import { onboardingModule } from "@/modules/onboarding";
 import { ordersConfigModule } from "@/modules/orders-config/public";
 import { superAdminAuthModule } from "@/modules/super-admin-auth";
@@ -16,6 +17,7 @@ import { workspaceModule } from "@/modules/workspace";
 export const modules: AppModule[] = [
   accessEntryModule,
   superAdminAuthModule,
+  nectoInternalModule,
   onboardingModule,
   workspaceModule,
   businessAccessModule,

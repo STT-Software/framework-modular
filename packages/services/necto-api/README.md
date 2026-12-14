@@ -58,6 +58,8 @@ Para borrar también los datos y volver a crear las bases y usuarios:
 | `MONGODB_URI` | Sí | Conexión a MongoDB (usuario, contraseña y **nombre de la base**). Hoy la base se llama `super_admin_auth`, su nombre histórico; el código nunca lo menciona. |
 | `JWT_SECRET` | Sí | Secreto para firmar los tokens (mínimo 32 caracteres). |
 | `JWT_EXPIRES_IN` | No | Duración del token. Por defecto `1h`. |
+| `NECTO_STAFF_ACCOUNT_IDS` | No | IDs existentes de SuperAdmin autorizados para el panel interno. Son ObjectIds de MongoDB de 24 caracteres hexadecimales en minúsculas, separados por comas. Una lista vacía deja el panel sin cuentas autorizadas. |
+| `NECTO_INTERNAL_LOCAL_ACCESS` | No | Activa el acceso directo al panel en `NODE_ENV=development`. Por defecto es `false`. En este modo la API escucha en `127.0.0.1`. |
 | `PORT` | No | Puerto del servicio. Por defecto `8080`. |
 | `CORS_ORIGIN` | No | Origen del frontend. Por defecto `http://localhost:6020`. |
 | `OTP_SECRET` | Sí | Secreto para firmar los códigos de acceso (HMAC). Mínimo 32 caracteres y **distinto** de `JWT_SECRET`. |
@@ -181,6 +183,38 @@ El límite general es de 100 peticiones por minuto por IP. `GET /health` queda e
 `register/resend` y `login` admiten 5 por minuto, y `register/verify` admite 10. El guardado del teléfono admite 10 y
 la carga del logo admite 20. En `/business-access`, las peticiones y verificaciones de OTP y reverificación admiten 10
 y la renovación de sesión admite 30. La encuesta pública de Turnos admite 30 lecturas y 10 envíos. Superar el límite devuelve `429`.
+
+## Módulo necto-internal
+
+Consulta las cuentas de SuperAdmin, su progreso de onboarding, los negocios vigentes y el estado de sus módulos. El módulo reúne los datos de los módulos propietarios mediante contratos públicos. Posee la colección `necto_support_cases`.
+
+El acceso habitual requiere `Authorization: Bearer <token>` de un SuperAdmin existente cuyo ID figure en `NECTO_STAFF_ACCOUNT_IDS`. La configuración se lee al iniciar la API. Una lista vacía deja el panel sin cuentas autorizadas y un ID mal formado impide el arranque. El dashboard responde con `Cache-Control: private, no-store`.
+
+Con `NODE_ENV=development` y `NECTO_INTERNAL_LOCAL_ACCESS=true`, las peticiones locales pueden abrir el panel y gestionar casos sin token. La API acepta este acceso por la interfaz de loopback y el historial identifica al actor como «Equipo local».
+
+| Método | Ruta | Cuerpo | Resultado |
+| --- | --- | --- | --- |
+| `GET` | `/necto-internal/dashboard` | — | `200 { localAccess, staff, clients, cases }`. |
+| `POST` | `/necto-internal/cases` | `{ clientId, type, subject, note }` | `201` con el caso abierto. |
+| `POST` | `/necto-internal/cases/:id/notes` | `{ note }` | `200` con el historial actualizado. |
+| `POST` | `/necto-internal/cases/:id/resolve` | — | `200` con el estado resuelto. Confirmar de nuevo conserva el historial existente. |
+| `GET` | `/necto-internal/cases/:id/businesses` | — | `200 { businesses }` con los negocios vigentes del cliente, la versión, el correo de contacto y el administrador actual. |
+| `POST` | `/necto-internal/cases/:id/business-actions` | `{ operationId, businessId, expectedVersion, kind, reason, ... }` | `200` con el caso y su nuevo registro en el historial. |
+| `POST` | `/necto-internal/cases/:id/business-actions/:operationId/retry` | — | `200` con el caso después de completar o consultar la misma acción. |
+
+Cada caso tiene `type` (`general` o `access`) y `status` (`open` o `resolved`). El asunto acepta de 1 a 80 caracteres y la nota de 1 a 400, tras recortar espacios. El historial registra la cuenta que abre el caso, deja una nota o lo resuelve y la hora de cada acción. La categoría `access` permite dar seguimiento a dificultades de entrada.
+
+Las acciones de negocio requieren un caso abierto, un negocio de su cliente, la versión vigente, un `operationId` UUID v4 y un motivo de hasta 400 caracteres. `contact-email` recibe `email`. `business-administrator` recibe `name` y `email`. `transfer-ownership` recibe `newOwnerId` de una cuenta registrada y `confirmName` con el nombre exacto del negocio. El historial registra los valores anterior y nuevo, el actor y la fecha. Repetir el mismo `operationId` es idempotente. Una acción pendiente bloquea el cierre del caso hasta que se complete o se rechace.
+
+| HTTP | Cuándo |
+| --- | --- |
+| `400` | Identificador o cuerpo inválido. |
+| `401` | No hay token válido ni acceso local autorizado. |
+| `403` | La cuenta autenticada carece de autorización interna. |
+| `404` | Cliente o caso inexistente, con `support-client-not-found` o `support-case-not-found`. |
+| `409` | Caso resuelto, acción pendiente, versión de negocio desactualizada o reutilización de una operación con otros datos. |
+
+El restablecimiento de contraseña y el cambio de correo de la cuenta de SuperAdmin quedan pendientes. [Panel web y prueba local](../../apps/web/modules/app/src/modules/necto-internal/README.md)
 
 ## Módulo onboarding
 
@@ -1080,6 +1114,7 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 | `business-access` | Invitación por correo, acceso de administradores y operadores con OTP, sesiones y permisos por negocio/módulo | `access_challenges`, `access_rate_limits`, `admin_sessions` | `/business-access/*`, `/businesses/:id/invitation*` |
 | `business-setup` | Configuración inicial del negocio por su administrador: datos, logo, horarios (propios o heredados), tipo y progreso | `business_setups` | `/business-setup/businesses/:businessId/*` |
 | `business-dashboard` | Dashboard general: módulos asignados, su estado y sus indicadores reales | (ninguno) | `/dashboard/businesses/:businessId` |
+| `necto-internal` | Directorio de clientes, seguimiento de activación y casos de soporte del equipo de Necto | `necto_support_cases` | `/necto-internal/*` |
 | `turnos` | Configuración y operación de Turnos: perfil, filas con campos adicionales, reglas, operadores con vistas y estado; emitir/llamar/atender turnos, tablero, equipo, reporte CSV, pantalla de sala, encuestas y eventos en vivo | `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys` | `/turnos/businesses/:businessId/{operation,insights,…}`, `/turnos/surveys/:token` |
 | `pedidos` | Configuración y operación de Pedidos: perfil operativo, modalidades, logística, pagos/políticas, SLA, operadores y ciclo operativo de pedidos con direcciones y cierres de cobro (con login compartido y estado en `business-setup`) | `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal` | `/pedidos/businesses/:businessId/*`, `/pedidos/businesses/:businessId/operation/:role/*` |
 | `agendamiento` | Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*` |

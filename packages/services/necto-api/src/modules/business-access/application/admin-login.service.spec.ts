@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { TokenService } from '../../../platform/security/token.service';
-import { EmailNotAssignedError, InvalidAccessCodeError, TooManyRequestsError } from '../domain/errors';
+import { EmailNotAssignedError, InvalidAccessCodeError, SessionExpiredError, TooManyRequestsError } from '../domain/errors';
 import { aBusiness, InMemoryRateLimiter, setupAdminAccess } from '../fakes.spec';
 import { InvitationService } from './invitation.service';
 
@@ -230,6 +230,26 @@ describe('a temporary code handed over by the owner', () => {
     await setup.login.verifyCode({ email: setup.business.boss.email, code, ip: IP, remember: false });
     setup.clock.advance(120_000);
     assert.match((await setup.requestCode())!, /^\d{6}$/);
+  });
+
+  it('rejects temporary codes and their sessions after a transfer while the delegated administrator keeps email access', async () => {
+    const setup = setupAdminAccess();
+    const { business, directory, sessions, login, clock } = setup;
+    const email = business.boss.email;
+    const { code } = await ownerIssues(setup);
+    const { started } = await login.verifyCode({ email, code, ip: IP, remember: false });
+    clock.advance(setup.policy.resendCooldownMs);
+    const regular = await setup.signIn({ email });
+    const pending = await ownerIssues(setup);
+
+    directory.set({ ...business, ownerId: 'replacement-owner' });
+    await assert.rejects(login.verifyCode({ email, code: pending.code, ip: IP, remember: false }), InvalidAccessCodeError);
+    await assert.rejects(sessions.requireActive(started.session.id, email), SessionExpiredError);
+    assert.equal(await sessions.resolveCookie(started.cookieValue), null);
+    assert.equal((await sessions.requireActive(regular.started.session.id, email)).id, regular.started.session.id);
+
+    clock.advance(setup.policy.resendCooldownMs);
+    assert.match((await setup.requestCode(email))!, /^\d{6}$/);
   });
 });
 

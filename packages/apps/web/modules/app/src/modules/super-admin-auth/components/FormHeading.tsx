@@ -8,7 +8,7 @@ interface FormHeadingProps {
 /** Encabezado de cada formulario: etiqueta con punto naranja, título y subtítulo. */
 export function FormHeading({ id, eyebrow, title, subtitle }: FormHeadingProps) {
   return (
-    <div className="mb-8">
+    <div className="mb-6">
       <p className="sa-eyebrow mb-3 flex items-center gap-2">
         <span />
         {eyebrow}

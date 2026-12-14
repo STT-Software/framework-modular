@@ -110,8 +110,9 @@ class AdminAccessStore {
       }
     }
 
+    const keepEmailFormVisible = this.view === "acceso";
     this.clearAccount();
-    this.view = "loading";
+    if (!keepEmailFormVisible) this.view = "loading";
     try {
       const session = await businessAccessApi.currentSession();
       runInAction(() => {

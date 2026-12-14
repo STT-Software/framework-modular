@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-10**, con `origin/integration` en `b455478` (PR #45: acceso directo del dueño en 1 clic, pulido del workspace y tutoriales de pedidos). Si algo de aquí contradice el código, manda el código: verifica con `git log`, `git status` y leyendo los archivos. Y **actualízalo** cuando cambie el estado del proyecto (ver la última sección).
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-14**, con `origin/integration` en `bd42457` (PR #47: navegación del workspace, confirmación al salir y retorno desde Ayuda). Si algo de aquí contradice el código, manda el código: verifica con `git log`, `git status` y leyendo los archivos. Y **actualízalo** cuando cambie el estado del proyecto (ver la última sección).
 
 ## Índice
 
@@ -115,6 +115,8 @@ En «Cuenta y seguridad» se puede editar el teléfono con el servicio de onboar
 El dueño puede elegir «Yo mismo» al crear un negocio. Si el negocio está activo y su correo sigue siendo el del responsable, «Configurar negocio ahora» o «Abrir negocio» inicia una sesión de administrador limitada a ese negocio. El menú de cuenta permite volver al workspace con la sesión de SuperAdmin. Al delegar o pausar el negocio, el servidor vuelve a comprobar la asignación y deniega el acceso anterior. Los responsables delegados siguen entrando por correo y OTP.
 
 **Navegación del workspace** (rama `feature/navegacion-workspace`, basada en `feature/borrado-negocio`). Crear y editar un negocio comparte una confirmación al salir con cambios. El historial del navegador cierra la ficha abierta desde el directorio. Al eliminar el negocio en edición, el dueño vuelve al directorio y ve la confirmación. En móvil, el selector del negocio deja espacio al menú de cuenta. El selector de roles ofrece ir al directorio y Ayuda permite volver al workspace cuando hay una sesión del dueño en la pestaña.
+
+**Portada de acceso y unificación visual de logins.** La portada `/` (`AccessEntryPage`) reemplaza las imágenes 3D por tres composiciones vectoriales editoriales nativas (`AccessEntryScenes`, usando `@/brand/SceneArt`) alineadas con el resto del producto en modo claro y oscuro. Los accesos `/super/login` (Dueño) y `/business/access` (Admin / Operador) conservan sus módulos, rutas y paneles laterales independientes, e incorporan un selector compartido de pestañas (`components/auth/AuthRoleTabs.tsx`) con enlace «¿Qué rol elijo?» de vuelta a `/`. Ambas pantallas unifican grilla (`52.5% / 47.5%`), cabecera (`NectoLogo` de `169px` y `ThemeIconButton` circular), pie de página, tipografía `DM Sans` (`300 / 400 / 700` en escala `12 / 14 / 16 / 36px`), paleta Necto (`#190088`, `#FF3F1A`, `#97D6DF`, `#212121`, `#ECECEC`), botón principal naranja y anclaje superior sin salto vertical ni parpadeo de skeleton al alternar pestañas.
 
 ### Pendientes de producto y operación
 

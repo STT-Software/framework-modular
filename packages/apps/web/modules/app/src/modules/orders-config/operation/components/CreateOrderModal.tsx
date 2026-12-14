@@ -591,7 +591,7 @@ export const CreateOrderModal = observer(
     return (
       <>
         <Modal
-          isOpen
+          isOpen={open}
           onClose={onClose}
           label={createdOrder ? `Comprobante ${createdOrder.code}` : "Nuevo pedido"}
           className="w-[min(96vw,68rem)] overflow-hidden p-0"

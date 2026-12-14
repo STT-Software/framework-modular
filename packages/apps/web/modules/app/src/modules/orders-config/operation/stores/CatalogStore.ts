@@ -1,3 +1,4 @@
+import { catalogApi } from "../../api/pedidosOperationApi";
 import { makeAutoObservable, runInAction } from "mobx";
 import type { OrdersProfileId } from "../../types";
 import {
@@ -20,6 +21,7 @@ export interface CatalogAlertBanner {
 }
 
 interface PersistedCatalogState {
+  version?: number;
   profile?: OrdersProfileId;
   products: CatalogProduct[];
   publishedSnapshot: string;
@@ -44,6 +46,7 @@ function readPersistedCatalog(key: string): PersistedCatalogState | null {
     const parsed = JSON.parse(raw) as Partial<PersistedCatalogState>;
     if (!Array.isArray(parsed.products)) return null;
     return {
+      version: parsed.version,
       profile: isValidOrdersProfileId(parsed.profile) ? parsed.profile : undefined,
       products: parsed.products,
       publishedSnapshot:
@@ -77,15 +80,22 @@ export class CatalogStore {
   fileLibrary: CatalogFileEntry[] = [];
   folders: string[] = [...DEFAULT_FOLDERS];
 
+  version = 0;
+  loaded = false;
   saving = false;
   publishedSuccess = false;
   alertBanner: CatalogAlertBanner | null = null;
 
   private readonly businessId: string;
 
-  constructor(businessId: string, profile?: OrdersProfileId) {
+  constructor(
+    businessId: string,
+    profile?: OrdersProfileId,
+    private readonly withToken?: <T>(call: (token: string) => Promise<T>) => Promise<T>,
+  ) {
     this.businessId = businessId || "default";
-    makeAutoObservable<CatalogStore, "businessId">(this, {
+    makeAutoObservable<CatalogStore, "businessId" | "withToken">(this, {
+      withToken: false,
       businessId: false,
     });
     this.load(profile);
@@ -102,6 +112,7 @@ export class CatalogStore {
 
     const stored = readPersistedCatalog(this.storageKey);
     if (stored) {
+      this.version = stored.version ?? 0;
       const storedProfile = stored.profile ?? "general";
       if (storedProfile !== targetProfile) {
         const seeded = createCatalogProductsForProfile(targetProfile);
@@ -133,12 +144,33 @@ export class CatalogStore {
 
   private persist(): void {
     writePersistedCatalog(this.storageKey, {
+      version: this.version,
       profile: this.profile,
       products: this.products,
       publishedSnapshot: this.publishedSnapshot,
       fileLibrary: this.fileLibrary,
       folders: this.folders,
     });
+  }
+
+  async loadPublished(): Promise<void> {
+    if (!this.withToken || this.loaded) return;
+    try {
+      const catalog = await this.withToken(token => catalogApi.get(this.businessId, token));
+      runInAction(() => {
+        if (catalog.version > 0 && !(this.hasPendingChanges && this.version === catalog.version)) {
+          this.products = catalog.products;
+          this.publishedSnapshot = JSON.stringify(catalog.products);
+        }
+        this.version = catalog.version;
+        this.loaded = true;
+        this.persist();
+      });
+    } catch {
+      runInAction(() => {
+        this.alertBanner = { tone: "error", message: "No se pudo cargar el catálogo. Recarga la página." };
+      });
+    }
   }
 
   reload(profile?: OrdersProfileId): void {
@@ -298,16 +330,28 @@ export class CatalogStore {
   }
 
   async saveAndPublish(): Promise<boolean> {
-    if (this.saving) return false;
+    if (this.saving || (this.withToken && !this.loaded)) return false;
     this.saving = true;
     this.publishedSuccess = false;
 
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 300);
-    });
+    const snapshot = JSON.stringify(this.products);
+    try {
+      if (this.withToken) {
+        const saved = await this.withToken(token => catalogApi.publish(this.businessId, token, {
+          version: this.version, products: JSON.parse(snapshot),
+        }));
+        runInAction(() => { this.version = saved.version; });
+      }
+    } catch {
+      runInAction(() => {
+        this.saving = false;
+        this.alertBanner = { tone: "error", message: "No se pudo publicar. Recarga el catálogo y revisa los productos." };
+      });
+      return false;
+    }
 
     runInAction(() => {
-      this.publishedSnapshot = JSON.stringify(this.products);
+      this.publishedSnapshot = snapshot;
       this.saving = false;
       this.publishedSuccess = true;
       this.alertBanner = {

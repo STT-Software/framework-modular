@@ -444,6 +444,7 @@ function largestRemainderPercentages(counts: number[]): number[] {
 
 const CHANNEL_CONFIG: Array<{ id: OrderChannel; label: string; color: string }> = [
   { id: "whatsapp", label: CHANNEL_LABELS.whatsapp, color: "#538690" },
+  { id: "storefront", label: CHANNEL_LABELS.storefront, color: "#ff3f1a" },
   { id: "operator", label: CHANNEL_LABELS.operator, color: "#5120dc" },
 ];
 

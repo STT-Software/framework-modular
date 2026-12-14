@@ -140,7 +140,7 @@ const ImageUpload: React.FC<{
 const CatalogSkeleton: React.FC = () => (
   <div
     aria-label="Cargando productos del catálogo"
-    className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7"
+    className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3 sm:gap-4"
   >
     {Array.from({ length: 8 }).map((_, index) => (
       <div
@@ -377,7 +377,7 @@ export const CatalogPage = observer(({
         title="Catálogo"
         description="Productos y precios que ven tus clientes"
       />
-      <div className="min-h-screen w-full space-y-4 bg-gray-50/50 px-4 py-5 font-sans sm:px-6 lg:px-8 dark:bg-gray-950">
+      <div className="min-w-0 min-h-screen w-full space-y-4 bg-gray-50/50 px-4 py-5 font-sans sm:px-6 lg:px-8 dark:bg-gray-950">
         <div className="space-y-3.5 rounded-2xl border border-gray-200/80 bg-white p-4 shadow-2xs dark:border-gray-800 dark:bg-gray-900">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
@@ -475,7 +475,7 @@ export const CatalogPage = observer(({
 
               <button
                 type="button"
-                disabled={store.saving}
+                disabled={store.saving || !store.loaded}
                 onClick={handleSaveAndPublish}
                 className={`relative inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-bold transition-all cursor-pointer disabled:cursor-wait disabled:opacity-80 ${
                   store.publishedSuccess && !store.hasPendingChanges
@@ -528,8 +528,8 @@ export const CatalogPage = observer(({
           </div>
 
           <div className="flex flex-col justify-between gap-3 border-t border-gray-100 pt-2 md:flex-row md:items-center dark:border-gray-800">
-            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <div className="relative w-full max-w-xs shrink-0">
+            <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
+              <div className="relative w-full sm:max-w-xs sm:shrink-0">
                 <input
                   type="text"
                   value={search}
@@ -550,7 +550,7 @@ export const CatalogPage = observer(({
               </div>
 
               {categories.length > 1 && (
-                <div className="necto-view-switcher scrollbar-none flex flex-1 items-center gap-1.5 overflow-x-auto pb-0.5">
+                <div className="necto-view-switcher scrollbar-none flex min-w-0 items-center sm:flex-1 gap-1.5 overflow-x-auto pb-0.5">
                   {categories.map((cat) => (
                     <button
                       key={cat}
@@ -687,7 +687,7 @@ export const CatalogPage = observer(({
             </div>
           </Card>
         ) : viewMode === "grid" ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3 sm:gap-4">
             {filteredProducts.map((item, i) => (
               <div
                 key={item.id}

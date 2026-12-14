@@ -9,8 +9,8 @@
 | `/business/pedidos/:businessId?/:step?` | Configuración de Pedidos para el administrador. |
 | `/business/app/:businessId/pedidos/:section?/:id?` | Espacio de trabajo operativo. El inicio usa `dashboard`. |
 | `/business/pedidos/:businessId/operator` y `/business/pedidos/:businessId/dashboard` | Rutas anteriores que redirigen al espacio de trabajo. |
-| `/catalogo-clientes/:businessId?` | Vista pública del catálogo con datos locales. |
-| `/checkout/:ref?` | Demostración de pago local. |
+| `/catalogo-clientes/:businessId?` | Tienda del negocio con el catálogo publicado en el servidor. |
+| `/checkout/:ref?` | Simulador de pago con consentimiento explícito y enlace a Privacidad. |
 
 El administrador entra al asistente desde «Mis módulos». El operador entra con el código enviado a su correo y aterriza en el inicio de Pedidos. El servidor consulta su asignación en cada petición para confirmar el acceso y hacer cumplir sus etapas autorizadas. [Acceso por correo](../business-access/README.md)
 
@@ -42,7 +42,15 @@ Los permisos de acción se derivan del rol y de las etapas vigentes del actor, s
 - **Políticas comerciales y 7 transportadoras unificadas:** `OrdersStore` hidrata `policy` y `actorCanCollectCash` desde el servidor, derivando las transportadoras activas y favorita de las 7 transportadoras canónicas (`Servientrega`, `Coordinadora`, `Inter Rapidísimo`, `Envía`, `TCC`, `Deprisa`, `Domina`) más `Envío propio` (`hasOwnCourier`), filtrando medios de pago permitidos, calculando tarifa automática de envío (`fixed`, `free_from`, `to_confirm`), validando pedido mínimo, bloqueando creación no programada fuera de horario cuando `outOfHoursPolicy === "reject"`, avisando cuando `requirePrepaymentBeforePrep` exige pago previo y aplicando `cancellationLimit`.
 - **RBAC por sección y permiso de caja:** [`operation/sections.ts`](operation/sections.ts) (`canAccessPedidosSection`) filtra la navegación lateral y protege las rutas directas con una vista de «Acceso restringido» según rol y etapas (`admin`, `confirmation`, `preparation`, `dispatch`). La gestión de columnas personalizadas del tablero Kanban es exclusiva de administradores, y el registro de pagos o cierre de entrega con cobro pendiente exige permiso de caja (`admin` o `canCollectCash`), mostrando `authorizedBy` y `cashCustodian` en el comprobante.
 - **Integridad operativa y seguridad:** cada mutación envía `expectedVersion` (recargando ante `409 stale-order`), las operaciones críticas (`POST /orders`, `POST /close-delivery`, `POST /payment`) envían `Idempotency-Key`, y nunca se almacenan claves API de modelos de IA en el navegador (`ConversationsStore` depura cualquier `apiKey` heredada de `localStorage`). Se eliminó el archivo sin uso `SettingsPage.tsx`.
-- **Aún local / simulado en navegador:** las preferencias visuales de columnas del tablero, el catálogo, las recogidas de transportadoras, la vista auxiliar de novedades y las conversaciones simuladas conservan su estado en `localStorage` por negocio. La integración productiva con WhatsApp, StockFlow y la pasarela de pagos sigue pendiente.
+- **Aún local / simulado en navegador:** las preferencias visuales de columnas del tablero, los borradores y la biblioteca de archivos del catálogo, las recogidas de transportadoras, la vista auxiliar de novedades y las conversaciones simuladas conservan su estado en `localStorage` por negocio. La integración productiva con WhatsApp, StockFlow y la pasarela de pagos sigue pendiente.
+
+## Publicación y compra
+
+«Guardar y Publicar» guarda una versión del catálogo en el servidor. El administrador puede editar un borrador en su navegador. La tienda solo lee el catálogo publicado y omite productos no disponibles. Un enlace sin negocio o sin publicación no muestra productos de ejemplo. La tienda usa los precios y modalidades vigentes. Si cambia la versión durante una compra, hay que revisar de nuevo el carrito.
+
+El pedido se crea al confirmar el carrito. El navegador bloquea el doble clic y conserva la clave para reintentar el mismo envío. El comprobante y el QR aparecen al recibir la referencia del servidor. Gestión de pedidos actualiza al entrar y al recuperar el foco, y comprueba los cambios cada 15 segundos mientras la pestaña está visible. El simulador de pago consulta el importe por identificador de pedido y empieza con la casilla de privacidad vacía. Solo Caja puede registrar un cobro real.
+
+En Lista, el CSV superior incluye el grupo y el subfiltro activos. Novedades conserva los parámetros `estado` (repetible) y `orden` al recargar. El tablero y las tablas se desplazan dentro de su contenedor.
 
 ## Código y API
 

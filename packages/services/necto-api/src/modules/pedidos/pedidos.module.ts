@@ -1,3 +1,9 @@
+import { PedidosCatalogController, StorefrontController } from './api/storefront.controller';
+import { StorefrontService } from './application/storefront.service';
+import { PedidosCatalogRepository } from './domain/storefront';
+import { MongoPedidosCatalogRepository, PedidosCatalogRecord, PedidosCatalogSchema } from './infrastructure/mongo-pedidos-catalog.repository';
+import { PedidosTransactions } from './domain/pedidos-transactions';
+import { MongoPedidosTransactions } from './infrastructure/mongo-pedidos-transactions';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { SecurityModule } from '../../platform/security/security.module';
@@ -46,6 +52,7 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
     BusinessAccessModule,
     BusinessSetupModule,
     MongooseModule.forFeature([
+      { name: PedidosCatalogRecord.name, schema: PedidosCatalogSchema },
       { name: PedidosConfigurationRecord.name, schema: PedidosConfigurationSchema },
       { name: PedidosOrderRecord.name, schema: PedidosOrderSchema },
       { name: PedidosOrderCounterRecord.name, schema: PedidosOrderCounterSchema },
@@ -53,8 +60,11 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
       { name: PedidosPaymentJournalRecord.name, schema: PedidosPaymentJournalSchema },
     ]),
   ],
-  controllers: [PedidosController, PedidosOperatorController, PedidosOperationController],
+  controllers: [PedidosCatalogController, StorefrontController, PedidosController, PedidosOperatorController, PedidosOperationController],
   providers: [
+    StorefrontService,
+    { provide: PedidosCatalogRepository, useClass: MongoPedidosCatalogRepository },
+    { provide: PedidosTransactions, useClass: MongoPedidosTransactions },
     { provide: PedidosConfigurationRepository, useClass: MongoPedidosConfigurationRepository },
     { provide: PedidosOrderRepository, useClass: MongoPedidosOrderRepository },
     { provide: PedidosAddressRepository, useClass: MongoPedidosAddressRepository },

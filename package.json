@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "npm run dev --prefix packages/apps/web/modules/app",
     "build": "npm run build --prefix packages/apps/web/modules/app",
+    "lint": "node packages/apps/web/modules/app/node_modules/oxlint/bin/oxlint packages/apps/web/modules/app/src packages/services/necto-api/src",
     "typecheck": "npm run typecheck --prefix packages/apps/web/modules/app",
     "db:up": "docker compose -f infra/docker-compose.yml up -d",
     "db:down": "docker compose -f infra/docker-compose.yml down",

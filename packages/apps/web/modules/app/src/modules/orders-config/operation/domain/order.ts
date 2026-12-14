@@ -19,7 +19,7 @@ export type OrderModality = "delivery" | "pickup" | "onsite";
 
 export type OrderPaymentMethod = "cash" | "transfer" | "card" | "cod";
 
-export type OrderChannel = "whatsapp" | "operator";
+export type OrderChannel = "whatsapp" | "operator" | "storefront";
 
 export const CANCELLATION_CAUSES = [
   "customer_request",
@@ -298,6 +298,7 @@ export const PAYMENT_METHOD_LABELS: Record<OrderPaymentMethod, string> = {
 export const CHANNEL_LABELS: Record<OrderChannel, string> = {
   whatsapp: "WhatsApp",
   operator: "Operador",
+  storefront: "Tienda",
 };
 
 export const CANCELLATION_CAUSE_LABELS: Record<CancellationCause, string> = {

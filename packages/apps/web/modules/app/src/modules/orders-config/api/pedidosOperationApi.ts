@@ -1,3 +1,4 @@
+import type { CatalogProduct } from "../operation/domain/catalogDomain";
 import { AccessError, type AccessErrorKind } from "@/modules/business-access/public";
 import type {
   CancellationStage,
@@ -490,7 +491,7 @@ function serializeCreateOrder(payload: CreateOperationOrderPayload) {
 
 async function call<T>(
   path: string,
-  token: string,
+  token: string | null,
   init: { method?: string; json?: unknown; idempotencyKey?: string } = {},
 ): Promise<T> {
   const controller = new AbortController();
@@ -499,9 +500,9 @@ async function call<T>(
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method: init.method ?? "GET",
-      credentials: "include",
+      credentials: token ? "include" : "omit",
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(init.json !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(init.idempotencyKey ? { "Idempotency-Key": init.idempotencyKey } : {}),
       },
@@ -747,4 +748,52 @@ export const pedidosOperationApi: PedidosOperationApi = {
     const query = orderId?.trim() ? `?orderId=${encodeURIComponent(orderId.trim())}` : "";
     return call<PaymentJournalEntry[]>(`${root(businessId, role)}/journal${query}`, token);
   },
+};
+
+export interface CatalogSnapshot {
+  version: number;
+  products: CatalogProduct[];
+}
+
+export interface Storefront extends CatalogSnapshot {
+  name: string;
+  currency: string;
+  profile: OrdersProfileId;
+  policyVersion: number;
+  modalities: BackendOrderModality[];
+  shippingPricingMode: ShippingPricingMode;
+  flatShippingFee: number;
+  freeShippingThreshold: number;
+}
+
+export interface StorefrontReceipt {
+  id: string;
+  code: string;
+  total: number;
+  currency: string;
+}
+
+interface StorefrontOrder {
+  catalogVersion: number;
+  policyVersion: number;
+  customerName: string;
+  customerPhone: string;
+  address?: string;
+  modality: "delivery" | "pickup";
+  promotion: boolean;
+  items: { productId: string; quantity: number; variant?: string }[];
+}
+
+const catalogPath = (id: string) => `/pedidos/businesses/${encodeURIComponent(id)}/catalog`;
+const shopPath = (id: string) => `/pedidos/storefront/${encodeURIComponent(id)}`;
+
+export const catalogApi = {
+  get: (id: string, token: string) => call<CatalogSnapshot>(catalogPath(id), token),
+  publish: (id: string, token: string, json: CatalogSnapshot) =>
+    call<CatalogSnapshot>(catalogPath(id), token, { method: "PUT", json }),
+  storefront: (id: string) => call<Storefront>(shopPath(id), null),
+  order: (id: string, json: StorefrontOrder, idempotencyKey: string) =>
+    call<StorefrontReceipt>(shopPath(id) + "/orders", null, { method: "POST", json, idempotencyKey }),
+  checkout: (id: string, receiptId: string) =>
+    call<StorefrontReceipt>(shopPath(id) + "/orders/" + encodeURIComponent(receiptId), null),
 };

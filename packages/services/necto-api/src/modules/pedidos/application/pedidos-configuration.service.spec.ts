@@ -8,6 +8,7 @@ import {
   PedidosIncompleteError,
   PedidosNotEnabledError,
 } from '../domain/errors';
+import { PedidosConfigurationService } from './pedidos-configuration.service';
 import { BOSS, BUSINESS_ID, OTHER_BOSS, OTHER_BUSINESS_ID, aBusiness, setupPedidos } from '../fakes.spec';
 
 describe('PedidosConfigurationService', () => {
@@ -189,7 +190,7 @@ describe('PedidosConfigurationService', () => {
             ]
           : [],
     };
-    const serviceWithRegistry = new (await import('./pedidos-configuration.service')).PedidosConfigurationService(
+    const serviceWithRegistry = new PedidosConfigurationService(
       store,
       profiles,
       scheduleReader,

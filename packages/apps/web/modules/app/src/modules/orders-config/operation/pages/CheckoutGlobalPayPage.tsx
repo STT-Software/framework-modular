@@ -10,8 +10,13 @@ import {
   ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
 import { PageMeta } from "@/shell/meta";
-import { OrdersStore } from "../stores/OrdersStore";
-import { ConversationsStore } from "../stores/ConversationsStore";
+import { catalogApi } from "../../api/pedidosOperationApi";
+
+const privacyLink = (
+  <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-[#0284c7] hover:underline">
+    Política de tratamiento de datos personales
+  </a>
+);
 
 const GlobalPayLogo: React.FC<{ className?: string }> = ({
   className = "h-10",
@@ -47,7 +52,7 @@ const GlobalPayLogo: React.FC<{ className?: string }> = ({
   </div>
 );
 
-function formatCheckoutCOP(value: number): string {
+function formatCheckoutAmount(value: number): string {
   const formatted = Number(value).toLocaleString("es-CO", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -72,11 +77,14 @@ export const CheckoutGlobalPayPage: React.FC = () => {
   const [description, setDescription] = useState(
     searchParams.get("descripcion") || `${businessName} - Orden`,
   );
-  const [currency] = useState("COP");
+  const [currency, setCurrency] = useState("COP");
+  const receiptId = searchParams.get("receipt");
+  const [loadedReceipt, setLoadedReceipt] = useState("");
+  const [receiptFailed, setReceiptFailed] = useState(false);
   const [total, setTotal] = useState<number>(
     Number(searchParams.get("total")) || 56900,
   );
-  const [acceptTerms, setAcceptTerms] = useState(true);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [termsError, setTermsError] = useState<string | null>(null);
 
   const [paymentModal, setPaymentModal] = useState<"card" | "pse" | null>(null);
@@ -119,20 +127,27 @@ export const CheckoutGlobalPayPage: React.FC = () => {
       setLastName("Necto");
     }
 
-    const initialRef = ref || searchParams.get("ref") || "WEB-0001";
-    if (businessId && initialRef) {
-      const ordersStore = new OrdersStore(businessId);
-      const found = ordersStore.byCode(initialRef) ?? ordersStore.byId(initialRef);
-      if (found) {
-        setTotal(found.total);
-        setReference(found.code);
-        if (!searchParams.get("descripcion")) {
-          setDescription(`${businessName} - Orden #${found.code}`);
-        }
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [businessId, ref, businessName]);
+  }, [businessId, ref, businessName, searchParams]);
+
+  useEffect(() => {
+    if (!receiptId) return;
+    let active = true;
+    setReceiptFailed(false);
+    setAcceptTerms(false);
+    setApproved(false);
+    void catalogApi.checkout(businessId, receiptId).then(order => {
+      if (!active) return;
+      setReference(order.code);
+      setTotal(order.total);
+      setCurrency(order.currency);
+      setDescription(`${businessName} - Orden #${order.code}`);
+      setLoadedReceipt(receiptId);
+    }).catch(() => { if (active) setReceiptFailed(true); });
+    return () => { active = false; };
+  }, [businessId, businessName, receiptId]);
+
+  if (receiptId && receiptFailed) return <p role="alert">No pudimos verificar el pedido.</p>;
+  if (receiptId && receiptId !== loadedReceipt) return <div aria-busy="true" className="m-8 h-64 rounded-xl bg-gray-100" />;
 
   const processPayment = () => {
     if (!acceptTerms) {
@@ -152,23 +167,6 @@ export const CheckoutGlobalPayPage: React.FC = () => {
       setPaymentModal(null);
       setApproved(true);
 
-      if (businessId && reference) {
-        const ordersStore = new OrdersStore(businessId);
-        const found = ordersStore.byCode(reference) ?? ordersStore.byId(reference);
-        if (found) {
-          void (async () => {
-            let updated = found;
-            if (!found.paid) {
-              const res = await ordersStore.togglePaid(found.id, "GlobalPay Redeban");
-              if (res.ok && res.order) {
-                updated = res.order;
-              }
-            }
-            const convStore = new ConversationsStore(businessId, ordersStore.orders);
-            convStore.notifyOrderEvent(updated, "paid", businessName);
-          })();
-        }
-      }
     }, 1200);
   };
 
@@ -198,7 +196,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                 </div>
                 <div>
                   <span className="inline-block bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
-                    Transacción Aprobada
+                    Transacción Aprobada (simulación)
                   </span>
                   <h2 className="text-2xl font-bold text-gray-900">
                     ¡Pago Exitoso!
@@ -236,7 +234,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                   <div className="flex justify-between border-t border-gray-200 pt-2 font-bold">
                     <span className="text-gray-900">Monto pagado:</span>
                     <span className="text-[#ea7a24] text-base">
-                      {formatCheckoutCOP(total)} COP
+                      {formatCheckoutAmount(total)} {currency}
                     </span>
                   </div>
                 </div>
@@ -268,7 +266,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
                 <div className="md:col-span-7 space-y-4">
                   <h1 className="text-xl font-medium text-[#ea7a24] tracking-tight">
-                    Detalles de tu compra
+                    Detalles de tu compra (simulación)
                   </h1>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -353,7 +351,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                       </label>
                       <input
                         type="text"
-                        value={formatCheckoutCOP(total)}
+                        value={formatCheckoutAmount(total)}
                         readOnly
                         className="w-full h-9 px-3 text-sm bg-[#e9edf2] text-gray-800 font-semibold border border-gray-300 rounded outline-none cursor-not-allowed text-right sm:text-left"
                       />
@@ -377,9 +375,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                         className="text-xs text-gray-600 select-none cursor-pointer"
                       >
                         Acepto{" "}
-                        <span className="text-[#0284c7] hover:underline">
-                          Política de tratamiento de datos personales
-                        </span>
+                        {privacyLink}
                       </label>
                     </div>
                     {termsError && (
@@ -393,9 +389,9 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                 <div className="md:col-span-5 flex flex-col items-center justify-center text-center pt-2 sm:pt-4 md:border-l md:border-gray-100 md:pl-8">
                   <div className="mb-6">
                     <span className="text-3xl sm:text-4xl font-bold text-[#ea7a24] tracking-tight">
-                      {formatCheckoutCOP(total)}{" "}
+                      {formatCheckoutAmount(total)}{" "}
                       <span className="text-xl sm:text-2xl font-semibold">
-                        COP
+                        {currency}
                       </span>
                     </span>
                   </div>
@@ -597,7 +593,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                         }}
                         className="w-3.5 h-3.5 text-[#ea7a24] rounded border-gray-300 focus:ring-[#ea7a24] cursor-pointer"
                       />
-                      <span>Acepto la Política de tratamiento de datos personales</span>
+                      <span>Acepto la {privacyLink}</span>
                     </label>
                   </div>
                 )}
@@ -616,7 +612,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                       </>
                     ) : (
                       <span>
-                        Confirmar Pago de {formatCheckoutCOP(total)} COP
+                        Confirmar Pago de {formatCheckoutAmount(total)} {currency}
                       </span>
                     )}
                   </button>

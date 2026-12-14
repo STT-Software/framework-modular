@@ -27,12 +27,12 @@
 .ws-sidebar-motif span {display:block;width:72px;height:38px;border:9px solid var(--ws-border);border-radius:30px;transform:rotate(-25deg);}
 .ws-sidebar-motif i {position:absolute;width:25px;height:25px;background:#97d6df;border-radius:50%;left:56px;top:21px;}
 .ws-sidebar-motif b {position:absolute;width:8px;height:8px;background:var(--ws-accent);border-radius:50%;right:0;top:2px;}
-.ws-shell-inner {width:100%;max-width:1440px;margin:0 auto;}
+.ws-shell-inner {width:100%;max-width:100%;margin:0 auto;}
 
 /* ── Business Directory Page (`/workspace/businesses`) ── */
 .ws-businesses-page {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1480px;
   margin: 0 auto;
   padding: 6px 0 36px;
 }
@@ -46,18 +46,18 @@
 }
 .ws-eyebrow {
   display: block;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ws-muted);
   margin-bottom: 6px;
 }
 .ws-heading h1 {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.2;
+  line-height: 1.18;
   color: #190088;
   margin: 0;
 }
@@ -68,11 +68,11 @@
   outline: none;
 }
 .ws-heading p {
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.55;
   color: var(--ws-muted);
   margin: 8px 0 0;
-  max-width: 620px;
+  max-width: 720px;
 }
 .ws-heading-actions {
   display: flex;
@@ -87,14 +87,14 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 9px 16px;
+  min-height: 44px;
+  padding: 10px 18px;
   border: 0;
   border-radius: 10px;
   background: var(--ws-accent);
   color: var(--ws-primary-ink);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1.25;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
   white-space: nowrap;
@@ -249,9 +249,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
   align-items: center;
-  gap: 32px;
+  gap: 36px;
   width: 100%;
-  max-width: 740px;
+  max-width: 1060px;
 }
 .ws-empty-media {
   position: relative;
@@ -448,7 +448,7 @@
 /* ── Account & security (`/workspace/profile`) ── */
 .ws-account {
   width: 100%;
-  max-width: 740px;
+  max-width: 1080px;
   margin: 0 auto;
   padding: 12px 0 40px;
   display: flex;
@@ -460,17 +460,17 @@
 .ws-enter .ws-account-section { animation: ws-appear 440ms ease-out 90ms both; }
 .ws-account-header h1 {
   margin: 0;
-  font-size: clamp(24px, 2.6vw, 28px);
+  font-size: clamp(28px, 2.8vw, 34px);
   font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.2;
+  line-height: 1.18;
   color: #190088;
 }
 .dark .ws .ws-account-header h1 { color: #f2f4f7; }
 .ws-account-header h1:focus { outline: none; }
 .ws-account-header p {
-  margin: 6px 0 0;
-  font-size: 14px;
+  margin: 8px 0 0;
+  font-size: 16px;
   line-height: 1.55;
   color: var(--ws-muted);
 }
@@ -487,8 +487,8 @@
 }
 .ws-account-section h2 {
   margin: 0;
-  font-size: 14.5px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   letter-spacing: -0.015em;
   color: var(--ws-ink);
 }
@@ -1117,9 +1117,9 @@
 /* ── Workspace Home (`/workspace`) ── */
 .ws-home {
   width: 100%;
-  max-width: 920px;
+  max-width: 1400px;
   margin: 0 auto;
-  padding: 20px 0 36px;
+  padding: 16px 0 40px;
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -1131,10 +1131,10 @@
 }
 .ws-home-title {
   margin: 0;
-  font-size: clamp(25px, 3vw, 33px);
+  font-size: clamp(28px, 3vw, 36px);
   font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.18;
+  line-height: 1.15;
   color: #190088;
 }
 .dark .ws .ws-home-title {
@@ -1145,8 +1145,8 @@
 }
 .ws-home-subtitle {
   margin: 8px 0 0;
-  font-size: clamp(19px, 2.2vw, 24px);
-  font-weight: 500;
+  font-size: clamp(20px, 2.2vw, 24px);
+  font-weight: 400;
   letter-spacing: -0.02em;
   line-height: 1.3;
   color: var(--ws-muted);
@@ -1171,7 +1171,7 @@
 
 .ws-home-assistant {
   width: 100%;
-  max-width: 600px;
+  max-width: 820px;
   margin: 0 auto;
   max-height: 280px;
   opacity: 1;
@@ -1271,8 +1271,8 @@
   width: 100%;
   border: 0;
   background: transparent;
-  padding: 2px 4px 12px;
-  font-size: 14px;
+  padding: 4px 6px 14px;
+  font-size: 16px;
   line-height: 1.5;
   color: var(--ws-ink);
   outline: none;
@@ -1291,9 +1291,9 @@
 .ws-home-assistant-brand {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 600;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--ws-ink);
   min-width: 0;
 }
@@ -1323,9 +1323,9 @@
   gap: 5px;
   border: 0;
   background: transparent;
-  padding: 5px 9px;
+  padding: 6px 10px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--ws-muted);
   transition: background 140ms ease, color 140ms ease;
@@ -1401,8 +1401,8 @@
 }
 .ws-home-section-head h2 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 700;
   letter-spacing: -0.015em;
   color: var(--ws-ink);
 }
@@ -1410,21 +1410,21 @@
 .ws-home-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 24px;
 }
 .ws-home-card {
   display: flex;
   flex-direction: column;
   background: var(--ws-surface);
   border: 1px solid var(--ws-border);
-  border-radius: 16px;
+  border-radius: 18px;
   overflow: hidden;
   transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
 }
 .ws-home-card:hover {
-  border-color: color-mix(in srgb, var(--ws-blue) 32%, var(--ws-border));
+  border-color: color-mix(in srgb, var(--ws-blue) 36%, var(--ws-border));
   transform: translateY(-2px);
-  box-shadow: 0 10px 24px -16px rgba(16, 24, 40, 0.22);
+  box-shadow: 0 12px 28px -16px rgba(16, 24, 40, 0.22);
 }
 .dark .ws .ws-home-card:hover {
   box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.52);
@@ -1432,7 +1432,7 @@
 .ws-home-card-media {
   position: relative;
   display: block;
-  height: 178px;
+  height: clamp(206px, 22vh, 244px);
   overflow: hidden;
   background: #eceff4;
   border-bottom: 1px solid color-mix(in srgb, var(--ws-border) 78%, transparent);
@@ -1458,42 +1458,46 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  padding: 18px 20px 20px;
+  padding: 22px 24px 24px;
 }
 .ws-home-card-body h3 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: var(--ws-ink);
-  line-height: 1.35;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #190088;
+  line-height: 1.3;
+}
+.dark .ws .ws-home-card-body h3 {
+  color: #ffffff;
 }
 .ws-home-card-body p {
-  margin: 6px 0 0;
-  font-size: 13px;
+  margin: 8px 0 0;
+  font-size: 15.5px;
   line-height: 1.55;
-  color: var(--ws-muted);
+  color: var(--ws-ink);
+  opacity: 0.82;
 }
 .ws-home-card-footer {
   margin-top: auto;
-  padding-top: 16px;
+  padding-top: 20px;
 }
 .ws .ws-home-card-cta {
   height: auto;
-  min-height: 36px;
-  padding: 7px 14px;
-  border-radius: 9px;
-  border: 1px solid var(--ws-border);
+  min-height: 42px;
+  padding: 9px 18px;
+  border-radius: 10px;
+  border: 1.5px solid var(--ws-border);
   background: var(--ws-surface);
   color: var(--ws-ink);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   box-shadow: none;
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 .ws .ws-home-card-cta:hover {
   background: var(--ws-control);
-  border-color: color-mix(in srgb, var(--ws-blue) 42%, var(--ws-border));
+  border-color: color-mix(in srgb, var(--ws-blue) 48%, var(--ws-border));
   color: var(--ws-blue);
 }
 
@@ -1509,17 +1513,17 @@
 }
 .ws-home-launch-head h2 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   color: var(--ws-ink);
 }
 .ws-home-launch-toggle {
   border: 0;
   background: transparent;
-  padding: 4px 8px;
+  padding: 5px 10px;
   border-radius: 8px;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--ws-muted);
   transition: color 140ms ease, background 140ms ease;
 }
@@ -1533,7 +1537,7 @@
   justify-content: space-between;
   gap: 16px;
   width: 100%;
-  padding: 16px 18px;
+  padding: 18px 22px;
   border-radius: 14px;
   border: 1px solid var(--ws-border);
   background: var(--ws-surface);

@@ -1,13 +1,12 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { WorkspaceScene } from "@/brand/WorkspaceScenes";
 import { WorkspaceAnnouncementBanner } from "@/components/configuration/WorkspaceAnnouncementBanner";
 import { Button } from "@/elements/ui/button";
 import { initialsOf } from "../initials";
 import { isConfigurableModule } from "../moduleNavigation";
 import { businessSetupStore } from "../stores/businessSetup.store";
 import { ModuleIcon } from "./ModuleIcon";
-
-const HERO_IMAGE = "/images/access-entry/role-admin.jpg";
 
 interface ModulesViewProps {
   dashboardReady: boolean;
@@ -173,13 +172,7 @@ export const ModulesView = observer(
           </div>
 
           <div className="bs-hero-media" aria-hidden="true">
-            <img
-              src={HERO_IMAGE}
-              alt=""
-              className="bs-hero-image"
-              loading="eager"
-              decoding="async"
-            />
+            <WorkspaceScene scene="configure-modules" />
           </div>
         </header>
 

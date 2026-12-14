@@ -1,6 +1,5 @@
+import { WorkspaceScene } from "@/brand/WorkspaceScenes";
 import { Button } from "@/elements/ui/button";
-
-const EMPTY_STATE_IMAGE = "/images/workspace-home/create-business.jpg";
 
 interface BusinessEmptyStateProps {
   onCreate: () => void;
@@ -8,20 +7,14 @@ interface BusinessEmptyStateProps {
 
 /**
  * Empty state for the business directory when the workspace has no businesses yet.
- * Displays the cohesive Necto 3D studio visual alongside a clear call to create the first business.
+ * Displays the Necto editorial vector scene alongside a clear call to create the first business.
  */
 export function BusinessEmptyState({ onCreate }: BusinessEmptyStateProps) {
   return (
     <div className="ws-empty">
       <div className="ws-empty-inner">
         <div className="ws-empty-media" aria-hidden="true">
-          <img
-            src={EMPTY_STATE_IMAGE}
-            alt=""
-            className="ws-empty-image"
-            loading="eager"
-            decoding="async"
-          />
+          <WorkspaceScene scene="create-business" />
         </div>
 
         <div className="ws-empty-copy">

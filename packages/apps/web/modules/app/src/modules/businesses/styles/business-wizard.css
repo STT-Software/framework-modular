@@ -6,7 +6,7 @@
 
 .bs-wiz {
   width: 100%;
-  max-width: 840px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 4px 0 48px;
   display: flex;
@@ -1095,7 +1095,7 @@
 /* ── Post-Create Owner Confirmation Card ─────────────────────────────────── */
 
 .bs-wiz-created {
-  max-width: 820px;
+  max-width: 1020px;
 }
 
 .bs-wiz-created-card {

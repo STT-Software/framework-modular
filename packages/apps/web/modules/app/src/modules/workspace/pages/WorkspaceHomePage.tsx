@@ -2,6 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
+import { WorkspaceScene } from "@/brand/WorkspaceScenes";
 import { Skeleton, SkeletonGroup } from "@/components/skeleton";
 import { Button } from "@/elements/ui/button";
 import { businessesStore } from "@/modules/businesses";
@@ -19,13 +20,6 @@ import {
   composeAssistantMessage,
 } from "../support/assistantPanelHelpers";
 import { useAssistantVoice } from "../support/useAssistantVoice";
-
-const CARD_IMAGES = {
-  createBusiness: "/images/workspace-home/create-business.jpg",
-  configureModules: "/images/workspace-home/configure-modules.jpg",
-  teamAccess: "/images/workspace-home/team-access.jpg",
-  guidesTutorials: "/images/workspace-home/guides-tutorials.jpg",
-} as const;
 
 const LAUNCH_STRIP_STORAGE_KEY = "ws_home_launch_hidden";
 
@@ -490,14 +484,7 @@ const WorkspaceHomeContent = observer(() => {
           {/* Card 1: Create first or additional business */}
           <article className="ws-home-card">
             <div className="ws-home-card-media">
-              <img
-                src={CARD_IMAGES.createBusiness}
-                alt=""
-                aria-hidden="true"
-                className="ws-home-card-image"
-                loading="eager"
-                decoding="async"
-              />
+              <WorkspaceScene scene="create-business" />
             </div>
             <div className="ws-home-card-body">
               <h3>{!isPortfolioLoaded ? "Crea un negocio" : summary.hasBusinesses ? "Agrega un nuevo negocio" : "Crea tu primer negocio"}</h3>
@@ -519,14 +506,7 @@ const WorkspaceHomeContent = observer(() => {
           {/* Card 2: Configure operational modules */}
           <article className="ws-home-card">
             <div className="ws-home-card-media">
-              <img
-                src={CARD_IMAGES.configureModules}
-                alt=""
-                aria-hidden="true"
-                className="ws-home-card-image"
-                loading="eager"
-                decoding="async"
-              />
+              <WorkspaceScene scene="configure-modules" />
             </div>
             <div className="ws-home-card-body">
               <h3>Configura tus módulos</h3>
@@ -544,14 +524,7 @@ const WorkspaceHomeContent = observer(() => {
           {/* Card 3: Team and OTP access */}
           <article className="ws-home-card">
             <div className="ws-home-card-media">
-              <img
-                src={CARD_IMAGES.teamAccess}
-                alt=""
-                aria-hidden="true"
-                className="ws-home-card-image"
-                loading="eager"
-                decoding="async"
-              />
+              <WorkspaceScene scene="team-access" />
             </div>
             <div className="ws-home-card-body">
               <h3>Equipo y accesos OTP</h3>
@@ -569,14 +542,7 @@ const WorkspaceHomeContent = observer(() => {
           {/* Card 4: Necto guides and tutorials */}
           <article className="ws-home-card">
             <div className="ws-home-card-media">
-              <img
-                src={CARD_IMAGES.guidesTutorials}
-                alt=""
-                aria-hidden="true"
-                className="ws-home-card-image"
-                loading="eager"
-                decoding="async"
-              />
+              <WorkspaceScene scene="guides-tutorials" />
             </div>
             <div className="ws-home-card-body">
               <h3>Guías y tutoriales de Necto</h3>

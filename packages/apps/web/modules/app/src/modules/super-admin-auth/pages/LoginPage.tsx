@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
+import { AuthRoleTabs, RoleGuideTrigger } from "@/components/auth/AuthRoleTabs";
 import { Alert } from "@/elements/ui/alert";
 import { PageMeta } from "@/shell/meta";
 import { superAdminAuthApi, SuperAdminAuthError } from "../api/superAdminAuthApi";
@@ -72,6 +73,8 @@ export default function LoginPage() {
         subtitle="Qué bueno verte. Sigamos conectando."
       />
 
+      <AuthRoleTabs active="owner" />
+
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         <TextField
           id="login-identifier"
@@ -110,7 +113,12 @@ export default function LoginPage() {
         actionLabel="Regístrate"
         to="/super/register"
         className="mt-7"
+        showBusinessDoor={false}
       />
+
+      <div className="mt-3">
+        <RoleGuideTrigger />
+      </div>
     </section>
   );
 }

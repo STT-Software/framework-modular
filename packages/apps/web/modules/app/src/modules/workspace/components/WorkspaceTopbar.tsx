@@ -107,7 +107,7 @@ export const WorkspaceTopbar = observer(
       }
     >
       <div className="flex items-center gap-2.5 sm:gap-3">
-        <span className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-gray-200/80 bg-gray-50/80 px-3 py-1.5 text-xs font-medium text-gray-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-gray-300 shrink-0">
+        <span className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-gray-200/80 bg-gray-50/80 px-3 py-1.5 text-xs font-normal text-[#212121]/80 dark:border-white/10 dark:bg-white/[0.04] dark:text-[#ececec]/80 shrink-0">
           <svg
             width="14"
             height="14"
@@ -190,12 +190,12 @@ function WorkspaceUserDropdown({
         aria-label="Menú de cuenta de superadministrador"
       >
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-200 p-0.5 dark:bg-accent-500/25 shrink-0">
-          <span className="flex h-full w-full items-center justify-center rounded-full bg-white text-xs font-semibold uppercase text-ink-title dark:bg-gray-800 dark:text-white">
+          <span className="flex h-full w-full items-center justify-center rounded-full bg-white text-xs font-bold uppercase text-[#190088] dark:bg-gray-800 dark:text-white">
             {initials}
           </span>
         </span>
 
-        <span className="hidden sm:block max-w-[130px] truncate text-sm font-semibold text-gray-900 dark:text-white">
+        <span className="hidden sm:block max-w-[130px] truncate text-sm font-bold text-[#212121] dark:text-white">
           {username}
         </span>
 
@@ -227,11 +227,11 @@ function WorkspaceUserDropdown({
         className="absolute right-0 mt-3.5 flex w-[256px] flex-col rounded-2xl border border-gray-200/90 bg-white p-3 shadow-theme-lg dark:border-gray-800 dark:bg-gray-900 z-50 font-sans animate-entrada-menu"
       >
         <div className="px-2 pt-1 pb-2.5 border-b border-gray-100 dark:border-gray-800">
-          <span className="block truncate text-sm font-semibold text-gray-900 dark:text-white">
+          <span className="block truncate text-sm font-bold text-[#190088] dark:text-white">
             {username}
           </span>
           {email && (
-            <span className="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">
+            <span className="mt-0.5 block truncate text-xs text-[#212121]/70 dark:text-[#ececec]/70">
               {email}
             </span>
           )}
@@ -243,7 +243,7 @@ function WorkspaceUserDropdown({
               onItemClick={() => setIsOpen(false)}
               tag="a"
               to={WORKSPACE_PATH}
-              className="flex items-center gap-2.5 px-3 py-2 font-medium text-gray-700 rounded-xl text-sm hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-white transition-colors"
+              className="flex items-center gap-2.5 px-3 py-2 font-normal text-[#212121] rounded-xl text-sm hover:bg-gray-100 hover:text-[#190088] dark:text-[#ececec] dark:hover:bg-white/5 dark:hover:text-white transition-colors"
             >
               Inicio del workspace
             </ShellDropdownItem>
@@ -253,7 +253,7 @@ function WorkspaceUserDropdown({
               onItemClick={() => setIsOpen(false)}
               tag="a"
               to={BUSINESSES_PATH}
-              className="flex items-center gap-2.5 px-3 py-2 font-medium text-gray-700 rounded-xl text-sm hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-white transition-colors"
+              className="flex items-center gap-2.5 px-3 py-2 font-normal text-[#212121] rounded-xl text-sm hover:bg-gray-100 hover:text-[#190088] dark:text-[#ececec] dark:hover:bg-white/5 dark:hover:text-white transition-colors"
             >
               Directorio de negocios
             </ShellDropdownItem>
@@ -263,7 +263,7 @@ function WorkspaceUserDropdown({
               onItemClick={() => setIsOpen(false)}
               tag="a"
               to={NEW_BUSINESS_PATH}
-              className="flex items-center gap-2.5 px-3 py-2 font-medium text-gray-700 rounded-xl text-sm hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-white transition-colors"
+              className="flex items-center gap-2.5 px-3 py-2 font-normal text-[#212121] rounded-xl text-sm hover:bg-gray-100 hover:text-[#190088] dark:text-[#ececec] dark:hover:bg-white/5 dark:hover:text-white transition-colors"
             >
               Crear negocio
             </ShellDropdownItem>
@@ -273,7 +273,7 @@ function WorkspaceUserDropdown({
               onItemClick={() => setIsOpen(false)}
               tag="a"
               to={PROFILE_PATH}
-              className="flex items-center gap-2.5 px-3 py-2 font-medium text-gray-700 rounded-xl text-sm hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-white/5 dark:hover:text-white transition-colors"
+              className="flex items-center gap-2.5 px-3 py-2 font-normal text-[#212121] rounded-xl text-sm hover:bg-gray-100 hover:text-[#190088] dark:text-[#ececec] dark:hover:bg-white/5 dark:hover:text-white transition-colors"
             >
               Mi perfil
             </ShellDropdownItem>
@@ -286,7 +286,7 @@ function WorkspaceUserDropdown({
             setIsOpen(false);
             onSignOut();
           }}
-          className="mt-2 flex items-center gap-2.5 px-3 py-2 font-medium text-error-700 dark:text-error-400 rounded-xl text-sm hover:bg-error-50 dark:hover:bg-error-500/10 transition-colors cursor-pointer text-left"
+          className="mt-2 flex items-center gap-2.5 px-3 py-2 font-bold text-error-700 dark:text-error-400 rounded-xl text-sm hover:bg-error-50 dark:hover:bg-error-500/10 transition-colors cursor-pointer text-left"
         >
           Cerrar sesión
         </button>

@@ -184,10 +184,10 @@ export function WorkspaceSupportDropdown({
 
         {/* Title and subtitle */}
         <div className="text-center px-2">
-          <h3 className="text-lg font-bold text-gray-900 dark:text-white leading-tight">
+          <h3 className="text-base font-bold text-[#190088] dark:text-white leading-tight">
             ¿Necesitas ayuda?
           </h3>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5 leading-relaxed">
+          <p className="text-xs text-[#212121]/70 dark:text-[#ececec]/70 mt-1.5 leading-relaxed">
             Prueba ver un tutorial o buscar un artículo en la central de ayuda.
           </p>
         </div>
@@ -197,23 +197,23 @@ export function WorkspaceSupportDropdown({
           type="button"
           role="menuitem"
           onClick={handleOpenGuides}
-          className="mt-3.5 w-full p-3.5 rounded-2xl bg-[#F6F6F8] dark:bg-gray-800/60 border border-gray-200/60 dark:border-gray-800 flex items-center justify-between text-left cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors group"
+          className="mt-3.5 w-full p-3.5 rounded-2xl bg-[#ececec]/70 dark:bg-gray-800/60 border border-gray-200/60 dark:border-gray-800 flex items-center justify-between text-left cursor-pointer hover:bg-[#ececec] dark:hover:bg-gray-800 transition-colors group"
         >
           {/* Left column: play badge, label and CTA */}
           <span className="flex flex-col justify-between self-stretch pr-2 min-w-0">
             <span>
-              <span className="w-5 h-5 rounded-md bg-white dark:bg-gray-800 border border-black/10 dark:border-gray-700 flex items-center justify-center text-gray-700 dark:text-gray-300 mb-1.5 shadow-2xs">
+              <span className="w-5 h-5 rounded-md bg-white dark:bg-gray-800 border border-black/10 dark:border-gray-700 flex items-center justify-center text-[#212121] dark:text-[#ececec] mb-1.5 shadow-2xs">
                 <PlayIcon className="w-2.5 h-2.5 fill-current ml-0.5" />
               </span>
-              <span className="text-[11px] text-gray-500 dark:text-gray-400 font-semibold uppercase tracking-wider block">
+              <span className="text-xs text-[#212121]/65 dark:text-[#ececec]/70 font-bold uppercase tracking-wider block">
                 Tutoriales
               </span>
-              <span className="mt-0.5 text-xs sm:text-[13px] font-bold text-gray-900 dark:text-white block leading-tight">
+              <span className="mt-0.5 text-sm font-bold text-[#190088] dark:text-white block leading-tight">
                 Aprende en video
               </span>
             </span>
 
-            <span className="mt-2.5 flex items-center gap-1 text-[11px] font-semibold text-[#190088] dark:text-[#97D6DF] group-hover:text-brand-500 dark:group-hover:text-brand-400 transition-colors">
+            <span className="mt-2.5 flex items-center gap-1 text-xs font-bold text-[#190088] dark:text-[#97D6DF] group-hover:text-brand-500 dark:group-hover:text-brand-400 transition-colors">
               <span>Ir a Tutoriales</span>
               <ChevronRightIcon className="w-3 h-3 stroke-[2.5]" />
             </span>
@@ -250,7 +250,7 @@ export function WorkspaceSupportDropdown({
                   d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"
                 />
               </svg>
-              <span className="truncate text-xs sm:text-[13px] font-medium text-gray-800 dark:text-gray-200">
+              <span className="truncate text-sm font-normal text-[#212121] dark:text-[#ececec]">
                 Central de ayuda
               </span>
             </span>
@@ -274,7 +274,7 @@ export function WorkspaceSupportDropdown({
                   <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2zm5.79 14.07c-.24.67-1.4 1.28-1.93 1.33-.49.05-1.12.08-3.62-.95-3.08-1.28-5.06-4.41-5.21-4.61-.15-.2-1.23-1.64-1.23-3.13 0-1.49.78-2.22 1.06-2.52.28-.3.61-.38.81-.38.2 0 .41 0 .59.01.19.01.44-.07.69.52.25.6.86 2.1.94 2.26.08.16.13.35.03.55-.1.2-.16.32-.31.5-.15.18-.32.4-.46.54-.15.15-.31.31-.13.62.18.31.79 1.3 1.7 2.11 1.17 1.04 2.16 1.36 2.47 1.51.31.15.49.13.67-.08.18-.21.78-.91.99-1.22.21-.31.41-.26.69-.15.28.11 1.78.84 2.09.99.31.15.51.23.59.36.08.14.08.79-.16 1.46z" />
                 </svg>
               </span>
-              <span className="truncate text-xs sm:text-[13px] font-semibold text-gray-800 dark:text-gray-200">
+              <span className="truncate text-sm font-bold text-[#212121] dark:text-[#ececec]">
                 Contactar con Soporte
               </span>
             </span>
@@ -291,7 +291,7 @@ export function WorkspaceSupportDropdown({
               <span className="w-8 h-8 rounded-full bg-[#242426] dark:bg-gray-800 border border-transparent dark:border-gray-700 text-white flex items-center justify-center shrink-0 shadow-xs">
                 <ChatBubbleLeftRightIcon className="w-4 h-4 stroke-[2]" />
               </span>
-              <span className="truncate text-xs sm:text-[13px] font-semibold text-gray-800 dark:text-gray-200">
+              <span className="truncate text-sm font-bold text-[#212121] dark:text-[#ececec]">
                 Abrir Asistente Necto
               </span>
             </span>

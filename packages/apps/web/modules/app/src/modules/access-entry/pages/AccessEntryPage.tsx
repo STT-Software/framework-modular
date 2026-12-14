@@ -5,9 +5,8 @@ import { Card } from "@/elements/ui/card";
 import { HELP_PATH } from "@/modules/help";
 import { ThemeIconButton } from "@/shell";
 import { PageMeta } from "@/shell/meta";
+import { AccessEntryScene, type AccessRole } from "../components/AccessEntryScenes";
 import "../styles/access-entry.css";
-
-type AccessRole = "owner" | "admin" | "operator";
 
 interface AccessChoice {
   role: AccessRole;
@@ -17,7 +16,6 @@ interface AccessChoice {
   capabilities: readonly [string, string, string];
   action: string;
   authHint: string;
-  image: string;
   to: string;
 }
 
@@ -38,7 +36,6 @@ const CHOICES: readonly AccessChoice[] = [
     ],
     action: "Entrar con contraseña",
     authHint: "Correo y contraseña de dueño",
-    image: "/images/access-entry/role-owner.jpg",
     to: "/super/login",
   },
   {
@@ -53,7 +50,6 @@ const CHOICES: readonly AccessChoice[] = [
     ],
     action: CODE_ACTION_LABEL,
     authHint: CODE_AUTH_HINT,
-    image: "/images/access-entry/role-admin.jpg",
     to: BUSINESS_ACCESS_PATH,
   },
   {
@@ -68,7 +64,6 @@ const CHOICES: readonly AccessChoice[] = [
     ],
     action: CODE_ACTION_LABEL,
     authHint: CODE_AUTH_HINT,
-    image: "/images/access-entry/role-operator.jpg",
     to: BUSINESS_ACCESS_PATH,
   },
 ];
@@ -139,7 +134,7 @@ export default function AccessEntryPage() {
 
           <nav className="access-entry-choices" aria-label="Formas de entrar">
             {CHOICES.map(
-              ({ role, eyebrow, title, description, capabilities, action, authHint, image, to }, index) => {
+              ({ role, eyebrow, title, description, capabilities, action, authHint, to }, index) => {
                 const choiceId = `${id}-${role}`;
                 return (
                   <Link
@@ -153,14 +148,7 @@ export default function AccessEntryPage() {
                   >
                     <Card className="access-entry-choice">
                       <div className="access-entry-choice-media">
-                        <img
-                          src={image}
-                          alt=""
-                          aria-hidden="true"
-                          className="access-entry-choice-image"
-                          loading="eager"
-                          decoding="async"
-                        />
+                        <AccessEntryScene role={role} />
                       </div>
 
                       <div className="access-entry-choice-body">

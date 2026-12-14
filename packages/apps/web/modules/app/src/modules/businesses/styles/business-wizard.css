@@ -6,7 +6,7 @@
 
 .bs-wiz {
   width: 100%;
-  max-width: 840px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 4px 0 48px;
   display: flex;
@@ -33,8 +33,8 @@
   border-radius: 9px;
   background: transparent;
   color: var(--ws-muted);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 400;
   line-height: 1.3;
   cursor: pointer;
   transition: color 150ms ease, background-color 150ms ease;
@@ -69,7 +69,7 @@
   background: var(--ws-surface);
   color: var(--ws-muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.2;
   white-space: nowrap;
@@ -89,7 +89,7 @@
 }
 
 .dark .ws .bs-wiz-mode-badge.is-editing .bs-wiz-mode-dot {
-  background: #b7adff;
+  background: #97d6df;
 }
 
 /* ── 2. Minimalist Pill-Segmented 3-Step Bar ─────────────────────────────── */
@@ -152,7 +152,7 @@
   border: 1.5px solid var(--ws-border);
   background: var(--ws-surface);
   color: var(--ws-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
   transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
@@ -163,8 +163,8 @@
 }
 
 .bs-wiz-step-label {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.2;
   overflow: hidden;
@@ -188,15 +188,15 @@
 
 .dark .ws .bs-wiz-step-btn[aria-current="step"] {
   background: var(--ws-surface);
-  border-color: rgba(183, 173, 255, 0.22);
-  color: #b7adff;
+  border-color: rgba(151, 214, 223, 0.28);
+  color: #97d6df;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34);
 }
 
 .dark .ws .bs-wiz-step-btn[aria-current="step"] .bs-wiz-step-badge {
-  background: #b7adff;
-  border-color: #b7adff;
-  color: #0c111d;
+  background: #97d6df;
+  border-color: #97d6df;
+  color: #212121;
 }
 
 .bs-wiz-step-btn.is-complete {
@@ -236,8 +236,8 @@
 }
 
 .bs-wiz-banner-eyebrow {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   line-height: 1.2;
@@ -246,15 +246,15 @@
 
 .bs-wiz-banner-title {
   margin: 0;
-  font-size: clamp(22px, 2.2vw, 24px);
+  font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.22;
-  color: #190088;
+  color: var(--ws-title);
 }
 
 .dark .ws .bs-wiz-banner-title {
-  color: #f2f4f7;
+  color: #ffffff;
 }
 
 .bs-wiz-banner-title:focus {
@@ -322,7 +322,7 @@
   border: 1px solid rgba(240, 68, 56, 0.28);
   background: #fef3f2;
   color: #b42318;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -386,7 +386,7 @@
 
 .bs-wiz-section-head span {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ws-muted);
@@ -420,15 +420,15 @@
 .bs-wiz-fieldset legend {
   display: block;
   margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1.35;
   color: var(--ws-ink);
 }
 
 .bs-wiz-req {
   color: var(--ws-accent);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .bs-wiz .bs-wiz-field input,
@@ -451,18 +451,18 @@
 .dark .ws .bs-wiz .bs-wiz-field input,
 .dark .ws .bs-wiz .bs-wiz-field select {
   background: rgba(12, 17, 29, 0.55);
-  border-color: rgba(255, 255, 255, 0.12);
-  color: #f2f4f7;
+  border-color: rgba(236, 236, 236, 0.14);
+  color: #ececec;
   box-shadow: none;
 }
 
 .dark .ws .bs-wiz .bs-wiz-field input::placeholder {
-  color: #667085;
+  color: rgba(236, 236, 236, 0.52);
 }
 
 .dark .ws .bs-wiz .bs-wiz-field select option {
   background: #141e30;
-  color: #f2f4f7;
+  color: #ececec;
 }
 
 .bs-wiz .bs-wiz-field input:hover:not(:disabled),
@@ -567,8 +567,8 @@
 }
 
 .bs-wiz-category-name {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 400;
   letter-spacing: -0.01em;
   line-height: 1.2;
   white-space: nowrap;
@@ -584,18 +584,18 @@
 .bs-wiz-category-card input:checked + .bs-wiz-category-pill .bs-wiz-category-icon,
 .bs-wiz-category-card input:checked + .bs-wiz-category-pill .bs-wiz-category-name {
   color: #190088;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .dark .ws .bs-wiz-category-card input:checked + .bs-wiz-category-pill {
-  border-color: #b7adff;
-  background: rgba(183, 173, 255, 0.14);
-  box-shadow: 0 0 0 1px rgba(183, 173, 255, 0.22);
+  border-color: #97d6df;
+  background: rgba(151, 214, 223, 0.14);
+  box-shadow: 0 0 0 1px rgba(151, 214, 223, 0.24);
 }
 
 .dark .ws .bs-wiz-category-card input:checked + .bs-wiz-category-pill .bs-wiz-category-icon,
 .dark .ws .bs-wiz-category-card input:checked + .bs-wiz-category-pill .bs-wiz-category-name {
-  color: #ebe7ff;
+  color: #97d6df;
 }
 
 .bs-wiz-category-card input:focus-visible + .bs-wiz-category-pill {
@@ -658,15 +658,15 @@
 }
 
 .bs-wiz-disclosure-copy strong {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.35;
   color: var(--ws-ink);
 }
 
 .bs-wiz-disclosure-copy span {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--ws-muted);
 }
@@ -686,8 +686,8 @@
   border: 1px solid var(--ws-border);
   background: var(--ws-control);
   color: var(--ws-muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -698,9 +698,9 @@
 }
 
 .dark .ws .bs-wiz-pill.is-accent {
-  border-color: rgba(183, 173, 255, 0.28);
-  background: rgba(183, 173, 255, 0.14);
-  color: #dcd6ff;
+  border-color: rgba(151, 214, 223, 0.34);
+  background: rgba(151, 214, 223, 0.14);
+  color: #97d6df;
 }
 
 .bs-wiz-chevron {
@@ -736,8 +736,8 @@
 }
 
 .bs-wiz-modules-available {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ws-muted);
 }
@@ -751,7 +751,7 @@
   background: var(--ws-control);
   color: var(--ws-muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
   transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
@@ -764,9 +764,9 @@
 }
 
 .dark .ws .bs-wiz-modules-count.is-active {
-  border-color: rgba(183, 173, 255, 0.3);
-  background: rgba(183, 173, 255, 0.14);
-  color: #dcd6ff;
+  border-color: rgba(151, 214, 223, 0.34);
+  background: rgba(151, 214, 223, 0.14);
+  color: #97d6df;
 }
 
 .bs-wiz-module-grid {
@@ -827,10 +827,10 @@
 }
 
 .dark .ws .bs-wiz-module-card:has(input:checked) {
-  border-color: #b7adff;
-  background: linear-gradient(180deg, rgba(183, 173, 255, 0.14) 0%, rgba(183, 173, 255, 0.035) 100%);
+  border-color: #97d6df;
+  background: linear-gradient(180deg, rgba(151, 214, 223, 0.14) 0%, rgba(151, 214, 223, 0.035) 100%);
   box-shadow:
-    0 0 0 1px rgba(183, 173, 255, 0.24),
+    0 0 0 1px rgba(151, 214, 223, 0.24),
     0 10px 24px -16px rgba(0, 0, 0, 0.6);
 }
 
@@ -889,16 +889,16 @@
 }
 
 .bs-wiz-module-name {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   letter-spacing: -0.015em;
   line-height: 1.3;
-  color: var(--ws-ink);
+  color: var(--ws-title);
 }
 
 .bs-wiz-module-desc {
   margin: 6px 0 16px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ws-muted);
   flex: 1;
@@ -918,8 +918,8 @@
   border: 1px solid var(--ws-border);
   background: var(--ws-control);
   color: var(--ws-muted);
-  font-size: 11.5px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 400;
   line-height: 1.35;
 }
 
@@ -931,7 +931,7 @@
 
 .bs-wiz-footnote {
   margin: 18px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ws-muted);
 }
@@ -1005,10 +1005,10 @@
 }
 
 .dark .ws .bs-wiz-owner-mode:has(input:checked) {
-  border-color: #b7adff;
-  background: linear-gradient(180deg, rgba(183, 173, 255, 0.14) 0%, rgba(183, 173, 255, 0.035) 100%);
+  border-color: #97d6df;
+  background: linear-gradient(180deg, rgba(151, 214, 223, 0.14) 0%, rgba(151, 214, 223, 0.035) 100%);
   box-shadow:
-    0 0 0 1px rgba(183, 173, 255, 0.24),
+    0 0 0 1px rgba(151, 214, 223, 0.24),
     0 10px 24px -16px rgba(0, 0, 0, 0.58);
 }
 
@@ -1040,9 +1040,9 @@
 }
 
 .dark .ws .bs-wiz-owner-mode:has(input:checked) .bs-wiz-owner-mode-icon {
-  border-color: rgba(183, 173, 255, 0.3);
-  background: rgba(183, 173, 255, 0.18);
-  color: #ebe7ff;
+  border-color: rgba(151, 214, 223, 0.34);
+  background: rgba(151, 214, 223, 0.16);
+  color: #97d6df;
 }
 
 .bs-wiz-owner-mode-check {
@@ -1065,14 +1065,14 @@
 }
 
 .dark .ws .bs-wiz-owner-mode:has(input:checked) .bs-wiz-owner-mode-check {
-  border-color: #b7adff;
-  background: #b7adff;
-  color: #0c111d;
+  border-color: #97d6df;
+  background: #97d6df;
+  color: #212121;
 }
 
 .bs-wiz-owner-mode-title {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.3;
   color: var(--ws-ink);
@@ -1083,11 +1083,11 @@
 }
 
 .dark .ws .bs-wiz-owner-mode:has(input:checked) .bs-wiz-owner-mode-title {
-  color: #ebe7ff;
+  color: #97d6df;
 }
 
 .bs-wiz-owner-mode-desc {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.48;
   color: var(--ws-muted);
 }
@@ -1095,7 +1095,7 @@
 /* ── Post-Create Owner Confirmation Card ─────────────────────────────────── */
 
 .bs-wiz-created {
-  max-width: 820px;
+  max-width: 1020px;
 }
 
 .bs-wiz-created-card {
@@ -1128,8 +1128,8 @@
 }
 
 .bs-wiz-created-eyebrow {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ws-muted);
@@ -1137,15 +1137,15 @@
 
 .bs-wiz-created-title {
   margin: 0;
-  font-size: clamp(22px, 2.4vw, 26px);
+  font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.22;
-  color: #190088;
+  color: var(--ws-title);
 }
 
 .dark .ws .bs-wiz-created-title {
-  color: #f2f4f7;
+  color: #ffffff;
 }
 
 .bs-wiz-created-subtitle {
@@ -1209,8 +1209,8 @@
 }
 
 .dark .ws .bs-wiz-boss-avatar {
-  background: rgba(183, 173, 255, 0.16);
-  color: #dcd6ff;
+  background: rgba(151, 214, 223, 0.16);
+  color: #97d6df;
 }
 
 .bs-wiz-access-preview.is-warning .bs-wiz-boss-avatar {
@@ -1233,7 +1233,7 @@
 
 .bs-wiz-access-name {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.3;
   color: var(--ws-ink);
@@ -1241,7 +1241,7 @@
 }
 
 .bs-wiz-access-email {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   color: var(--ws-muted);
   overflow-wrap: anywhere;
@@ -1256,16 +1256,16 @@
   border: 1px solid rgba(25, 0, 136, 0.2);
   background: rgba(25, 0, 136, 0.07);
   color: #190088;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .dark .ws .bs-wiz-access-pill {
-  border-color: rgba(183, 173, 255, 0.28);
-  background: rgba(183, 173, 255, 0.14);
-  color: #dcd6ff;
+  border-color: rgba(151, 214, 223, 0.34);
+  background: rgba(151, 214, 223, 0.14);
+  color: #97d6df;
 }
 
 .bs-wiz-access-preview.is-warning .bs-wiz-access-pill {
@@ -1284,7 +1284,7 @@
   margin: 0;
   padding-top: 10px;
   border-top: 1px solid color-mix(in srgb, var(--ws-border) 82%, transparent);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ws-muted);
   overflow-wrap: anywhere;
@@ -1321,7 +1321,7 @@
 .bs-wiz-review-title {
   margin: 0;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ws-muted);
@@ -1356,7 +1356,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ws-muted);
 }
 
@@ -1372,7 +1372,7 @@
   margin-right: -7px;
   border-radius: 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ws-blue);
   cursor: pointer;
   transition: background-color 140ms ease;
@@ -1389,7 +1389,7 @@
 
 .bs-wiz-review-value {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.35;
   color: var(--ws-ink);
@@ -1397,7 +1397,7 @@
 }
 
 .bs-wiz-review-sub {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--ws-muted);
   overflow-wrap: anywhere;
@@ -1421,7 +1421,7 @@
 
 .bs-wiz-step-indicator {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ws-muted);
   white-space: nowrap;
 }
@@ -1431,8 +1431,8 @@
   height: auto;
   padding: 9px 16px;
   border-radius: 10px;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 400;
   background: var(--ws-surface);
   color: var(--ws-ink);
   border: 1px solid var(--ws-border);
@@ -1450,8 +1450,8 @@
   height: auto;
   padding: 9px 20px;
   border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   background: #ff3f1a;
   color: #ffffff;
   border: 1px solid transparent;
@@ -1506,7 +1506,7 @@
   .bs-wiz-step-badge {
     width: 20px;
     height: 20px;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .bs-wiz-step-label {

@@ -1,6 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useId, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { AuthRoleTabs, RoleGuideTrigger } from "@/components/auth/AuthRoleTabs";
 import { Input } from "@/elements/form/input";
 import { Label } from "@/elements/form/label";
 import { useFocusHeading } from "../hooks/useFocusHeading";
@@ -48,6 +48,7 @@ export const EmailStep = observer(({ onHelp }: { onHelp: () => void }) => {
         Entra a tu negocio<span>.</span>
       </h1>
       <p className="na-description">Tu correo. Un código. Y todo listo para comenzar.</p>
+      <AuthRoleTabs active="business" />
       {store.notice && (
         <div className="na-notice" role="status">
           {store.notice}
@@ -109,17 +110,9 @@ export const EmailStep = observer(({ onHelp }: { onHelp: () => void }) => {
           Habla con tu superadministrador
         </button>
       </p>
-      {/* Salida simétrica al acceso de superadministradores, visible sin bajar hasta el pie de página. */}
-      <p className="na-support-copy na-role-switch">
-        ¿Eres superadministrador?{" "}
-        <Link to="/super/login">
-          Inicia sesión
-        </Link>{" "}
-        o{" "}
-        <Link to="/super/register">
-          regístrate <span aria-hidden="true">↗</span>
-        </Link>
-      </p>
+      <div className="na-support-copy na-role-switch">
+        <RoleGuideTrigger />
+      </div>
     </section>
   );
 });

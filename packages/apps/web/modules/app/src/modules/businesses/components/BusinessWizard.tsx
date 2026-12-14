@@ -25,6 +25,7 @@ import {
   type DraftErrors,
   type DraftField,
 } from "../draft";
+import { WorkspaceScene, type WorkspaceSceneId } from "@/brand/WorkspaceScenes";
 import { businessErrorMessage } from "../errors";
 import { businessesStore } from "../stores/businesses.store";
 import "../styles/business-wizard.css";
@@ -37,11 +38,11 @@ const STEPS = [
   { number: 3, label: "Responsable", eyebrow: "PASO 3 DE 3 · RESPONSABLE" },
 ] as const;
 
-const STEP_MEDIA = [
-  "/images/workspace-home/create-business.jpg",
-  "/images/workspace-home/configure-modules.jpg",
-  "/images/workspace-home/team-access.jpg",
-] as const;
+const STEP_SCENES: readonly WorkspaceSceneId[] = [
+  "create-business",
+  "configure-modules",
+  "team-access",
+];
 
 interface BusinessWizardProps {
   /** The business to edit; without it the wizard creates a new one. */
@@ -583,7 +584,7 @@ export const BusinessWizard = observer(function BusinessWizard({ business, onCan
       : step === 1
         ? "Activa solo las herramientas que tu equipo necesita hoy. Podrás cambiarlas en cualquier momento."
         : "Elige si administrarás el negocio o si invitarás a otra persona por correo.";
-  const bannerImage = STEP_MEDIA[step] ?? STEP_MEDIA[0];
+  const bannerScene = STEP_SCENES[step] ?? STEP_SCENES[0];
 
   const bossInitials = initialsOf(bossName);
   const otpPillLabel = self ? "Acceso directo" : editing && bossReplaced ? "Nueva invitación OTP" : "Acceso por código OTP";
@@ -650,14 +651,7 @@ export const BusinessWizard = observer(function BusinessWizard({ business, onCan
           <p className="bs-wiz-banner-desc">{bannerDescription}</p>
         </div>
         <div className="bs-wiz-banner-media" aria-hidden="true">
-          <img
-            key={step}
-            src={bannerImage}
-            alt=""
-            className="bs-wiz-banner-image"
-            loading="eager"
-            decoding="async"
-          />
+          <WorkspaceScene key={step} scene={bannerScene} />
         </div>
       </section>
 

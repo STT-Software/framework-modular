@@ -172,8 +172,8 @@ export default function BusinessSetupPage() {
       )}
       <ConfigModal open={pendingSignOut || blocker.state === "blocked"} onClose={keepEditing} labelledBy={discardTitle} className="bs-dialog">
         <div className="p-6 space-y-4">
-          <h2 id={discardTitle} className="text-lg font-bold">¿Salir sin guardar?</h2>
-          <p>Se perderán los cambios que hiciste en este negocio.</p>
+          <h2 id={discardTitle} className="text-2xl font-bold text-[#190088] dark:text-white">¿Salir sin guardar?</h2>
+          <p className="text-sm text-[#212121]/75 dark:text-[#ececec]/75">Se perderán los cambios que hiciste en este negocio.</p>
           <div className="flex flex-wrap justify-end gap-3">
             <Button variant="outline" className="ws-secondary" onClick={keepEditing}>Seguir editando</Button>
             <Button variant="primary" className="ws-primary" onClick={discard} disabled={saving}>Descartar cambios</Button>

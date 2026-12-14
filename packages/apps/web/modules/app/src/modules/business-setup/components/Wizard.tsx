@@ -1,5 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, type FormEvent } from "react";
+import { WorkspaceScene, type WorkspaceSceneId } from "@/brand/WorkspaceScenes";
 import { Button } from "@/elements/ui/button";
 import { businessSetupStore } from "../stores/businessSetup.store";
 import { SETUP_STEPS, type SetupStep } from "../types";
@@ -17,7 +18,7 @@ const STEP_META: Record<
     title: string;
     description: string;
     document: string;
-    image: string;
+    scene: WorkspaceSceneId;
   }
 > = {
   data: {
@@ -27,7 +28,7 @@ const STEP_META: Record<
     title: "Datos del negocio",
     description: "Verifica la identidad, el logo y los canales de contacto compartidos por todos tus módulos.",
     document: "Datos del negocio",
-    image: "/images/workspace-home/create-business.jpg",
+    scene: "create-business",
   },
   schedule: {
     number: 2,
@@ -36,7 +37,7 @@ const STEP_META: Record<
     title: "Horarios de atención",
     description: "Define el horario base del negocio y configura excepciones individuales para cada módulo si las necesitas.",
     document: "Horarios",
-    image: "/images/access-entry/role-operator.jpg",
+    scene: "schedule-hours",
   },
   category: {
     number: 3,
@@ -45,7 +46,7 @@ const STEP_META: Record<
     title: "Tipo de negocio",
     description: "Confirma la actividad principal de tu negocio y ajusta las sugerencias iniciales para tus módulos.",
     document: "Tipo de negocio",
-    image: "/images/workspace-home/configure-modules.jpg",
+    scene: "configure-modules",
   },
   review: {
     number: 4,
@@ -54,7 +55,7 @@ const STEP_META: Record<
     title: "Revisar configuración base",
     description: "Comprueba que la identidad, los horarios y tus módulos estén listos antes de guardar la base.",
     document: "Revisión de la base",
-    image: "/images/workspace-home/team-access.jpg",
+    scene: "team-access",
   },
 };
 
@@ -204,14 +205,7 @@ export const Wizard = observer(
           </div>
 
           <div className="bs-step-banner-media" aria-hidden="true">
-            <img
-              key={step}
-              src={meta.image}
-              alt=""
-              className="bs-step-banner-image"
-              loading="eager"
-              decoding="async"
-            />
+            <WorkspaceScene key={step} scene={meta.scene} />
           </div>
         </section>
 

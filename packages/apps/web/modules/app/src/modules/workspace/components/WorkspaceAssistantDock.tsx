@@ -179,13 +179,13 @@ export function WorkspaceAssistantDock({ visible, onOpenPanel }: WorkspaceAssist
       {(attachedFile || voiceError) && (
         <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
           {attachedFile && (
-            <span className="inline-flex max-w-[260px] items-center gap-1.5 rounded-full border border-gray-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-gray-700 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-gray-900/95 dark:text-gray-200">
+            <span className="inline-flex max-w-[260px] items-center gap-1.5 rounded-full border border-gray-200/90 bg-white/95 px-2.5 py-1 text-xs font-normal text-[#212121] shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-gray-900/95 dark:text-[#ececec]">
               <PaperclipMiniIcon />
               <span className="truncate">{attachedFile.name}</span>
               <button
                 type="button"
                 onClick={() => setAttachedFile(null)}
-                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-white/10 dark:hover:text-white"
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-[#212121] dark:hover:bg-white/10 dark:hover:text-white"
                 aria-label="Quitar archivo adjunto"
                 title="Quitar archivo adjunto"
               >
@@ -197,7 +197,7 @@ export function WorkspaceAssistantDock({ visible, onOpenPanel }: WorkspaceAssist
           {voiceError && (
             <span
               role="status"
-              className="inline-flex max-w-[340px] items-center gap-2 rounded-full border border-amber-200/90 bg-amber-50/95 px-3 py-1 text-[11px] font-medium text-amber-900 shadow-sm backdrop-blur-md dark:border-amber-500/30 dark:bg-amber-950/90 dark:text-amber-200"
+              className="inline-flex max-w-[340px] items-center gap-2 rounded-full border border-amber-200/90 bg-amber-50/95 px-3 py-1 text-xs font-normal text-amber-900 shadow-sm backdrop-blur-md dark:border-amber-500/30 dark:bg-amber-950/90 dark:text-amber-200"
             >
               <span className="truncate">{voiceError}</span>
               <button
@@ -217,7 +217,7 @@ export function WorkspaceAssistantDock({ visible, onOpenPanel }: WorkspaceAssist
       <form
         onSubmit={handleSubmit}
         aria-label="Acceso rápido al Asistente Necto"
-        className="ws-assistant-dock pointer-events-auto flex w-full items-center gap-1.5 rounded-full border border-gray-200/90 bg-white/95 py-1.5 pr-2 pl-2.5 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.22)] backdrop-blur-md transition-all focus-within:border-[#190088]/45 focus-within:shadow-[0_14px_34px_-10px_rgba(25,0,136,0.22)] dark:border-white/10 dark:bg-gray-900/95 dark:shadow-[0_16px_38px_-12px_rgba(0,0,0,0.7)] dark:focus-within:border-[#b7adff]/45"
+        className="ws-assistant-dock pointer-events-auto flex w-full items-center gap-1.5 rounded-full border border-gray-200/90 bg-white/95 py-1.5 pr-2 pl-2.5 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.22)] backdrop-blur-md transition-all focus-within:border-[#190088]/45 focus-within:shadow-[0_14px_34px_-10px_rgba(25,0,136,0.22)] dark:border-white/10 dark:bg-gray-900/95 dark:shadow-[0_16px_38px_-12px_rgba(0,0,0,0.7)] dark:focus-within:border-[#97d6df]/50"
       >
         <input
           ref={fileInputRef}
@@ -242,7 +242,7 @@ export function WorkspaceAssistantDock({ visible, onOpenPanel }: WorkspaceAssist
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Pregunta al Asistente Necto…"
           aria-label="Pregunta al Asistente Necto"
-          className="min-w-0 flex-1 bg-transparent px-1.5 py-1 text-[13px] text-gray-900 placeholder:text-gray-400 focus:outline-hidden dark:text-gray-100 dark:placeholder:text-gray-500"
+          className="min-w-0 flex-1 bg-transparent px-1.5 py-1 text-sm text-[#212121] placeholder:text-[#212121]/50 focus:outline-hidden dark:text-[#ececec] dark:placeholder:text-[#ececec]/50"
         />
 
         <div className="flex shrink-0 items-center gap-0.5">

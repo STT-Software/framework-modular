@@ -2,7 +2,7 @@ import "./styles/auth-layout.css";
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { LegalCenterLink } from "@/modules/legal";
-import { AuthThemeToggle } from "./components/AuthThemeToggle";
+import { ThemeIconButton } from "@/shell";
 import { DecorativeCircles } from "./components/DecorativeCircles";
 import InteractiveDotGrid from "@/brand/InteractiveDotGrid";
 import { NectoLogo } from "./components/NectoLogo";
@@ -53,23 +53,23 @@ export default function SuperAdminAuthLayout() {
   const currentMessage = messages[index] ?? messages[0];
 
   return (
-    <main className={`sa-auth grid min-h-screen ${focused ? "sa-auth-focused" : "lg:grid-cols-2"}`}>
-      <section className="sa-form-side flex flex-col bg-white dark:bg-gray-900">
+    <main className={`sa-auth grid min-h-screen ${focused ? "sa-auth-focused" : "sa-auth-split"}`}>
+      <section className="sa-form-side flex flex-col bg-white dark:bg-[#0c111d]">
         <header className="sa-header flex items-center justify-between">
           <Link to="/super/login" className="sa-logo-link" aria-label="Necto, ir a inicio de sesión">
             <NectoLogo />
           </Link>
-          <AuthThemeToggle />
+          <ThemeIconButton className="sa-theme-icon" />
         </header>
 
-        <div className="sa-body flex flex-1 items-center justify-center">
-          <div className={`w-full ${focused ? "max-w-[460px]" : "max-w-md"}`}>
+        <div className="sa-body flex flex-1 items-start justify-center">
+          <div className={`w-full ${focused ? "max-w-[460px]" : "max-w-[442px]"}`}>
             <Outlet context={{ setCodeStep } satisfies AuthLayoutContext} />
           </div>
         </div>
 
-        <footer className="sa-footer text-[12px] font-light text-[#212121]/70 dark:text-[#ECECEC]/70">
-          © {new Date().getFullYear()} Necto
+        <footer className="sa-footer">
+          <span>© {new Date().getFullYear()} Necto</span>
           <LegalCenterLink />
         </footer>
       </section>

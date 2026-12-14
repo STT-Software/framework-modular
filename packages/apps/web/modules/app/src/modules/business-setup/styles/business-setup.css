@@ -144,11 +144,11 @@
 }
 
 .bs-setup-skeleton-home {
-  max-width: 1080px;
+  max-width: 1400px;
 }
 
 .bs-setup-skeleton-wizard {
-  max-width: 860px;
+  max-width: 1180px;
 }
 
 .bs-setup-skeleton-grid {
@@ -371,7 +371,7 @@
 
 .bs-home {
   width: 100%;
-  max-width: 1080px;
+  max-width: 1400px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -381,7 +381,7 @@
 
 .bs-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   align-items: stretch;
   border-radius: 20px;
   border: 1px solid var(--ws-border);
@@ -711,7 +711,7 @@
 
 .bs-wizard {
   width: 100%;
-  max-width: 860px;
+  max-width: 1180px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;

@@ -1061,8 +1061,8 @@ export const WorkspaceAssistantPanel = observer(
           <div
             className={
               isExpanded
-                ? "ws-assistant-card flex h-full w-full flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white text-gray-900 shadow-2xl dark:border-white/10 dark:bg-gray-900 dark:text-gray-100"
-                : "ws-assistant-card flex h-full w-full flex-col overflow-hidden border-l border-gray-200/80 bg-white text-gray-900 shadow-2xl dark:border-white/10 dark:bg-gray-900 dark:text-gray-100 xl:my-4 xl:mr-4 xl:h-[calc(100vh-2rem)] xl:w-[372px] xl:rounded-2xl xl:border xl:border-gray-200/80 xl:shadow-theme-xs dark:xl:border-white/10"
+                ? "ws-assistant-card flex h-full w-full flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white text-[#212121] shadow-2xl dark:border-white/10 dark:bg-gray-900 dark:text-[#ececec]"
+                : "ws-assistant-card flex h-full w-full flex-col overflow-hidden border-l border-gray-200/80 bg-white text-[#212121] shadow-2xl dark:border-white/10 dark:bg-gray-900 dark:text-[#ececec] xl:my-4 xl:mr-4 xl:h-[calc(100vh-2rem)] xl:w-[372px] xl:rounded-2xl xl:border xl:border-gray-200/80 xl:shadow-theme-xs dark:xl:border-white/10"
             }
           >
             {/* Header */}
@@ -1084,7 +1084,7 @@ export const WorkspaceAssistantPanel = observer(
                   >
                     <ChevronLeftIcon />
                   </button>
-                  <h2 className="truncate text-[14px] font-semibold tracking-tight text-gray-900 dark:text-white">
+                  <h2 className="truncate text-sm font-bold tracking-tight text-[#190088] dark:text-white">
                     Conversaciones
                   </h2>
                 </div>
@@ -1092,13 +1092,13 @@ export const WorkspaceAssistantPanel = observer(
                 <button
                   type="button"
                   onClick={() => setView("history")}
-                  className="ws-assistant-recents-pill inline-flex items-center gap-1.5 rounded-full border border-gray-200/90 bg-white px-3 py-1.5 text-[12px] font-medium text-gray-700 shadow-2xs transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-white/10 dark:bg-white/[0.04] dark:text-gray-200 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                  className="ws-assistant-recents-pill inline-flex items-center gap-1.5 rounded-full border border-gray-200/90 bg-white px-3 py-1.5 text-xs font-normal text-[#212121] shadow-2xs transition-colors hover:bg-gray-50 hover:text-[#190088] dark:border-white/10 dark:bg-white/[0.04] dark:text-[#ececec] dark:hover:bg-white/[0.08] dark:hover:text-white"
                   aria-label="Ver conversaciones recientes"
                 >
                   <HistoryIcon size={14} />
                   <span>Recientes</span>
                   {conversations.length > 0 && (
-                    <span className="ml-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-gray-100 px-1.5 text-[10px] font-semibold tabular-nums text-gray-600 dark:bg-white/10 dark:text-gray-300">
+                    <span className="ml-0.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-gray-100 px-1.5 text-xs font-bold tabular-nums text-[#212121] dark:bg-white/10 dark:text-[#ececec]">
                       {conversations.length}
                     </span>
                   )}
@@ -1115,7 +1115,7 @@ export const WorkspaceAssistantPanel = observer(
                     <HistoryIcon size={16} />
                   </button>
                   <h2
-                    className="truncate text-[13px] font-semibold tracking-tight text-gray-900 dark:text-white"
+                    className="truncate text-sm font-bold tracking-tight text-[#190088] dark:text-white"
                     title={conversationTitle}
                   >
                     {conversationTitle}
@@ -1145,7 +1145,7 @@ export const WorkspaceAssistantPanel = observer(
                     className={cn(
                       "inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors",
                       isSettingsOpen
-                        ? "border-[#190088]/30 bg-gray-100 text-[#190088] dark:border-[#b7adff]/40 dark:bg-white/15 dark:text-white"
+                        ? "border-[#190088]/30 bg-gray-100 text-[#190088] dark:border-[#97d6df]/40 dark:bg-white/15 dark:text-[#97d6df]"
                         : "border-gray-200/80 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:border-white/10 dark:bg-white/[0.04] dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-white",
                     )}
                     aria-label="Configuración del asistente"
@@ -1190,7 +1190,7 @@ export const WorkspaceAssistantPanel = observer(
                   <div className="flex items-center justify-between gap-3">
                     <span
                       id="ws-assistant-memory-label"
-                      className="text-[14px] font-semibold tracking-tight text-gray-900 dark:text-white"
+                      className="text-sm font-bold tracking-tight text-[#190088] dark:text-white"
                     >
                       Memoria
                     </span>
@@ -1216,7 +1216,7 @@ export const WorkspaceAssistantPanel = observer(
                       />
                     </button>
                   </div>
-                  <p className="mt-2 text-[13px] leading-relaxed text-gray-600 dark:text-gray-400">
+                  <p className="mt-2 text-sm leading-relaxed text-[#212121]/75 dark:text-[#ececec]/75">
                     Permite que el Asistente Necto recuerde tus conversaciones y preferencias en este espacio.
                   </p>
                 </div>
@@ -1241,16 +1241,16 @@ export const WorkspaceAssistantPanel = observer(
                       >
                         <HistoryIcon size={22} />
                       </span>
-                      <h3 className="mt-4 text-[15px] font-semibold text-gray-900 dark:text-white">
+                      <h3 className="mt-4 text-base font-bold text-[#190088] dark:text-white">
                         Aún no tienes conversaciones recientes
                       </h3>
-                      <p className="mt-1.5 max-w-[260px] text-[13px] leading-relaxed text-gray-500 dark:text-gray-400">
+                      <p className="mt-1.5 max-w-[260px] text-sm leading-relaxed text-[#212121]/70 dark:text-[#ececec]/70">
                         Tus consultas con el asistente de Necto aparecerán aquí.
                       </p>
                       <button
                         type="button"
                         onClick={handleNewConversation}
-                        className="mt-5 inline-flex items-center justify-center rounded-xl border border-gray-200/90 bg-white px-4 py-2 text-[12px] font-semibold text-gray-800 shadow-2xs transition-colors hover:border-[#190088]/35 hover:bg-gray-50 hover:text-[#190088] dark:border-white/10 dark:bg-white/[0.04] dark:text-gray-100 dark:hover:border-[#b7adff]/40 dark:hover:bg-white/[0.08]"
+                        className="mt-5 inline-flex items-center justify-center rounded-xl border border-gray-200/90 bg-white px-4 py-2 text-xs font-bold text-[#212121] shadow-2xs transition-colors hover:border-[#190088]/35 hover:bg-gray-50 hover:text-[#190088] dark:border-white/10 dark:bg-white/[0.04] dark:text-[#ececec] dark:hover:border-[#97d6df]/40 dark:hover:bg-white/[0.08]"
                       >
                         Iniciar conversación
                       </button>
@@ -1259,7 +1259,7 @@ export const WorkspaceAssistantPanel = observer(
                     <div className="flex flex-col gap-5">
                       {historyGroups.map((group) => (
                         <section key={group.label} aria-label={group.label}>
-                          <h3 className="mb-1.5 px-3 text-[12px] font-medium text-gray-500 dark:text-gray-400">
+                          <h3 className="mb-1.5 px-3 text-xs font-bold text-[#212121]/65 dark:text-[#ececec]/65">
                             {group.label}
                           </h3>
                           <ul className="flex flex-col gap-0.5">
@@ -1280,16 +1280,16 @@ export const WorkspaceAssistantPanel = observer(
                                   >
                                     <span
                                       className={cn(
-                                        "truncate text-[13px]",
+                                        "truncate text-sm",
                                         isActive
-                                          ? "font-semibold text-[#190088] dark:text-[#b7adff]"
-                                          : "font-medium text-gray-800 dark:text-gray-100",
+                                          ? "font-bold text-[#190088] dark:text-[#97d6df]"
+                                          : "font-normal text-[#212121] dark:text-[#ececec]",
                                       )}
                                       title={conversation.title}
                                     >
                                       {conversation.title}
                                     </span>
-                                    <span className="shrink-0 text-[12px] tabular-nums text-gray-400 dark:text-gray-500">
+                                    <span className="shrink-0 text-xs tabular-nums text-[#212121]/55 dark:text-[#ececec]/55">
                                       {formatRelativeConversationTime(
                                         conversation.updatedAt,
                                         historyReferenceDate,
@@ -1324,7 +1324,7 @@ export const WorkspaceAssistantPanel = observer(
                       <NectoLogo variant="mark" width={26} height={26} />
                     </span>
 
-                    <h3 className="mt-4 text-[21px] font-semibold tracking-tight text-gray-900 dark:text-white">
+                    <h3 className="mt-4 text-2xl font-bold tracking-tight text-[#190088] dark:text-white">
                       ¿Por dónde empezamos?
                     </h3>
 
@@ -1342,7 +1342,7 @@ export const WorkspaceAssistantPanel = observer(
                           type="button"
                           onClick={() => handleQuickTopicClick(topic.question)}
                           disabled={isReplying}
-                          className="ws-assistant-topic rounded-full border border-gray-200/90 bg-white px-3.5 py-1.5 text-[12px] font-medium text-gray-700 shadow-2xs transition-colors hover:border-[#190088]/35 hover:bg-gray-50 hover:text-[#190088] dark:border-white/10 dark:bg-white/[0.03] dark:text-gray-200 dark:hover:border-[#b7adff]/40 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                          className="ws-assistant-topic rounded-full border border-gray-200/90 bg-white px-3.5 py-1.5 text-xs font-normal text-[#212121] shadow-2xs transition-colors hover:border-[#190088]/35 hover:bg-gray-50 hover:text-[#190088] dark:border-white/10 dark:bg-white/[0.03] dark:text-[#ececec] dark:hover:border-[#97d6df]/40 dark:hover:bg-white/[0.08] dark:hover:text-white"
                         >
                           {topic.label}
                         </button>
@@ -1353,7 +1353,7 @@ export const WorkspaceAssistantPanel = observer(
                   /* ── ACTIVE CONVERSATION THREAD ── */
                   <div className="flex flex-col gap-3">
                     <div className="flex justify-center pb-1">
-                      <time className="text-[11px] font-medium tabular-nums text-gray-400 dark:text-gray-500">
+                      <time className="text-xs font-normal tabular-nums text-[#212121]/55 dark:text-[#ececec]/55">
                         {formattedTimestamp}
                       </time>
                     </div>
@@ -1362,10 +1362,10 @@ export const WorkspaceAssistantPanel = observer(
                       <div
                         key={message.id}
                         className={cn(
-                          "ws-assistant-msg whitespace-pre-wrap break-words px-3.5 py-2.5 text-[13px] leading-relaxed",
+                          "ws-assistant-msg whitespace-pre-wrap break-words px-3.5 py-2.5 text-sm leading-relaxed",
                           message.role === "user"
-                            ? "ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-gray-100 text-gray-900 dark:bg-white/10 dark:text-white"
-                            : "mr-auto max-w-[90%] rounded-2xl rounded-bl-md border border-gray-200/60 bg-gray-50/90 text-gray-800 dark:border-white/10 dark:bg-white/[0.04] dark:text-gray-100",
+                            ? "ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[#ececec] text-[#212121] dark:bg-white/10 dark:text-white"
+                            : "mr-auto max-w-[90%] rounded-2xl rounded-bl-md border border-gray-200/60 bg-gray-50/90 text-[#212121] dark:border-white/10 dark:bg-white/[0.04] dark:text-[#ececec]",
                         )}
                       >
                         {message.text}
@@ -1425,10 +1425,10 @@ export const WorkspaceAssistantPanel = observer(
                           <MicIcon size={18} />
                         </span>
                         <div className="min-w-0">
-                          <h3 className="text-[14px] font-semibold tracking-tight text-gray-900 dark:text-white">
+                          <h3 className="text-sm font-bold tracking-tight text-[#190088] dark:text-white">
                             Comparte tu micrófono
                           </h3>
-                          <p className="mt-1 text-[13px] leading-relaxed text-gray-600 dark:text-gray-300">
+                          <p className="mt-1 text-sm leading-relaxed text-[#212121]/75 dark:text-[#ececec]/75">
                             Para ofrecerte una mejor ayuda por voz, el Asistente Necto necesita acceder a tu micrófono.
                           </p>
                         </div>
@@ -1439,7 +1439,7 @@ export const WorkspaceAssistantPanel = observer(
                           type="button"
                           onClick={handleExitVoiceMode}
                           disabled={isRequestingMic}
-                          className="inline-flex h-9 items-center justify-center rounded-xl border border-gray-200/90 bg-white px-3 text-[13px] font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900 disabled:opacity-50 dark:border-white/15 dark:bg-transparent dark:text-gray-200 dark:hover:bg-white/10 dark:hover:text-white"
+                          className="inline-flex h-9 items-center justify-center rounded-xl border border-gray-200/90 bg-white px-3 text-sm font-normal text-[#212121] transition-colors hover:bg-gray-50 hover:text-[#190088] disabled:opacity-50 dark:border-white/15 dark:bg-transparent dark:text-[#ececec] dark:hover:bg-white/10 dark:hover:text-white"
                         >
                           Cancelar
                         </button>
@@ -1449,7 +1449,7 @@ export const WorkspaceAssistantPanel = observer(
                             void handleContinueVoiceConsent();
                           }}
                           disabled={isRequestingMic}
-                          className="inline-flex h-9 items-center justify-center rounded-xl bg-[#101828] px-3 text-[13px] font-semibold text-white transition-colors hover:bg-[#1d2939] disabled:opacity-60 dark:bg-white dark:text-[#101828] dark:hover:bg-gray-100"
+                          className="inline-flex h-9 items-center justify-center rounded-xl bg-[#ff3f1a] px-3 text-sm font-bold text-white transition-colors hover:bg-[#e5351a] disabled:opacity-60"
                         >
                           {isRequestingMic ? "Solicitando…" : "Continuar"}
                         </button>
@@ -1471,14 +1471,14 @@ export const WorkspaceAssistantPanel = observer(
                             <span className="ws-voice-wave-bar" />
                             <span className="ws-voice-wave-bar" />
                           </span>
-                          <span className="text-[13px] font-semibold text-gray-900 dark:text-white">
+                          <span className="text-sm font-bold text-[#190088] dark:text-white">
                             Escuchando…
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={handleStopVoiceListening}
-                          className="inline-flex h-8 items-center justify-center rounded-xl border border-gray-200/90 bg-white px-3 text-[12px] font-semibold text-gray-700 transition-colors hover:border-[#ff3f1a]/40 hover:text-[#ff3f1a] dark:border-white/15 dark:bg-white/[0.04] dark:text-gray-200 dark:hover:border-[#ff785c]/50 dark:hover:text-[#ff785c]"
+                          className="inline-flex h-8 items-center justify-center rounded-xl border border-gray-200/90 bg-white px-3 text-xs font-bold text-[#212121] transition-colors hover:border-[#ff3f1a]/40 hover:text-[#ff3f1a] dark:border-white/15 dark:bg-white/[0.04] dark:text-[#ececec] dark:hover:border-[#ff785c]/50 dark:hover:text-[#ff785c]"
                         >
                           Detener
                         </button>
@@ -1486,10 +1486,10 @@ export const WorkspaceAssistantPanel = observer(
 
                       <p
                         className={cn(
-                          "mt-2.5 min-h-[20px] text-[13px] leading-relaxed",
+                          "mt-2.5 min-h-[20px] text-sm leading-relaxed",
                           voiceLiveTranscript
-                            ? "text-gray-900 dark:text-gray-100"
-                            : "text-gray-500 dark:text-gray-400",
+                            ? "text-[#212121] dark:text-[#ececec]"
+                            : "text-[#212121]/65 dark:text-[#ececec]/65",
                         )}
                       >
                         {voiceLiveTranscript ||
@@ -1501,7 +1501,7 @@ export const WorkspaceAssistantPanel = observer(
                       role="alert"
                       className="ws-assistant-msg rounded-2xl border border-red-200/80 bg-red-50/70 p-4 dark:border-red-500/25 dark:bg-red-500/10"
                     >
-                      <p className="text-[13px] leading-relaxed text-red-800 dark:text-red-200">
+                      <p className="text-sm leading-relaxed text-red-800 dark:text-red-200">
                         {voiceCardError ??
                           voiceError ??
                           "No escuchamos voz. Inténtalo de nuevo o vuelve al teclado."}
@@ -1510,7 +1510,7 @@ export const WorkspaceAssistantPanel = observer(
                         <button
                           type="button"
                           onClick={handleExitVoiceMode}
-                          className="inline-flex h-8 items-center justify-center rounded-xl border border-gray-200/90 bg-white px-3 text-[12px] font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-white/15 dark:bg-transparent dark:text-gray-200 dark:hover:bg-white/10"
+                          className="inline-flex h-8 items-center justify-center rounded-xl border border-gray-200/90 bg-white px-3 text-xs font-normal text-[#212121] transition-colors hover:bg-gray-50 hover:text-[#190088] dark:border-white/15 dark:bg-transparent dark:text-[#ececec] dark:hover:bg-white/10"
                         >
                           Volver al teclado
                         </button>
@@ -1520,7 +1520,7 @@ export const WorkspaceAssistantPanel = observer(
                             void handleContinueVoiceConsent();
                           }}
                           disabled={isRequestingMic}
-                          className="inline-flex h-8 items-center justify-center rounded-xl bg-[#101828] px-3 text-[12px] font-semibold text-white transition-colors hover:bg-[#1d2939] disabled:opacity-60 dark:bg-white dark:text-[#101828] dark:hover:bg-gray-100"
+                          className="inline-flex h-8 items-center justify-center rounded-xl bg-[#ff3f1a] px-3 text-xs font-bold text-white transition-colors hover:bg-[#e5351a] disabled:opacity-60"
                         >
                           Reintentar
                         </button>
@@ -1531,7 +1531,7 @@ export const WorkspaceAssistantPanel = observer(
                       {voiceError && (
                         <div
                           role="alert"
-                          className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-1.5 text-[12px] text-amber-900 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200"
+                          className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200"
                         >
                           <span className="min-w-0 leading-snug">{voiceError}</span>
                           <button
@@ -1546,10 +1546,10 @@ export const WorkspaceAssistantPanel = observer(
                         </div>
                       )}
 
-                      <div className="rounded-2xl border border-gray-200/90 bg-gray-50/60 px-3 pt-2.5 pb-2 shadow-2xs transition-colors focus-within:border-[#190088] focus-within:bg-white dark:border-white/10 dark:bg-white/[0.03] dark:focus-within:border-[#b7adff] dark:focus-within:bg-gray-900">
+                      <div className="rounded-2xl border border-gray-200/90 bg-gray-50/60 px-3 pt-2.5 pb-2 shadow-2xs transition-colors focus-within:border-[#190088] focus-within:bg-white dark:border-white/10 dark:bg-white/[0.03] dark:focus-within:border-[#97d6df] dark:focus-within:bg-gray-900">
                         {attachedFile && (
                           <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-gray-200/90 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 shadow-2xs dark:border-white/10 dark:bg-white/[0.06] dark:text-gray-200">
+                            <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-gray-200/90 bg-white px-2 py-1 text-xs font-normal text-[#212121] shadow-2xs dark:border-white/10 dark:bg-white/[0.06] dark:text-[#ececec]">
                               <PaperclipIcon size={12} />
                               <span className="truncate">{attachedFile.name}</span>
                               <button
@@ -1573,7 +1573,7 @@ export const WorkspaceAssistantPanel = observer(
                           onKeyDown={handleComposerKeyDown}
                           placeholder="Escribe tu pregunta sobre Necto…"
                           aria-label="Escribe tu pregunta sobre Necto"
-                          className="block max-h-[120px] w-full resize-none bg-transparent text-[13px] leading-relaxed text-gray-900 placeholder:text-gray-400 focus:outline-hidden dark:text-gray-100 dark:placeholder:text-gray-500"
+                          className="block max-h-[120px] w-full resize-none bg-transparent text-sm leading-relaxed text-[#212121] placeholder:text-[#212121]/50 focus:outline-hidden dark:text-[#ececec] dark:placeholder:text-[#ececec]/50"
                         />
 
                         <div className="mt-2 flex items-center justify-between gap-2 border-t border-gray-200/70 pt-2 dark:border-white/[0.07]">
@@ -1599,7 +1599,7 @@ export const WorkspaceAssistantPanel = observer(
                                     setIsAttachMenuOpen(false);
                                     fileInputRef.current?.click();
                                   }}
-                                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] font-medium text-gray-700 transition-colors hover:bg-gray-100/90 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-white/10 dark:hover:text-white"
+                                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-normal text-[#212121] transition-colors hover:bg-gray-100/90 hover:text-[#190088] dark:text-[#ececec] dark:hover:bg-white/10 dark:hover:text-white"
                                 >
                                   <PaperclipIcon size={14} />
                                   <span>Adjuntar archivo o imagen</span>
@@ -1611,7 +1611,7 @@ export const WorkspaceAssistantPanel = observer(
                                     setIsAttachMenuOpen(false);
                                     handleNavigateHelpCenter();
                                   }}
-                                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] font-medium text-gray-700 transition-colors hover:bg-gray-100/90 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-white/10 dark:hover:text-white"
+                                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-normal text-[#212121] transition-colors hover:bg-gray-100/90 hover:text-[#190088] dark:text-[#ececec] dark:hover:bg-white/10 dark:hover:text-white"
                                 >
                                   <HelpCircleIcon />
                                   <span>Ir al Centro de ayuda</span>
@@ -1622,7 +1622,7 @@ export const WorkspaceAssistantPanel = observer(
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={() => setIsAttachMenuOpen(false)}
-                                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] font-medium text-gray-700 transition-colors hover:bg-gray-100/90 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-white/10 dark:hover:text-white"
+                                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-normal text-[#212121] transition-colors hover:bg-gray-100/90 hover:text-[#190088] dark:text-[#ececec] dark:hover:bg-white/10 dark:hover:text-white"
                                 >
                                   <ExternalLinkIcon />
                                   <span>Contactar por WhatsApp</span>

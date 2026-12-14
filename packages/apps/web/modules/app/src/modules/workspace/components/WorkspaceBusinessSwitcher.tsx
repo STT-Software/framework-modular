@@ -180,19 +180,19 @@ export const WorkspaceBusinessSwitcher = observer(() => {
             <span
               aria-hidden="true"
               className={cn(
-                "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-semibold",
+                "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-bold",
                 editingBusiness.status === "paused"
-                  ? "bg-gray-200/80 text-gray-600 dark:bg-white/10 dark:text-gray-400"
-                  : "bg-secondary-600/10 text-secondary-600 dark:bg-white/10 dark:text-white",
+                  ? "bg-gray-200/80 text-[#212121]/70 dark:bg-white/10 dark:text-[#ececec]/70"
+                  : "bg-secondary-600/10 text-[#190088] dark:bg-white/10 dark:text-white",
               )}
             >
               {initialsOf(editingBusiness.name)}
             </span>
             <span className="leading-tight min-w-0">
-              <span className="block max-w-[160px] truncate text-xs font-semibold text-gray-900 dark:text-white">
+              <span className="block max-w-[160px] truncate text-xs font-bold text-[#212121] dark:text-white">
                 {editingBusiness.name}
               </span>
-              <span className="block text-[10px] text-gray-500 dark:text-gray-400">
+              <span className="block text-xs text-[#212121]/70 dark:text-[#ececec]/70">
                 Editando negocio
               </span>
             </span>
@@ -206,10 +206,10 @@ export const WorkspaceBusinessSwitcher = observer(() => {
               <NectoLogo variant="mark" width={14} height={14} />
             </span>
             <span className="leading-tight min-w-0">
-              <span className="block text-xs font-semibold text-gray-900 dark:text-white">
+              <span className="block text-xs font-bold text-[#190088] dark:text-white">
                 Mi workspace
               </span>
-              <span className="block text-[10px] text-gray-500 dark:text-gray-400">
+              <span className="block text-xs text-[#212121]/70 dark:text-[#ececec]/70">
                 Administración
               </span>
             </span>
@@ -246,10 +246,10 @@ export const WorkspaceBusinessSwitcher = observer(() => {
             <NectoLogo variant="mark" width={15} height={15} />
           </span>
           <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-xs font-semibold text-gray-900 dark:text-white">
+            <span className="block truncate text-xs font-bold text-[#212121] dark:text-white">
               Todos mis negocios
             </span>
-            <span className="mt-0.5 block truncate text-[11px] text-gray-500 dark:text-gray-400">
+            <span className="mt-0.5 block truncate text-xs text-[#212121]/70 dark:text-[#ececec]/70">
               {totalCount !== null ? `Directorio · ${totalCount}` : "Directorio"}
             </span>
           </span>
@@ -260,7 +260,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
 
         <div role="separator" className="my-1.5 border-t border-gray-100 dark:border-gray-800" />
 
-        <div className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold tracking-wider uppercase text-gray-400 dark:text-gray-500">
+        <div className="px-2.5 pt-1 pb-1.5 text-xs font-bold tracking-wider uppercase text-[#212121]/55 dark:text-[#ececec]/55">
           NEGOCIOS PROPIOS
         </div>
 
@@ -286,7 +286,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
             <button
               type="button"
               onClick={() => void businessesStore.loadSwitcher(true)}
-              className="mt-2 inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold text-secondary-600 hover:bg-gray-100 dark:text-accent-300 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              className="mt-2 inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-bold text-[#190088] hover:bg-gray-100 dark:text-[#97d6df] dark:hover:bg-white/5 transition-colors cursor-pointer"
             >
               Reintentar
             </button>
@@ -304,13 +304,13 @@ export const WorkspaceBusinessSwitcher = observer(() => {
             {switcherState === "error" && (
               <div
                 role="alert"
-                className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-error-50 px-2.5 py-1.5 text-[11px] text-error-700 dark:bg-error-500/10 dark:text-error-400"
+                className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-error-50 px-2.5 py-1.5 text-xs text-error-700 dark:bg-error-500/10 dark:text-error-400"
               >
                 <span className="truncate">{switcherError || "No pudimos cargar tus negocios."}</span>
                 <button
                   type="button"
                   onClick={() => void businessesStore.loadSwitcher(true)}
-                  className="shrink-0 font-semibold underline cursor-pointer"
+                  className="shrink-0 font-bold underline cursor-pointer"
                 >
                   Reintentar
                 </button>
@@ -339,10 +339,10 @@ export const WorkspaceBusinessSwitcher = observer(() => {
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold",
+                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold",
                           isPaused
-                            ? "bg-gray-100 text-gray-500 dark:bg-white/5 dark:text-gray-400"
-                            : "bg-secondary-600/10 text-secondary-600 dark:bg-white/10 dark:text-white",
+                            ? "bg-gray-100 text-[#212121]/60 dark:bg-white/5 dark:text-[#ececec]/60"
+                            : "bg-secondary-600/10 text-[#190088] dark:bg-white/10 dark:text-white",
                         )}
                       >
                         {initialsOf(business.name)}
@@ -350,20 +350,20 @@ export const WorkspaceBusinessSwitcher = observer(() => {
                       <span className="min-w-0 flex-1 leading-tight">
                         <span
                           className={cn(
-                            "block truncate text-xs font-semibold",
+                            "block truncate text-xs font-bold",
                             isPaused
-                              ? "text-gray-600 dark:text-gray-300"
-                              : "text-gray-900 dark:text-white",
+                              ? "text-[#212121]/70 dark:text-[#ececec]/70"
+                              : "text-[#212121] dark:text-white",
                           )}
                         >
                           {business.name}
                         </span>
                         <span className="mt-0.5 flex items-center gap-1.5 min-w-0">
-                          <span className="truncate text-[11px] text-gray-500 dark:text-gray-400">
+                          <span className="truncate text-xs text-[#212121]/70 dark:text-[#ececec]/70">
                             {categoryLabel(business.category, business.categoryOther)}
                           </span>
                           {isPaused && (
-                            <span className="shrink-0 rounded-full bg-warning-50 px-1.5 py-0.5 text-[9px] font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">
+                            <span className="shrink-0 rounded-full bg-warning-50 px-1.5 py-0.5 text-xs font-bold text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">
                               Pausado
                             </span>
                           )}
@@ -405,7 +405,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
                 type="button"
                 role="menuitem"
                 onClick={handleGoToDirectory}
-                className="mt-1 flex w-full items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-secondary-600 hover:bg-gray-100 dark:text-accent-300 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                className="mt-1 flex w-full items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-normal text-[#190088] hover:bg-gray-100 dark:text-[#97d6df] dark:hover:bg-white/5 transition-colors cursor-pointer"
               >
                 Ver todos los negocios ({switcherTotal})
               </button>
@@ -416,7 +416,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
         {ownerError && (
           <div
             role="alert"
-            className="mt-1.5 flex items-start justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-2.5 py-2 text-[11px] leading-snug text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
+            className="mt-1.5 flex items-start justify-between gap-2 rounded-xl border border-error-200 bg-error-50 px-2.5 py-2 text-xs leading-snug text-error-700 dark:border-error-500/30 dark:bg-error-500/10 dark:text-error-400"
           >
             <span>{ownerError}</span>
             <button
@@ -436,7 +436,7 @@ export const WorkspaceBusinessSwitcher = observer(() => {
           type="button"
           role="menuitem"
           onClick={handleCreateBusiness}
-          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-secondary-600 hover:bg-gray-100 dark:text-accent-300 dark:hover:bg-white/5 transition-colors cursor-pointer"
+          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#190088] hover:bg-gray-100 dark:text-[#97d6df] dark:hover:bg-white/5 transition-colors cursor-pointer"
         >
           <StorePlusIcon className="h-4 w-4 shrink-0" />
           <span>Crear nuevo negocio</span>

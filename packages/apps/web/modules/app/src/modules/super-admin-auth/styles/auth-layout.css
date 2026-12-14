@@ -10,18 +10,36 @@
 }
 
 /* ── Columna del formulario ─────────────────────────────────────────────── */
-.sa-form-side { min-height: 100svh; }
-.sa-header { gap: 16px; min-height: 96px; padding: 36px 48px 16px; }
-.sa-logo-link { flex-shrink: 0; width: 182px; display: block; }
+.sa-form-side { min-height: 100svh; overflow-x: hidden; }
+.sa-header { gap: 24px; padding: 32px 42px; }
+.sa-logo-link { flex-shrink: 0; width: 169px; display: block; }
 .sa-logo-link svg { width: 100%; height: auto; display: block; }
-.sa-body { padding: 34px 64px 44px; }
-.sa-footer { justify-content: space-between; gap: 12px; padding: 20px 48px 28px; display: flex; }
+.sa-body { padding: clamp(24px, 6vh, 64px) 44px 48px; }
+.sa-footer { align-items: center; justify-content: space-between; gap: 16px; padding: 20px 42px 28px; display: flex; font-size: 12px; font-weight: 400; line-height: 1.4; color: rgba(33, 33, 33, 0.72); }
+.dark .sa-footer { color: rgba(236, 236, 236, 0.72); }
 
 .sa-eyebrow { color: #212121; letter-spacing: 0.13em; font-size: 12px; font-weight: 700; }
 .dark .sa-eyebrow { color: #97d6df; }
 .sa-eyebrow span { background: #ff3f1a; border-radius: 2px; width: 6px; height: 6px; }
 
-.sa-theme-toggle { flex-shrink: 0; min-width: 100px; }
+.sa-theme-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid #ECECEC;
+  border-radius: 50%;
+  background: #ffffff;
+  color: rgba(33, 33, 33, 0.72);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.sa-theme-icon:hover { background: #f7f7f7; color: #212121; }
+.sa-theme-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dark .sa-theme-icon { border-color: rgba(236, 236, 236, 0.14); background: #0c111d; color: rgba(236, 236, 236, 0.72); }
+.dark .sa-theme-icon:hover { background: rgba(236, 236, 236, 0.06); color: #ECECEC; }
 
 /* Separación del botón principal. Va fuera de las capas de Tailwind a propósito:
    así reemplaza el margen que le pone "space-y-*" (igual que el diseño de referencia). */
@@ -31,12 +49,17 @@
 .sa-arrow { transition: transform 0.2s; }
 .group:hover .sa-arrow { transform: translateX(3px); }
 
-/* Entrada suave de cada formulario al cambiar entre login y registro. */
+/* Slide suave desde la izquierda al entrar en Dueño. */
 @keyframes sa-fade-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translate3d(-44px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
-.sa-fade-in { animation: sa-fade-in 0.3s cubic-bezier(0.2, 0.65, 0.3, 1); }
+.sa-fade-in { animation: sa-fade-in 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; will-change: transform, opacity; }
+
+@keyframes sa-brand-enter {
+  from { opacity: 0; transform: translate3d(-56px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
 
 /* ── Logotipo ───────────────────────────────────────────────────────────── */
 .necto-logo__indigo { fill: #190088; }
@@ -72,7 +95,7 @@ html:not(.dark) .necto-logo--on-brand .necto-logo__orange { fill: #fff; }
 }
 .dark .sa-brand-glow { background: radial-gradient(at 50% 45%, #4930b360, #0000 65%); }
 
-.sa-brand-content { width: 100%; padding: 70px 40px; }
+.sa-brand-content { width: 100%; padding: 70px 40px; animation: sa-brand-enter 0.54s cubic-bezier(0.22, 1, 0.36, 1) both; will-change: transform, opacity; }
 .sa-brand-logo-large { width: min(290px, 80%); margin: auto; }
 .sa-brand-logo-large svg { width: 100%; height: auto; display: block; }
 
@@ -126,21 +149,16 @@ html:not(.dark) .necto-logo--on-brand .necto-logo__orange { fill: #fff; }
 
 /* ── Responsive ─────────────────────────────────────────────────────────── */
 @media (min-width: 1024px) {
-  .sa-auth { min-height: max(800px, 100svh); }
+  .sa-auth { min-height: 100svh; }
+  .sa-auth-split { grid-template-columns: 52.5% 47.5%; }
   .sa-brand-side { min-height: 100%; }
 }
 
-@media (max-width: 1100px) and (min-width: 1024px) {
-  .sa-header { padding-left: 32px; padding-right: 32px; }
-  .sa-body { padding-left: 40px; padding-right: 40px; }
-  .sa-footer { padding-left: 32px; padding-right: 32px; }
-}
-
 @media (max-width: 1023px) {
-  .sa-form-side { min-height: min(800px, 100svh); }
-  .sa-header { min-height: 88px; padding: 28px 32px 12px; }
-  .sa-body { padding: 40px 32px; }
-  .sa-footer { padding: 16px 32px 28px; }
+  .sa-form-side { min-height: 100svh; }
+  .sa-header { padding: 24px 28px; }
+  .sa-body { padding: 28px 28px 44px; }
+  .sa-footer { padding: 16px 28px 24px; }
   .sa-brand-side { min-height: 320px; }
   .sa-brand-content { padding: 50px 24px; }
   .sa-brand-logo-large { width: 210px; }
@@ -150,12 +168,10 @@ html:not(.dark) .necto-logo--on-brand .necto-logo__orange { fill: #fff; }
 }
 
 @media (max-width: 480px) {
-  .sa-theme-toggle { width: 44px; min-width: 44px; padding: 0; }
-  .sa-theme-label { display: none; }
-  .sa-header { padding-left: 24px; padding-right: 24px; }
-  .sa-logo-link { width: 161px; }
-  .sa-body { padding: 28px 24px 40px; }
-  .sa-footer { gap: 8px; padding-left: 24px; padding-right: 24px; font-size: 12px; }
+  .sa-header { padding: 20px 22px; }
+  .sa-logo-link { width: 152px; }
+  .sa-body { padding: 20px 22px 36px; }
+  .sa-footer { gap: 8px; padding: 16px 22px 24px; font-size: 12px; }
   .sa-brand-logo-large { width: 210px; }
 }
 

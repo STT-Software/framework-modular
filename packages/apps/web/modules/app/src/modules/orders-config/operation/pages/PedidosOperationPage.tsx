@@ -9,6 +9,7 @@ import { OperationDashboard } from "../components/OperationDashboard";
 import { SalesWorkspace } from "../components/SalesWorkspace";
 import { OperatorsPage } from "./OperatorsPage";
 import { canAccessPedidosSection, salesSections, type PedidosOperationSectionId } from "../sections";
+import type { PedidosOperationSession } from "../../api/pedidosOperationApi";
 import { OrdersStore } from "../stores/OrdersStore";
 import { pedidosOperationStore as store } from "../stores/operation.store";
 
@@ -26,14 +27,16 @@ const PedidosOperationPage = observer(() => {
   const readyProfile = view?.profile;
   const role = store.isAdmin ? "admin" : "operator";
 
+  const serverContext = useMemo<PedidosOperationSession>(() => ({
+    role,
+    withToken: (call) => adminAccessStore.withToken(call),
+  }), [role, readyOperatorId]);
+
   const ordersStore = useMemo(() => {
     if (!readyBusinessId) return null;
-    return new OrdersStore(readyBusinessId, readyProfile, {
-      role,
-      withToken: (call) => adminAccessStore.withToken(call),
-    });
+    return new OrdersStore(readyBusinessId, readyProfile, serverContext);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readyBusinessId, readyOperatorId, role]);
+  }, [readyBusinessId, serverContext]);
 
   useEffect(() => {
     if (!ordersStore) return;
@@ -124,7 +127,7 @@ const PedidosOperationPage = observer(() => {
         <OperatorsPage />
       ) : (
         <div className="oc-root is-workspace-shell">
-          <SalesWorkspace key={businessId + ":" + view.operator.id} view={operationView} isAdmin={store.isAdmin} operators={store.operators} ordersStore={ordersStore} section={selected.id} detailId={id}
+          <SalesWorkspace key={businessId + ":" + view.operator.id} view={operationView} isAdmin={store.isAdmin} operators={store.operators} ordersStore={ordersStore} serverContext={serverContext} section={selected.id} detailId={id}
             openSection={(target, detail) => navigate(base + "/" + target + (detail ? "/" + encodeURIComponent(detail) : ""))}>
             {null}
           </SalesWorkspace>

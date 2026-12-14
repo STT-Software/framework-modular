@@ -22,7 +22,10 @@
   min-height: 0;
 }
 
-.sales-workspace { display: grid; align-content: start; gap: 1.1rem; min-width: 0; color: var(--color-gray-900); }
+.orders-operation-shell .nd-root.nd-embedded,
+.orders-operation-shell .oc-root.is-workspace-shell { min-width: 0; }
+
+.sales-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.1rem; min-width: 0; color: var(--color-gray-900); }
 .dark .sales-workspace { color: white; }
 .sales-workspace h1 { font-size: clamp(1.4rem, 2vw, 1.9rem); font-weight: 700; letter-spacing: -.025em; }
 .sales-workspace header > p, .sales-preview { color: var(--color-gray-500); font-size: .85rem; }

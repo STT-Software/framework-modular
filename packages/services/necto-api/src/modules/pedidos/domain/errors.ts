@@ -124,3 +124,11 @@ export class PedidosOutOfHoursError extends DomainError {
     );
   }
 }
+
+export class PickupScheduleNotFoundError extends DomainError {
+  readonly kind = 'not-found';
+  override readonly code = 'pickup-schedule-not-found';
+  constructor() {
+    super('Pickup schedule not found');
+  }
+}

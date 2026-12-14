@@ -5,6 +5,9 @@ import {
   InvalidOrderTransitionError,
   InvalidPedidosDataError,
   PedidosIdempotencyConflictError,
+  PedidosBusinessNotFoundError,
+  PedidosNotEnabledError,
+  PickupScheduleNotFoundError,
   PedidosOperationForbiddenError,
   PedidosOrderNotFoundError,
   PedidosOutOfHoursError,
@@ -18,7 +21,10 @@ import type {
 import { PedidosAddressRepository } from '../domain/pedidos-address.repository';
 import { PedidosOrderRepository } from '../domain/pedidos-order.repository';
 import { PedidosPaymentJournalRepository } from '../domain/pedidos-payment-journal.repository';
-import { BOSS, BUSINESS_ID, OTHER_BOSS, OTHER_BUSINESS_ID, setupPedidos } from '../fakes.spec';
+import type { Pickup, RecurringPickup } from '../domain/pickup';
+import type { PedidosPickupRepository } from '../domain/pedidos-pickup.repository';
+import { PedidosPickupsService } from './pedidos-pickups.service';
+import { aBusiness, pickupInput, scheduleInput, BOSS, BUSINESS_ID, OTHER_BOSS, OTHER_BUSINESS_ID, setupPedidos } from '../fakes.spec';
 import { PedidosOperationService, type CreateOrderCommand } from './pedidos-operation.service';
 import { PedidosWrites } from './pedidos-writes';
 
@@ -162,7 +168,7 @@ function setupOperation() {
     base.profiles,
     base.scheduleReader,
   );
-  return { ...base, access, orders, addresses, journal, operation };
+  return { ...base, access, orders, addresses, journal, operation, writes };
 }
 
 function sampleCreateCommand(overrides: Partial<CreateOrderCommand> = {}): CreateOrderCommand {
@@ -571,5 +577,89 @@ describe('Pedidos operator authorization and creation receipts', () => {
     await assert.rejects(operation.createOrder(caller, { ...input, paidWith: 40000 }, 'paid-create-review'), PedidosIdempotencyConflictError);
     await service.updateOperator(BOSS, BUSINESS_ID, operatorId, { name: 'Test Cashier', email, stages: ['confirmation'], canCollectCash: false });
     await assert.rejects(operation.createOrder(caller, input, 'paid-create-review'), PedidosOperationForbiddenError);
+  });
+});
+
+describe('PedidosPickupsService', () => {
+  const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+  const other = { email: OTHER_BOSS, businessId: OTHER_BUSINESS_ID, role: 'admin' as const };
+
+  function setupPickups() {
+    const base = setupOperation();
+    const pickups: Pickup[] = [];
+    const schedules: RecurringPickup[] = [];
+    const requests = new Map<string, Pickup>();
+    const repository: PedidosPickupRepository = {
+      async list(businessId) {
+        return {
+          pickups: pickups.filter(p => p.businessId === businessId),
+          schedules: schedules.filter(s => s.businessId === businessId),
+        };
+      },
+      async nextCode(businessId) {
+        return `REC-${String((await this.list(businessId)).pickups.length + 1).padStart(3, '0')}`;
+      },
+      async replay(businessId, request) {
+        return requests.get(businessId + request.key) ?? null;
+      },
+      async insert(pickup, request) {
+        pickups.push(pickup);
+        if (request) requests.set(pickup.businessId + request.key, pickup);
+        return pickup;
+      },
+      async insertSchedule(schedule) {
+        schedules.push(schedule);
+        return schedule;
+      },
+      async updateSchedule(businessId, id, update) {
+        const schedule = schedules.find(s => s.businessId === businessId && s.id === id);
+        return schedule ? Object.assign(schedule, update) : null;
+      },
+    };
+    return { ...base, api: new PedidosPickupsService(base.operation, repository, base.writes, base.clock) };
+  }
+
+  it('shares persisted state with dispatch, serializes codes and keeps paused schedules paused on edit', async () => {
+    const { api, service } = setupPickups();
+    const dispatch = { ...admin, role: 'operator' as const, email: 'dispatch@example.test' };
+    await service.createOperator(BOSS, BUSINESS_ID, { name: 'Dispatch', email: dispatch.email, stages: ['dispatch'] });
+    assert.deepEqual(await api.list(admin), { pickups: [], schedules: [] });
+    const values = await Promise.all([
+      api.create(admin, pickupInput, 'pickup-01'),
+      api.create(admin, pickupInput, 'pickup-01'),
+      api.create(dispatch, pickupInput),
+      api.create(other, pickupInput),
+    ]);
+    assert.deepEqual(values.map(p => p.code), ['REC-001', 'REC-001', 'REC-002', 'REC-001']);
+    assert.equal(values[2].createdBy, dispatch.email);
+    assert.equal((await api.list(dispatch)).pickups.length, 2);
+    const { id } = await api.saveSchedule(dispatch, scheduleInput);
+    assert.equal((await api.setActive(admin, id, false)).enabled, false);
+    const edited = await api.saveSchedule(dispatch, { ...scheduleInput, packages: 9 }, id);
+    assert.equal(edited.enabled, false);
+    assert.equal(edited.updatedBy, dispatch.email);
+    assert.equal((await api.list(admin)).schedules[0].packages, 9);
+    assert.equal((await api.setActive(dispatch, id, true)).enabled, true);
+    await assert.rejects(api.saveSchedule(other, scheduleInput, id), PickupScheduleNotFoundError);
+    await assert.rejects(api.setActive(other, id, false), PickupScheduleNotFoundError);
+    assert.equal((await api.list(other)).schedules.length, 0);
+  });
+
+  it('checks business, live module and dispatch permission on every route', async () => {
+    const { api, directory, service } = setupPickups();
+    for (const stage of ['confirmation', 'preparation'] as const) {
+      const op = { ...admin, role: 'operator' as const, email: stage + '@example.test' };
+      await service.createOperator(BOSS, BUSINESS_ID, { name: 'Test Operator', email: op.email, stages: [stage] });
+      await assert.rejects(api.list(op), PedidosOperationForbiddenError);
+      await assert.rejects(api.create(op, pickupInput), PedidosOperationForbiddenError);
+      await assert.rejects(api.saveSchedule(op, scheduleInput), PedidosOperationForbiddenError);
+      await assert.rejects(api.saveSchedule(op, scheduleInput, 'id'), PedidosOperationForbiddenError);
+      await assert.rejects(api.setActive(op, 'id', false), PedidosOperationForbiddenError);
+    }
+    await assert.rejects(api.list({ ...admin, businessId: OTHER_BUSINESS_ID }), PedidosOperationForbiddenError);
+    directory.set(aBusiness({ status: 'paused' }));
+    await assert.rejects(api.list(admin), PedidosBusinessNotFoundError);
+    directory.set(aBusiness({ modules: [] }));
+    await assert.rejects(api.create(admin, pickupInput), PedidosNotEnabledError);
   });
 });

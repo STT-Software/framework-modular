@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
     AdjustmentsHorizontalIcon,
@@ -49,7 +49,7 @@ const TYPES: { key: PickupType; label: string }[] = [
   { key: "recurring", label: "Fija" },
 ];
 
-const EMPTY_FILTERS = "¡Ups! Aún no tienes recolecciones, revisa los filtros";
+const EMPTY_FILTERS = "No hay recolecciones que coincidan con los filtros.";
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 function formatDate(iso: string): string {
@@ -174,7 +174,10 @@ export const CarriersPage = observer(({
     () => carrierPreferences ?? DEFAULT_CARRIER_PREFERENCES,
   );
   const [carrierSettingsOpen, setCarrierSettingsOpen] = useState(false);
-  const [reloading, setReloading] = useState(false);
+  const { loading, saving, loaded } = pickupStore;
+  useEffect(() => {
+    void pickupStore.load();
+  }, [pickupStore]);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [kind, setType] = useState<PickupType>("occasional");
@@ -215,11 +218,8 @@ export const CarriersPage = observer(({
     );
   };
 
-  const handleReload = () => {
-    setReloading(true);
-    pickupStore.reload();
-    showNotice("Recolecciones actualizadas.");
-    window.setTimeout(() => setReloading(false), 450);
+  const handleReload = async () => {
+    if (await pickupStore.load()) showNotice("Recolecciones actualizadas.");
   };
 
   const isRecurring = kind === "recurring";
@@ -270,9 +270,9 @@ export const CarriersPage = observer(({
     setFormData(EMPTY_FORM(initialCarrier));
   };
 
-  const save = () => {
+  const save = async () => {
     if (!formData) return;
-    const result = pickupStore.create(formData);
+    const result = await pickupStore.create(formData);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -306,8 +306,8 @@ export const CarriersPage = observer(({
     });
   };
 
-  const saveSchedule = (data: RecurringPickupInput) => {
-    const result = pickupStore.saveSchedule(data, editingSettings?.id);
+  const saveSchedule = async (data: RecurringPickupInput) => {
+    const result = await pickupStore.saveSchedule(data, editingSettings?.id);
     if (!result.ok) {
       setSettingsError(result.error);
       return;
@@ -320,7 +320,7 @@ export const CarriersPage = observer(({
 
   if (editingSettings) {
     return (
-      <div className="flex w-full flex-col gap-5 font-sans">
+      <div className="flex w-full min-w-0 flex-col gap-5 font-sans">
         <PageMeta
           title="Configurar Recogida"
           description="Días, bodega y datos de quien despacha de una recolección fija"
@@ -338,6 +338,7 @@ export const CarriersPage = observer(({
             setEditingSettings(null);
             setSettingsError(null);
           }}
+          saving={saving}
           onSave={saveSchedule}
         />
       </div>
@@ -345,7 +346,7 @@ export const CarriersPage = observer(({
   }
 
   return (
-    <div className="flex w-full flex-col gap-5 font-sans">
+    <div className="flex w-full min-w-0 flex-col gap-5 font-sans">
       <PageMeta
         title="Transportadoras"
         description="Recolecciones de tus pedidos con cada transportadora"
@@ -373,6 +374,7 @@ export const CarriersPage = observer(({
 
           <button
             type="button"
+            disabled={saving || loading || !loaded}
             onClick={() => (isRecurring ? openSettings() : openForm())}
             className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#FF3F1A] px-4 text-theme-sm font-bold text-white transition-colors hover:bg-[#FF3F1A]/90 cursor-pointer"
           >
@@ -449,12 +451,13 @@ export const CarriersPage = observer(({
 
         <button
           type="button"
+          disabled={loading || saving}
           onClick={handleReload}
           aria-label="Actualizar recolecciones"
           title="Actualizar recolecciones"
           className={ICON_BUTTON}
         >
-          <ArrowPathIcon className={`size-4 ${reloading ? "animate-spin text-[#FF3F1A]" : ""}`} aria-hidden="true" />
+          <ArrowPathIcon className={`size-4 ${loading ? "animate-spin text-[#FF3F1A]" : ""}`} aria-hidden="true" />
         </button>
 
         {!isRecurring && (
@@ -671,7 +674,20 @@ export const CarriersPage = observer(({
         )}
       </div>
 
-      {isRecurring ? (
+      {pickupStore.error && !formData && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl bg-error-50 p-4 text-theme-sm text-error-700">
+          {pickupStore.error}
+          <Button size="sm" variant="outline" disabled={loading || saving} onClick={handleReload}>
+            Volver a cargar
+          </Button>
+        </div>
+      )}
+
+      {loading || (!loaded && !pickupStore.error) ? (
+        <p role="status" className="animate-pulse rounded-xl bg-gray-100 p-5 text-theme-sm dark:bg-gray-800">
+          Cargando recolecciones…
+        </p>
+      ) : !loaded ? null : isRecurring ? (
         recurring.length === 0 ? (
           <div className="flex flex-col items-center gap-4 rounded-2xl border border-[#ECECEC] bg-white px-5 py-16 text-center dark:border-white/10 dark:bg-gray-900">
             <EmptyIllustration />
@@ -696,13 +712,21 @@ export const CarriersPage = observer(({
                 key={c.id}
                 settings={c}
                 onEdit={() => openSettings(c.id)}
-                onToggle={() => pickupStore.toggleActive(c.id)}
+                disabled={saving}
+                onToggle={() => void pickupStore.toggleActive(c.id)}
               />
             ))}
           </div>
         )
+      ) : appointments.length === 0 ? (
+        <div className="flex flex-col items-center gap-4 rounded-2xl border border-gray-200 px-5 py-16 text-center dark:border-white/10">
+          <EmptyIllustration />
+          <p className="text-theme-sm text-gray-600 dark:text-gray-300">
+            {hasFilters ? EMPTY_FILTERS : "Aún no tienes recolecciones eventuales programadas."}
+          </p>
+        </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-[#ECECEC] bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
+        <div className="min-w-0 max-w-full overflow-x-auto rounded-2xl border border-[#ECECEC] bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
           <table className="w-full min-w-[1040px] text-left text-theme-xs">
             <thead>
               <tr className="border-b border-[#ECECEC] font-bold text-[#190088] dark:border-white/10 dark:text-white/80">
@@ -717,34 +741,21 @@ export const CarriersPage = observer(({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#ECECEC] dark:divide-white/10">
-              {appointments.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-5 py-16">
-                    <div className="flex flex-col items-center gap-4 text-center">
-                      <EmptyIllustration />
-                      <p className="text-theme-sm font-normal text-[#212121]/45 dark:text-white/40">
-                        {EMPTY_FILTERS}
-                      </p>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                appointments.map((r) => <PickupRow key={r.id} pickup={r} />)
-              )}
+              {appointments.map((r) => <PickupRow key={r.id} pickup={r} />)}
             </tbody>
           </table>
         </div>
       )}
 
       {formData && (
-        <Modal isOpen onClose={() => setFormData(null)} className="max-w-lg p-6">
+        <Modal isOpen onClose={() => !saving && setFormData(null)} className="max-h-[90dvh] max-w-lg overflow-y-auto p-6">
           <h2 className="text-2xl font-bold text-[#190088] dark:text-white">Nueva recolección</h2>
           <p className="mt-1 text-theme-xs font-light text-[#212121]/60 dark:text-white/50">
             Agenda la cita con la transportadora. Nace como <strong>Programada</strong>: la asignación la
             confirma ella, no este formulario.
           </p>
 
-          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <fieldset disabled={saving} className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5">
               <span className="text-theme-xs font-bold text-[#212121] dark:text-white/80">Transportadora</span>
               <select
@@ -830,7 +841,7 @@ export const CarriersPage = observer(({
                 className={field}
               />
             </label>
-          </div>
+          </fieldset>
 
           {error && (
             <p
@@ -841,16 +852,17 @@ export const CarriersPage = observer(({
             </p>
           )}
 
-          <div className="mt-6 flex items-center justify-end gap-3">
-            <Button size="sm" variant="outline" onClick={() => setFormData(null)}>
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+            <Button size="sm" variant="outline" disabled={saving} onClick={() => setFormData(null)}>
               Cancelar
             </Button>
             <button
               type="button"
+              disabled={saving}
               onClick={save}
               className="flex h-9 items-center rounded-lg bg-[#FF3F1A] px-4 text-theme-xs font-bold text-white transition-colors hover:bg-[#FF3F1A]/90 cursor-pointer"
             >
-              Programar recolección
+              {saving ? "Guardando…" : "Programar recolección"}
             </button>
           </div>
         </Modal>

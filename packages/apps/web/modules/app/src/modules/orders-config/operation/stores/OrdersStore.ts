@@ -9,6 +9,7 @@ import type {
 } from "../../types";
 import {
   pedidosOperationApi,
+  makeIdempotencyKey,
   PedidosOperationApiError,
   type PedidosOperationApi,
   type PedidosOperationPolicy,
@@ -135,13 +136,6 @@ function makeId(prefix: string): string {
     return `${prefix}-${crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function makeIdempotencyKey(prefix: string): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
 }
 
 function normalizePhone(phone: string): string {

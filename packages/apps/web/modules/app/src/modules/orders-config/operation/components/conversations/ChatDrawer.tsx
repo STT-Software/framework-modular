@@ -126,6 +126,17 @@ export const ChatDrawer = observer(
       }
     }, [open]);
 
+    useEffect(() => {
+      if (!open) return;
+      let current = true;
+      void store.load().then(() => {
+        if (!current || store.error) return;
+        const thread = conversationId ? store.byId(conversationId) : order && store.byPhone(order.customerPhone);
+        if (thread?.unreadCount) void store.markRead(thread.id);
+      });
+      return () => { current = false; };
+    }, [open, store, conversationId, order?.customerPhone]);
+
     if (!open) return null;
 
     const conversation = conversationId
@@ -148,18 +159,12 @@ export const ChatDrawer = observer(
       onClose();
     };
 
-    const handleStartWhatsAppConversation = () => {
+    const handleStartWhatsAppConversation = async () => {
       if (!order) return;
       const firstName = order.customerName.trim().split(/\s+/)[0] || "cliente";
       const greeting = `Hola ${firstName}, te escribimos desde ${businessName || "nuestro equipo"} respecto a tu pedido ${order.code} por ${formatCOP(order.total)}. ¿En qué podemos ayudarte?`;
-      const created = store.sendOrderReceiptToChat(
-        order.customerPhone,
-        order,
-        greeting,
-        currentOperatorId,
-        currentOperatorName,
-      );
-      store.select(created.id);
+      const result = await store.sendOrderReceiptToChat(order, greeting);
+      if (result.ok) store.select(result.value.id);
     };
 
     return (
@@ -312,8 +317,14 @@ export const ChatDrawer = observer(
             </div>
           </header>
 
-          {/* Drawer Body */}
-          {conversation ? (
+          {store.error && (
+            <p role="alert" className="p-3 text-sm text-error-600">
+              {store.error} <button onClick={() => void store.load()} className="underline">Actualizar</button>
+            </p>
+          )}
+          {store.loading || (!store.loaded && !store.error) ? (
+            <p role="status" className="p-4 text-sm">Cargando chat…</p>
+          ) : !store.loaded ? null : conversation ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <ChatPanel
                 conversationId={conversation.id}
@@ -371,7 +382,7 @@ export const ChatDrawer = observer(
               {order && (
                 <button
                   type="button"
-                  disabled={!store.channelConfig.whatsappConnected}
+                  disabled={store.sending || !store.channelConfig.whatsappConnected}
                   onClick={handleStartWhatsAppConversation}
                   className="mt-1 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#25D366] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#1ebe5b] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                 >

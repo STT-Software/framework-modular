@@ -362,11 +362,7 @@ export const OrderDetailModal = observer(
         if (conversationsStore) {
           const updated = res.order ?? ordersStore.byId(liveOrder.id);
           if (updated) {
-            conversationsStore.notifyOrderEvent(
-              updated,
-              stageToNotificationEvent(updated.stage),
-              businessName,
-            );
+            conversationsStore.notifyOrderEvent(updated, stageToNotificationEvent(updated.stage));
           }
         }
       } finally {
@@ -391,7 +387,7 @@ export const OrderDetailModal = observer(
         if (conversationsStore) {
           const updated = res.order ?? ordersStore.byId(liveOrder.id);
           if (updated?.paid) {
-            conversationsStore.notifyOrderEvent(updated, "paid", businessName);
+            conversationsStore.notifyOrderEvent(updated, "paid");
           }
         }
       } finally {

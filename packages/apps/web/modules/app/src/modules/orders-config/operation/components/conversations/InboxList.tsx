@@ -85,12 +85,11 @@ function matchesStatusFilter(
 export const InboxList = observer(
   ({
     store,
-    ordersStore,
     currentOperatorId,
     onSelectConversation,
   }: InboxListProps) => {
     const [filtersOpen, setFiltersOpen] = useState(false);
-    const [reloading, setReloading] = useState(false);
+
     const filtersRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -137,12 +136,6 @@ export const InboxList = observer(
       store.inboxFilter !== "all" || store.dateFilter !== "all";
     const hasSearchOrFilters =
       hasActiveFilters || store.searchQuery.trim().length > 0;
-
-    const handleReload = () => {
-      setReloading(true);
-      store.reload();
-      window.setTimeout(() => setReloading(false), 500);
-    };
 
     const handleRowClick = (id: string) => {
       const nextId = store.selectedId === id ? null : id;
@@ -275,7 +268,8 @@ export const InboxList = observer(
 
               <button
                 type="button"
-                onClick={handleReload}
+                disabled={store.loading || store.saving}
+                onClick={() => void store.load()}
                 className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 shadow-xs transition-colors hover:bg-gray-50 hover:text-gray-900 active:scale-95 dark:border-gray-800 dark:bg-gray-800/80 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
                 title="Recargar conversaciones"
                 aria-label="Recargar conversaciones"
@@ -289,7 +283,7 @@ export const InboxList = observer(
                   strokeWidth="2.2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className={reloading ? "animate-spin" : ""}
+                  className={store.loading ? "animate-spin" : ""}
                 >
                   <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
                 </svg>
@@ -365,7 +359,7 @@ export const InboxList = observer(
                 <InboxIcon className="h-6 w-6" />
               </div>
               <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">
-                No se encontraron conversaciones
+                {hasSearchOrFilters ? "No se encontraron conversaciones" : "Tu bandeja está vacía"}
               </p>
               {store.searchQuery.trim() ? (
                 <p className="mt-1 max-w-[220px] text-xs text-gray-500 dark:text-gray-400">
@@ -373,7 +367,7 @@ export const InboxList = observer(
                 </p>
               ) : (
                 <p className="mt-1 max-w-[220px] text-xs text-gray-500 dark:text-gray-400">
-                  Ajusta tus filtros o restaura las conversaciones de demostración.
+                  {hasSearchOrFilters ? "Ajusta los filtros para ver otros chats." : "Aquí aparecerán los mensajes de tus clientes."}
                 </p>
               )}
 
@@ -387,13 +381,6 @@ export const InboxList = observer(
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => store.resetDemo(ordersStore.orders)}
-                className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#FF3F1A] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#e5351a] active:scale-95"
-              >
-                Restaurar conversaciones demo
-              </button>
             </div>
           ) : (
             <div className="space-y-1">

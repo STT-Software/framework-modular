@@ -538,7 +538,7 @@ export const OrdersPage = observer(
       }
       const updated = res.order ?? ordersStore.byId(order.id);
       if (updated?.paid) {
-        conversationsStore?.notifyOrderEvent(updated, "paid", businessName);
+        conversationsStore?.notifyOrderEvent(updated, "paid");
         showToast(`Pago registrado para ${order.code}.`);
       } else {
         showToast(`${order.code} marcado como pendiente de pago.`);
@@ -574,11 +574,7 @@ export const OrdersPage = observer(
       }
       const updated = res.order ?? ordersStore.byId(order.id);
       if (updated) {
-        conversationsStore?.notifyOrderEvent(
-          updated,
-          stageToNotificationEvent(nextStage),
-          businessName,
-        );
+        conversationsStore?.notifyOrderEvent(updated, stageToNotificationEvent(nextStage));
       }
       const colLabel =
         ordersStore.columns.find((c) => c.id === nextStage)?.label ??
@@ -634,11 +630,7 @@ export const OrdersPage = observer(
 
       const updated = res.order ?? ordersStore.byId(order.id);
       if (updated) {
-        conversationsStore?.notifyOrderEvent(
-          updated,
-          stageToNotificationEvent(targetColumn.id),
-          businessName,
-        );
+        conversationsStore?.notifyOrderEvent(updated, stageToNotificationEvent(targetColumn.id));
       }
 
       setJustDroppedId(order.id);
@@ -1417,11 +1409,7 @@ export const OrdersPage = observer(
                   } else {
                     const updated = res.order ?? ordersStore.byId(o.id);
                     if (updated) {
-                      conversationsStore?.notifyOrderEvent(
-                        updated,
-                        "ready",
-                        businessName,
-                      );
+                      conversationsStore?.notifyOrderEvent(updated, "ready");
                     }
                     showToast(
                       `${o.code} devuelto a Listo para reintento de entrega.`,
@@ -1457,21 +1445,14 @@ export const OrdersPage = observer(
           ordersStore={ordersStore}
           catalogProducts={catalogProducts}
           modalities={modalities}
-          onSendReceiptToChat={
-            conversationsStore || onOpenChat
-              ? (order, message) => {
-                  conversationsStore?.sendOrderReceiptToChat(
-                    order.customerPhone,
-                    order,
-                    message,
-                    operatorName,
-                    operatorName,
-                  );
-                  showToast(`Comprobante de ${order.code} enviado al chat.`);
-                  onOpenChat?.(order);
-                }
-              : undefined
-          }
+          onOrderCreated={conversationsStore ? order => void conversationsStore.notifyOrderEvent(order, "advanced") : undefined}
+          onSendReceiptToChat={conversationsStore ? async (order, message) => {
+            const result = await conversationsStore.sendOrderReceiptToChat(order, message);
+            if (!result.ok) return false;
+            showToast(`Comprobante de ${order.code} enviado al chat.`);
+            onOpenChat?.(order);
+            return true;
+          } : undefined}
           onClose={() => setCreateModalOpen(false)}
           onOpenCatalog={isAdmin ? openCatalog : undefined}
           onGoToDetail={(created) => setSelected(created.id)}
@@ -1560,11 +1541,7 @@ export const OrdersPage = observer(
           onClose={() => setIncidentTarget(null)}
           onSubmitted={(outcome, o) => {
             const updated = ordersStore.byId(o.id) ?? o;
-            conversationsStore?.notifyOrderEvent(
-              updated,
-              "delivery_incident",
-              businessName,
-            );
+            conversationsStore?.notifyOrderEvent(updated, "delivery_incident");
             showToast(
               outcome === "cancel"
                 ? `Novedad registrada y pedido ${o.code} cancelado.`
@@ -1598,11 +1575,7 @@ export const OrdersPage = observer(
               }
               const updated = res.order ?? ordersStore.byId(target.id);
               if (updated) {
-                conversationsStore?.notifyOrderEvent(
-                  updated,
-                  "cancelled",
-                  businessName,
-                );
+                conversationsStore?.notifyOrderEvent(updated, "cancelled");
               }
               showToast(`Pedido ${target.code} cancelado.`);
               setCancelTarget(null);
@@ -1616,11 +1589,7 @@ export const OrdersPage = observer(
               for (const id of result.cancelledIds) {
                 const updated = ordersStore.byId(id);
                 if (updated) {
-                  conversationsStore?.notifyOrderEvent(
-                    updated,
-                    "cancelled",
-                    businessName,
-                  );
+                  conversationsStore?.notifyOrderEvent(updated, "cancelled");
                 }
               }
               if (result.errors.length > 0) {
@@ -1656,11 +1625,7 @@ export const OrdersPage = observer(
             }
             const updated = res.order ?? ordersStore.byId(target.id);
             if (updated) {
-              conversationsStore?.notifyOrderEvent(
-                updated,
-                "delivered",
-                businessName,
-              );
+              conversationsStore?.notifyOrderEvent(updated, "delivered");
             }
             const refSuffix = res.journalEntry?.reference
               ? ` (${res.journalEntry.reference})`

@@ -1,0 +1,66 @@
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import type { ChannelConfigState, Conversation, ConversationChannel } from '../domain/conversation';
+import { DEFAULT_CHANNEL_CONFIG } from '../domain/conversation-config';
+import { ConcurrentPedidosChangeError } from '../domain/errors';
+import { PedidosConversationRepository } from '../domain/pedidos-conversation.repository';
+import { CONFIG_MODEL, CONVERSATION_MODEL, type ConfigRecord } from './pedidos-conversation.schema';
+
+@Injectable()
+export class MongoPedidosConversationRepository extends PedidosConversationRepository implements OnModuleInit {
+  constructor(
+    @InjectModel(CONVERSATION_MODEL) private readonly threads: Model<Conversation>,
+    @InjectModel(CONFIG_MODEL) private readonly configs: Model<ConfigRecord>,
+  ) {
+    super();
+  }
+
+  async onModuleInit() {
+    await Promise.all([this.threads.init(), this.configs.init()]);
+  }
+
+  async list(businessId: string) {
+    return this.threads.find({ businessId }, { _id: 0 }).sort({ lastActivityAt: -1 }).lean<Conversation[]>();
+  }
+
+  async find(businessId: string, id: string) {
+    return this.threads.findOne({ businessId, id }, { _id: 0 }).lean<Conversation | null>();
+  }
+
+  async findContact(businessId: string, normalizedPhone: string, channel?: ConversationChannel) {
+    return this.threads.findOne({ businessId, normalizedPhone, ...(channel ? { channel } : {}) }, { _id: 0 })
+      .sort({ lastActivityAt: -1 }).lean<Conversation | null>();
+  }
+
+  async save(thread: Conversation) {
+    const { businessId, id, version } = thread;
+    const next = { ...thread, version: version + 1 };
+    try {
+      if (version === 0) {
+        await this.threads.create(next);
+      } else {
+        const result = await this.threads.replaceOne({ businessId, id, version }, next, { runValidators: true });
+        if (!result.matchedCount) throw new ConcurrentPedidosChangeError();
+      }
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 11000) throw new ConcurrentPedidosChangeError();
+      throw error;
+    }
+    return next;
+  }
+
+  async getConfig(businessId: string) {
+    const stored = await this.configs.findOne({ businessId }).lean<ConfigRecord | null>();
+    return { ...structuredClone(DEFAULT_CHANNEL_CONFIG), ...stored?.config };
+  }
+
+  async updateConfig(businessId: string, patch: Partial<ChannelConfigState>) {
+    // Patch only the submitted fields so a master switch cannot overwrite a concurrent template edit.
+    const changes = Object.fromEntries(Object.entries(patch).map(([field, value]) => [`config.${field}`, value]));
+    await this.configs.updateOne({ businessId }, { $set: changes }, {
+      upsert: true, runValidators: true, setDefaultsOnInsert: false,
+    });
+    return this.getConfig(businessId);
+  }
+}

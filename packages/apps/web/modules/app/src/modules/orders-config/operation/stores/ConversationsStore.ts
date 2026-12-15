@@ -1,77 +1,41 @@
-import { makeAutoObservable } from "mobx";
-import type { OrdersProfileId } from "../../types";
-import type { CatalogProduct } from "../domain/catalogDomain";
-import { readActiveBusinessProfile } from "../domain/profilePresets";
+import { makeAutoObservable, runInAction } from "mobx";
+import { AccessError } from "@/modules/business-access/public";
 import {
-  createSeedConversations,
-  DEFAULT_CHANNEL_CONFIG,
-  deriveCrmStage,
-  derivePipelineStage,
-  formatOrderNotificationMessage,
-  generateLocalBotReply,
-  matchesDateFilter,
-  isConversationChannel,
-  type ConversationChannel,
-  phonesMatch,
-  type ChannelConfigState,
-  type Conversation,
-  type ConversationEvent,
-  type ConversationMessage,
-  type CrmStageId,
-  type DateFilter,
-  type InboxFilter,
-  type OrderNotificationEventType,
-  type PipelineOverrideEntry,
-  type PipelineStageId,
-  type TimelineItem,
+  conversationsApi, type ConversationAction, type ConversationSession, type ConversationsApi, type InboundMessage,
+} from "../../api/pedidosOperationApi";
+import {
+  DEFAULT_CHANNEL_CONFIG, deriveCrmStage, derivePipelineStage, matchesDateFilter, phonesMatch,
+  type ChannelConfigState, type Conversation, type ConversationChannel, type CrmStageId,
+  type DateFilter, type InboxFilter, type OrderNotificationEventType, type PipelineOverrideEntry,
+  type PipelineStageId, type TimelineItem,
 } from "../domain/conversationsDomain";
 import type { Order } from "../domain/order";
 
-const MAX_MESSAGE_LENGTH = 4096;
+type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
-const NEW_THREAD_AVATAR_COLORS = [
-  "#0F766E",
-  "#2563EB",
-  "#7C3AED",
-  "#D97706",
-  "#DB2777",
-  "#059669",
-];
-
-function makeId(prefix: string): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `${prefix}-${crypto.randomUUID()}`;
-  }
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function readStorage<T>(key: string): T | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return null;
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
-  }
-}
-
-function writeStorage(key: string, value: unknown): void {
+function purgeLegacySecret(businessId: string) {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    const key = `necto.pedidos.conversations.channelConfig.${businessId}`;
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return;
+    const cleaned = JSON.parse(raw, (field, value) => field === "apiKey" ? undefined : value);
+    if (raw.includes("apiKey")) window.localStorage.setItem(key, JSON.stringify(cleaned));
   } catch {
-    // Ignore storage quota or restricted-mode errors.
+    // Legacy settings never hydrate the store, even when browser storage is unavailable.
   }
 }
 
-function cloneDefaultChannelConfig(): ChannelConfigState {
-  return {
-    ...DEFAULT_CHANNEL_CONFIG,
-    workDays: [...DEFAULT_CHANNEL_CONFIG.workDays],
-    templates: DEFAULT_CHANNEL_CONFIG.templates.map((tpl) => ({ ...tpl })),
-    faqs: DEFAULT_CHANNEL_CONFIG.faqs.map((faq) => ({ ...faq })),
-  };
+function describeFailure(error: unknown): string {
+  if (error instanceof AccessError) {
+    if (error.status === 401) return "Tu sesión expiró. Vuelve a iniciar sesión.";
+    if (error.status === 403) return "Tu perfil ya no tiene permiso para esta acción.";
+    if (error.status === 404) return "El chat o pedido ya no está disponible. Actualiza la bandeja.";
+    if (error.status === 409) return "La conversación cambió en otra sesión. Actualiza la bandeja e inténtalo de nuevo.";
+    if (error.status === 400) return "Revisa los datos enviados. El mensaje admite hasta 4096 caracteres.";
+    return "No se pudo completar la solicitud de Conversaciones. Inténtalo de nuevo.";
+  }
+  return error instanceof Error ? error.message : "No se pudo actualizar la conversación.";
 }
 
 function normalizeSearchText(value: string): string {
@@ -81,218 +45,95 @@ function normalizeSearchText(value: string): string {
     .trim()
     .toLowerCase();
 }
-
-function formatAddressFromOrder(order: Order): string | undefined {
-  if (!order.address?.street) return undefined;
-  return [
-    order.address.street,
-    order.address.neighborhood,
-    order.address.city,
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
 export class ConversationsStore {
   conversations: Conversation[] = [];
   selectedId: string | null = null;
-  pipelineOverrides: Record<string, PipelineOverrideEntry> = {};
-  crmOverrides: Record<string, CrmStageId> = {};
-  channelConfig: ChannelConfigState = cloneDefaultChannelConfig();
-  sending = false;
+  channelConfig: ChannelConfigState = structuredClone(DEFAULT_CHANNEL_CONFIG);
   inboxFilter: InboxFilter = "all";
   dateFilter: DateFilter = "all";
   searchQuery = "";
+  loading = false;
+  loaded = false;
+  sending = false;
+  error: string | null = null;
+  private pending = 0;
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly api: ConversationsApi;
 
-  private readonly businessId: string;
-  private inactiveThreads: unknown[] = [];
-  private seedOrders: Order[];
-
-  constructor(businessId: string, seedOrders: Order[] = []) {
-    this.businessId = businessId || "default";
-    this.seedOrders = seedOrders;
-
-    makeAutoObservable<ConversationsStore, "businessId" | "seedOrders" | "inactiveThreads">(this, {
-      businessId: false,
-      seedOrders: false,
-      inactiveThreads: false,
-    });
-
-    this.load();
+  constructor(businessId: string, serverContext: ConversationSession, api = conversationsApi(businessId, serverContext)) {
+    this.api = api;
+    makeAutoObservable<ConversationsStore, "api" | "queue">(this, { api: false, queue: false });
+    purgeLegacySecret(businessId);
   }
 
-  private get conversationsKey(): string {
-    return `necto.pedidos.conversations.${this.businessId}`;
-  }
+  get saving() { return this.pending > 0; }
 
-  private get overridesKey(): string {
-    return `necto.pedidos.conversations.pipelineOverrides.${this.businessId}`;
-  }
-
-  private get crmOverridesKey(): string {
-    return `necto.pedidos.conversations.crmOverrides.${this.businessId}`;
-  }
-
-  private get configKey(): string {
-    return `necto.pedidos.conversations.channelConfig.${this.businessId}`;
-  }
-
-  private load(): void {
-    const storedConversations = readStorage<Conversation[]>(
-      this.conversationsKey,
-    );
-    if (Array.isArray(storedConversations)) {
-      this.conversations = storedConversations.filter((thread) => isConversationChannel(thread?.channel));
-      this.inactiveThreads = storedConversations.filter((thread) => !isConversationChannel(thread?.channel));
-    } else {
-      this.conversations = createSeedConversations(this.seedOrders);
-      writeStorage(this.conversationsKey, this.conversations);
-    }
-
-    const storedOverrides = readStorage<Record<string, PipelineOverrideEntry>>(
-      this.overridesKey,
-    );
-    if (storedOverrides && typeof storedOverrides === "object") {
-      this.pipelineOverrides = storedOverrides;
-    } else {
-      this.pipelineOverrides = {};
-      writeStorage(this.overridesKey, this.pipelineOverrides);
-    }
-
-    const storedCrmOverrides = readStorage<Record<string, CrmStageId>>(
-      this.crmOverridesKey,
-    );
-    if (storedCrmOverrides && typeof storedCrmOverrides === "object") {
-      this.crmOverrides = storedCrmOverrides;
-    } else {
-      this.crmOverrides = {};
-      writeStorage(this.crmOverridesKey, this.crmOverrides);
-    }
-
-    const storedConfig = readStorage<
-      Partial<ChannelConfigState> & { apiKey?: unknown }
-    >(this.configKey);
-    if (storedConfig && typeof storedConfig === "object") {
-      const defaults = cloneDefaultChannelConfig();
-      const hasLegacyApiKey = Object.prototype.hasOwnProperty.call(
-        storedConfig,
-        "apiKey",
-      );
-      const { apiKey: _discardedApiKey, ...safeStoredConfig } = storedConfig;
-      void _discardedApiKey;
-      this.channelConfig = {
-        ...defaults,
-        ...safeStoredConfig,
-        temperature:
-          typeof safeStoredConfig.temperature === "number" &&
-          Number.isFinite(safeStoredConfig.temperature)
-            ? safeStoredConfig.temperature
-            : defaults.temperature,
-        maxTokens:
-          typeof safeStoredConfig.maxTokens === "number" &&
-          Number.isFinite(safeStoredConfig.maxTokens)
-            ? safeStoredConfig.maxTokens
-            : defaults.maxTokens,
-        assistantName:
-          typeof safeStoredConfig.assistantName === "string" &&
-          safeStoredConfig.assistantName.trim()
-            ? safeStoredConfig.assistantName
-            : defaults.assistantName,
-        treatment:
-          safeStoredConfig.treatment === "usted" ||
-          safeStoredConfig.treatment === "tu"
-            ? safeStoredConfig.treatment
-            : defaults.treatment,
-        responseStyle:
-          safeStoredConfig.responseStyle === "direct" ||
-          safeStoredConfig.responseStyle === "guided"
-            ? safeStoredConfig.responseStyle
-            : defaults.responseStyle,
-        useEmojis:
-          typeof safeStoredConfig.useEmojis === "boolean"
-            ? safeStoredConfig.useEmojis
-            : defaults.useEmojis,
-        autoEscalateClaims:
-          typeof safeStoredConfig.autoEscalateClaims === "boolean"
-            ? safeStoredConfig.autoEscalateClaims
-            : defaults.autoEscalateClaims,
-        welcomeMessage:
-          typeof safeStoredConfig.welcomeMessage === "string"
-            ? safeStoredConfig.welcomeMessage
-            : defaults.welcomeMessage,
-        handoffRules:
-          typeof safeStoredConfig.handoffRules === "string"
-            ? safeStoredConfig.handoffRules
-            : defaults.handoffRules,
-        guardrails:
-          typeof safeStoredConfig.guardrails === "string"
-            ? safeStoredConfig.guardrails
-            : defaults.guardrails,
-        faqs: Array.isArray(safeStoredConfig.faqs)
-          ? safeStoredConfig.faqs.map((faq) => ({ ...faq }))
-          : defaults.faqs,
-        autoQuoteServices:
-          typeof safeStoredConfig.autoQuoteServices === "boolean"
-            ? safeStoredConfig.autoQuoteServices
-            : defaults.autoQuoteServices,
-        servicesNote:
-          typeof safeStoredConfig.servicesNote === "string"
-            ? safeStoredConfig.servicesNote
-            : defaults.servicesNote,
-        workDays: Array.isArray(safeStoredConfig.workDays)
-          ? [...safeStoredConfig.workDays]
-          : defaults.workDays,
-        templates: Array.isArray(safeStoredConfig.templates)
-          ? safeStoredConfig.templates.map((tpl) => ({ ...tpl }))
-          : defaults.templates,
-      };
-      if (hasLegacyApiKey) {
-        writeStorage(this.configKey, this.channelConfig);
+  // Serialize refreshes with writes, including rapid stage changes and automatic read receipts.
+  private enqueue<T>(request: () => Promise<T>, apply: (value: T) => void, loading = false): Promise<Result<T>> {
+    if (loading) this.loading = true;
+    else this.pending++;
+    const task = this.queue.then(async (): Promise<Result<T>> => {
+      try {
+        const value = await request();
+        runInAction(() => {
+          apply(value);
+          this.error = null;
+        });
+        return { ok: true, value };
+      } catch (error) {
+        const message = describeFailure(error);
+        runInAction(() => {
+          this.error = message;
+          if (error instanceof AccessError && (error.status === 401 || error.status === 403)) {
+            this.loaded = false;
+            this.selectedId = null;
+            this.conversations = [];
+            this.channelConfig = structuredClone(DEFAULT_CHANNEL_CONFIG);
+          }
+        });
+        return { ok: false, error: message };
+      } finally {
+        runInAction(() => {
+          if (loading) this.loading = false;
+          else this.pending--;
+        });
       }
-    } else {
-      this.channelConfig = cloneDefaultChannelConfig();
-      writeStorage(this.configKey, this.channelConfig);
+    });
+    this.queue = task;
+    return task;
+  }
+
+  async load() {
+    if (this.loading) return this.queue;
+    return this.enqueue(() => this.api.list(), data => {
+      this.channelConfig = data.channelConfig;
+      this.conversations = data.conversations;
+      this.loaded = true;
+      if (this.selectedId && !this.byId(this.selectedId)) this.selectedId = null;
+    }, true);
+  }
+
+  private async mutate(request: () => Promise<Conversation>, sending = false): Promise<Result<Conversation>> {
+    if (sending && this.sending) return { ok: false, error: "Hay un envío en curso." };
+    if (sending) this.sending = true;
+    try {
+      return await this.enqueue(request, thread => {
+        const index = this.conversations.findIndex(item => item.id === thread.id);
+        if (index === -1) this.conversations.unshift(thread);
+        else this.conversations[index] = thread;
+      });
+    } finally {
+      if (sending) runInAction(() => { this.sending = false; });
     }
   }
 
-  isChannelAvailable(channel: ConversationChannel): boolean {
+  private state(id: string, action: ConversationAction) {
+    return this.mutate(() => this.api.state(id, action));
+  }
+
+  isChannelAvailable(channel: ConversationChannel) {
     return channel !== "whatsapp" || this.channelConfig.whatsappConnected;
   }
-
-  private persistConversations(): void {
-    writeStorage(this.conversationsKey, [...this.conversations, ...this.inactiveThreads]);
-  }
-
-  private persistOverrides(): void {
-    writeStorage(this.overridesKey, this.pipelineOverrides);
-  }
-
-  private persistCrmOverrides(): void {
-    writeStorage(this.crmOverridesKey, this.crmOverrides);
-  }
-
-  private persistConfig(): void {
-    writeStorage(this.configKey, this.channelConfig);
-  }
-
-  private pushEvent(
-    conv: Conversation,
-    kind: ConversationEvent["kind"],
-    text: string,
-    createdAt: string = new Date().toISOString(),
-  ): void {
-    conv.events.push({
-      id: makeId("cev"),
-      conversationId: conv.id,
-      kind,
-      text,
-      createdAt,
-    });
-  }
-
-  // -------------------------------------------------------------------------
-  // Computed getters
-  // -------------------------------------------------------------------------
 
   get selectedConversation(): Conversation | undefined {
     if (!this.selectedId) return undefined;
@@ -359,28 +200,11 @@ export class ConversationsStore {
   // -------------------------------------------------------------------------
   // Selection, filtering & lookups
   // -------------------------------------------------------------------------
-
-  select(id: string | null): void {
+  select(id: string | null) {
     this.selectedId = id;
-    if (!id) return;
-
-    const target = this.byId(id);
-    if (!target) return;
-
-    let changed = false;
-    if (target.unreadCount > 0) {
-      target.unreadCount = 0;
-      changed = true;
-    }
-    for (const msg of target.messages) {
-      if (msg.read === false) {
-        msg.read = true;
-        changed = true;
-      }
-    }
-
-    if (changed) {
-      this.persistConversations();
+    const thread = this.selectedConversation;
+    if (thread && (thread.unreadCount || thread.messages.some(item => item.read === false))) {
+      return this.markRead(thread.id);
     }
   }
 
@@ -518,479 +342,66 @@ export class ConversationsStore {
 
     return [...messageItems, ...eventItems].sort(
       (a, b) =>
-        a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+        a.createdAt.localeCompare(b.createdAt),
     );
   }
 
   // -------------------------------------------------------------------------
   // Conversation state actions
   // -------------------------------------------------------------------------
+  toggleStar(id: string) { return this.state(id, { action: "toggleStar" }); }
+  markRead(id: string) { return this.state(id, { action: "markRead" }); }
+  markUnread(id: string) { return this.state(id, { action: "markUnread" }); }
+  requestHuman(id: string) { return this.state(id, { action: "requestHuman" }); }
+  takeOver(id: string) { return this.state(id, { action: "takeOver" }); }
+  assign(id: string, operatorId: string | null) {
+    return operatorId ? this.state(id, { action: "assign", operatorId }) : this.returnToBot(id);
+  }
+  returnToBot(id: string) { return this.state(id, { action: "returnToBot" }); }
+  closeConversation(id: string) { return this.state(id, { action: "close" }); }
+  reopenConversation(id: string) { return this.state(id, { action: "reopen" }); }
 
-  toggleStar(id: string): void {
-    const conv = this.byId(id);
-    if (!conv) return;
-    conv.starred = !conv.starred;
-    this.persistConversations();
+  private async send(text: string, request: () => Promise<Conversation>): Promise<Result<Conversation>> {
+    if (!text.trim()) return { ok: false, error: "Escribe un mensaje antes de enviar." };
+    if (text.trim().length > 4096) return { ok: false, error: "El mensaje supera los 4096 caracteres." };
+    return this.mutate(request, true);
   }
 
-  markUnread(id: string): void {
-    const conv = this.byId(id);
-    if (!conv) return;
-    if (conv.unreadCount === 0) {
-      conv.unreadCount = 1;
-      this.persistConversations();
-    }
+  sendAgentMessage(id: string, text: string) {
+    return this.send(text, () => this.api.message(id, text.trim(), false));
   }
 
-  requestHuman(id: string): void {
-    const conv = this.byId(id);
-    if (!conv) return;
-    const nowIso = new Date().toISOString();
-
-    conv.status = "waiting";
-    conv.needsAttention = true;
-    conv.aiActive = false;
-    conv.lastActivityAt = nowIso;
-    this.pushEvent(
-      conv,
-      "handoff_requested",
-      "Se solicitó atención de un asesor humano.",
-      nowIso,
-    );
-    this.persistConversations();
+  addInternalNote(id: string, text: string) {
+    return this.send(text, () => this.api.message(id, text.trim(), true));
   }
 
-  takeOver(id: string, operatorId: string, operatorName: string): void {
-    const conv = this.byId(id);
-    if (!conv) return;
-    const nowIso = new Date().toISOString();
-    const cleanName = operatorName.trim() || "Operador";
-
-    conv.attentionMode = "human";
-    conv.aiActive = false;
-    conv.needsAttention = false;
-    conv.status = "attended";
-    conv.assignedOperatorId = operatorId;
-    conv.assignedOperatorName = cleanName;
-    conv.unreadCount = 0;
-    conv.lastActivityAt = nowIso;
-
-    this.pushEvent(conv, "taken", `${cleanName} tomó la conversación.`, nowIso);
-    this.persistConversations();
+  inbound(input: InboundMessage) {
+    return this.send(input.text, () => this.api.inbound({ ...input, text: input.text.trim() }));
   }
 
-  assign(
-    id: string,
-    operatorId: string | null,
-    operatorName?: string,
-  ): void {
-    if (operatorId === null) {
-      this.returnToBot(id);
-      return;
-    }
-
-    const conv = this.byId(id);
-    if (!conv) return;
-    const nowIso = new Date().toISOString();
-    const cleanName = operatorName?.trim() || "Operador";
-
-    conv.attentionMode = "human";
-    conv.aiActive = false;
-    conv.needsAttention = false;
-    if (conv.status !== "closed") {
-      conv.status = "attended";
-    }
-    conv.assignedOperatorId = operatorId;
-    conv.assignedOperatorName = cleanName;
-    conv.lastActivityAt = nowIso;
-
-    this.pushEvent(
-      conv,
-      "taken",
-      `Conversación asignada a ${cleanName}.`,
-      nowIso,
-    );
-    this.persistConversations();
+  async sendCustomerMessage(id: string, text: string): Promise<Result<Conversation>> {
+    const thread = this.byId(id);
+    if (!thread) return { ok: false, error: "La conversación ya no existe." };
+    const result = await this.inbound({ channel: thread.channel, phone: thread.contact.phone, text });
+    if (result.ok && this.selectedId === id) await this.markRead(id);
+    return result;
   }
 
-  returnToBot(id: string): void {
-    const conv = this.byId(id);
-    if (!conv) return;
-    const nowIso = new Date().toISOString();
-
-    conv.attentionMode = "bot";
-    conv.aiActive = true;
-    conv.needsAttention = false;
-    conv.assignedOperatorId = null;
-    conv.assignedOperatorName = null;
-    if (conv.status !== "closed") {
-      conv.status = "open";
-    }
-    conv.lastActivityAt = nowIso;
-
-    this.pushEvent(
-      conv,
-      "returned_to_bot",
-      "Conversación devuelta al Bot Inteligente.",
-      nowIso,
-    );
-    this.persistConversations();
+  sendOrderReceiptToChat(order: Order, text: string, conversationId?: string) {
+    return this.mutate(() => this.api.receipt(order.id, text, conversationId), true);
   }
 
-  closeConversation(id: string, operatorName?: string): void {
-    const conv = this.byId(id);
-    if (!conv) return;
-    const nowIso = new Date().toISOString();
-
-    conv.status = "closed";
-    conv.needsAttention = false;
-    conv.unreadCount = 0;
-    conv.lastActivityAt = nowIso;
-
-    const actor = operatorName?.trim();
-    this.pushEvent(
-      conv,
-      "closed",
-      actor
-        ? `Conversación cerrada por ${actor}.`
-        : "Conversación marcada como cerrada.",
-      nowIso,
-    );
-    this.persistConversations();
+  notifyOrderEvent(order: Order, eventType: OrderNotificationEventType) {
+    return this.mutate(() => this.api.orderEvent(order.id, eventType));
   }
 
-  reopenConversation(id: string): void {
-    const conv = this.byId(id);
-    if (!conv) return;
-    const nowIso = new Date().toISOString();
-
-    conv.status = conv.attentionMode === "human" ? "attended" : "open";
-    conv.lastActivityAt = nowIso;
-
-    this.pushEvent(conv, "reopened", "Conversación reabierta.", nowIso);
-    this.persistConversations();
+  get pipelineOverrides() {
+    const overrides: Record<string, PipelineOverrideEntry> = {};
+    for (const thread of this.conversations) {
+      if (thread.pipelineOverride) overrides[thread.id] = thread.pipelineOverride;
+    }
+    return overrides;
   }
-
-  // -------------------------------------------------------------------------
-  // Messaging & order integration
-  // -------------------------------------------------------------------------
-
-  sendAgentMessage(
-    id: string,
-    text: string,
-    operatorId: string,
-    operatorName: string,
-    orderId?: string,
-  ): { ok: boolean; error?: string } {
-    const cleanText = text.trim();
-    if (!cleanText) {
-      return { ok: false, error: "Escribe un mensaje antes de enviar." };
-    }
-    if (cleanText.length > MAX_MESSAGE_LENGTH) {
-      return {
-        ok: false,
-        error: `El mensaje supera el límite de ${MAX_MESSAGE_LENGTH} caracteres.`,
-      };
-    }
-
-    const conv = this.byId(id);
-    if (!conv) {
-      return { ok: false, error: "La conversación ya no existe." };
-    }
-
-    const cleanOperator = operatorName.trim() || "Operador";
-
-    if (conv.attentionMode === "bot" || conv.aiActive) {
-      this.takeOver(id, operatorId, cleanOperator);
-    } else if (conv.status === "closed") {
-      conv.status = "attended";
-      this.pushEvent(conv, "reopened", "Conversación reabierta por asesor.");
-    }
-
-    const nowIso = new Date().toISOString();
-    const message: ConversationMessage = {
-      id: makeId("msg"),
-      conversationId: id,
-      author: "agent",
-      authorName: cleanOperator,
-      text: cleanText,
-      createdAt: nowIso,
-      read: true,
-      ...(orderId ? { orderId } : {}),
-    };
-
-    conv.messages.push(message);
-    conv.lastActivityAt = nowIso;
-    conv.unreadCount = 0;
-    conv.needsAttention = false;
-    conv.status = "attended";
-
-    this.persistConversations();
-    return { ok: true };
-  }
-
-  addInternalNote(
-    id: string,
-    text: string,
-    operatorName: string,
-  ): { ok: boolean; error?: string } {
-    const cleanText = text.trim();
-    if (!cleanText) {
-      return { ok: false, error: "Escribe una nota interna antes de guardar." };
-    }
-    if (cleanText.length > MAX_MESSAGE_LENGTH) {
-      return {
-        ok: false,
-        error: `La nota supera el límite de ${MAX_MESSAGE_LENGTH} caracteres.`,
-      };
-    }
-
-    const conv = this.byId(id);
-    if (!conv) {
-      return { ok: false, error: "La conversación ya no existe." };
-    }
-
-    const nowIso = new Date().toISOString();
-    conv.messages.push({
-      id: makeId("note"),
-      conversationId: id,
-      author: "agent",
-      authorName: operatorName.trim() || "Operador",
-      text: cleanText,
-      createdAt: nowIso,
-      isInternalNote: true,
-      read: true,
-    });
-
-    this.persistConversations();
-    return { ok: true };
-  }
-
-  sendCustomerMessage(
-    id: string,
-    text: string,
-    linkedOrders: Order[] = [],
-    catalogProducts: CatalogProduct[] = [],
-  ): void {
-    const cleanText = text.trim();
-    if (!cleanText) return;
-
-    const conv = this.byId(id);
-    if (!conv) return;
-
-    const nowMs = Date.now();
-    const nowIso = new Date(nowMs).toISOString();
-
-    if (conv.status === "closed") {
-      conv.status = conv.attentionMode === "human" ? "attended" : "open";
-      this.pushEvent(
-        conv,
-        "reopened",
-        "Conversación reabierta por mensaje del cliente.",
-        nowIso,
-      );
-    }
-
-    conv.messages.push({
-      id: makeId("msg"),
-      conversationId: id,
-      author: "customer",
-      authorName: conv.contact.name,
-      text: cleanText,
-      createdAt: nowIso,
-      read: this.selectedId === id,
-    });
-    conv.lastActivityAt = nowIso;
-
-    if (this.selectedId !== id) {
-      conv.unreadCount += 1;
-    }
-
-    if (conv.attentionMode === "bot" && this.channelConfig.masterAutoReply) {
-      const reply = generateLocalBotReply(
-        cleanText,
-        conv,
-        linkedOrders,
-        catalogProducts,
-        this.channelConfig,
-      );
-      const replyIso = new Date(nowMs + 1000).toISOString();
-
-      conv.messages.push({
-        id: makeId("msg"),
-        conversationId: id,
-        author: "bot",
-        authorName: this.channelConfig.assistantName || this.channelConfig.modelName,
-        text: reply.text,
-        createdAt: replyIso,
-        read: true,
-        ...(reply.traceability.orderId
-          ? { orderId: reply.traceability.orderId }
-          : {}),
-        traceability: reply.traceability,
-      });
-      conv.lastActivityAt = replyIso;
-
-      if (reply.requestHuman) {
-        conv.status = "waiting";
-        conv.needsAttention = true;
-        conv.aiActive = false;
-        this.pushEvent(
-          conv,
-          "handoff_requested",
-          "Bot escaló la conversación a un asesor humano.",
-          replyIso,
-        );
-      }
-    }
-
-    this.persistConversations();
-  }
-
-  sendOrderReceiptToChat(
-    phoneOrConvId: string,
-    order: Order,
-    messageText: string,
-    operatorId: string,
-    operatorName: string,
-  ): Conversation {
-    const cleanOperator = operatorName.trim() || "Operador";
-    const nowIso = new Date().toISOString();
-
-    let conv =
-      this.byId(phoneOrConvId) ??
-      this.byPhone(phoneOrConvId) ??
-      this.byPhone(order.customerPhone);
-
-    if (!conv) {
-      const id = makeId("conv");
-      const colorIndex = this.conversations.length % NEW_THREAD_AVATAR_COLORS.length;
-      conv = {
-        id,
-        channel: "whatsapp",
-        contact: {
-          name: order.customerName.trim() || "Cliente",
-          phone: order.customerPhone.trim() || phoneOrConvId.trim(),
-          avatarColor: NEW_THREAD_AVATAR_COLORS[colorIndex],
-          address: formatAddressFromOrder(order),
-        },
-        status: "attended",
-        attentionMode: "human",
-        assignedOperatorId: operatorId,
-        assignedOperatorName: cleanOperator,
-        needsAttention: false,
-        aiActive: false,
-        unreadCount: 0,
-        starred: false,
-        createdAt: nowIso,
-        lastActivityAt: nowIso,
-        messages: [],
-        events: [],
-      };
-      this.conversations.unshift(conv);
-    }
-
-    const cleanText =
-      messageText.trim() ||
-      `Hola ${order.customerName.split(" ")[0] || "cliente"}, aquí tienes el resumen de tu pedido ${order.code}.`;
-
-    conv.messages.push({
-      id: makeId("msg"),
-      conversationId: conv.id,
-      author: "agent",
-      authorName: cleanOperator,
-      text: cleanText,
-      createdAt: nowIso,
-      read: true,
-      orderId: order.id,
-    });
-
-    this.pushEvent(
-      conv,
-      "order_linked",
-      `Resumen del pedido ${order.code} enviado al chat.`,
-      nowIso,
-    );
-
-    if (conv.status === "closed") {
-      conv.status = "attended";
-    }
-    if (!conv.assignedOperatorId) {
-      conv.assignedOperatorId = operatorId;
-      conv.assignedOperatorName = cleanOperator;
-      conv.attentionMode = "human";
-      conv.aiActive = false;
-    }
-    if (!conv.contact.address) {
-      conv.contact.address = formatAddressFromOrder(order);
-    }
-    conv.needsAttention = false;
-    conv.lastActivityAt = nowIso;
-
-    this.persistConversations();
-    return conv;
-  }
-
-  notifyOrderEvent(
-    order: Order,
-    eventType: OrderNotificationEventType,
-    businessName: string,
-    profile?: OrdersProfileId,
-  ): void {
-    const conv = this.byPhone(order.customerPhone);
-    if (!conv) return;
-
-    const nowIso = new Date().toISOString();
-    const resolvedProfile = profile ?? readActiveBusinessProfile(this.businessId);
-    const text = formatOrderNotificationMessage(
-      eventType,
-      order,
-      businessName,
-      resolvedProfile,
-    );
-
-    conv.messages.push({
-      id: makeId("msg"),
-      conversationId: conv.id,
-      author: "bot",
-      authorName: this.channelConfig.assistantName || this.channelConfig.modelName,
-      text,
-      createdAt: nowIso,
-      read: true,
-      orderId: order.id,
-      traceability: {
-        flow: "Notificación automática de pedido",
-        moduleTag: eventType === "delivery_incident" ? "Incidencias" : "Pedidos",
-        suggestedAction:
-          eventType === "delivery_incident"
-            ? "Contactar al cliente y reprogramar entrega"
-            : "Monitorear avance del pedido",
-        confidence: 0.99,
-        orderId: order.id,
-      },
-    });
-
-    if (eventType === "delivery_incident") {
-      conv.needsAttention = true;
-      if (conv.status === "open") {
-        conv.status = "waiting";
-        conv.aiActive = false;
-      }
-      this.pushEvent(
-        conv,
-        "handoff_requested",
-        `Novedad de entrega en pedido ${order.code}: requiere seguimiento humano.`,
-        nowIso,
-      );
-    }
-
-    conv.lastActivityAt = nowIso;
-    this.persistConversations();
-  }
-
-  // -------------------------------------------------------------------------
-  // Pipeline, contact notes & channel config
-  // -------------------------------------------------------------------------
 
   effectivePipelineStage(
     conv: Conversation,
@@ -1006,108 +417,42 @@ export class ConversationsStore {
     }
     return autoStage;
   }
-
-  setPipelineStageOverride(
-    convId: string,
-    stage: PipelineStageId,
-    currentAutoStage: PipelineStageId,
-  ): void {
-    this.pipelineOverrides = {
-      ...this.pipelineOverrides,
-      [convId]: {
-        stage,
-        autoSnapshot: currentAutoStage,
-      },
-    };
-    this.persistOverrides();
+  setPipelineStageOverride(id: string, stage: PipelineStageId, autoSnapshot: PipelineStageId) {
+    return this.state(id, { action: "pipelineOverride", pipelineOverride: { stage, autoSnapshot } });
   }
 
-  resetPipelineOverrides(): void {
-    this.pipelineOverrides = {};
-    this.persistOverrides();
+  async resetPipelineOverrides() {
+    for (const id of Object.keys(this.pipelineOverrides)) {
+      const result = await this.state(id, { action: "pipelineOverride", pipelineOverride: null });
+      if (!result.ok) break;
+    }
   }
 
   effectiveCrmStage(conv: Conversation, linkedOrders: Order[]): CrmStageId {
-    return this.crmOverrides[conv.id] ?? deriveCrmStage(conv, linkedOrders);
+    return this.byId(conv.id)?.crmStageOverride ?? deriveCrmStage(conv, linkedOrders);
   }
 
-  isCrmManual(convId: string): boolean {
-    return Object.prototype.hasOwnProperty.call(this.crmOverrides, convId);
+  isCrmManual(id: string) { return Boolean(this.byId(id)?.crmStageOverride); }
+
+  setCrmStageOverride(id: string, stage: CrmStageId) {
+    return this.state(id, { action: "crmStageOverride", crmStageOverride: stage });
   }
 
-  setCrmStageOverride(convId: string, stage: CrmStageId): void {
-    this.crmOverrides = {
-      ...this.crmOverrides,
-      [convId]: stage,
-    };
-    this.persistCrmOverrides();
+  resetCrmStageOverride(id: string) {
+    return this.state(id, { action: "crmStageOverride", crmStageOverride: null });
   }
 
-  resetCrmStageOverride(convId: string): void {
-    if (!this.isCrmManual(convId)) return;
-    const next = { ...this.crmOverrides };
-    delete next[convId];
-    this.crmOverrides = next;
-    this.persistCrmOverrides();
+  saveContactNotes(id: string, notes: string) {
+    return this.state(id, { action: "saveContactNotes", notes: notes.trim() });
   }
 
-  saveContactNotes(convId: string, notes: string): void {
-    const conv = this.byId(convId);
-    if (!conv) return;
-    conv.contact.notes = notes.trim() || undefined;
-    this.persistConversations();
+  updateChannelConfig(patch: Partial<ChannelConfigState>) {
+    const clean = { ...patch } as Partial<ChannelConfigState> & { apiKey?: unknown };
+    delete clean.apiKey;
+    return this.enqueue(() => this.api.configure(clean), config => { this.channelConfig = config; });
   }
 
-  updateChannelConfig(patch: Partial<ChannelConfigState>): void {
-    const safePatch = { ...patch } as Partial<ChannelConfigState> & {
-      apiKey?: unknown;
-    };
-    delete safePatch.apiKey;
-    this.channelConfig = {
-      ...this.channelConfig,
-      ...safePatch,
-      workDays: safePatch.workDays
-        ? [...safePatch.workDays]
-        : this.channelConfig.workDays,
-      templates: safePatch.templates
-        ? safePatch.templates.map((tpl) => ({ ...tpl }))
-        : this.channelConfig.templates,
-      faqs: safePatch.faqs
-        ? safePatch.faqs.map((faq) => ({ ...faq }))
-        : this.channelConfig.faqs,
-    };
-    this.persistConfig();
-  }
-
-  toggleMasterAutoReply(): void {
-    this.channelConfig = {
-      ...this.channelConfig,
-      masterAutoReply: !this.channelConfig.masterAutoReply,
-    };
-    this.persistConfig();
-  }
-
-  // -------------------------------------------------------------------------
-  // Lifecycle
-  // -------------------------------------------------------------------------
-
-  reload(): void {
-    this.load();
-  }
-
-  resetDemo(seedOrders: Order[]): void {
-    this.seedOrders = seedOrders;
-    this.conversations = createSeedConversations(seedOrders);
-    this.pipelineOverrides = {};
-    this.crmOverrides = {};
-    this.channelConfig = cloneDefaultChannelConfig();
-    this.selectedId = null;
-    this.sending = false;
-    this.clearFilters();
-
-    this.persistConversations();
-    this.persistOverrides();
-    this.persistCrmOverrides();
-    this.persistConfig();
+  toggleMasterAutoReply() {
+    return this.updateChannelConfig({ masterAutoReply: !this.channelConfig.masterAutoReply });
   }
 }

@@ -125,6 +125,14 @@ export class PedidosOutOfHoursError extends DomainError {
   }
 }
 
+export class ConversationNotFoundError extends DomainError {
+  readonly kind = 'not-found';
+  override readonly code = 'conversation-not-found';
+  constructor() {
+    super('Conversation not found');
+  }
+}
+
 export class PickupScheduleNotFoundError extends DomainError {
   readonly kind = 'not-found';
   override readonly code = 'pickup-schedule-not-found';

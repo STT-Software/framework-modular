@@ -65,9 +65,6 @@ export const ChatComposer = observer(
     conversation,
     store,
     ordersStore,
-    catalogProducts,
-    currentOperatorId,
-    currentOperatorName,
     onOpenConfig,
     simulation = false,
   }: ChatComposerProps) => {
@@ -199,46 +196,18 @@ export const ChatComposer = observer(
       return trimmed ? `${prefix}\n${trimmed}` : prefix;
     };
 
-    const handleSend = () => {
+    const handleSend = async () => {
       if (!canSend) return;
       setErrorMessage(null);
       const payload = composeFinalText();
 
-      if (mode === "note") {
-        const result = store.addInternalNote(
-          conversation.id,
-          payload,
-          currentOperatorName,
-        );
-        if (!result.ok) {
-          setErrorMessage(result.error ?? "No se pudo guardar la nota interna.");
-          return;
-        }
-        setText("");
-        clearAttachment();
-        return;
-      }
-
-      if (mode === "simulate") {
-        store.sendCustomerMessage(
-          conversation.id,
-          payload,
-          linkedOrders,
-          catalogProducts,
-        );
-        setText("");
-        clearAttachment();
-        return;
-      }
-
-      const result = store.sendAgentMessage(
-        conversation.id,
-        payload,
-        currentOperatorId,
-        currentOperatorName,
-      );
+      const result = mode === "note"
+        ? await store.addInternalNote(conversation.id, payload)
+        : mode === "simulate"
+          ? await store.sendCustomerMessage(conversation.id, payload)
+          : await store.sendAgentMessage(conversation.id, payload);
       if (!result.ok) {
-        setErrorMessage(result.error ?? "No se pudo enviar el mensaje.");
+        setErrorMessage(result.error);
         return;
       }
       setText("");
@@ -270,15 +239,10 @@ export const ChatComposer = observer(
       textareaRef.current?.focus();
     };
 
-    const handleSendTemplateNow = (tpl: QuickTemplate) => {
+    const handleSendTemplateNow = async (tpl: QuickTemplate) => {
       if (isReadOnlyClientMode) return;
       setTemplatesOpen(false);
-      const result = store.sendAgentMessage(
-        conversation.id,
-        tpl.text,
-        currentOperatorId,
-        currentOperatorName,
-      );
+      const result = await store.sendAgentMessage(conversation.id, tpl.text);
       if (!result.ok) {
         setErrorMessage(result.error ?? "No se pudo enviar la plantilla.");
       }
@@ -345,14 +309,8 @@ export const ChatComposer = observer(
               <button
                 key={sample}
                 type="button"
-                onClick={() =>
-                  store.sendCustomerMessage(
-                    conversation.id,
-                    sample,
-                    linkedOrders,
-                    catalogProducts,
-                  )
-                }
+                disabled={store.sending}
+                onClick={() => void store.sendCustomerMessage(conversation.id, sample)}
                 className="cursor-pointer rounded-full border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-800 transition-colors hover:bg-emerald-50 dark:border-emerald-500/30 dark:bg-gray-800 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
               >
                 “{sample}”
@@ -423,7 +381,7 @@ export const ChatComposer = observer(
             ref={textareaRef}
             rows={2}
             value={text}
-            disabled={isReadOnlyClientMode}
+            disabled={store.sending || isReadOnlyClientMode}
             aria-label={mode === "note" ? "Nota interna" : mode === "simulate" ? "Mensaje de prueba" : "Mensaje al cliente"}
             aria-describedby={isBotMode && mode === "client" && !isReadOnlyClientMode && (text.trim() || attachment) ? "conversation-reply-hint" : undefined}
             onChange={(e) => {
@@ -468,7 +426,7 @@ export const ChatComposer = observer(
                       {/* Attachment button */}
                       <button
                         type="button"
-                        disabled={isReadOnlyClientMode}
+                        disabled={store.sending || isReadOnlyClientMode}
                         onClick={() => { fileInputRef.current?.click(); setToolsOpen(false); }}
                         title="Adjuntar imagen o archivo"
                         aria-label="Adjuntar imagen o archivo"
@@ -484,7 +442,7 @@ export const ChatComposer = observer(
                           <div className="static" ref={templatesRef}>
                             <button
                               type="button"
-                              disabled={isReadOnlyClientMode}
+                              disabled={store.sending || isReadOnlyClientMode}
                               onClick={() => setTemplatesOpen((prev) => !prev)}
                               title="Plantillas rápidas"
                               aria-label="Plantillas rápidas"
@@ -532,6 +490,7 @@ export const ChatComposer = observer(
                                         </button>
                                         <button
                                           type="button"
+                                          disabled={store.sending}
                                           onClick={() => { handleSendTemplateNow(tpl); setToolsOpen(false); }}
                                           title="Enviar plantilla inmediatamente"
                                           className="cursor-pointer rounded-md px-2 py-1 text-xs font-semibold text-[#190088] hover:bg-zinc-100 dark:text-white dark:hover:bg-gray-700"

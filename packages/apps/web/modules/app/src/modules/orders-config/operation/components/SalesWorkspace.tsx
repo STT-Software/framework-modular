@@ -1,14 +1,14 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { observer } from "mobx-react-lite";
 import { useNavigate } from "react-router";
 import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
-import { adminAccessStore } from "@/modules/business-access/public";
 import { Skeleton, SkeletonGroup } from "@/components/skeleton";
 import { Button } from "@/elements/ui/button";
 import type { OrderOperator, PedidosOperatorView } from "../../types";
 import { STAGE_LABELS, type Order } from "../domain/order";
 import type { Conversation } from "../domain/conversationsDomain";
 import { OrdersStore } from "../stores/OrdersStore";
+import type { PedidosOperationSession } from "../../api/pedidosOperationApi";
 import { PickupStore } from "../stores/PickupStore";
 import { IncidentStore } from "../stores/IncidentStore";
 import { CatalogStore } from "../stores/CatalogStore";
@@ -34,6 +34,7 @@ export interface SalesWorkspaceProps {
   isAdmin?: boolean;
   operators?: OrderOperator[];
   ordersStore?: OrdersStore;
+  serverContext: PedidosOperationSession;
   openSection: (section: SalesSection, id?: string) => void;
   children: ReactNode;
 }
@@ -45,6 +46,7 @@ export const SalesWorkspace = observer(({
   isAdmin = true,
   operators = [],
   ordersStore: providedOrdersStore,
+  serverContext,
   openSection,
   children,
 }: SalesWorkspaceProps) => {
@@ -53,16 +55,13 @@ export const SalesWorkspace = observer(({
   const [fallbackOrdersStore] = useState(
     () =>
       providedOrdersStore ??
-      new OrdersStore(businessId, view.profile, {
-        role: isAdmin ? "admin" : "operator",
-        withToken: (call) => adminAccessStore.withToken(call),
-      }),
+      new OrdersStore(businessId, view.profile, serverContext),
   );
   const ordersStore = providedOrdersStore ?? fallbackOrdersStore;
   const [catalogStore] = useState(() =>
-    new CatalogStore(businessId, view.profile, isAdmin ? call => adminAccessStore.withToken(call) : undefined),
+    new CatalogStore(businessId, view.profile, isAdmin ? serverContext.withToken : undefined),
   );
-  const [pickupStore] = useState(() => new PickupStore(businessId));
+  const pickupStore = useMemo(() => new PickupStore(businessId, serverContext), [businessId, serverContext]);
   const [incidentStore] = useState(() => new IncidentStore(businessId));
   const [conversationsStore] = useState(
     () => new ConversationsStore(businessId, ordersStore.orders),

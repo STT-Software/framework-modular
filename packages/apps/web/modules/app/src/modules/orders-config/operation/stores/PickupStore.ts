@@ -1,10 +1,7 @@
-import { makeAutoObservable } from "mobx";
-
+import { makeAutoObservable, runInAction } from "mobx";
+import { AccessError } from "@/modules/business-access/public";
+import { makeIdempotencyKey, pickupsApi, type PedidosOperationSession } from "../../api/pedidosOperationApi";
 import {
-  createSeedPickups,
-  createSeedRecurringPickups,
-  sortDays,
-  nextCode,
   validateSchedule,
   validatePickup,
   type RecurringPickup,
@@ -13,163 +10,129 @@ import {
   type Pickup,
 } from "../domain/pickupDomain";
 
-export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string };
+type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
-interface PersistedPickupState {
-  pickups: Pickup[];
-  schedules: RecurringPickup[];
+interface PickupServerContext extends PedidosOperationSession {
+  api?: typeof pickupsApi;
 }
 
-function readStoredPickups(key: string): PersistedPickupState | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedPickupState>;
-    if (!Array.isArray(parsed.pickups) || !Array.isArray(parsed.schedules)) {
-      return null;
-    }
-    return {
-      pickups: parsed.pickups,
-      schedules: parsed.schedules,
-    };
-  } catch {
-    return null;
+function errorMessage(error: unknown): string {
+  if (error instanceof AccessError) {
+    if (error.status === 401 || error.kind === "session-expired") return "Tu sesión expiró. Vuelve a iniciar sesión.";
+    if (error.status === 403) return "Necesitas acceso a Despacho para gestionar recolecciones.";
+    if (error.status === 404) return "El registro ya no está disponible. Actualiza las recolecciones.";
+    if (error.status === 400) return "Revisa los datos de la recolección, la fecha y el horario.";
+    if (error.status === 409) return "Ya se procesó esta solicitud con otros datos. Actualiza las recolecciones.";
+    if (error.kind === "network" || error.kind === "timeout") return "No pudimos conectar con Pedidos. Inténtalo de nuevo.";
+  } else if (error instanceof Error && error.message) {
+    return error.message;
   }
-}
-
-function writeStoredPickups(key: string, state: PersistedPickupState): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota or restricted-mode errors.
-  }
+  return "No pudimos completar la operación de recolecciones. Inténtalo de nuevo.";
 }
 
 export class PickupStore {
   pickups: Pickup[] = [];
-
   schedules: RecurringPickup[] = [];
+  loading = false;
+  saving = false;
+  loaded = false;
+  error: string | null = null;
 
-  private readonly businessId?: string;
+  private pendingCreate?: { payload: string; key: string };
 
-  constructor(businessId?: string) {
-    this.businessId = businessId;
-    makeAutoObservable<PickupStore, "businessId">(this, {
+  constructor(private readonly businessId: string, private readonly serverContext: PickupServerContext) {
+    makeAutoObservable<PickupStore, "businessId" | "serverContext" | "pendingCreate">(this, {
       businessId: false,
-    });
-    this.reload();
-  }
-
-  private get storageKey(): string | null {
-    return this.businessId ? `necto.pedidos.pickups.${this.businessId}` : null;
-  }
-
-  private persist(): void {
-    const key = this.storageKey;
-    if (!key) return;
-    writeStoredPickups(key, {
-      pickups: this.pickups,
-      schedules: this.schedules,
+      serverContext: false,
+      pendingCreate: false,
     });
   }
 
-  reload(): void {
-    const key = this.storageKey;
-    if (key) {
-      const stored = readStoredPickups(key);
-      if (stored) {
-        this.pickups = stored.pickups;
-        this.schedules = stored.schedules;
-        return;
-      }
-      this.pickups = createSeedPickups();
-      this.schedules = createSeedRecurringPickups();
-      this.persist();
-      return;
+  private get api() {
+    return this.serverContext.api ?? pickupsApi;
+  }
+
+  async load(): Promise<boolean> {
+    if (this.loading || this.saving) return false;
+    this.loading = true;
+    this.error = null;
+    try {
+      const data = await this.serverContext.withToken(token =>
+        this.api.list(token, this.businessId, this.serverContext.role),
+      );
+      runInAction(() => {
+        this.pickups = data.pickups;
+        this.schedules = data.schedules;
+        this.loaded = true;
+      });
+      return true;
+    } catch (error) {
+      runInAction(() => {
+        this.pickups = [];
+        this.schedules = [];
+        this.loaded = false;
+        this.error = errorMessage(error);
+      });
+      return false;
+    } finally {
+      runInAction(() => { this.loading = false; });
     }
-
-    this.pickups = createSeedPickups();
-    this.schedules = createSeedRecurringPickups();
   }
 
-  resetDemo(): void {
-    this.pickups = createSeedPickups();
-    this.schedules = createSeedRecurringPickups();
-    this.persist();
+  private async save<T>(request: (token: string) => Promise<T>, apply: (value: T) => void): Promise<Result<T>> {
+    if (this.loading || this.saving) return { ok: false, error: "Hay una operación en curso." };
+    this.saving = true;
+    this.error = null;
+    try {
+      const value = await this.serverContext.withToken(request);
+      runInAction(() => apply(value));
+      return { ok: true, value };
+    } catch (error) {
+      const message = errorMessage(error);
+      runInAction(() => { this.error = message; });
+      return { ok: false, error: message };
+    } finally {
+      runInAction(() => { this.saving = false; });
+    }
   }
 
-  create(data: PickupInput): Result<Pickup> {
+  async create(data: PickupInput): Promise<Result<Pickup>> {
     const errors = validatePickup(data);
-    if (errors.length > 0) return { ok: false, error: errors.join(" ") };
-
-    const pickup: Pickup = {
-      id: `rec-${Date.now()}-${this.pickups.length + 1}`,
-      code: nextCode(this.pickups),
-      kind: data.kind,
-      carrier: data.carrier.trim(),
-      warehouse: data.warehouse.trim(),
-      date: data.date,
-      timeSlot: data.timeSlot.trim(),
-      packages: Number(data.packages),
-      dispatcher: data.dispatcher.trim(),
-      status: "scheduled",
-      createdAt: new Date().toISOString(),
-    };
-
-    this.pickups.unshift(pickup);
-    this.persist();
-    return { ok: true, value: pickup };
+    if (errors.length) return { ok: false, error: errors.join(" ") };
+    return this.save(token => {
+      // Keep the same key for token refreshes and retries after an ambiguous network failure.
+      const payload = JSON.stringify(data);
+      if (this.pendingCreate?.payload !== payload) {
+        this.pendingCreate = { payload, key: makeIdempotencyKey("pickup") };
+      }
+      return this.api.create(token, this.businessId, this.serverContext.role, data, this.pendingCreate.key);
+    }, pickup => {
+      this.pendingCreate = undefined;
+      if (!this.pickups.some(item => item.id === pickup.id)) this.pickups.unshift(pickup);
+    });
   }
 
-  get total(): number {
-    return this.pickups.length;
+  private applySchedule(schedule: RecurringPickup) {
+    const index = this.schedules.findIndex(item => item.id === schedule.id);
+    if (index < 0) this.schedules.unshift(schedule);
+    else this.schedules[index] = schedule;
   }
 
-  saveSchedule(data: RecurringPickupInput, id?: string): Result<RecurringPickup> {
+  async saveSchedule(data: RecurringPickupInput, id?: string): Promise<Result<RecurringPickup>> {
     const errors = validateSchedule(data);
-    if (errors.length > 0) return { ok: false, error: errors.join(" ") };
-
-    const fields = {
-      carrier: data.carrier.trim(),
-      days: sortDays(data.days),
-      warehouse: data.warehouse.trim(),
-      address: data.address.trim(),
-      dispatcherFirstName: data.dispatcherFirstName.trim(),
-      dispatcherLastName: data.dispatcherLastName.trim(),
-      slot: data.slot,
-      packages: Number(data.packages),
-      notes: data.notes.trim(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    const existing = id ? this.schedules.find((c) => c.id === id) : undefined;
-    if (existing) {
-      Object.assign(existing, fields);
-      this.persist();
-      return { ok: true, value: existing };
-    }
-
-    const newSchedule: RecurringPickup = {
-      id: `cfg-${Date.now()}`,
-      enabled: true,
-      ...fields,
-    };
-    this.schedules.unshift(newSchedule);
-    this.persist();
-    return { ok: true, value: newSchedule };
+    if (errors.length) return { ok: false, error: errors.join(" ") };
+    return this.save(
+      token => this.api.saveSchedule(token, this.businessId, this.serverContext.role, data, id),
+      schedule => this.applySchedule(schedule),
+    );
   }
 
-  toggleActive(id: string): void {
-    const settings = this.schedules.find((c) => c.id === id);
-    if (settings) {
-      settings.enabled = !settings.enabled;
-      this.persist();
-    }
-  }
-
-  get activeSchedules(): number {
-    return this.schedules.filter((c) => c.enabled).length;
+  async toggleActive(id: string): Promise<Result<RecurringPickup>> {
+    const current = this.schedules.find(item => item.id === id);
+    if (!current) return { ok: false, error: "La programación ya no está disponible." };
+    return this.save(
+      token => this.api.setActive(token, this.businessId, this.serverContext.role, id, !current.enabled),
+      schedule => this.applySchedule(schedule),
+    );
   }
 }

@@ -1,3 +1,4 @@
+import type { PickupInput, RecurringPickupInput } from './domain/pickup';
 import { FixedClock } from '../../platform/time/fixed-clock.spec';
 import {
   BusinessScheduleReader,
@@ -192,3 +193,13 @@ export function setupPedidos() {
   const statusSource = new PedidosSetupStatusSource(repository, { register: () => undefined } as never);
   return { clock, directory, profiles, scheduleReader, repository, store, service, operators, accessSource, statusSource };
 }
+
+export const pickupInput: PickupInput = {
+  kind: 'occasional', carrier: 'Carrier', warehouse: 'North', date: '2026-12-16',
+  timeSlot: '14:00 - 16:00', packages: 2, dispatcher: 'Ana Lopez',
+};
+
+export const scheduleInput: RecurringPickupInput = {
+  carrier: 'Carrier', warehouse: 'North', address: 'Street 123', days: ['monday', 'friday'],
+  dispatcherFirstName: 'Ana', dispatcherLastName: 'Lopez', packages: 4, slot: 'morning', notes: '',
+};

@@ -591,6 +591,20 @@ export class PedidosOperationService {
     return this.journal.findByBusinessId(scope.business.id);
   }
 
+  async requireConversationAccess(caller: PedidosOperationCaller, adminOnly = false) {
+    const { actor, business, config, policy } = await this.resolveScope(caller);
+    requireActorStage(actor, 'confirmation', 'Confirmation permission is required for conversations');
+    if (adminOnly && actor.role !== 'admin') {
+      throw new PedidosOperationForbiddenError('Only administrators can configure conversations');
+    }
+    return {
+      actor: { id: actor.id ?? 'admin', name: actor.name },
+      business,
+      profile: policy.profile,
+      operators: config.operators.filter(operator => operator.stages.includes('confirmation')),
+    };
+  }
+
   private async resolveScope(caller: PedidosOperationCaller): Promise<ResolvedScope> {
     const email = normalizeEmail(caller.email);
     if (caller.role === 'admin') {

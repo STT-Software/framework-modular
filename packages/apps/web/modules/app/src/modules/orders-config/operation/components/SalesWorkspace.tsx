@@ -65,7 +65,10 @@ export const SalesWorkspace = observer(({
   const [pickupStore] = useState(() => new PickupStore(businessId));
   const [incidentStore] = useState(() => new IncidentStore(businessId));
   const [conversationsStore] = useState(
-    () => new ConversationsStore(businessId, ordersStore.orders),
+    () => new ConversationsStore(businessId, {
+      role: isAdmin ? "admin" : "operator",
+      withToken: call => adminAccessStore.withToken(call),
+    }),
   );
 
   useEffect(() => {
@@ -91,6 +94,13 @@ export const SalesWorkspace = observer(({
     conversationId?: string | null;
   } | null>(null);
   const [createFromConv, setCreateFromConv] = useState<Conversation | null>(null);
+
+  const { canOpenChat, canCreateOrder } = getOrderPermissions(isAdmin, view.operator.stages);
+  useEffect(() => {
+    if (canOpenChat && (section === "orders" || section === "analytics" || section === "incidents")) {
+      void conversationsStore.load();
+    }
+  }, [canOpenChat, conversationsStore, section]);
 
   if (!section) return <>{children}</>;
 
@@ -126,7 +136,6 @@ export const SalesWorkspace = observer(({
 
   const canCollectCash =
     isAdmin || (ordersStore.loaded ? ordersStore.actorCanCollectCash : Boolean(view.operator.canCollectCash));
-  const { canOpenChat, canCreateOrder } = getOrderPermissions(isAdmin, view.operator.stages, canCollectCash);
 
   const previewOrder: Order | null = previewOrderId
     ? (ordersStore.byId(previewOrderId) ?? null)
@@ -134,7 +143,7 @@ export const SalesWorkspace = observer(({
 
   const teamOperators =
     operators.length > 0
-      ? operators.map((op) => ({ id: op.id, name: op.name, email: op.email }))
+      ? operators.filter(op => op.stages.includes("confirmation")).map((op) => ({ id: op.id, name: op.name, email: op.email }))
       : [{ id: view.operator.id, name: view.operator.name, email: view.operator.email }];
 
   const openOrderDetailByCode = (orderCode: string) => {
@@ -151,8 +160,9 @@ export const SalesWorkspace = observer(({
 
   const openChatForPhone = (phone: string) => {
     if (!canOpenChat) return;
+    const order = ordersStore.orders.find(item => item.customerPhone === phone);
     const existing = conversationsStore.byPhone(phone);
-    setChatDrawerState({ conversationId: existing?.id ?? null, order: null });
+    setChatDrawerState({ conversationId: existing?.id ?? null, order });
   };
 
   const openFullConversation = (conversationId: string) => {
@@ -188,6 +198,11 @@ export const SalesWorkspace = observer(({
 
   return (
     <section className="sales-workspace">
+      {canOpenChat && section !== "conversations" && conversationsStore.error && (
+        <p role="alert" className="rounded-xl bg-error-50 p-3 text-sm text-error-700">
+          Conversaciones · {conversationsStore.error}
+        </p>
+      )}
       {ordersStore.error && (
         <div
           role="alert"
@@ -370,17 +385,14 @@ export const SalesWorkspace = observer(({
         initialCustomerPhone={createFromConv?.contact.phone}
         initialAddressStreet={createFromConv?.contact.address}
         initialChatId={createFromConv?.id}
-        onSendReceiptToChat={(order, message) => {
-          const conv = conversationsStore.sendOrderReceiptToChat(
-            createFromConv?.id ?? order.customerPhone,
-            order,
-            message,
-            view.operator.id,
-            view.operator.name,
-          );
+        onOrderCreated={canOpenChat ? order => void conversationsStore.notifyOrderEvent(order, "advanced") : undefined}
+        onSendReceiptToChat={canOpenChat ? async (order, message) => {
+          const result = await conversationsStore.sendOrderReceiptToChat(order, message, createFromConv?.id);
+          if (!result.ok) return false;
           setCreateFromConv(null);
-          openFullConversation(conv.id);
-        }}
+          openFullConversation(result.value.id);
+          return true;
+        } : undefined}
         onClose={() => setCreateFromConv(null)}
         onOpenCatalog={isAdmin ? () => {
           setCreateFromConv(null);

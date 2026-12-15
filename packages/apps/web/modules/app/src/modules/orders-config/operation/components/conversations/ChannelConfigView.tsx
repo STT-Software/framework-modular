@@ -213,16 +213,19 @@ function currentTimeLabel(): string {
 
 function ToggleSwitch({
   checked,
+  disabled,
   onChange,
   label,
 }: {
   checked: boolean;
+  disabled?: boolean;
   onChange: (next: boolean) => void;
   label: string;
 }) {
   return (
     <button
       type="button"
+      disabled={disabled}
       role="switch"
       aria-checked={checked}
       aria-label={label}
@@ -310,13 +313,14 @@ export const ChannelConfigView = observer(
       }, 3000);
     };
 
-    const handleSaveDraft = () => {
+    const handleSaveDraft = async () => {
       // Preserve live connection/master flags from store while persisting all edited draft fields
-      store.updateChannelConfig({
+      const result = await store.updateChannelConfig({
         ...draft,
         masterAutoReply: store.channelConfig.masterAutoReply,
         whatsappConnected: store.channelConfig.whatsappConnected,
       });
+      if (!result.ok) return;
       showSavedToast("Configuración guardada correctamente");
     };
 
@@ -327,8 +331,8 @@ export const ChannelConfigView = observer(
     };
 
     // Toggling masterAutoReply or whatsappConnected does NOT overwrite unsaved draft fields
-    const handleToggleMaster = () => {
-      store.toggleMasterAutoReply();
+    const handleToggleMaster = async () => {
+      if (store.saving || !(await store.toggleMasterAutoReply()).ok) return;
       showSavedToast(
         store.channelConfig.masterAutoReply
           ? "Asistente IA activado globalmente"
@@ -336,12 +340,13 @@ export const ChannelConfigView = observer(
       );
     };
 
-    const handleToggleWhatsappConnection = (connected: boolean) => {
-      store.updateChannelConfig({
+    const handleToggleWhatsappConnection = async (connected: boolean) => {
+      const result = await store.updateChannelConfig({
         whatsappConnected: connected,
         whatsappNumber:
           draft.whatsappNumber.trim() || DEFAULT_CHANNEL_CONFIG.whatsappNumber,
       });
+      if (!result.ok) return;
       showSavedToast(
         connected
           ? "WhatsApp conectado correctamente"
@@ -349,13 +354,14 @@ export const ChannelConfigView = observer(
       );
     };
 
-    const handleReconnectWhatsapp = () => {
+    const handleReconnectWhatsapp = async () => {
       setQrNonce((n) => n + 1);
-      store.updateChannelConfig({
+      const result = await store.updateChannelConfig({
         whatsappConnected: true,
         whatsappNumber:
           draft.whatsappNumber.trim() || DEFAULT_CHANNEL_CONFIG.whatsappNumber,
       });
+      if (!result.ok) return;
       showSavedToast("Sesión de WhatsApp reconectada");
     };
 
@@ -462,6 +468,8 @@ export const ChannelConfigView = observer(
 
       const sampleOrder = ordersStore.orders[0];
       const sandboxConv: Conversation = {
+        businessId: "sandbox", version: 0, updatedAt: new Date().toISOString(),
+        pipelineOverride: null, crmStageOverride: null,
         id: "conv-sandbox",
         channel: "whatsapp",
         contact: {
@@ -716,7 +724,7 @@ export const ChannelConfigView = observer(
                       >
                         Descartar
                       </Button>
-                      <Button size="sm" onClick={handleSaveDraft} startIcon={<CheckIcon className="size-4" aria-hidden="true" />}>
+                      <Button size="sm" disabled={store.saving} onClick={handleSaveDraft} startIcon={<CheckIcon className="size-4" aria-hidden="true" />}>
                         Guardar cambios
                       </Button>
                     </div>
@@ -762,6 +770,7 @@ export const ChannelConfigView = observer(
 
                       <ToggleSwitch
                         checked={store.channelConfig.masterAutoReply}
+                        disabled={store.saving}
                         onChange={handleToggleMaster}
                         label="Respuestas automáticas del asistente IA"
                       />
@@ -838,11 +847,12 @@ export const ChannelConfigView = observer(
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => {
-                            store.updateChannelConfig({
+                          disabled={store.saving}
+                          onClick={async () => {
+                            const result = await store.updateChannelConfig({
                               whatsappNumber: draft.whatsappNumber.trim(),
                             });
-                            showSavedToast("Número guardado correctamente");
+                            if (result.ok) showSavedToast("Número guardado correctamente");
                           }}
                         >
                           Guardar
@@ -870,14 +880,14 @@ export const ChannelConfigView = observer(
                             size="sm"
                             variant="outline"
                             startIcon={<ArrowPathIcon className="h-3.5 w-3.5" />}
-                            onClick={handleReconnectWhatsapp}
+                            disabled={store.saving} onClick={handleReconnectWhatsapp}
                           >
                             Reconectar
                           </Button>
                           <Button
                             size="sm"
                             variant="destructive"
-                            onClick={() => handleToggleWhatsappConnection(false)}
+                            disabled={store.saving} onClick={() => handleToggleWhatsappConnection(false)}
                           >
                             Desconectar sesión
                           </Button>
@@ -941,7 +951,7 @@ export const ChannelConfigView = observer(
                           <div className="flex flex-wrap items-center gap-2">
                             <Button
                               size="sm"
-                              onClick={handleReconnectWhatsapp}
+                              disabled={store.saving} onClick={handleReconnectWhatsapp}
                             >
                               Reconectar
                             </Button>
@@ -1019,7 +1029,7 @@ export const ChannelConfigView = observer(
                     <Alert
                       variant="info"
                       title="Credenciales gestionadas en el servidor"
-                      message="Las credenciales de modelos de IA se gestionan únicamente desde el servidor en Fase 2; nunca se almacenan claves API en el navegador."
+                      message="Las respuestas se simulan con reglas locales. Elegir un modelo guarda la preferencia y no conecta servicios externos."
                     />
 
                     {/* Temperature slider (0.00 - 1.00) & Max tokens (100 - 8192) */}

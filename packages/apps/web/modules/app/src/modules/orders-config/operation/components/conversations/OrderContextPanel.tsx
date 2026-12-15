@@ -4,6 +4,8 @@ import { observer } from "mobx-react-lite";
 import {
   classifyIntention,
   CHANNEL_LABELS,
+  CRM_STAGES,
+  deriveCrmStage,
   phonesMatch,
   type Conversation,
   type QuickTemplate,
@@ -22,7 +24,7 @@ export interface OrderContextPanelProps {
   store: ConversationsStore;
   ordersStore: OrdersStore;
   onOpenOrderDetail?: (order: Order) => void;
-  onSendTemplate?: (text: string) => void;
+  onSendTemplate?: (text: string) => Promise<boolean>;
   onSwitchToOrdersTab?: () => void;
   onClose?: () => void;
 }
@@ -64,6 +66,7 @@ export const OrderContextPanel = observer(
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
+    const autoCrmStage = deriveCrmStage(conversation, linkedOrders);
     const activeOrder =
       linkedOrders.find(
         (order) => order.stage !== "delivered" && order.stage !== "cancelled",
@@ -120,8 +123,10 @@ export const OrderContextPanel = observer(
       return col?.color ?? STAGE_COLORS[stage] ?? "#64748B";
     };
 
-    const handleSaveNotes = () => {
-      store.saveContactNotes(conversation.id, notes);
+    const handleSaveNotes = async () => {
+      if (notes.trim() === (conversation.contact.notes ?? "")) return;
+      const result = await store.saveContactNotes(conversation.id, notes);
+      if (!result.ok) return;
       setNotesSaved(true);
       window.setTimeout(() => setNotesSaved(false), 1800);
     };
@@ -137,11 +142,11 @@ export const OrderContextPanel = observer(
     };
 
     const templatesDisabled =
-      conversation.status === "closed" || !store.isChannelAvailable(conversation.channel);
+      store.sending || conversation.status === "closed" || !store.isChannelAvailable(conversation.channel);
 
-    const handleQuickTemplate = (tpl: QuickTemplate) => {
+    const handleQuickTemplate = async (tpl: QuickTemplate) => {
       if (!onSendTemplate || templatesDisabled) return;
-      onSendTemplate(tpl.text);
+      if (!(await onSendTemplate(tpl.text))) return;
       setSentTemplateKey(tpl.key);
       window.setTimeout(() => setSentTemplateKey(null), 1800);
     };
@@ -289,6 +294,7 @@ export const OrderContextPanel = observer(
                   rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
+                  maxLength={4096}
                   onBlur={handleSaveNotes}
                   placeholder="Preferencias de entrega, horario, instrucciones especiales..."
                   className="w-full resize-none rounded-xl border border-gray-200 bg-gray-50/70 p-2.5 text-xs text-gray-800 placeholder:text-gray-400 focus:border-[#FF3F1A]/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF3F1A]/15 dark:border-gray-800 dark:bg-gray-800/70 dark:text-white dark:placeholder:text-gray-500"
@@ -296,6 +302,7 @@ export const OrderContextPanel = observer(
                 <div className="mt-1.5 flex justify-end">
                   <button
                     type="button"
+                    disabled={store.saving}
                     onClick={handleSaveNotes}
                     className="rounded-lg border border-gray-200 px-2.5 py-1 text-[11px] font-semibold text-gray-600 transition-colors hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 cursor-pointer"
                   >
@@ -318,6 +325,23 @@ export const OrderContextPanel = observer(
           <details className="border-b border-zinc-200 dark:border-gray-700">
             <summary className="cursor-pointer py-3 text-sm font-medium">Seguimiento comercial</summary>
             <div className="space-y-3 pb-3">
+              <label className="grid min-w-0 gap-1.5 text-xs font-bold">
+                Etapa CRM
+                <select
+                  aria-label="Etapa CRM"
+                  disabled={store.saving}
+                  value={conversation.crmStageOverride ?? ""}
+                  onChange={event => {
+                    const stage = CRM_STAGES.find(item => item.id === event.target.value);
+                    if (stage) void store.setCrmStageOverride(conversation.id, stage.id);
+                    else void store.resetCrmStageOverride(conversation.id);
+                  }}
+                  className="min-w-0 max-w-full rounded-lg border border-gray-200 bg-white p-2 font-normal dark:border-gray-700 dark:bg-gray-900"
+                >
+                  <option value="">Automática · {CRM_STAGES.find(item => item.id === autoCrmStage)?.label}</option>
+                  {CRM_STAGES.map(stage => <option key={stage.id} value={stage.id}>{stage.label}</option>)}
+                </select>
+              </label>
               <div>
                 <span className="text-xs font-bold text-gray-800 dark:text-gray-200">
                   Estado del pedido

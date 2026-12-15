@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   PedidosOperationApiError,
+  type ConversationsApi,
   type PedidosOperationApi,
   type PedidosOperationPolicy,
   type PedidosOperationWorkspace,
@@ -14,6 +15,8 @@ import { PickupStore } from "./stores/PickupStore";
 import { CatalogStore } from "./stores/CatalogStore";
 import { ConversationsStore } from "./stores/ConversationsStore";
 import {
+  DEFAULT_CHANNEL_CONFIG,
+  type Conversation,
   classifyIntention,
   computeConversationAnalytics,
   deriveCrmStage,
@@ -230,6 +233,80 @@ function makeMockOperationApi(
   return { api };
 }
 
+function conversationFixture(businessId: string) {
+  const now = new Date().toISOString();
+  const thread: Conversation = {
+    id: "thread", businessId, version: 1, channel: "whatsapp",
+    contact: { name: "Carlos", phone: "+57 300 912 4401", avatarColor: "#475569" },
+    status: "open", attentionMode: "bot", needsAttention: false, aiActive: true, unreadCount: 0, starred: false,
+    assignedOperatorId: null, assignedOperatorName: null, lastActivityAt: now, createdAt: now, updatedAt: now,
+    messages: [], events: [], pipelineOverride: null, crmStageOverride: null,
+  };
+  const response = (fields: Partial<Conversation>) => {
+    Object.assign(thread, fields);
+    return structuredClone(thread);
+  };
+  const append = (text: string, author: "agent" | "customer" | "bot", isInternalNote = false, orderId?: string) => {
+    thread.messages.push({ id: String(thread.messages.length), conversationId: thread.id, author, text,
+      createdAt: now, isInternalNote, orderId });
+    return response({ attentionMode: "human" });
+  };
+  const api = {
+    list: vi.fn<ConversationsApi["list"]>().mockResolvedValue({ conversations: [], channelConfig: DEFAULT_CHANNEL_CONFIG }),
+    inbound: vi.fn<ConversationsApi["inbound"]>(async input => append(input.text, "customer")),
+    message: vi.fn<ConversationsApi["message"]>(async (_id, text, note) => append(text, "agent", note)),
+    state: vi.fn<ConversationsApi["state"]>(async (_id, input) => {
+      if (input.action === "pipelineOverride") return response({ pipelineOverride: input.pipelineOverride });
+      if (input.action === "crmStageOverride") return response({ crmStageOverride: input.crmStageOverride });
+      return response({ attentionMode: "bot" });
+    }),
+    receipt: vi.fn<ConversationsApi["receipt"]>(async (orderId, text) => append(text, "agent", false, orderId)),
+    orderEvent: vi.fn<ConversationsApi["orderEvent"]>(async orderId => append("Notification", "bot", false, orderId)),
+    configure: vi.fn<ConversationsApi["configure"]>(async patch => ({ ...DEFAULT_CHANNEL_CONFIG, ...patch })),
+  };
+  const store = new ConversationsStore(businessId, { role: "admin", withToken: call => call("token") }, api);
+  return { store, api };
+}
+
+describe("ConversationsStore server persistence", () => {
+  it("loads without seeds, guards double sends and propagates a failed write without changing messages", async () => {
+    const { store, api } = conversationFixture("business");
+    const loading = store.load();
+    expect(store.loading).toBe(true);
+    await loading;
+    expect(store.loaded).toBe(true);
+    expect(store.conversations).toEqual([]);
+    await store.inbound({ channel: "whatsapp", phone: "3009124401", text: "Hola" });
+    const send = store.sendAgentMessage("thread", " Respuesta ");
+    expect(store.sending).toBe(true);
+    expect((await store.sendAgentMessage("thread", "Respuesta")).ok).toBe(false);
+    await send;
+    expect(api.message).toHaveBeenCalledExactlyOnceWith("thread", "Respuesta", false);
+    expect(store.sending).toBe(false);
+    await store.addInternalNote("thread", "Privada");
+    expect(store.conversations[0].messages.at(-1)?.isInternalNote).toBe(true);
+    api.message.mockRejectedValueOnce(new Error("Servicio no disponible"));
+    expect((await store.sendAgentMessage("thread", "Error")).ok).toBe(false);
+    expect(store.error).toBe("Servicio no disponible");
+    expect(store.conversations[0].messages).toHaveLength(3);
+    expect(store.saving).toBe(false);
+    api.list.mockRejectedValueOnce(new PedidosOperationApiError("forbidden", 403, "Forbidden"));
+    await store.load();
+    expect(store.error).toContain("permiso");
+    expect(store.conversations).toEqual([]);
+  });
+
+  it("applies only saved settings and keeps the last value on error", async () => {
+    const { store, api } = conversationFixture("business");
+    await store.toggleMasterAutoReply();
+    expect(api.configure).toHaveBeenCalledWith({ masterAutoReply: false });
+    expect(store.channelConfig.masterAutoReply).toBe(false);
+    api.configure.mockRejectedValueOnce(new Error("No se pudo guardar"));
+    expect((await store.updateChannelConfig({ masterAutoReply: true })).ok).toBe(false);
+    expect(store.channelConfig.masterAutoReply).toBe(false);
+  });
+});
+
 describe("Pedidos operational stores and MongoDB persistence integration", () => {
   it("fresh OrdersStore, IncidentStore and ConversationsStore start completely empty with zero demo seeding", async () => {
     const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -242,7 +319,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const incidents = new IncidentStore(`test-empty-inc-${suffix}`);
     expect(incidents.incidents).toEqual([]);
 
-    const conversations = new ConversationsStore(`test-empty-conv-${suffix}`, store.orders);
+    const conversations = conversationFixture(`test-empty-conv-${suffix}`).store;
     expect(conversations.conversations).toEqual([]);
 
     // Creating an order still computes totals, respects saveAddressToCrm, supports payment links/QR and delivery failure
@@ -680,7 +757,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
 
   it("ConversationsStore starts empty with no orders, excludes closed/delivered orders from pipeline, tracks CRM stages, handoff and order notifications", async () => {
     const ordersStore = new OrdersStore(`test-conv-orders-${Date.now()}`);
-    const convStore = new ConversationsStore(`test-conv-${Date.now()}`, ordersStore.orders);
+    const convStore = conversationFixture(`test-conv-${Date.now()}`).store;
     expect(convStore.conversations).toEqual([]);
 
     const createdRes = await ordersStore.createOrder(
@@ -699,13 +776,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const firstOrder = createdRes.order;
 
     // Sending an order receipt creates a linked conversation thread
-    convStore.sendOrderReceiptToChat(
-      firstOrder.customerPhone,
-      firstOrder,
-      `Resumen de tu pedido ${firstOrder.code}`,
-      "op-1",
-      "Carlos",
-    );
+    await convStore.sendOrderReceiptToChat(firstOrder, `Resumen de tu pedido ${firstOrder.code}`);
     const linkedConv = convStore.byPhone(firstOrder.customerPhone);
     expect(linkedConv).toBeDefined();
     expect(phonesMatch(firstOrder.customerPhone, linkedConv!.contact.phone)).toBe(true);
@@ -720,7 +791,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const autoStage = derivePipelineStage(openConv, [newOrder]);
     expect(autoStage).toBe("closing");
     if (autoStage) {
-      convStore.setPipelineStageOverride(openConv.id, "offer_sent", autoStage);
+      await convStore.setPipelineStageOverride(openConv.id, "offer_sent", autoStage);
       expect(convStore.effectivePipelineStage(openConv, [newOrder])).toBe("offer_sent");
     }
 
@@ -733,25 +804,25 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(["new", "in_conversation", "interested", "customer", "lost"]).toContain(
       deriveCrmStage(linkedConv!, [firstOrder]),
     );
-    convStore.setCrmStageOverride(linkedConv!.id, "customer");
+    await convStore.setCrmStageOverride(linkedConv!.id, "customer");
     expect(convStore.isCrmManual(linkedConv!.id)).toBe(true);
     expect(convStore.effectiveCrmStage(linkedConv!, [firstOrder])).toBe("customer");
-    convStore.resetCrmStageOverride(linkedConv!.id);
+    await convStore.resetCrmStageOverride(linkedConv!.id);
     expect(convStore.isCrmManual(linkedConv!.id)).toBe(false);
 
     // Agent reply auto-takes over when in bot mode + internal notes stay private
-    convStore.returnToBot(linkedConv!.id);
+    await convStore.returnToBot(linkedConv!.id);
     expect(convStore.byId(linkedConv!.id)?.attentionMode).toBe("bot");
-    const sent = convStore.sendAgentMessage(linkedConv!.id, "Hola, ya reviso tu pedido", "op-1", "Carlos");
+    const sent = await convStore.sendAgentMessage(linkedConv!.id, "Hola, ya reviso tu pedido");
     expect(sent.ok).toBe(true);
     expect(convStore.byId(linkedConv!.id)?.attentionMode).toBe("human");
 
-    const note = convStore.addInternalNote(linkedConv!.id, "Cliente VIP verificar empaque", "Carlos");
+    const note = await convStore.addInternalNote(linkedConv!.id, "Cliente VIP verificar empaque");
     expect(note.ok).toBe(true);
 
     // Pedidos -> Conversaciones notification appends bot message with orderId
     const beforeCount = convStore.byId(linkedConv!.id)!.messages.length;
-    convStore.notifyOrderEvent(firstOrder, "in_transit", "Negocio Test");
+    await convStore.notifyOrderEvent(firstOrder, "in_transit");
     const updated = convStore.byId(linkedConv!.id)!;
     expect(updated.messages.length).toBe(beforeCount + 1);
     expect(updated.messages[updated.messages.length - 1].orderId).toBe(firstOrder.id);
@@ -970,7 +1041,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(store.cancellationBlockReason({ stage: "new" }, false)).toContain("administrador");
   });
 
-  it("ConversationsStore purges any legacy OpenRouter apiKey from localStorage on load and never re-persists it", () => {
+  it("ConversationsStore purges any legacy OpenRouter apiKey from localStorage on load and never re-persists it", async () => {
     const bizId = `test-sec-b02-${Date.now()}`;
     const configKey = `necto.pedidos.conversations.channelConfig.${bizId}`;
     const backing = new Map<string, string>();
@@ -996,19 +1067,20 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
         }),
       );
 
-      const store = new ConversationsStore(bizId, []);
+      const { store, api } = conversationFixture(bizId);
       expect("apiKey" in store.channelConfig).toBe(false);
-      expect(store.channelConfig.modelName).toBe("openai/gpt-4o-mini");
+      expect(store.channelConfig.modelName).toBe(DEFAULT_CHANNEL_CONFIG.modelName);
 
       const cleanedRaw = fakeStorage.getItem(configKey) ?? "";
       expect(cleanedRaw).not.toContain("apiKey");
       expect(cleanedRaw).not.toContain("sk-or-v1-legacy-secret-key");
 
       // Attempted untyped patch with apiKey must also be stripped
-      store.updateChannelConfig({
+      await store.updateChannelConfig({
         temperature: 0.5,
         ...({ apiKey: "sk-or-v1-should-not-persist" } as Record<string, unknown>),
       });
+      expect(api.configure).toHaveBeenCalledWith({ temperature: 0.5 });
       const updatedRaw = fakeStorage.getItem(configKey) ?? "";
       expect(updatedRaw).not.toContain("apiKey");
       expect(updatedRaw).not.toContain("sk-or-v1-should-not-persist");

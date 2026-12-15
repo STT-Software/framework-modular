@@ -513,6 +513,8 @@
   box-sizing: border-box !important;
 }
 
+.oc-root.is-workspace-shell { min-width: 0; }
+
 :is(.no-root, .nt-root, .oc-root).is-workspace-shell {
   display: flex !important;
   flex-direction: column !important;

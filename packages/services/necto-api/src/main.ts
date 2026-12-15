@@ -1,6 +1,7 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { json, Router } from 'express';
 import compression from 'compression';
 import { AppModule } from './app.module';
 import { isNectoInternalLocalAccessEnabled } from './platform/config/necto-internal-local-access';
@@ -12,6 +13,8 @@ async function bootstrap() {
 
   // Enable HTTP response compression (gzip/deflate) to drastically reduce wire payload sizes.
   app.use(compression());
+  // Limit the larger payload allowance to catalog publications with embedded photos.
+  app.use('/pedidos/businesses/:businessId/catalog', Router().use(json({ limit: '6mb' })));
 
   // Validates and normalizes the body using the DTOs; rejects undeclared fields.
   app.useGlobalPipes(

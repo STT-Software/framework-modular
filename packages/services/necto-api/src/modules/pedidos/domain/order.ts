@@ -19,7 +19,7 @@ export type OrderModality = (typeof ORDER_MODALITIES)[number];
 export const ORDER_PAYMENT_METHODS = ['cash', 'transfer', 'card', 'cod'] as const;
 export type OrderPaymentMethod = (typeof ORDER_PAYMENT_METHODS)[number];
 
-export const ORDER_CHANNELS = ['whatsapp', 'operator'] as const;
+export const ORDER_CHANNELS = ['whatsapp', 'operator', 'storefront'] as const;
 export type OrderChannel = (typeof ORDER_CHANNELS)[number];
 
 export const CANCELLATION_CAUSES = [

@@ -43,7 +43,7 @@ export type ListGroupId =
   | "scheduled"
   | "closed";
 
-type SubFilterId =
+export type SubFilterId =
   | "all"
   | "new"
   | "confirmed"
@@ -52,12 +52,29 @@ type SubFilterId =
   | "delivered"
   | "cancelled";
 
+export function groupListOrders(orders: Order[]) {
+  const buckets: Record<ListGroupId, Order[]> = {
+    to_prepare: [],
+    preparing: [],
+    in_transit: [],
+    scheduled: [],
+    closed: [],
+  };
+  for (const order of orders) {
+    buckets[resolveOrderListGroup(order)].push(order);
+  }
+  return buckets;
+}
+
 export interface OrdersListViewProps {
-  orders: Order[];
+  grouped: Record<ListGroupId, Order[]>;
+  visibleOrders: Order[];
+  subFilter: SubFilterId;
+  setSubFilter: (stage: SubFilterId) => void;
   columns: OrderColumn[];
   allowedStages: OrderOperatorStage[];
-  activeGroup?: ListGroupId;
-  onGroupChange?: (group: ListGroupId) => void;
+  activeGroup: ListGroupId;
+  onGroupChange: (group: ListGroupId) => void;
   canCancel?: boolean;
   canCancelOrder?: (order: Order) => boolean;
   canSchedule?: boolean;
@@ -238,10 +255,13 @@ const MENU_ESTIMATED_HEIGHT = 310;
 
 export const OrdersListView = observer(
   ({
-    orders,
+    grouped,
+    visibleOrders,
+    subFilter,
+    setSubFilter,
     columns,
     allowedStages,
-    activeGroup: controlledGroup,
+    activeGroup,
     onGroupChange,
     canCancel: canCancelProp,
     canCancelOrder,
@@ -260,11 +280,6 @@ export const OrdersListView = observer(
     onOpenChat,
     onExportSuccess,
   }: OrdersListViewProps) => {
-    const [uncontrolledGroup, setUncontrolledGroup] =
-      useState<ListGroupId>("to_prepare");
-    const activeGroup = controlledGroup ?? uncontrolledGroup;
-
-    const [subFilter, setSubFilter] = useState<SubFilterId>("all");
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [portalMenu, setPortalMenu] = useState<PortalMenuState | null>(null);
     const [now, setNow] = useState<Date>(() => new Date());
@@ -281,9 +296,7 @@ export const OrdersListView = observer(
       return () => window.clearInterval(interval);
     }, []);
 
-    // Reset subFilter & selection when group changes
     useEffect(() => {
-      setSubFilter("all");
       setSelectedIds([]);
       setPortalMenu(null);
     }, [activeGroup]);
@@ -318,21 +331,6 @@ export const OrdersListView = observer(
         window.removeEventListener("resize", handleClose);
       };
     }, [portalMenu]);
-
-    // Bucket orders into the 5 groups
-    const grouped = useMemo(() => {
-      const buckets: Record<ListGroupId, Order[]> = {
-        to_prepare: [],
-        preparing: [],
-        in_transit: [],
-        scheduled: [],
-        closed: [],
-      };
-      for (const order of orders) {
-        buckets[resolveOrderListGroup(order)].push(order);
-      }
-      return buckets;
-    }, [orders]);
 
     const currentGroupOrders = grouped[activeGroup];
 
@@ -377,11 +375,6 @@ export const OrdersListView = observer(
       return [];
     }, [activeGroup, currentGroupOrders]);
 
-    const visibleOrders = useMemo(() => {
-      if (subFilter === "all") return currentGroupOrders;
-      return currentGroupOrders.filter((o) => o.stage === subFilter);
-    }, [currentGroupOrders, subFilter]);
-
     // Clear stale selections when filtered list changes
     useEffect(() => {
       const visibleSet = new Set(visibleOrders.map((o) => o.id));
@@ -414,11 +407,7 @@ export const OrdersListView = observer(
     };
 
     const handleGroupSelect = (group: ListGroupId) => {
-      if (controlledGroup === undefined) {
-        setUncontrolledGroup(group);
-      }
-      onGroupChange?.(group);
-      setSubFilter("all");
+      onGroupChange(group);
       setSelectedIds([]);
       setPortalMenu(null);
     };

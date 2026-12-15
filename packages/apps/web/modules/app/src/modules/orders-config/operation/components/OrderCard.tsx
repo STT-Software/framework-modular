@@ -351,7 +351,7 @@ export const OrderCard = observer(
         {/* Order code & customer */}
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[11px] font-bold tracking-wide text-gray-400 dark:text-gray-500">
+            <span className="shrink-0 font-mono text-[11px] font-bold tracking-wide text-gray-400 dark:text-gray-500">
               {order.code}
             </span>
             {order.carrier && order.modality === "delivery" && (
@@ -395,9 +395,8 @@ export const OrderCard = observer(
           </div>
         </div>
 
-        {/* Compact Footer: Avatar + Channel + Chat + Inline Advance Pill + COP Total */}
-        <div className="flex items-center justify-between gap-1.5 border-t border-gray-100 pt-2.5 dark:border-gray-800/80">
-          <div className="flex min-w-0 items-center">
+        <div className="space-y-2 border-t border-gray-100 pt-2.5 dark:border-gray-800/80">
+          <div className="flex min-w-0 flex-wrap items-center">
             <span
               title={order.customerName}
               className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-white bg-[#190088] text-[9.5px] font-bold text-white shadow-theme-xs dark:border-gray-900 dark:bg-brand-500"
@@ -405,7 +404,7 @@ export const OrderCard = observer(
               {getInitials(order.customerName)}
             </span>
             <span
-              className={`-ml-1.5 inline-flex shrink-0 items-center gap-0.5 rounded-full border-2 border-white px-1.5 py-0.5 text-[9.5px] font-semibold dark:border-gray-900 ${
+              className={`ml-1 inline-flex shrink-0 items-center gap-0.5 rounded-full border-2 border-white px-1.5 py-0.5 text-[9.5px] font-semibold dark:border-gray-900 ${
                 order.channel === "whatsapp"
                   ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
                   : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
@@ -430,7 +429,7 @@ export const OrderCard = observer(
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
             {canAdvance && nextStage && nextLabel && (
               <button
                 type="button"
@@ -439,9 +438,9 @@ export const OrderCard = observer(
                   e.stopPropagation();
                   onAdvance(order, nextStage);
                 }}
-                className="inline-flex h-6 max-w-[116px] items-center gap-1 rounded-full bg-brand-50 px-2 text-[10.5px] font-bold text-brand-600 transition-colors hover:bg-brand-500 hover:text-white cursor-pointer dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500 dark:hover:text-white"
+                className="inline-flex min-h-6 max-w-full py-1 leading-tight items-center gap-1 rounded-full bg-brand-50 px-2 text-[10.5px] font-bold text-brand-600 transition-colors hover:bg-brand-500 hover:text-white cursor-pointer dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500 dark:hover:text-white"
               >
-                <span className="truncate">{nextLabel}</span>
+                <span className="wrap-anywhere">{nextLabel}</span>
                 <ArrowRightIcon className="size-3 shrink-0" />
               </button>
             )}

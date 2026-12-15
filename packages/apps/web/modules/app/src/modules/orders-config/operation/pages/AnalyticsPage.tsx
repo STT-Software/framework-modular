@@ -396,7 +396,7 @@ export const AnalyticsPage = observer(function AnalyticsPage({
   const hasVolumeActivity = dailyVolume.some((pt) => pt.count > 0);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <PageMeta
         title="Necto · Analítica de pedidos"
         description="Consulta el comportamiento de tus pedidos, ingresos y el historial de cierre."

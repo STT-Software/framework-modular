@@ -6,7 +6,7 @@ export class PedidosWrites {
 
   /**
    * Serializes operational writes for the same business within this API process so order state transitions,
-   * receipt allocations, and payment journal appends stay consistent on standalone MongoDB instances.
+   * receipt allocations, and payment journal appends run in submission order.
    */
   async run<T>(businessId: string, action: () => Promise<T>): Promise<T> {
     const previous = this.pending.get(businessId);

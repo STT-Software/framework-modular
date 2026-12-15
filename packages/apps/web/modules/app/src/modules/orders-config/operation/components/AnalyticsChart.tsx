@@ -239,7 +239,7 @@ export function AnalyticsChart({
   }
 
   return (
-    <div className={cn("w-full min-w-0", className)}>
+    <div className={cn("w-full min-w-0 overflow-hidden", className)}>
       <ReactApexChart
         key={`${isDark ? "dark" : "light"}-${prefersReducedMotion ? "reduced" : "motion"}`}
         type={type}

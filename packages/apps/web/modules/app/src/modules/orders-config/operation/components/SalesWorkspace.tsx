@@ -59,7 +59,9 @@ export const SalesWorkspace = observer(({
       }),
   );
   const ordersStore = providedOrdersStore ?? fallbackOrdersStore;
-  const [catalogStore] = useState(() => new CatalogStore(businessId, view.profile));
+  const [catalogStore] = useState(() =>
+    new CatalogStore(businessId, view.profile, isAdmin ? call => adminAccessStore.withToken(call) : undefined),
+  );
   const [pickupStore] = useState(() => new PickupStore(businessId));
   const [incidentStore] = useState(() => new IncidentStore(businessId));
   const [conversationsStore] = useState(
@@ -79,6 +81,7 @@ export const SalesWorkspace = observer(({
     if (catalogStore.profile !== view.profile) {
       catalogStore.applyProfile(view.profile);
     }
+    void catalogStore.loadPublished();
     ordersStore.applyProfileLabels(view.profile);
   }, [view.profile, catalogStore, ordersStore]);
 

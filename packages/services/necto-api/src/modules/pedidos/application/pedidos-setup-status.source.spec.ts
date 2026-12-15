@@ -33,11 +33,11 @@ describe('PedidosSetupStatusSource', () => {
       summary: { modalityCount: 3, operatorCount: 1 },
     });
 
-    // Editing after completion returns ready to false.
+    // Draft changes must not replace the published modalities or block operations.
     await service.updateModalities(BOSS, BUSINESS_ID, ['pickup', 'on_site'], 'counter');
     assert.deepEqual(await registry.statusOf('pedidos', BUSINESS_ID), {
-      ready: false,
-      summary: { modalityCount: 2, operatorCount: 1 },
+      ready: true,
+      summary: { modalityCount: 3, operatorCount: 1, draftCount: 1 },
     });
   });
 });

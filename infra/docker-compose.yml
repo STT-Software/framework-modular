@@ -16,6 +16,19 @@ name: framework-modular
 services:
   mongo:
     image: mongo:8
+    # Authentication on a replica set requires a private member key.
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        if [ ! -s /tmp/necto-mongo-key ]; then
+          (umask 077 && openssl rand -base64 512 > /tmp/necto-mongo-key)
+          chown mongodb:mongodb /tmp/necto-mongo-key
+        fi
+        for script in /opt/necto-init/*.sh; do
+          sed 's/\r$$//' "$$script" > "/docker-entrypoint-initdb.d/$${script##*/}"
+        done
+        exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/necto-mongo-key --bind_ip_all
     container_name: framework-modular-mongo
     restart: unless-stopped
     # Only reachable from this machine, not from the network.
@@ -28,12 +41,21 @@ services:
       SUPER_ADMIN_AUTH_DB_PASSWORD: ${SUPER_ADMIN_AUTH_DB_PASSWORD:?Set SUPER_ADMIN_AUTH_DB_PASSWORD in infra/.env}
     volumes:
       - mongo-data:/data/db
-      - ./mongo-init:/docker-entrypoint-initdb.d:ro
+      - ./mongo-init:/opt/necto-init:ro
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      # The entrypoint's temporary standalone server must finish before initiation.
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin --eval '
+          const hello = db.hello();
+          if (hello.isreplicaset && !hello.setName)
+            rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]});
+          quit(hello.setName === "rs0" && hello.isWritablePrimary ? 0 : 1)'
+      interval: 5s
+      timeout: 10s
+      retries: 12
 
   mailpit:
     image: axllent/mailpit:v1.33.1

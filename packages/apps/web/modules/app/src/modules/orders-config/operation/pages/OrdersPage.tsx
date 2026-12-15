@@ -49,6 +49,8 @@ import { OrderDetailModal } from "../components/OrderDetailModal";
 import {
   exportOrdersToCsv,
   OrdersListView,
+  groupListOrders,
+  type SubFilterId,
   type ListGroupId,
 } from "../components/OrdersListView";
 import { ScheduledOrdersModal } from "../components/ScheduledOrdersModal";
@@ -173,11 +175,16 @@ export const OrdersPage = observer(
       const raw = searchParams.get("estado");
       return raw ? raw.split(",").filter(Boolean) : [];
     });
-    const [activeGroup, setActiveGroup] = useState<ListGroupId>(() => {
+    const [subFilter, setSubFilter] = useState<SubFilterId>("all");
+    const [activeGroup, selectGroup] = useState<ListGroupId>(() => {
       const raw = searchParams.get("estado");
       const first = raw?.split(",").filter(Boolean)[0];
       return first ? stageToListGroup(first) : "to_prepare";
     });
+    const setActiveGroup = (group: ListGroupId) => {
+      selectGroup(group);
+      setSubFilter("all");
+    };
     const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>(() =>
       parsePaymentParam(searchParams.get("pago")),
     );
@@ -443,6 +450,12 @@ export const OrdersPage = observer(
       });
     }, [ordersStore.orders, selectedStages, paymentFilter, searchQuery, sortDir]);
 
+    const grouped = useMemo(() => groupListOrders(filteredAllOrders), [filteredAllOrders]);
+    const visibleListOrders = useMemo(() => {
+      const current = grouped[activeGroup];
+      return subFilter === "all" ? current : current.filter(order => order.stage === subFilter);
+    }, [grouped, activeGroup, subFilter]);
+
     const filteredActiveOrders = useMemo(
       () =>
         filteredAllOrders.filter(
@@ -648,7 +661,7 @@ export const OrdersPage = observer(
 
     const handleDownloadCsv = () => {
       const target =
-        viewMode === "kanban" ? filteredActiveOrders : filteredAllOrders;
+        viewMode === "kanban" ? filteredActiveOrders : visibleListOrders;
       if (target.length === 0) {
         showToast("No hay pedidos visibles para exportar.", "error");
         return;
@@ -668,7 +681,7 @@ export const OrdersPage = observer(
       selectedStages.every((s) => s === "scheduled");
 
     return (
-      <div className="flex flex-col gap-4 font-sans">
+      <div className="min-w-0 flex flex-col gap-4 font-sans">
         {/* Header */}
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -1360,7 +1373,10 @@ export const OrdersPage = observer(
           )
         ) : (
           <OrdersListView
-            orders={filteredAllOrders}
+            grouped={grouped}
+            visibleOrders={visibleListOrders}
+            subFilter={subFilter}
+            setSubFilter={setSubFilter}
             columns={ordersStore.columns}
             allowedStages={
               isAdmin ? ["confirmation", "preparation", "dispatch"] : stages

@@ -361,7 +361,7 @@ los negocios de quien los creó** (un negocio ajeno responde `404`, igual que un
   solicitud devuelve el mismo negocio (`200`, sin segundo evento ni segundo correo); con la misma clave y otra solicitud, `409`.
   El doble clic no duplica: lo garantiza el índice único `{ ownerId, idempotencyKey }`.
 - **Un jefe vigente.** El jefe vive **dentro** del documento del negocio (`boss` + `bossHistory`), así un único guardado
-  atómico asegura "exactamente un jefe" (MongoDB local es standalone, sin transacciones). El mismo correo puede ser jefe de
+  atómico asegura "exactamente un jefe". El mismo correo puede ser jefe de
   varios negocios.
 - **Editar (`PUT /businesses/:id`).** Si cambia el correo del jefe (normalizado), se crea una asignación nueva, la anterior
   pasa al historial y se publica `BossAssigned`; si solo cambia el nombre, no se invita de nuevo. Guarda con control de
@@ -1023,12 +1023,22 @@ Cada correo aparece una sola vez y `sources` indica de dónde viene. Una candida
 ```
 El operador se identifica únicamente por el **correo de la sesión**; nunca se exponen otros operadores ni reglas administrativas. Es de solo lectura y, si se retira la asignación, se deshabilita Pedidos o se pausa el negocio, responde `404` en la petición siguiente.
 
+### Catálogo y tienda de Pedidos
+
+| Método y ruta | Contrato |
+| --- | --- |
+| `GET /pedidos/businesses/:businessId/catalog` | Solo administrador. Devuelve `version` y `products` de la publicación, incluida la disponibilidad. La primera versión para editar es 0. |
+| `PUT /pedidos/businesses/:businessId/catalog` | Solo administrador. Reemplaza la publicación en `pedidos_catalogs` con control de versión por negocio. Acepta hasta 1000 productos y 6 MB de JSON, incluidas imágenes. |
+| `GET /pedidos/storefront/:businessId` | Público. Devuelve información comercial, versiones, modalidades, tarifas y productos publicados disponibles del negocio activo con Pedidos publicado. |
+| `POST /pedidos/storefront/:businessId/orders` | Público, con `Idempotency-Key` obligatoria. Recibe `catalogVersion`, `policyVersion`, `customerName`, `customerPhone`, `modality`, `address` para domicilio, `promotion` (descuento del 10 % de la tienda) e `items` con `productId`, `quantity` y `variant` cuando corresponda. Valida precios y políticas en el servidor. Devuelve solo `id`, `code`, `currency` y `total`. La clave repetida con otro contenido o una versión obsoleta devuelve 409. |
+| `GET /pedidos/storefront/:businessId/orders/:id` | Consulta por UUID del comprobante de tienda para el checkout de demostración. Omite datos personales, historial y libro. |
+
 ### Operación de Pedidos: `/pedidos/businesses/:businessId/operation/:role`
 Compartida por administradores (`role = admin`) y operadores asignados (`role = operator`), protegida por `@BusinessAdminOnly()` con verificación viva de sesión, negocio, módulo, etapas permitidas y `canCollectCash` en `PedidosOperationService`. Todas las respuestas llevan `Cache-Control: no-store`.
 
 Las mutaciones comprueban permisos en servidor: crear, programar y activar requieren administrador o `confirmation`; editar logística y registrar fallos de entrega requieren administrador o `dispatch`; guardar direcciones admite administrador, `confirmation` o `dispatch`. La cancelación ordinaria requiere administrador o `confirmation` y aplica `cancellationLimit`; cancelar en tránsito es exclusivo del administrador.
 
-Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se envía `paidWith`, debe cubrir el total recalculado, cualquiera sea el medio de pago. La creación pagada agrega un asiento con `authorizedBy`, `cashCustodian` y versión inicial del pedido; los reintentos con la misma `Idempotency-Key` recuperan un asiento pendiente sin duplicarlo. La autorización se revalida antes de devolver reintentos de creación y registro de pago. `GET /journal` exige Caja; el espacio operativo y el detalle del pedido devuelven `journal: []` a actores sin ese permiso. La falta de etapa o Caja responde `403 pedidos-operation-forbidden`.
+Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se envía `paidWith`, debe cubrir el total recalculado, cualquiera sea el medio de pago. La creación pagada agrega un asiento con `authorizedBy`, `cashCustodian` y versión inicial del pedido; los reintentos con la misma `Idempotency-Key` recuperan el resultado sin duplicarlo. La autorización se revalida antes de devolver reintentos de creación y registro de pago. `GET /journal` exige Caja; el espacio operativo y el detalle del pedido devuelven `journal: []` a actores sin ese permiso. La falta de etapa o Caja responde `403 pedidos-operation-forbidden`.
 
 | Método | Ruta relativa | Qué hace |
 |--------|---------------|----------|
@@ -1048,11 +1058,12 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 | `GET` | `/journal` | Lista el libro de pagos del negocio (filtro opcional `?orderId=`). |
 
 - **Bloqueo optimista (`version`):** cada mutación sobre un pedido exige `expectedVersion` y solo persiste si coincide con la versión vigente en MongoDB; si otro usuario o dispositivo modificó el pedido antes, responde `409` con `code: "stale-order"`.
+- **Transacciones de Caja.** El alta pagada, el cierre de entrega, el cobro y la reversión ejecutan las escrituras de pedido, contadores, dirección y asiento en la misma sesión de MongoDB. `MongoPedidosTransactions` utiliza `Connection.transaction` y la propagación automática de sesión de Mongoose. Se necesita un conjunto de réplicas o un clúster compatible. El entorno local utiliza `rs0` con un nodo. [Arranque local](../../../docs/ai-context.md#8-levantar-y-verificar-todo-runbook)
 - **Serialización por negocio:** las escrituras se coordinan por `businessId` (`PedidosWrites`) para mantener consistentes numeración, idempotencia y cierres de entrega.
 
 ### Integración con login compartido y configuración base (IoC sin ciclos)
 - **Login compartido:** `PedidosOperatorAccessSource` se registra en `MemberAccessRegistry` (`business-access/public`) al iniciar el módulo y solo expone operadores con al menos una etapa asignada en negocios activos con `pedidos` habilitado.
-- **Estado en `business-setup`:** `PedidosSetupStatusSource` se registra en `ModuleSetupStatusRegistry` (`business-setup/public`) y reporta `{ ready, summary: { modalityCount, operatorCount } }` para que el directorio de módulos muestre el estado real desde el servidor.
+- **Estado en `business-setup`:** `PedidosSetupStatusSource` se registra en `ModuleSetupStatusRegistry` (`business-setup/public`) y reporta `{ ready, summary: { modalityCount, operatorCount } }` con los datos publicados. Si hay un borrador paralelo, el resumen añade `draftCount: 1` y el acceso sigue disponible.
 - **Puerta pública (`pedidos/public.ts`):** exporta `PedidosModule`, `PEDIDOS_MODULE_ID`, `PEDIDOS_PROFILE_IDS` y `PedidosProfileId`.
 
 ### Errores del módulo

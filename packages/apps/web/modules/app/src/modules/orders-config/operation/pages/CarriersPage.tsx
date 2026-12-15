@@ -320,7 +320,7 @@ export const CarriersPage = observer(({
 
   if (editingSettings) {
     return (
-      <div className="flex w-full flex-col gap-5 font-sans">
+      <div className="min-w-0 flex w-full flex-col gap-5 font-sans">
         <PageMeta
           title="Configurar Recogida"
           description="Días, bodega y datos de quien despacha de una recolección fija"

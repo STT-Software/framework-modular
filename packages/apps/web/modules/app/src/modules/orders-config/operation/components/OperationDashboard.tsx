@@ -144,7 +144,7 @@ export function OperationDashboard({ view, operatorCount, operators, isAdmin, on
           }
         />
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14, marginBottom: 18 }}>
-          {ALL_OPERATOR_STAGES.map(stage => (
+          {ALL_OPERATOR_STAGES.filter(stage => isAdmin || assignedSet.has(stage)).map(stage => (
             <section key={stage} className="nd-card nd-pad">
               <CardHeading
                 title={stageLabels[stage]}

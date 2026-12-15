@@ -52,6 +52,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "apexcharts": "^4.1.0",
     "flatpickr": "^4.6.13",
+    "oxlint": "1.98.0",
     "postcss": "8.5.3",
     "prismjs": "^1.30.0",
     "react-apexcharts": "^1.7.0",

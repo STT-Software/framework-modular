@@ -132,3 +132,11 @@ export class ConversationNotFoundError extends DomainError {
     super('Conversation not found');
   }
 }
+
+export class PickupScheduleNotFoundError extends DomainError {
+  readonly kind = 'not-found';
+  override readonly code = 'pickup-schedule-not-found';
+  constructor() {
+    super('Pickup schedule not found');
+  }
+}

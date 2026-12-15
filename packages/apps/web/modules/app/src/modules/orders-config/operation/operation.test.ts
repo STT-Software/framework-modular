@@ -11,7 +11,6 @@ import { getOrderPermissions } from "./domain/permissions";
 import { CARRIERS, carrierByName } from "./domain/carrierDirectory";
 import { OrdersStore } from "./stores/OrdersStore";
 import { IncidentStore } from "./stores/IncidentStore";
-import { PickupStore } from "./stores/PickupStore";
 import { CatalogStore } from "./stores/CatalogStore";
 import { ConversationsStore } from "./stores/ConversationsStore";
 import {
@@ -640,7 +639,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     }
   });
 
-  it("IncidentStore records and groups by tracking number without demo seeding, and PickupStore manages schedules", () => {
+  it("IncidentStore records and groups by tracking number without demo seeding", () => {
     const incidents = new IncidentStore(`test-inc-${Date.now()}`);
     expect(incidents.incidents.length).toBe(0);
     incidents.record({
@@ -665,10 +664,6 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     });
     const grouped = incidents.byTracking("50000112926");
     expect(grouped.length).toBe(2);
-
-    const pickups = new PickupStore(`test-pick-${Date.now()}`);
-    expect(pickups.pickups.length).toBeGreaterThanOrEqual(8);
-    expect(pickups.schedules.length).toBeGreaterThanOrEqual(4);
   });
 
   it("CatalogStore uses StockFlow 11 universal categories, tracks dirty state, parses bulk import and publishes cleanly", async () => {

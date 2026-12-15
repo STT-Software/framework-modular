@@ -5,6 +5,8 @@ import { TimeModule } from '../../platform/time/time.module';
 import { BusinessAccessModule } from '../business-access/public';
 import { BusinessSetupModule } from '../business-setup/public';
 import { BusinessesModule } from '../businesses/public';
+import { PublicBookingController } from './api/public-booking.controller';
+import { PublicBookingService } from './application/public-booking.service';
 import { AgendamientoOperationController } from './api/operation.controller';
 import { AgendamientoWrites } from './application/agendamiento-writes';
 import { AgendamientoOperationService } from './application/operation.service';
@@ -26,11 +28,12 @@ import {
       { name: AppointmentRecord.name, schema: AppointmentSchema },
     ]),
   ],
-  controllers: [AgendamientoController, AgendamientoOperationController],
+  controllers: [PublicBookingController, AgendamientoController, AgendamientoOperationController],
   providers: [
     { provide: AgendamientoRepository, useClass: MongoAgendamientoRepository },
     { provide: AppointmentRepository, useClass: MongoAppointmentRepository },
     AgendamientoWrites,
+    PublicBookingService,
     AgendamientoConfigurationService,
     AgendamientoOperationService,
     AgendamientoOperatorAccessSource,

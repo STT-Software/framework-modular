@@ -18,6 +18,7 @@ export const PROFILES = {
 export const DURATIONS = [30, 45, 60, 90] as const;
 export const REMINDER_HOURS = [2, 12, 24, 48] as const;
 export const MODALITIES = { in_person: "Presencial", virtual: "Virtual" } as const;
+export const RULE_MODALITIES = { ...MODALITIES, both: "Presencial y virtual" } as const;
 export const DAYS = { mon: "Lunes", tue: "Martes", wed: "Miércoles", thu: "Jueves", fri: "Viernes", sat: "Sábado", sun: "Domingo" } as const;
 export const PERMISSIONS = {
   home: "Inicio",
@@ -54,7 +55,7 @@ export interface Operator {
 }
 export interface Rules {
   durationMinutes: Professional["slotMinutes"];
-  modality: keyof typeof MODALITIES;
+  modality: keyof typeof RULE_MODALITIES;
   reminderHours: (typeof REMINDER_HOURS)[number];
   allowCancelByWhatsApp: boolean;
   allowRescheduleByWhatsApp: boolean;

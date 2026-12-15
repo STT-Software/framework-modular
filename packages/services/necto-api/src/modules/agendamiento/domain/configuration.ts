@@ -37,7 +37,7 @@ export interface Operator {
 }
 export interface Rules {
   durationMinutes: typeof DURATIONS[number];
-  modality: typeof MODALITIES[number];
+  modality: typeof MODALITIES[number] | 'both';
   reminderHours: typeof REMINDER_HOURS[number];
   allowCancelByWhatsApp: boolean;
   allowRescheduleByWhatsApp: boolean;

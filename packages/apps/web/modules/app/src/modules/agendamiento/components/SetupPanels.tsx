@@ -2,7 +2,7 @@ import { BoxIconLine, ListIcon, PlusIcon, ShootingStarIcon, TaskIcon } from "@/i
 import { ConfigProfileCard } from "@/components/configuration/ConfigProfileCard";
 import { ConfigPanel } from "@/components/configuration/ConfigPanels";
 import { BoardArt, GuideFigure, TeamArt } from "@/components/configuration/GuideFigure";
-import { DURATIONS, MODALITIES, PROFILES, REMINDER_HOURS, STEPS, type Rules, type Settings, type Step } from "../configuration";
+import { DURATIONS, RULE_MODALITIES, PROFILES, REMINDER_HOURS, STEPS, type Rules, type Settings, type Step } from "../configuration";
 
 const PROFILE_ICONS = { health: PlusIcon, beauty: ShootingStarIcon, services: BoxIconLine, education: TaskIcon, custom: ListIcon };
 
@@ -42,9 +42,9 @@ export function RulesPanel({ rules, onChange }: { rules: Rules; onChange: (chang
               {DURATIONS.map((minutes) => <option key={minutes} value={minutes}>{minutes} minutos</option>)}
             </select>
           </label>
-          <label>Modalidad principal
+          <label>Modalidad de reserva
             <select className="ag-input" value={rules.modality} onChange={({ target }) => onChange({ modality: target.value as Rules["modality"] })}>
-              {Object.entries(MODALITIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {Object.entries(RULE_MODALITIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label>Recordatorio
@@ -99,7 +99,7 @@ export function SetupGuide({ step, settings }: { step: (typeof STEPS)[number]; s
     case "rules":
       scene = <BoardArt label="REGLAS DE CITAS" title="Configuración de citas" icon="file" items={[
         { label: "Duración", value: `${rules.durationMinutes} minutos`, icon: "time" },
-        { label: "Modalidad", value: MODALITIES[rules.modality], icon: "store" },
+        { label: "Modalidad", value: RULE_MODALITIES[rules.modality], icon: "store" },
         { label: "Recordatorio", value: `${rules.reminderHours} h antes`, icon: "mail" },
       ]} />;
       break;

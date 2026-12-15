@@ -4,6 +4,7 @@ import { renderModuleRoutes } from "@/app/ModuleRoutes";
 import { RequireOnboardingCompleted } from "@/app/RequireOnboardingCompleted";
 import { RequireSuperAdmin } from "@/app/RequireSuperAdmin";
 import { modules } from "@/app/modules";
+import { ACCESS_ENTRY_PATH } from "@/modules/access-entry";
 import { CookieConsentBanner } from "@/modules/legal";
 
 /**
@@ -49,8 +50,7 @@ const router = createBrowserRouter(
           {renderModuleRoutes(modules.filter((module) => module.requiresOnboardingCompleted))}
         </Route>
       </Route>
-      {/* Cualquier otra URL vuelve a la portada de acceso. */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to={ACCESS_ENTRY_PATH} replace />} />
     </Route>,
   ),
 );

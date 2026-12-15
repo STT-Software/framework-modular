@@ -930,7 +930,7 @@ export class OrdersStore {
       }
     }
 
-    // Local fallback (unauthenticated storefront / unit tests without serverContext)
+    // Local fallback for tests without serverContext
     const nowIso = new Date().toISOString();
     const code = this.nextOrderCode();
     const id = makeId("ord");
@@ -1875,12 +1875,12 @@ export class OrdersStore {
       color?.trim() ||
       CUSTOM_COLUMN_COLORS[this.columns.length % CUSTOM_COLUMN_COLORS.length];
 
-    this.columns.push({
+    this.columns = [...this.columns, {
       id,
       label: clean,
       color: chosenColor,
       isDefault: false,
-    });
+    }];
     this.persistColumns();
     return { ok: true };
   }
@@ -1907,7 +1907,7 @@ export class OrdersStore {
       return { ok: false, error: "Ya existe otra columna con ese nombre." };
     }
 
-    column.label = clean;
+    this.columns = this.columns.map(col => col.id === columnId ? { ...col, label: clean } : col);
     this.persistColumns();
     return { ok: true };
   }

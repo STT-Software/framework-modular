@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-14**, sobre `origin/integration` en `63f6694` (PR #49), con persistencia de recogidas en la rama de trabajo. Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-15**, sobre `origin/integration` en `6033d7f` (PR #50, hallazgos de QA de Pedidos), con persistencia de recogidas en la rama de trabajo. Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
 
 ## Índice
 
@@ -53,7 +53,7 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
   responsabilidad real) y la infraestructura transversal en `platform/`, **+ un módulo de frontend por cada módulo**
   en `src/modules/`. **No crees un servicio nuevo por módulo**: el equipo lo descartó por costoso de operar. Ver [`arquitectura.md`](arquitectura.md).
 - **Límites entre módulos del backend:** un módulo solo importa a otro por su `modules/<otro>/public.ts` (nunca repositorios,
-  esquemas ni controladores), sin ciclos. Lo comprueba `npm run test:api` (`src/architecture.spec.ts`); no hay linter.
+  esquemas ni controladores), sin ciclos. Lo comprueba `npm run test:api` (`src/architecture.spec.ts`); Oxlint revisa la web y la API.
   En el frontend usa las exportaciones públicas del módulo (`index.ts` o `public.ts`) y declara la dependencia en su README.
 - La UI se construye con **Elements** (catálogo de WebIAI). Mantén el diseño, los logotipos y las
   animaciones de las referencias.
@@ -85,7 +85,7 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
 | Negocios y acceso | Creación, edición, pausa, reanudación, **borrado lógico** (confirmando el nombre exacto) y exportación de negocios. Acceso OTP compartido para administradores y operadores, selector por negocio y rol, código temporal del SuperAdmin, sesión de servidor y revocación. |
 | Configuración base y dashboard | Datos y logo del negocio, horario con herencia, directorio de módulos y progreso. El dashboard general abre cuando la base y todos los módulos configurables están listos. El directorio permite abrir los que ya estén listos. |
 | Turnos | Configuración de filas, reglas y operadores. Creación, llamada y resolución de turnos, tablero, métricas, exportación y eventos en vivo. La API admite encuestas, con formulario público pendiente en la web. |
-| Pedidos | La configuración (con borrador paralelo sobre `publishedSnapshot`), el equipo de operadores (con permiso explícito de caja `canCollectCash` y trazabilidad `cashGrant`/`cashRevokedAt`) y la operación de pedidos (pedidos versionados, políticas comerciales activas, 7 transportadoras canónicas + envío propio, direcciones de clientes, transiciones de etapa, logística, programación, novedades de entrega, cancelaciones, cierres de pago con `authorizedBy`/`cashCustodian` y RBAC por sección) persisten en MongoDB mediante `necto-api`, sin precarga automática de datos ficticios ni claves API en el navegador. Las recogidas eventuales y las programaciones recurrentes también persisten en MongoDB. Catálogo y conversaciones siguen en almacenamiento local/simulado del navegador. |
+| Pedidos | La configuración (con borrador paralelo sobre `publishedSnapshot`), el equipo de operadores (con permiso explícito de caja `canCollectCash` y trazabilidad `cashGrant`/`cashRevokedAt`) y la operación de pedidos (pedidos versionados, políticas comerciales activas, 7 transportadoras canónicas + envío propio, direcciones de clientes, transiciones de etapa, logística, programación, novedades de entrega, cancelaciones, cierres de pago con `authorizedBy`/`cashCustodian` y RBAC por sección) persisten en MongoDB mediante `necto-api`, sin precarga automática de datos ficticios ni claves API en el navegador. El catálogo publicado, los pedidos de la tienda pública, las recogidas eventuales y las programaciones recurrentes también persisten en MongoDB. La biblioteca de fotos, los borradores del catálogo y las conversaciones siguen en el navegador. |
 | Agendamiento | Configuración de profesionales, horarios, reglas y operadores, más agenda, calendario, gestión de citas, disponibilidad y analítica con datos en MongoDB. El alcance del operador se limita a sus profesionales y permisos. [PR #39](https://github.com/STT-Software/framework-modular/pull/39) |
 | Ayuda y Legal | `/ayuda` y `/ayuda/preguntas` ofrecen guías, artículos Markdown y búsqueda. `/terminos`, `/privacidad` y `/cookies` comparten la fuente de contenido legal y ofrecen descarga, impresión y opciones de accesibilidad. El registro usa el diálogo de términos y la app muestra el aviso de cookies. |
 
@@ -98,6 +98,8 @@ Al entrar a **Transportadoras**, `PickupStore` consulta `GET /pedidos/businesses
 Las pestañas operativas de Pedidos usan un marco compacto. Su barra lateral deja **Inicio** independiente y agrupa **Operación** (Conversaciones, Pedidos, Novedades, Transportadoras), **Comercial** (Catálogo, Analítica) y **Administración** (Negocios, Operadores), en ese orden y con Heroicons. El menú expandido, móvil y el desplegable contraído del módulo comparten las opciones autorizadas; los grupos sin opciones se omiten. Las tres secciones se pueden contraer por separado y conservan su estado al navegar, recargar o alternar entre la barra expandida y el menú contraído.
 
 En Conversaciones, el selector de Bandeja, Seguimiento y Configuración encabeza la pantalla y la bandeja ocupa la altura disponible. En la rama de persistencia operativa, la bandeja de Conversaciones de Pedidos muestra los canales locales WhatsApp, Facebook Messenger e Instagram. La lectura del chat sigue la escala del aviso de cookies (DM Sans, texto de 16 px e interlineado amplio), con superficies neutras y avatares discretos. El responsable se cambia desde el estado bajo el nombre; el menú de más opciones reúne crear pedido, tomar o cerrar la conversación. Los eventos operativos se agrupan en «Actividad del chat». El compositor deja el texto a todo el ancho y agrupa adjuntos, plantillas y sugerencias IA en «Herramientas del mensaje». El panel de información reúne los datos del contacto y su historial de pedidos. En Seguimiento, la búsqueda, el filtro de etapas y las acciones comparten fila con el selector de vistas en escritorio; se distribuyen en filas en pantallas estrechas. Cada tarjeta prioriza el contacto y el último mensaje. Los datos del pedido y el avance se consultan en «Detalles comerciales». Configuración reúne nueve secciones con sus estados e iconos Heroicons en un directorio de ancho completo, sin barra lateral. El buscador comparte fila con el selector de vistas en escritorio y filtra por nombre y descripción sin distinguir tildes; el simulador por contacto permanece al pie.
+
+En `fix/qa-pedidos-hallazgos`, una política publicada mantiene el acceso operativo durante la edición de borradores. El directorio avisa si hay cambios sin publicar. Inicio filtra las etapas del operador, Lista exporta su grupo y subfiltro, las columnas aparecen al crearlas y Novedades conserva el estado y la orden en la URL. La tienda `/catalogo-clientes/:businessId` lee solo productos publicados disponibles y crea pedidos idempotentes con la numeración del negocio. El QR lleva al checkout de demostración, que verifica el comprobante en el servidor y exige consentimiento explícito. Una simulación no genera asientos ni marca el pedido como pagado. [Contrato de Pedidos](../packages/services/necto-api/README.md#módulo-pedidos)
 
 En la rama de persistencia operativa, Pedidos exige Confirmación para crear, programar, activar o cancelar (con política comercial), y Despacho para editar logística o registrar novedades; el administrador conserva acceso a ambas. Cancelar en camino es exclusivo del administrador. Caja es independiente de las etapas: crear con `paid: true` exige ese permiso y registra un asiento idempotente con responsable; un monto recibido informado debe cubrir el total. El libro de pagos se restringe a Caja y se omite (`journal: []`) de las respuestas a otros operadores. La UI aplica las mismas restricciones, limita los chats a Confirmación y reserva Configuración de Conversaciones al administrador. Editar un operador omitiendo etapas conserva su asignación.
 
@@ -126,7 +128,7 @@ El dueño puede elegir «Yo mismo» al crear un negocio. Si el negocio está act
 ### Pendientes de producto y operación
 
 - Agendamiento guarda las preferencias para WhatsApp. La bandeja de chats, el canal del cliente, los recordatorios, la fidelización y el acceso independiente del profesional siguen pendientes.
-- Pedidos aún requiere persistencia en servidor para catálogo y bandeja real de conversaciones, además de integración con StockFlow y WhatsApp.
+- Pedidos aún requiere persistencia en servidor para bandeja real de conversaciones, además de integración con StockFlow, WhatsApp y una pasarela de pagos real.
 - Reservas, Referidos e Inventario aparecen en el catálogo. El dashboard permite entrar con estos módulos asignados porque todavía carecen de configuración propia.
 - El registro del SuperAdmin está abierto. La compra de suscripciones sigue pendiente.
 - El restablecimiento de contraseña y la verificación y aplicación de cambios de correo de SuperAdmins quedan para una iteración posterior al panel interno.
@@ -202,6 +204,8 @@ npm ci --prefix packages/apps/web/modules/app
 npm run db:up
 ```
 
+En la rama de QA, MongoDB local usa el conjunto de réplicas de un nodo `rs0` para guardar juntos el pedido y el asiento de Caja. Docker Compose inicializa el nodo y comprueba que sea primario. Al pasar desde la instancia anterior, conserva las credenciales y el volumen, haz una copia de seguridad y ejecuta `npm run db:up` con la API detenida. Espera el estado `healthy` antes de iniciar la API. Incluye `directConnection=true&replicaSet=rs0` en la URI local (también en la de pruebas), especialmente si el puerto publicado difiere de 27017. Una instancia independiente no admite estas transacciones.
+
 Cuando MongoDB esté listo, inicia los dos procesos en terminales separadas. En un entorno de agentes usa sesiones de terminal que puedas mantener y detener individualmente.
 
 ```bash
@@ -227,6 +231,7 @@ Para abrir el panel interno sin iniciar sesión en desarrollo, inicia la API con
 
 ```bash
 npm run typecheck
+npm run lint
 npm run build
 npm run build:api
 npm run test:api
@@ -356,7 +361,7 @@ o vuelve a clonarla; no inventes su contenido.
 - **OTP.** Los límites de Nest y de `access_rate_limits` pueden producir `429` durante pruebas repetidas desde la misma IP. Un `202` durante el intervalo de reenvío puede corresponder al código vigente. Lee el correo más reciente en Mailpit y usa contadores limpios en una base de pruebas.
 - **Cookies.** `COOKIE_CONSENT_ALWAYS_SHOW_ON_LOAD` sigue activo para comprobar el aviso en cada carga completa. Acepta el aviso antes de comparar el diseño en el navegador.
 - **MongoDB.** Los cambios de contraseña en el `.env` no se aplican a usuarios que ya existen en un volumen inicializado. Usa una base de prueba o recupera las credenciales del entorno antes de reinicializar. Eliminar un volumen borra sus datos. Mongoose tampoco elimina índices históricos de forma automática.
-- **Pruebas del backend.** Si ejecutas `node --test` directamente, hazlo desde el servicio y conserva las comillas del glob. Los esquemas de Mongoose declaran tipos explícitos para funcionar con `tsx`. Al corte `baf1236`, el chequeo TypeScript que incluye `*.spec.ts` reporta `TS2307` en el import dinámico de `pedidos-configuration.service.spec.ts`. La compilación de Nest usa `tsconfig.build.json` y la ejecución de pruebas usa `tsx`.
+- **Pruebas del backend.** Si ejecutas `node --test` directamente, hazlo desde el servicio y conserva las comillas del glob. Los esquemas de Mongoose declaran tipos explícitos para funcionar con `tsx`. La compilación de Nest usa `tsconfig.build.json` y la ejecución de pruebas usa `tsx`.
 - **WebIAI.** El scaffolding original se preparó en el repo cuando el registro de WebIAI devolvía un error. Inspecciona la herramienta disponible si necesitas instalar otro componente. La app y el backend se levantan con npm.
 
 ## 13. Decisiones tomadas, pendientes y diferidas

@@ -29,9 +29,10 @@ export class PedidosSetupStatusSource extends ModuleSetupStatusSource implements
   async statusOf(businessId: string): Promise<ModuleSetupStatus> {
     const config = await this.configurations.findByBusinessId(businessId);
     return {
-      ready: config?.readyAt != null,
+      ready: config?.readyAt != null || config?.publishedSnapshot != null,
       summary: {
-        modalityCount: config?.modalities.length ?? 0,
+        ...(config?.publishedSnapshot && !config.readyAt ? { draftCount: 1 } : {}),
+        modalityCount: config?.publishedSnapshot?.modalities.length ?? config?.modalities.length ?? 0,
         operatorCount: config?.operators.length ?? 0,
       },
     };

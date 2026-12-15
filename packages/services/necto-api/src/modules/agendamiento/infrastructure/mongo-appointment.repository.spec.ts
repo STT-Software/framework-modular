@@ -15,7 +15,7 @@ describe('MongoAppointmentRepository (real MongoDB)', { skip: !uri && 'set NECTO
 
   before(async () => {
     connection = createConnection(uri!, { serverSelectionTimeoutMS: 5000 });
-    model = connection.model(AppointmentRecord.name, AppointmentSchema);
+    model = connection.model<AppointmentRecord>(AppointmentRecord.name, AppointmentSchema);
     await model.init();
     repository = new MongoAppointmentRepository(model);
   });

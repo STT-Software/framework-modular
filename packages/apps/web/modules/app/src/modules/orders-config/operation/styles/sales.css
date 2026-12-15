@@ -1,3 +1,8 @@
+/* Drop the desktop sidebar offset immediately when crossing the xl breakpoint. */
+@media (width < 80rem) {
+  .orders-operation-shell > .flex-1 { transition-property: none; }
+}
+
 .orders-operation-shell .necto-panel {
   padding: clamp(.625rem, 1.2vw, 1rem);
 }
@@ -21,9 +26,6 @@
   flex: 1;
   min-height: 0;
 }
-
-.orders-operation-shell .nd-root.nd-embedded,
-.orders-operation-shell .oc-root.is-workspace-shell { min-width: 0; }
 
 .sales-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.1rem; min-width: 0; color: var(--color-gray-900); }
 .dark .sales-workspace { color: white; }

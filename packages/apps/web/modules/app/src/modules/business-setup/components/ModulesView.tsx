@@ -213,6 +213,9 @@ export const ModulesView = observer(
                     <div className="bs-module-body">
                       <h3 className="bs-module-name">{mod.name}</h3>
                       <p className="bs-module-desc">{mod.description}</p>
+                      {mod.settings.summary?.draftCount ? (
+                        <p className="bs-module-desc">Borrador sin publicar</p>
+                      ) : null}
                       <span className="bs-schedule-badge">
                         <ClockMiniIcon />
                         <span>{scheduleLabel}</span>

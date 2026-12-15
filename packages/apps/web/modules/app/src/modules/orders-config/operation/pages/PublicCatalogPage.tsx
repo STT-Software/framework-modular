@@ -16,18 +16,10 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { PageMeta } from "@/shell/meta";
-import type { OrdersProfileId } from "../../types";
+import { catalogApi, type Storefront, type StorefrontReceipt } from "../../api/pedidosOperationApi";
 import { assignSmartPhoto, type CatalogProduct } from "../domain/catalogDomain";
 import { generateQrSvgDataUrl } from "../domain/orderBilling";
-import {
-  createCatalogProductsForProfile,
-  getProfilePreset,
-  isValidOrdersProfileId,
-  readActiveBusinessProfile,
-} from "../domain/profilePresets";
-import { CatalogStore } from "../stores/CatalogStore";
-import { OrdersStore } from "../stores/OrdersStore";
-import { ConversationsStore } from "../stores/ConversationsStore";
+import { getProfilePreset } from "../domain/profilePresets";
 
 interface MenuItem {
   id: string;
@@ -39,8 +31,6 @@ interface MenuItem {
   image: string;
   variants?: string[];
   badge?: string;
-  availableCount: number;
-  soldCount: number;
 }
 
 const VARIANT_KEY_SEPARATOR = "::";
@@ -71,8 +61,6 @@ function mapCatalogProductToMenuItem(
     price: Number(item.price) || 0,
     image: item.image || assignSmartPhoto(item.name, item.category),
     variants: item.variants && item.variants.length > 0 ? [...item.variants] : undefined,
-    availableCount: 12 + ((index * 3) % 14),
-    soldCount: 4 + ((index * 5) % 15),
   };
 }
 
@@ -86,56 +74,14 @@ export const PublicCatalogPage: React.FC = observer(() => {
   const navigate = useNavigate();
 
   const resolvedBusinessId = businessId || searchParams.get("org") || "";
-  const paramProfile = searchParams.get("perfil");
-  const urlProfile = isValidOrdersProfileId(paramProfile) ? paramProfile : undefined;
-
-  const [activeProfile, setActiveProfile] = useState<OrdersProfileId>(() => {
-    if (urlProfile) return urlProfile;
-    if (resolvedBusinessId) return readActiveBusinessProfile(resolvedBusinessId);
-    return "general";
-  });
-
-  const [catalogStore] = useState(() =>
-    resolvedBusinessId ? new CatalogStore(resolvedBusinessId, activeProfile) : null,
-  );
-  const [storageSyncVersion, setStorageSyncVersion] = useState(0);
-
-  useEffect(() => {
-    if (!urlProfile || urlProfile === activeProfile) return;
-    setActiveProfile(urlProfile);
-    catalogStore?.reload(urlProfile);
-  }, [urlProfile, activeProfile, catalogStore]);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !resolvedBusinessId) return;
-    const profileKey = `necto.pedidos.profile.${resolvedBusinessId}`;
-    const catalogKey = `necto.pedidos.catalog.${resolvedBusinessId}`;
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key !== profileKey && event.key !== catalogKey && event.key !== null) {
-        return;
-      }
-      const nextProfile = readActiveBusinessProfile(resolvedBusinessId);
-      setActiveProfile((prev) => {
-        if (prev !== nextProfile) {
-          setCart({});
-          setSelectedVariants({});
-        }
-        return nextProfile;
-      });
-      catalogStore?.reload(nextProfile);
-      setStorageSyncVersion((v) => v + 1);
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [resolvedBusinessId, catalogStore]);
-
-  const effectiveProfile = catalogStore?.profile ?? activeProfile;
-  const preset = useMemo(() => getProfilePreset(effectiveProfile), [effectiveProfile]);
-
-  const businessName =
-    searchParams.get("negocio") ||
-    searchParams.get("nombre") ||
-    "Menú & Catálogo";
+  const [shop, setShop] = useState<Storefront | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [orderError, setOrderError] = useState("");
+  const inFlight = useRef(false);
+  const attempt = useRef<{ signature: string; key: string } | null>(null);
+  const [receipt, setReceipt] = useState<StorefrontReceipt | null>(null);
+  const preset = getProfilePreset(shop?.profile);
+  const businessName = shop?.name ?? "Catálogo";
   const businessTagline =
     searchParams.get("eslogan") || preset.storefront.tagline;
   const coverUrl = searchParams.get("portada") || "";
@@ -144,20 +90,9 @@ export const PublicCatalogPage: React.FC = observer(() => {
   const customerPhone = searchParams.get("telefono") || "+57 300 000 0000";
   const branchName = searchParams.get("sede") || "Sede Principal";
   const address = searchParams.get("direccion") || "Medellín, Colombia";
-  const chatId = searchParams.get("chatId") || "";
   const paramModality = searchParams.get("modalidad");
 
-  const products: MenuItem[] = useMemo(() => {
-    void storageSyncVersion;
-    const storeProducts = catalogStore?.products ?? [];
-    const available = storeProducts.filter((item) => item.available !== false);
-    if (available.length > 0) {
-      return available.map(mapCatalogProductToMenuItem);
-    }
-    return createCatalogProductsForProfile(effectiveProfile)
-      .filter((item) => item.available !== false)
-      .map(mapCatalogProductToMenuItem);
-  }, [catalogStore?.products, effectiveProfile, storageSyncVersion]);
+  const products = useMemo(() => shop?.products.map(mapCatalogProductToMenuItem) ?? [], [shop]);
 
   const [modality, setModality] = useState<"domicilio" | "retiro">(
     paramModality === "retiro" ? "retiro" : "domicilio",
@@ -172,8 +107,27 @@ export const PublicCatalogPage: React.FC = observer(() => {
   const [promoActive, setPromoActive] = useState<boolean>(true);
   const [paymentModalOpen, setPaymentModalOpen] = useState<boolean>(false);
   const [savingOrder, setSavingOrder] = useState<boolean>(false);
-  const [botNotified, setBotNotified] = useState<boolean>(false);
-  const [createdOrderRef, setCreatedOrderRef] = useState<string>("");
+  useEffect(() => {
+    let active = true;
+    setShop(null);
+    setCart({});
+    setReceipt(null);
+    setPaymentModalOpen(false);
+    setUnavailable(!resolvedBusinessId);
+    if (!resolvedBusinessId) return;
+    void catalogApi.storefront(resolvedBusinessId).then(data => {
+      if (!active) return;
+      if (!data.modalities.includes("delivery") && !data.modalities.includes("pickup")) {
+        setUnavailable(true);
+        return;
+      }
+      setShop(data);
+      setModality(data.modalities.includes("pickup") &&
+        (paramModality === "retiro" || !data.modalities.includes("delivery")) ? "retiro" : "domicilio");
+    }).catch(() => { if (active) setUnavailable(true); });
+    return () => { active = false; };
+  }, [resolvedBusinessId, paramModality]);
+
   const [syncedCartSignature, setSyncedCartSignature] = useState<string>("");
 
   const cartSignature = useMemo(
@@ -183,9 +137,9 @@ export const PublicCatalogPage: React.FC = observer(() => {
 
   useEffect(() => {
     if (syncedCartSignature && cartSignature !== syncedCartSignature) {
-      setCreatedOrderRef("");
+      setReceipt(null);
       setSyncedCartSignature("");
-      setBotNotified(false);
+      attempt.current = null;
     }
   }, [cartSignature, syncedCartSignature]);
 
@@ -285,134 +239,55 @@ export const PublicCatalogPage: React.FC = observer(() => {
   }, 0);
 
   const discount = promoActive && totalUnits > 0 ? Math.round(subtotal * 0.1) : 0;
-  const shippingFee = totalUnits > 0 && modality === "domicilio" ? 5000 : 0;
-  const total = Math.max(0, subtotal - discount + shippingFee);
-
-  const fallbackOrderRef = useMemo(
-    () => `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
-    [],
-  );
-  const orderRef = createdOrderRef || fallbackOrderRef;
-
-  const checkoutUrl = useMemo(() => {
-    const params = new URLSearchParams({
-      ref: orderRef,
-      total: String(total),
-      cliente: customerName,
-      chatId,
-      modalidad: modality,
-      ...(resolvedBusinessId ? { org: resolvedBusinessId } : {}),
-      negocio: businessName,
-    });
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "https://necto.app";
-    return `${origin}/checkout?${params.toString()}`;
-  }, [orderRef, total, customerName, chatId, modality, resolvedBusinessId, businessName]);
-
+  const shippingFee = totalUnits > 0 && modality === "domicilio" && shop &&
+    (shop.shippingPricingMode === "fixed" ||
+      (shop.shippingPricingMode === "free_from" && subtotal - discount < shop.freeShippingThreshold))
+    ? shop.flatShippingFee : 0;
+  const total = receipt?.total ?? Math.max(0, subtotal - discount + shippingFee);
+  const orderRef = receipt?.code;
+  const checkoutPath = receipt ? `/checkout/${receipt.code}?${new URLSearchParams({
+    org: resolvedBusinessId, receipt: receipt.id, negocio: businessName,
+  })}` : "";
   const qrDataUrl = useMemo(
-    () => (paymentModalOpen ? generateQrSvgDataUrl(checkoutUrl) : ""),
-    [paymentModalOpen, checkoutUrl],
+    () => paymentModalOpen && checkoutPath ? generateQrSvgDataUrl(window.location.origin + checkoutPath) : "",
+    [paymentModalOpen, checkoutPath],
   );
 
-  const syncSelectionToBusiness = async () => {
-    if (totalUnits === 0) return;
+  const handleProceedToPayment = async () => {
+    if (!totalUnits || inFlight.current || !shop) return;
+    if (receipt && syncedCartSignature === cartSignature) {
+      setPaymentModalOpen(true);
+      return;
+    }
+    inFlight.current = true;
     setSavingOrder(true);
+    setOrderError("");
     try {
-      const items = Object.entries(cart).map(([cartKey, qty]) => {
-        const { productId, variant } = parseCartKey(cartKey);
-        const prod = products.find((p) => p.id === productId);
-        return {
-          id: `item-${cartKey}`,
-          productId,
-          name: prod?.name || "Producto",
-          ...(variant ? { variant } : {}),
-          quantity: qty,
-          unitPrice: prod?.price || 0,
-          image: prod?.image,
-        };
-      });
-
-      if (resolvedBusinessId) {
-        const ordersStore = new OrdersStore(resolvedBusinessId, effectiveProfile);
-        const createdResult = await ordersStore.createOrder(
-          {
-            customerName,
-            customerPhone,
-            modality: modality === "domicilio" ? "delivery" : "pickup",
-            items,
-            extraCharges:
-              discount > 0
-                ? [{ id: "promo-10", label: "Descuento Especial (10%)", amount: -discount }]
-                : [],
-            shippingFee,
-            paymentMethod: "card",
-            paid: false,
-            channel: "whatsapp",
-            address:
-              modality === "domicilio"
-                ? { street: address, city: "Medellín", department: "Antioquia" }
-                : undefined,
-            notes: `Pedido iniciado desde Catálogo Público (${businessName}).`,
-          },
-          "Catálogo público",
-        );
-        if (!createdResult.ok) {
-          return;
-        }
-        const created = createdResult.order;
-        setCreatedOrderRef(created.code);
-
-        const conversationsStore = new ConversationsStore(
-          resolvedBusinessId,
-          ordersStore.orders,
-        );
-        const summaryLines = items
-          .map(
-            (item) =>
-              `• ${item.quantity} × *${item.name}*${item.variant ? ` (${item.variant})` : ""} — ${formatCOP(item.unitPrice * item.quantity)}`,
-          )
-          .join("\n");
-        const message =
-          `*Resumen de tu pedido ${created.code}*\n${summaryLines}\nTotal a pagar: *${formatCOP(total)} COP* (${modality === "domicilio" ? `${preset.storefront.deliveryLabel}: ${address}` : `${preset.storefront.pickupLabel}: ${branchName}`}).`;
-        conversationsStore.sendOrderReceiptToChat(
-          chatId || customerPhone,
-          created,
-          message,
-          "catalog-bot",
-          "Catálogo público",
-        );
-      } else {
-        setCreatedOrderRef(fallbackOrderRef);
+      const input = {
+        catalogVersion: shop.version, policyVersion: shop.policyVersion, customerName, customerPhone,
+        modality: modality === "domicilio" ? "delivery" as const : "pickup" as const,
+        address: modality === "domicilio" ? address : undefined,
+        promotion: promoActive,
+        items: Object.entries(cart).map(([key, quantity]) => ({ ...parseCartKey(key), quantity })),
+      };
+      const signature = JSON.stringify([resolvedBusinessId, input]);
+      if (attempt.current?.signature !== signature) {
+        attempt.current = { signature, key: crypto.randomUUID() };
       }
-
+      const saved = await catalogApi.order(resolvedBusinessId, input, attempt.current.key);
+      setReceipt(saved);
       setSyncedCartSignature(cartSignature);
-      setBotNotified(true);
+      setPaymentModalOpen(true);
+    } catch {
+      setOrderError("No pudimos confirmar el pedido. Revisa el horario y el mínimo de compra o actualiza el catálogo.");
     } finally {
+      inFlight.current = false;
       setSavingOrder(false);
     }
   };
 
-  const handleProceedToPayment = () => {
-    if (totalUnits === 0) return;
-    setPaymentModalOpen(true);
-    if (createdOrderRef && syncedCartSignature === cartSignature) {
-      return;
-    }
-    syncSelectionToBusiness();
-  };
-
-  const goToOnlineCheckout = () => {
-    const params = new URLSearchParams({
-      ref: orderRef,
-      total: String(total),
-      cliente: customerName,
-      chatId,
-      modalidad: modality,
-      ...(resolvedBusinessId ? { org: resolvedBusinessId } : {}),
-      negocio: businessName,
-    });
-    navigate(`/checkout?${params.toString()}`);
-  };
+  if (unavailable) return <p role="alert">Este catálogo no está disponible.</p>;
+  if (!shop) return <div aria-busy="true" className="m-8 h-64 animate-pulse rounded-3xl bg-gray-100" />;
 
   return (
     <>
@@ -422,10 +297,11 @@ export const PublicCatalogPage: React.FC = observer(() => {
       />
 
       <div
+        aria-busy={savingOrder}
         style={{ fontFamily: "'DM Sans', sans-serif" }}
         className="min-h-screen bg-[#ECECEC]/30 text-[#212121] p-4 sm:p-6 lg:p-8 antialiased selection:bg-[#190088] selection:text-white"
       >
-        <div className="max-w-[1500px] mx-auto space-y-6">
+        <fieldset disabled={savingOrder} className="min-w-0 max-w-[1500px] mx-auto space-y-6">
           {/* ── BANNER Y FOTO DE MARCA DEL NEGOCIO (DISEÑO NECTO / KASIRIN) ── */}
           <div className="relative overflow-hidden rounded-3xl border border-[#ECECEC] bg-white shadow-sm">
             {/* Banner superior de portada */}
@@ -473,7 +349,7 @@ export const PublicCatalogPage: React.FC = observer(() => {
                       {businessName}
                     </h1>
                     <span className="px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-[#97D6DF]/30 text-[#190088] border border-[#97D6DF]/50">
-                      Abierto
+                      Catálogo
                     </span>
                   </div>
 
@@ -656,15 +532,6 @@ export const PublicCatalogPage: React.FC = observer(() => {
                                 "Seleccionado especialmente para tu pedido."}
                             </p>
 
-                            {/* Píldoras de stock y vendidos */}
-                            <div className="flex items-center gap-2 mt-2 flex-wrap">
-                              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-normal bg-[#ECECEC]/70 text-[#212121]/80">
-                                {prod.availableCount} disponibles
-                              </span>
-                              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-normal bg-[#ECECEC]/70 text-[#212121]/80">
-                                {prod.soldCount} vendidos
-                              </span>
-                            </div>
                           </div>
                         </div>
 
@@ -906,6 +773,7 @@ export const PublicCatalogPage: React.FC = observer(() => {
                   </div>
                   <button
                     type="button"
+                    disabled={!shop.modalities.includes("delivery") || !shop.modalities.includes("pickup")}
                     onClick={() =>
                       setModality(modality === "domicilio" ? "retiro" : "domicilio")
                     }
@@ -942,7 +810,8 @@ export const PublicCatalogPage: React.FC = observer(() => {
                       Costo de envío
                     </span>
                     <span className="text-[14px] font-bold text-[#212121]">
-                      {shippingFee === 0 ? "Gratis" : formatCOP(shippingFee)}
+                      {modality === "domicilio" && shop.shippingPricingMode === "to_confirm"
+                        ? "Por confirmar" : shippingFee === 0 ? "Gratis" : formatCOP(shippingFee)}
                     </span>
                   </div>
 
@@ -956,11 +825,11 @@ export const PublicCatalogPage: React.FC = observer(() => {
                   </div>
                 </div>
 
-                {/* Botón principal CTA */}
+                {orderError && <p role="alert" className="text-sm text-red-700">{orderError}</p>}
                 <button
                   type="button"
                   onClick={handleProceedToPayment}
-                  disabled={totalUnits === 0}
+                  disabled={totalUnits === 0 || savingOrder}
                   className="w-full py-4 rounded-full bg-[#FF3F1A] hover:bg-[#FF3F1A]/90 active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[16px] font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>{preset.storefront.ctaLabel}</span>
@@ -969,10 +838,11 @@ export const PublicCatalogPage: React.FC = observer(() => {
               </div>
             </div>
           </div>
-        </div>
+        </fieldset>
 
+        {savingOrder && <div className="fixed inset-0 z-50 grid place-items-center bg-white/75" role="status">Confirmando pedido…</div>}
         {/* ── MODAL DE PROCEDER AL PAGO (EN LÍNEA / QR / BOT) ── */}
-        {paymentModalOpen && (
+        {paymentModalOpen && receipt && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
             <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#ECECEC] overflow-hidden flex flex-col max-h-[90vh]">
               <div className="bg-[#190088] text-white px-6 py-5 flex items-center justify-between">
@@ -995,7 +865,7 @@ export const PublicCatalogPage: React.FC = observer(() => {
               <div className="p-6 overflow-y-auto space-y-5">
                 <div className="text-center space-y-1">
                   <h3 className="text-[24px] font-bold text-[#190088]">
-                    {formatCOP(total)} COP
+                    {formatCOP(total)} {shop.currency}
                   </h3>
                   <p className="text-[14px] font-normal text-[#212121]/70">
                     Cliente: <b>{customerName}</b> •{" "}
@@ -1027,11 +897,7 @@ export const PublicCatalogPage: React.FC = observer(() => {
                       Estado sincronización:
                     </span>
                     <span className="text-[12px] font-bold text-[#190088]">
-                      {savingOrder
-                        ? "Sincronizando..."
-                        : botNotified
-                          ? "Registrado y enviado al chat"
-                          : "Listo"}
+                      Pedido registrado
                     </span>
                   </div>
                 </div>
@@ -1054,7 +920,7 @@ export const PublicCatalogPage: React.FC = observer(() => {
                 <div className="space-y-3 pt-2">
                   <button
                     type="button"
-                    onClick={goToOnlineCheckout}
+                    onClick={() => navigate(checkoutPath)}
                     className="w-full py-4 rounded-full bg-[#FF3F1A] hover:bg-[#FF3F1A]/90 text-white text-[16px] font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span>Pagar con Tarjeta / PSE en Línea</span>

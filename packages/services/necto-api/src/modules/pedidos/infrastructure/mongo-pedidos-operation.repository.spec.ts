@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { createConnection, type Connection, type Model } from 'mongoose';
+import { BusinessAccessChecks } from '../../business-access/public';
+import { PedidosOperationService } from '../application/pedidos-operation.service';
+import { PedidosWrites } from '../application/pedidos-writes';
+import { BOSS, aBusiness, setupPedidos } from '../fakes.spec';
+import { MongoPedidosTransactions } from './mongo-pedidos-transactions';
 import { PedidosIdempotencyConflictError } from '../domain/errors';
 import type { OrderActor } from '../domain/order';
 import {
@@ -71,7 +76,7 @@ describe(
     after(async () => {
       try {
         if (connection?.readyState === 1) {
-          const filter = { businessId: { $in: [businessA, businessB] } };
+          const filter = { businessId: { $in: [businessA, businessB, atomicBusiness] } };
           await Promise.all([
             orderModel.deleteMany(filter),
             counterModel.deleteMany(filter),
@@ -83,6 +88,63 @@ describe(
         await connection?.close();
       }
     });
+
+    const atomicBusiness = `atomic-${randomUUID()}`;
+    for (const action of ['paid-create', 'charge', 'reverse', 'deliver'] as const) {
+      it(`aborts both MongoDB writes for ${action}, even after journal insertion`, async () => {
+        const base = setupPedidos();
+        const businessId = atomicBusiness;
+        base.directory.set(aBusiness({ id: businessId }));
+        const access: BusinessAccessChecks = {
+          async requireSession() {}, async requireAdministrator() {}, async requireOperator() {},
+        };
+        const service = new PedidosOperationService(
+          access, base.directory, base.store, orders, addresses, journal, base.clock, new PedidosWrites(),
+          new MongoPedidosTransactions(connection), base.profiles, base.scheduleReader,
+        );
+        const caller = { email: BOSS, businessId, role: 'admin' as const };
+        const input = {
+          customerName: 'Test Buyer', customerPhone: '+573112223344', modality: 'pickup',
+          items: [{ name: 'Latte', quantity: 1, unitPrice: 10000 }], paymentMethod: 'cod',
+        };
+        let execute: () => Promise<unknown>;
+        const key = 'mongo-atomic-' + action;
+        if (action === 'paid-create') {
+          execute = () => service.createOrder(caller, { ...input, paid: true, paidWith: 10000 }, key);
+        } else {
+          let order = await service.createOrder(caller, { ...input, paid: action === 'reverse' });
+          if (action === 'deliver') {
+            for (const toStage of ['confirmed', 'preparing', 'ready'] as const) {
+              order = await service.transitionOrder(caller, order.id, { expectedVersion: order.version, toStage });
+            }
+          }
+          const command = { expectedVersion: order.version, receivedAmount: 10000 };
+          execute = () => action === 'deliver'
+            ? service.closeDelivery(caller, order.id, command, key)
+            : service.recordPayment(caller, order.id, { ...command, paid: action === 'charge' }, key);
+        }
+        const state = async () => ({
+          orders: await orderModel.find({ businessId }).sort({ id: 1 }).lean(),
+          journal: await journalModel.find({ businessId }).sort({ id: 1 }).lean(),
+          counters: await counterModel.find({ businessId }).sort({ kind: 1 }).lean(),
+        });
+        const before = await state();
+        const insert = journal.insert.bind(journal);
+        journal.insert = async entry => {
+          await insert(entry);
+          throw new Error('Injected journal failure');
+        };
+        try {
+          await assert.rejects(execute(), /Injected journal failure/);
+        } finally {
+          journal.insert = insert;
+        }
+        assert.deepEqual(await state(), before);
+        const saved = await execute();
+        assert.deepEqual(await execute(), saved);
+        assert.equal((await state()).journal.length, before.journal.length + 1);
+      });
+    }
 
     it('allocates sequential per-business codes, enforces optimistic lock, unsets cleared fields, and enforces idempotency', async () => {
       const now = new Date('2026-06-10T15:00:00.000Z');

@@ -46,6 +46,20 @@ const PedidosOperationPage = observer(() => {
     };
   }, [ordersStore]);
 
+  useEffect(() => {
+    if (!ordersStore || section !== "orders") return;
+    const refresh = () => {
+      if (!document.hidden && !ordersStore.loading) void ordersStore.loadFromServer();
+    };
+    if (ordersStore.loaded) refresh();
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 15000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, [section, ordersStore]);
+
   if (store.status === "signed-out") return <Navigate to="/business/access" replace />;
   if (store.status === "error" || store.status === "unavailable") {
     return <Empty title={store.status === "error" ? "No pudimos abrir Pedidos" : "Acceso a Pedidos pendiente"}

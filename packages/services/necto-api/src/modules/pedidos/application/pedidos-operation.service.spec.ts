@@ -165,6 +165,20 @@ function setupOperation() {
     journal,
     base.clock,
     writes,
+    {
+      async run<T>(work: () => Promise<T>) {
+        const before = structuredClone(orders.items);
+        const entries = structuredClone(journal.items);
+        try {
+          return await work();
+        } catch (error) {
+          orders.items.clear();
+          before.forEach((value, key) => orders.items.set(key, value));
+          journal.items.splice(0, journal.items.length, ...entries);
+          throw error;
+        }
+      },
+    },
     base.profiles,
     base.scheduleReader,
   );
@@ -546,6 +560,38 @@ describe('Pedidos operator authorization and creation receipts', () => {
     }
   });
 
+  for (const action of ['payment', 'reversal', 'delivery'] as const) {
+    it(`rolls back ${action} on a failed append and commits only once on retry`, async () => {
+      const { operation, journal } = setupOperation();
+      const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+      let order = await operation.createOrder(admin, sampleCreateCommand({ paid: action === 'reversal' }));
+      if (action === 'delivery') {
+        for (const toStage of ['confirmed', 'preparing', 'ready', 'in_transit'] as const) {
+          if (toStage === 'in_transit') {
+            order = await operation.updateLogistics(admin, order.id, {
+              expectedVersion: order.version, carrier: 'own_courier', courierName: 'Juan',
+            });
+          }
+          order = await operation.transitionOrder(admin, order.id, { expectedVersion: order.version, toStage });
+        }
+      }
+      const before = await operation.getOrder(admin, order.id);
+      const command = { expectedVersion: order.version, receivedAmount: 30000 };
+      const execute = () => action === 'delivery'
+        ? operation.closeDelivery(admin, order.id, command, 'test-close')
+        : operation.recordPayment(admin, order.id, { ...command, paid: action === 'payment' }, 'test-payment');
+      const insert = journal.insert.bind(journal);
+      journal.insert = async () => { throw new Error('Append failed'); };
+      await assert.rejects(execute(), /Append failed/);
+      assert.deepEqual(await operation.getOrder(admin, order.id), before);
+      journal.insert = insert;
+      const committed = await execute();
+      assert.equal(committed.order.version, order.version + 1);
+      assert.deepEqual(await execute(), committed);
+      assert.equal(journal.items.length, before.journal.length + 1);
+    });
+  }
+
   it('creates one authorized receipt, recovers a failed append and rechecks permissions on retries', async () => {
     const { service, operation, journal, orders } = setupOperation();
     const email = 'cashier@example.test';
@@ -561,7 +607,8 @@ describe('Pedidos operator authorization and creation receipts', () => {
     const originalInsert = journal.insert.bind(journal);
     journal.insert = async () => { journal.insert = originalInsert; throw new Error('Transient receipt failure'); };
     await assert.rejects(operation.createOrder(caller, input, 'paid-create-review'), /Transient receipt failure/);
-    assert.equal(orders.items.size, 1);
+    assert.equal(orders.items.size, 0);
+    assert.equal(journal.items.length, 0);
     const created = await operation.createOrder(caller, input, 'paid-create-review');
     const replay = await operation.createOrder(caller, input, 'paid-create-review');
     assert.equal(replay.id, created.id);

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router";
+import { useEffect, useState } from "react";
 import { observer } from "mobx-react-lite";
 
 import {
@@ -43,10 +44,21 @@ export const IncidentsPage = observer(({
   onOpenTracking,
 }: IncidentsPageProps) => {
   const [internalActiveId, setInternalActiveId] = useState<string | null>(null);
-  const [statuses, setStatuses] = useState<IncidentStatus[]>([]);
+  const [params, setParams] = useSearchParams();
+  const statuses = INCIDENT_STATUSES.filter(status => params.getAll("estado").includes(status));
+  const search = params.get("orden") ?? "";
   const [menuOpen, setMenuOpen] = useState(false);
-  const [text, setText] = useState("");
-  const [search, setSearch] = useState("");
+  const [text, setText] = useState(search);
+  useEffect(() => setText(search), [search]);
+
+  const updateFilters = (states: IncidentStatus[], order: string) => {
+    const next = new URLSearchParams(params);
+    next.delete("estado");
+    states.forEach(state => next.append("estado", state));
+    if (order) next.set("orden", order);
+    else next.delete("orden");
+    setParams(next, { replace: true });
+  };
   const [notice, setNotice] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
 
@@ -65,15 +77,15 @@ export const IncidentsPage = observer(({
   const hasFilters = statuses.length > 0 || search.trim().length > 0;
 
   const toggleStatus = (status: IncidentStatus) => {
-    setStatuses((prev) =>
-      prev.includes(status) ? prev.filter((e) => e !== status) : [...prev, status],
+    updateFilters(
+      statuses.includes(status) ? statuses.filter(e => e !== status) : [...statuses, status],
+      search,
     );
   };
 
   const resetFilters = () => {
-    setStatuses([]);
+    updateFilters([], "");
     setText("");
-    setSearch("");
     setMenuOpen(false);
   };
 
@@ -120,7 +132,7 @@ export const IncidentsPage = observer(({
         description="Da solución a las novedades presentadas con tus pedidos"
       />
 
-      <div className="flex flex-col gap-4 font-sans">
+      <div className="min-w-0 flex flex-col gap-4 font-sans">
 
         <header>
           <h1 className="text-2xl font-bold tracking-tight text-ink-title dark:text-white">
@@ -213,7 +225,7 @@ export const IncidentsPage = observer(({
               <button
                 type="button"
                 onClick={() => {
-                  setSearch("");
+                  updateFilters(statuses, "");
                   setText("");
                 }}
                 aria-label="Quitar el filtro por orden"
@@ -235,13 +247,13 @@ export const IncidentsPage = observer(({
           )}
 
           <form
-            className="ml-auto flex items-center gap-2"
+            className="ml-auto flex w-full min-w-0 items-center gap-2 sm:w-auto"
             onSubmit={(e) => {
               e.preventDefault();
-              setSearch(text.trim());
+              updateFilters(statuses, text.trim());
             }}
           >
-            <div className="relative flex items-center">
+            <div className="relative flex min-w-0 flex-1 items-center">
               <MagnifyingGlassIcon className="pointer-events-none absolute left-3 size-4 text-gray-400" />
               <input
                 type="text"
@@ -249,7 +261,7 @@ export const IncidentsPage = observer(({
                 onChange={(e) => setText(e.target.value)}
                 placeholder="Búsqueda por N.º de la orden"
                 aria-label="Buscar por número de la orden"
-                className="h-10 w-56 rounded-xl border border-gray-200/90 bg-white pl-9 pr-3 text-theme-xs text-ink-body outline-none transition-colors placeholder:text-gray-400 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 sm:w-64 dark:border-gray-700/80 dark:bg-gray-900/80 dark:text-gray-100"
+                className="h-10 w-full min-w-0 rounded-xl border border-gray-200/90 bg-white pl-9 pr-3 text-theme-xs text-ink-body outline-none transition-colors placeholder:text-gray-400 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 sm:w-64 dark:border-gray-700/80 dark:bg-gray-900/80 dark:text-gray-100"
               />
             </div>
             <button

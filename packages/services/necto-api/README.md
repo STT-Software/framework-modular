@@ -76,6 +76,8 @@ Si falta una variable obligatoria o el secreto es débil, el servicio no arranca
 | `POST` | `/auth/super/register` | Inicia el registro de un superadmin: guarda los datos como pendientes y envía un código de 6 dígitos al correo (`202`). |
 | `POST` | `/auth/super/register/verify` | Confirma el código: crea la cuenta y devuelve `{ accessToken, superAdmin }`. |
 | `POST` | `/auth/super/register/resend` | Envía un código nuevo para un registro pendiente. |
+| `POST` | `/auth/super/password-reset/request` | Recibe `{ email }` y responde `202` sin revelar si la cuenta existe. |
+| `POST` | `/auth/super/password-reset/confirm` | Recibe `{ email, code, newPassword }` y devuelve `200 { updated: true }` al cambiar la contraseña. |
 | `POST` | `/auth/super/login` | Inicia sesión con username o email. Devuelve un JWT. |
 | `GET` | `/auth/super/me` | Perfil del superadmin autenticado (requiere `Authorization: Bearer <token>`). |
 | `GET` | `/onboarding/profile/me` | Perfil de bienvenida de quien tiene el token (requiere token). |
@@ -177,10 +179,20 @@ Errores con `code` estable (cuerpo `{ message, error, statusCode, code }`):
 - Usa la misma configuración que los códigos de acceso: `OTP_SECRET`, `OTP_TTL_MINUTES` (10), `OTP_MAX_ATTEMPTS` (5), `OTP_RESEND_COOLDOWN_SECONDS` (60) y `PUBLIC_APP_URL` (el correo enlaza a `/super/register`). Sin SMTP configurado el correo falla (se registra en el log solo con el id) y el código no llega.
 - Límite por IP: `register` y `resend` 5/min, `verify` 10/min.
 
+### Recuperación de contraseña del SuperAdmin
+
+Desde `/super/forgot-password`, el dueño solicita un código de seis dígitos. Las dos rutas son públicas, usan `Cache-Control: no-store` y rechazan campos adicionales.
+
+- Para todo correo válido, `request` responde `202 { expiresInSeconds: 600, resendCooldownSeconds: 60 }` con los valores predeterminados de `OTP_TTL_MINUTES` y `OTP_RESEND_COOLDOWN_SECONDS`. La respuesta es igual para cuentas ausentes, deshabilitadas y habilitadas. Solo se envía a una cuenta habilitada. Los registros anteriores sin `enabled` se consideran habilitados. El transporte SMTP trabaja en segundo plano.
+- Hay un máximo de cinco envíos por correo en los últimos 60 minutos. Durante la espera y al alcanzar el límite se conserva el código vigente y se devuelve el mismo `202`. Un reenvío efectivo reemplaza el código y reinicia los intentos.
+- `super_admin_password_resets` usa una clave HMAC del correo normalizado. Guarda el código únicamente como HMAC con `OTP_SECRET`, identificador aleatorio, correo y propósito `super-admin-password-reset`. El índice TTL sobre `purgeAt` limpia los registros una vez terminada la vigencia y la ventana de envíos. El servidor verifica el vencimiento con `Clock`.
+- `confirm` reserva cada intento de forma atómica. Tras cinco fallos, el código queda bloqueado. Un código incorrecto, vencido, bloqueado o ya usado y una cuenta desconocida producen el mismo `400 invalid-code`. La contraseña sigue las reglas de registro (8 a 72 caracteres y bcrypt con coste 12).
+- MongoDB debe admitir transacciones. El consumo del código y la escritura del nuevo hash se confirman juntos. El cambio no inicia sesión ni revoca los JWT ya emitidos, que conservan su vencimiento original.
+
 ### Límite de intentos
 
 El límite general es de 100 peticiones por minuto por IP. `GET /health` queda exento. En `/auth/super`, `register`,
-`register/resend` y `login` admiten 5 por minuto, y `register/verify` admite 10. El guardado del teléfono admite 10 y
+`register/resend`, `password-reset/request` y `login` admiten 5 por minuto. `register/verify` y `password-reset/confirm` admiten 10. El guardado del teléfono admite 10 y
 la carga del logo admite 20. En `/business-access`, las peticiones y verificaciones de OTP y reverificación admiten 10
 y la renovación de sesión admite 30. La encuesta pública de Turnos admite 30 lecturas y 10 envíos. Superar el límite devuelve `429`.
 
@@ -214,7 +226,7 @@ Las acciones de negocio requieren un caso abierto, un negocio de su cliente, la 
 | `404` | Cliente o caso inexistente, con `support-client-not-found` o `support-case-not-found`. |
 | `409` | Caso resuelto, acción pendiente, versión de negocio desactualizada o reutilización de una operación con otros datos. |
 
-El restablecimiento de contraseña y el cambio de correo de la cuenta de SuperAdmin quedan pendientes. [Panel web y prueba local](../../apps/web/modules/app/src/modules/necto-internal/README.md)
+El cambio de correo de la cuenta de SuperAdmin queda pendiente. [Panel web y prueba local](../../apps/web/modules/app/src/modules/necto-internal/README.md)
 
 ## Módulo onboarding
 
@@ -1119,7 +1131,7 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 
 | Módulo | Responsabilidad | Datos de los que es dueño | Rutas |
 |--------|-----------------|---------------------------|-------|
-| `auth` | Registro (con código por correo) y login del superadmin; emite la sesión | Colecciones `super_admins` y `pending_registrations` | `/auth/super/*` |
+| `auth` | Registro, acceso y recuperación de contraseña del SuperAdmin | Colecciones `super_admins`, `pending_registrations` y `super_admin_password_resets` | `/auth/super/*` |
 | `onboarding` | Teléfono (único entre usuarios), dónde conoció Necto el usuario y si ya vio la intro | Colecciones `onboarding_profiles` y `onboarding_intro_views` | `/onboarding/profile/*` |
 | `businesses` | Negocios, jefe vigente, catálogo y habilitación de módulos | Colección `businesses` | `/businesses/*` |
 | `business-access` | Invitación por correo, acceso de administradores y operadores con OTP, sesiones y permisos por negocio/módulo | `access_challenges`, `access_rate_limits`, `admin_sessions` | `/business-access/*`, `/businesses/:id/invitation*` |

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { plainToInstance, type ClassConstructor } from 'class-transformer';
 import { validate } from 'class-validator';
 import { validationExceptionFactory } from '../../../../platform/errors/validation-exception.factory';
+import { ConfirmPasswordResetDto, RequestPasswordResetDto } from './password-reset.dto';
 import { RegisterSuperAdminDto } from './register-super-admin.dto';
 import { ResendRegistrationCodeDto } from './resend-registration-code.dto';
 import { VerifyRegistrationDto } from './verify-registration.dto';
@@ -67,5 +68,28 @@ describe('auth request validation', () => {
   it('resend needs a valid registration id', async () => {
     assert.deepEqual((await check(ResendRegistrationCodeDto, { registrationId: ID })).errors, []);
     assert.ok((await check(ResendRegistrationCodeDto, { registrationId: '' })).fields.registrationId);
+  });
+});
+
+describe('password reset DTOs', () => {
+  it('normalizes email and code, retaining leading zeroes', async () => {
+    const input = { email: ' A@Example.org ', code: ' 012 345 ', newPassword: 'abc12345' };
+    const { dto, errors } = await check(ConfirmPasswordResetDto, input);
+    assert.deepEqual(errors, []);
+    assert.equal(dto.email, 'a@example.org');
+    assert.equal(dto.code, '012345');
+    assert.ok((await check(RequestPasswordResetDto, { email: 'bad' })).fields.email);
+    assert.ok((await check(RequestPasswordResetDto, input)).errors.length);
+    assert.ok((await check(ConfirmPasswordResetDto, { ...input, extra: 1 })).errors.length);
+  });
+
+  it('requires a six-digit string and the same password length as registration', async () => {
+    const input = { email: 'a@example.org', code: '000123', newPassword: 'abc12345' };
+    for (const code of ['12345', '12345a', 123456, '1234567']) {
+      assert.ok((await check(ConfirmPasswordResetDto, { ...input, code })).fields.code);
+    }
+    for (const newPassword of ['short', 'a'.repeat(73), 12345678, null]) {
+      assert.ok((await check(ConfirmPasswordResetDto, { ...input, newPassword })).fields.newPassword);
+    }
   });
 });

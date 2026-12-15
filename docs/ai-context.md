@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-14**, con `origin/integration` en `63f6694` (PR #49, panel interno de clientes) y cambios locales de `fix/qa-pedidos-hallazgos`. Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-15**, con `origin/integration` en `6033d7f` (PR #50, correcciones de QA de Pedidos) y cambios locales de `feature/super-admin-recuperacion-contrasena`. Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
 
 ## Índice
 
@@ -81,7 +81,7 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
 
 | Área | Disponible en `integration` |
 | --- | --- |
-| Cuenta y onboarding | Registro con OTP de correo, inicio de sesión con contraseña, bienvenida, teléfono único en E.164 y encuesta de origen opcional. El perfil completo habilita el workspace. |
+| Cuenta y onboarding | Registro con OTP de correo, inicio de sesión y recuperación de contraseña por código en `/super/forgot-password`, bienvenida, teléfono único en E.164 y encuesta de origen opcional. El perfil completo habilita el workspace. |
 | Negocios y acceso | Creación, edición, pausa, reanudación, **borrado lógico** (confirmando el nombre exacto) y exportación de negocios. Acceso OTP compartido para administradores y operadores, selector por negocio y rol, código temporal del SuperAdmin, sesión de servidor y revocación. |
 | Configuración base y dashboard | Datos y logo del negocio, horario con herencia, directorio de módulos y progreso. El dashboard general abre cuando la base y todos los módulos configurables están listos. El directorio permite abrir los que ya estén listos. |
 | Turnos | Configuración de filas, reglas y operadores. Creación, llamada y resolución de turnos, tablero, métricas, exportación y eventos en vivo. La API admite encuestas, con formulario público pendiente en la web. |
@@ -129,7 +129,7 @@ El dueño puede elegir «Yo mismo» al crear un negocio. Si el negocio está act
 - Pedidos aún requiere persistencia en servidor para recogidas y bandeja real de conversaciones, además de integración con StockFlow, WhatsApp y una pasarela de pagos real.
 - Reservas, Referidos e Inventario aparecen en el catálogo. El dashboard permite entrar con estos módulos asignados porque todavía carecen de configuración propia.
 - El registro del SuperAdmin está abierto. La compra de suscripciones sigue pendiente.
-- El restablecimiento de contraseña y la verificación y aplicación de cambios de correo de SuperAdmins quedan para una iteración posterior al panel interno.
+- La verificación y aplicación de cambios de correo de SuperAdmins quedan para una iteración posterior al panel interno.
 - Mailpit permite verificar el envío local de OTP. La entrega a destinatarios reales depende del proveedor SMTP y del remitente del entorno desplegado.
 
 ## 4. Mapa del repo
@@ -246,7 +246,7 @@ Las rutas completas, payloads y códigos de error están en el [README de `necto
 
 | Área | Rutas y comportamiento |
 | --- | --- |
-| Auth | `POST /auth/super/register` inicia el registro (`202`). `register/verify` crea la cuenta y devuelve el token. `register/resend` reenvía. `POST /auth/super/login` y `GET /auth/super/me` completan el acceso del SuperAdmin. |
+| Auth | `POST /auth/super/register` inicia el registro (`202`). `register/verify` crea la cuenta y devuelve el token. `register/resend` reenvía. `POST /auth/super/login` y `GET /auth/super/me` completan el acceso del SuperAdmin. Desde el login, el dueño recupera su contraseña con `POST /auth/super/password-reset/request` y `POST /auth/super/password-reset/confirm`. El cambio y el consumo único del código requieren una transacción de MongoDB. |
 | Onboarding | `/onboarding/profile/*` guarda el teléfono, los orígenes y el estado de la intro de la cuenta autenticada. |
 | Negocios | `/businesses` gestiona los negocios que pertenecen al SuperAdmin. El alta usa `Idempotency-Key`. Las rutas de invitación reenvían el correo o generan un código temporal para su responsable vigente. `DELETE /businesses/:id` hace el **borrado lógico**: exige `{ confirmName }` con el nombre exacto, deja el negocio `paused` con `deletedAt`/`deletedBy`, lo oculta de todas las lecturas y publica `BusinessDeleted`, con el que `business-access` revoca sus códigos pendientes. |
 | Acceso de negocio | `/business-access/otp/request` y `/otp/verify` autentican el correo y devuelven `accesses[]` según sus asignaciones. `/business-access/session` permite consultar, renovar por cookie en `/session/refresh` y cerrar con `DELETE`. |

@@ -1,4 +1,5 @@
 import type { CatalogProduct } from "../operation/domain/catalogDomain";
+import type { Pickup, PickupInput, RecurringPickup, RecurringPickupInput } from "../operation/domain/pickupDomain";
 import { AccessError, type AccessErrorKind } from "@/modules/business-access/public";
 import type {
   CancellationStage,
@@ -747,6 +748,52 @@ export const pedidosOperationApi: PedidosOperationApi = {
   listJournal: async (token, businessId, role, orderId) => {
     const query = orderId?.trim() ? `?orderId=${encodeURIComponent(orderId.trim())}` : "";
     return call<PaymentJournalEntry[]>(`${root(businessId, role)}/journal${query}`, token);
+  },
+};
+
+export interface PedidosOperationSession {
+  role: PedidosOperationRole;
+  withToken: <T>(call: (token: string) => Promise<T>) => Promise<T>;
+}
+
+export function makeIdempotencyKey(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export interface PickupWorkspace {
+  pickups: Pickup[];
+  schedules: RecurringPickup[];
+}
+
+export const pickupsApi = {
+  list(token: string, businessId: string, role: PedidosOperationRole) {
+    return call<PickupWorkspace>(`${root(businessId, role)}/pickups`, token);
+  },
+
+  create(token: string, businessId: string, role: PedidosOperationRole, input: PickupInput, idempotencyKey: string) {
+    return call<Pickup>(`${root(businessId, role)}/pickups`, token, {
+      method: "POST",
+      json: { ...input, packages: Number(input.packages) },
+      idempotencyKey,
+    });
+  },
+
+  saveSchedule(token: string, businessId: string, role: PedidosOperationRole, input: RecurringPickupInput, id?: string) {
+    const path = `${root(businessId, role)}/pickups/schedules`;
+    return call<RecurringPickup>(id ? `${path}/${encodeURIComponent(id)}` : path, token, {
+      method: id ? "PUT" : "POST",
+      json: { ...input, packages: Number(input.packages) },
+    });
+  },
+
+  setActive(token: string, businessId: string, role: PedidosOperationRole, id: string, enabled: boolean) {
+    return call<RecurringPickup>(`${root(businessId, role)}/pickups/schedules/${encodeURIComponent(id)}/active`, token, {
+      method: "PATCH",
+      json: { enabled },
+    });
   },
 };
 

@@ -185,7 +185,7 @@ interface ResolvedScope {
   policy: PedidosOperationPolicy;
 }
 
-function normalizeIdempotencyKey(raw?: string): string | undefined {
+export function normalizeIdempotencyKey(raw?: string): string | undefined {
   if (raw === undefined) return undefined;
   const trimmed = raw.trim();
   if (trimmed.length === 0) return undefined;
@@ -589,6 +589,12 @@ export class PedidosOperationService {
       return this.journal.findByOrderId(scope.business.id, orderId);
     }
     return this.journal.findByBusinessId(scope.business.id);
+  }
+
+  async requirePickupAccess(caller: PedidosOperationCaller): Promise<OrderActor> {
+    const { actor } = await this.resolveScope(caller);
+    requireActorStage(actor, 'dispatch', 'Dispatch permission is required to manage pickups');
+    return actor;
   }
 
   private async resolveScope(caller: PedidosOperationCaller): Promise<ResolvedScope> {

@@ -6,7 +6,18 @@ El equipo de Necto consulta sus clientes y da seguimiento a sus casos de soporte
 | --- | --- | --- |
 | Resumen | `/interno/clientes` | Cuentas que requieren atención, hitos de activación y módulos listos para operar. |
 | Directorio | `/interno/clientes/directorio` | SuperAdmins con búsqueda por usuario o correo, filtros por avance, módulo y antigüedad, y orden por fecha. La ficha reúne el perfil, sus negocios, el estado de la configuración y sus casos. |
-| Soporte | `/interno/clientes/soporte` | Casos pendientes, resueltos y de acceso a la cuenta. Desde un caso abierto se gestionan los negocios de la cuenta, con historial de cambios. |
+| Soporte | `/interno/clientes/soporte` | Casos pendientes, resueltos y de acceso a la cuenta. Desde un caso abierto se puede cambiar el correo de acceso del titular y gestionar sus negocios, con historial de cambios. |
+
+## Cambiar correo de cuenta SuperAdmin
+
+1. En **Soporte**, abre un caso pendiente. Comprueba la identidad del titular y el correo de acceso actual. El código acredita el acceso al buzón de destino.
+2. En **Cambiar correo de cuenta SuperAdmin**, escribe el nuevo correo y el motivo. Selecciona **Enviar código de verificación**. La cuenta sigue usando el correo anterior hasta la confirmación.
+3. Pide al titular los seis dígitos recibidos en la dirección nueva. El código vence en 15 minutos y se bloquea tras cinco errores. Puedes pegarlo con espacios. Si recargas la página, vuelve a abrir el caso para ver destino, motivo, tiempo e intentos disponibles.
+4. Selecciona **Confirmar y aplicar cambio**. Revisa el historial del caso, el directorio y la ficha. Si se corta la conexión, vuelve a abrir el caso y revisa el historial antes de repetir la confirmación.
+
+Tras 60 segundos puedes reenviar el código o editar la solicitud y enviar una nueva. Solo sirve el código más reciente. Resolver el caso cancela la verificación pendiente.
+
+La cuenta inicia sesión con el nuevo correo y su contraseña habitual. En los negocios donde el titular administraba con el correo anterior, la asignación pasa al nuevo correo y el acceso anterior pierde vigencia. Se conservan los administradores delegados y los correos de contacto. Para modificar estos últimos usa **Cambiar correo de contacto** en **Acciones del negocio**.
 
 ## Acciones del negocio
 
@@ -20,7 +31,7 @@ Abre un caso pendiente y elige un negocio de su SuperAdmin. Registra el motivo y
 
 Cada acción guarda el motivo, quién la ejecutó, cuándo y los valores anterior y nuevo. Si la respuesta se interrumpe, vuelve a abrir el caso y usa la opción para completar la acción pendiente. El caso admite el cierre después de que la acción quede registrada.
 
-El restablecimiento de contraseña y la recuperación del correo de la cuenta de SuperAdmin son flujos distintos y siguen pendientes.
+El restablecimiento de contraseña sigue pendiente.
 
 ## Acceso
 
@@ -38,6 +49,8 @@ NECTO_INTERNAL_LOCAL_ACCESS=true npm run dev
 ```
 
 Abre [el panel local](http://localhost:6020/interno/clientes). En este modo puedes consultar el directorio y crear o editar casos con los datos de MongoDB de desarrollo sin iniciar sesión. El historial de los casos identifica al actor como «Equipo local». La web y la API con esta configuración escuchan en `127.0.0.1`.
+
+Para probar el cambio, usa dos direcciones de prueba y consulta en Mailpit el mensaje dirigido a la nueva. Comprueba que el código sobrevive a la recarga del panel y que en `/super/login` la dirección anterior deja de funcionar. Verifica también **Abrir negocio** y limpia los datos de prueba.
 
 ## Prueba con cuentas autorizadas
 

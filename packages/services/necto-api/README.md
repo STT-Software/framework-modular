@@ -198,6 +198,8 @@ Con `NODE_ENV=development` y `NECTO_INTERNAL_LOCAL_ACCESS=true`, las peticiones 
 | `POST` | `/necto-internal/cases` | `{ clientId, type, subject, note }` | `201` con el caso abierto. |
 | `POST` | `/necto-internal/cases/:id/notes` | `{ note }` | `200` con el historial actualizado. |
 | `POST` | `/necto-internal/cases/:id/resolve` | — | `200` con el estado resuelto. Confirmar de nuevo conserva el historial existente. |
+| `POST` | `/necto-internal/cases/:id/account-email-change/request` | `{ newEmail, reason, operationId }` | `202` con el caso y la verificación pendiente. |
+| `POST` | `/necto-internal/cases/:id/account-email-change/confirm` | `{ code, operationId }` | `200` con el caso y el cambio auditado. |
 | `GET` | `/necto-internal/cases/:id/businesses` | — | `200 { businesses }` con los negocios vigentes del cliente, la versión, el correo de contacto y el administrador actual. |
 | `POST` | `/necto-internal/cases/:id/business-actions` | `{ operationId, businessId, expectedVersion, kind, reason, ... }` | `200` con el caso y su nuevo registro en el historial. |
 | `POST` | `/necto-internal/cases/:id/business-actions/:operationId/retry` | — | `200` con el caso después de completar o consultar la misma acción. |
@@ -214,7 +216,17 @@ Las acciones de negocio requieren un caso abierto, un negocio de su cliente, la 
 | `404` | Cliente o caso inexistente, con `support-client-not-found` o `support-case-not-found`. |
 | `409` | Caso resuelto, acción pendiente, versión de negocio desactualizada o reutilización de una operación con otros datos. |
 
-El restablecimiento de contraseña y el cambio de correo de la cuenta de SuperAdmin quedan pendientes. [Panel web y prueba local](../../apps/web/modules/app/src/modules/necto-internal/README.md)
+### Cambio de correo de cuenta SuperAdmin
+
+Ambas rutas exigen autorización interna, un caso abierto sin acción de negocio pendiente y `operationId` UUID v4. El cliente objetivo se obtiene del caso. Las respuestas usan `Cache-Control: no-store`. El límite por minuto es de cinco solicitudes y diez confirmaciones.
+
+- **Solicitud.** El motivo admite de 1 a 400 caracteres. El puerto `SuperAdminEmailSupport` de `auth` valida la dirección normalizada y devuelve el correo actual. El código se envía solo a `newEmail` mediante `MailTransport`. El caso guarda un HMAC con `OTP_SECRET`, propósito exclusivo, caso, cuenta, operación y destino. El panel recibe `pendingEmail` con los datos de la solicitud, `expiresAt`, `resendAt` e `attemptsLeft`. El HMAC queda en el servidor.
+- **Reenvío.** Repetir la misma operación con los mismos datos recupera el caso sin otro envío. Una nueva operación puede sustituir la solicitud a los 60 segundos. Si falla el transporte, `email-delivery-failed` indica que se debe reenviar tras esa espera. Resolver el caso descarta la verificación.
+- **Confirmación.** Se aceptan seis dígitos como texto, con ceros iniciales. El código dura 15 minutos según `Clock`. Cada fallo se persiste y el quinto bloquea el código. Con MongoDB en replica set, la transacción consume la verificación, compara el correo anterior, cambia la cuenta y agrega un único evento `account-email-change`. El evento conserva actor, fecha, origen, destino, motivo, operación, solicitante y negocios afectados. Al reintentar una confirmación aplicada, se devuelve el caso sin repetir sus efectos. Si falla una escritura se revierte la transacción.
+- **Negocios.** `session/from-owner` compara el correo de la cuenta con el del administrador vigente. Para cada negocio propio cuyo administrador usaba la dirección anterior, `BusinessSupportOperations` rota la asignación, invalida invitaciones previas y retira el acceso anterior al comprobar la sesión. Los administradores con otro correo y los contactos conservan sus datos.
+- **Errores.** `400` para correo idéntico, datos inválidos o código incorrecto, agotado o vencido. `404` si falta el caso o la cuenta. `409` si el correo está ocupado, existe un registro pendiente vigente, cambió el correo anterior, se reemplazó la solicitud o se resolvió el caso. `429` si aún no se puede reenviar o se excede el límite.
+
+El restablecimiento de contraseña queda pendiente. [Panel web y prueba local](../../apps/web/modules/app/src/modules/necto-internal/README.md)
 
 ## Módulo onboarding
 

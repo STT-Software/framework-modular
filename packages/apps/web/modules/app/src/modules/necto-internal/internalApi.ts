@@ -45,7 +45,28 @@ export type BusinessActionDraft = BusinessActionBase & (
 
 export type BusinessActionRequest = BusinessActionDraft & { operationId: string };
 
+export interface AccountEmailRequest {
+  newEmail: string;
+  reason: string;
+  operationId: string;
+}
+
+export interface AccountEmailConfirmation {
+  code: string;
+  operationId: string;
+}
+
+export interface PendingEmail extends AccountEmailRequest {
+  previousEmail: string;
+  requestedByUsername: string;
+  requestedAt: string;
+  expiresAt: string;
+  resendAt: string;
+  attemptsLeft: number;
+}
+
 export interface SupportCase {
+  pendingEmail?: PendingEmail | null;
   id: string;
   clientId: string;
   type: CaseType;
@@ -57,8 +78,17 @@ export interface SupportCase {
   history: {
     at: string;
     actorUsername: string;
-    kind: "opened" | "note" | "resolved" | "business-action";
+    kind: "opened" | "note" | "resolved" | "business-action" | "account-email-change";
     text: string;
+    emailChange?: {
+      operationId: string;
+      from: string;
+      to: string;
+      reason: string;
+      requestedAt: string;
+      requestedByUsername: string;
+      businessIds: string[];
+    };
     action?: {
       operationId: string;
       kind: BusinessActionKind;
@@ -123,6 +153,10 @@ export const internalApi = {
     request<SupportCase>(`/cases/${encodeURIComponent(id)}/notes`, token, { method: "POST", body: { note } }),
   caseBusinesses: (token: string | null, id: string, signal: AbortSignal) =>
     request<{ businesses: SupportBusiness[] }>(`/cases/${encodeURIComponent(id)}/businesses`, token, { signal }),
+  requestAccountEmail: (token: string | null, id: string, body: AccountEmailRequest) =>
+    request<SupportCase>(`/cases/${encodeURIComponent(id)}/account-email-change/request`, token, { method: "POST", body }),
+  confirmAccountEmail: (token: string | null, id: string, body: AccountEmailConfirmation) =>
+    request<SupportCase>(`/cases/${encodeURIComponent(id)}/account-email-change/confirm`, token, { method: "POST", body }),
   businessAction: (token: string | null, id: string, action: BusinessActionRequest) =>
     request<SupportCase>(`/cases/${encodeURIComponent(id)}/business-actions`, token, { method: "POST", body: action }),
   retryBusinessAction: (token: string | null, id: string, operationId: string) =>

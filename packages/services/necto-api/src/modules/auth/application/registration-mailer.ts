@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { MailSendError, MailTransport } from '../../../platform/mail/mail-transport';
 import { RegistrationPolicy } from '../domain/registration-policy';
+import { buildPasswordResetEmail } from './password-reset-email';
 import { buildRegistrationEmail } from './registration-email';
 
 export interface RegistrationMailJob {
@@ -25,7 +26,24 @@ export class RegistrationMailer implements OnApplicationShutdown {
   ) {}
 
   dispatch(job: RegistrationMailJob): void {
-    const task: Promise<void> = this.deliver(job).finally(() => this.inFlight.delete(task));
+    this.track(this.deliver(job));
+  }
+
+  dispatchReset({ email, code }: { email: string; code: string }): void {
+    this.track(this.deliverReset(email, code));
+  }
+
+  private async deliverReset(email: string, code: string) {
+    try {
+      const message = buildPasswordResetEmail(code, Math.round(this.policy.ttlMs / 60_000));
+      await this.transport.send({ to: email, ...message });
+    } catch (error) {
+      this.logger.warn(`Password reset email not sent: ${error instanceof MailSendError ? error.code : 'unknown'}`);
+    }
+  }
+
+  private track(delivery: Promise<void>) {
+    const task: Promise<void> = delivery.finally(() => this.inFlight.delete(task));
     this.inFlight.add(task);
   }
 

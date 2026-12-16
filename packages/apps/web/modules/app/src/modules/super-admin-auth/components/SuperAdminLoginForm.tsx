@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { Alert } from "@/elements/ui/alert";
 import { superAdminAuthApi, SuperAdminAuthError } from "../api/superAdminAuthApi";
 import { superAdminSessionStore } from "../stores/superAdminSession.store";
@@ -82,6 +83,9 @@ export default function SuperAdminLoginForm({ onSuccess }: { onSuccess?: () => v
           autoComplete="current-password"
           required
         />
+        <div className="text-right text-[14px] font-bold text-[#190088] dark:text-[#97D6DF]">
+          <Link className="hover:underline" to="/super/forgot-password">¿Olvidaste tu contraseña?</Link>
+        </div>
         <SubmitButton loading={loading}>Iniciar sesión</SubmitButton>
       </form>
 

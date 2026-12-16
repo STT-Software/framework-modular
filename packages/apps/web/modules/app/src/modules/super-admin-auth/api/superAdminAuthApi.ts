@@ -18,6 +18,17 @@ export interface SuperAdmin {
   email: string;
 }
 
+export interface PasswordResetReceipt {
+  expiresInSeconds: number;
+  resendCooldownSeconds: number;
+}
+
+export interface ConfirmPasswordResetInput {
+  email: string;
+  code: string;
+  newPassword: string;
+}
+
 export interface LoginInput {
   identifier: string;
   password: string;
@@ -77,6 +88,7 @@ export class SuperAdminAuthError extends Error {
     message: string,
     /** Campo que causó el conflicto (solo en `conflict`). */
     readonly field?: RegisterField,
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "SuperAdminAuthError";
@@ -136,11 +148,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const raw = parsed?.message;
     const message = Array.isArray(raw) ? raw.join(", ") : (raw ?? response.statusText);
     const kind = (parsed?.code && CODE_KINDS[parsed.code]) || kindFromStatus(response.status);
+    const wait = Number(response.headers.get("Retry-After"));
     throw new SuperAdminAuthError(
       kind,
       response.status,
       message,
       kind === "conflict" ? conflictField(message) : undefined,
+      response.status === 429 && Number.isFinite(wait) && wait > 0 ? wait : undefined,
     );
   }
 
@@ -148,6 +162,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const superAdminAuthApi = {
+  requestPasswordReset(input: { email: string }): Promise<PasswordResetReceipt> {
+    return request("/auth/super/password-reset/request", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  confirmPasswordReset(input: ConfirmPasswordResetInput): Promise<{ updated: true }> {
+    return request("/auth/super/password-reset/confirm", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
   /** Guarda el registro como pendiente y envía un código de 6 dígitos al correo. No crea la cuenta. */
   register(input: RegisterInput): Promise<PendingRegistration> {
     return request<PendingRegistration>("/auth/super/register", {

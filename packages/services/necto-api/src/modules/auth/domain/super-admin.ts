@@ -13,6 +13,8 @@ export interface SuperAdmin {
   email: string;
   /** bcrypt hash of the password. The password is never stored or returned in plain text. */
   passwordHash: string;
+  /** Older records without this flag are enabled. */
+  enabled?: boolean;
   identityDocumentType: IdentityDocumentType;
   identityDocument: string;
   /** When the user accepted the terms and conditions while registering. */

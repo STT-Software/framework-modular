@@ -2,7 +2,7 @@ import { ConfigFacts, ConfigIdentity, ConfigPanel, ConfigPanelHeading, ConfigSta
 import { Button } from "@/elements/ui/button";
 import { CalenderIcon, TimeIcon } from "@/icons";
 import { initialsOf } from "@/modules/businesses";
-import { MODALITIES, PERMISSIONS, PROFILES, type Settings, type Step } from "../configuration";
+import { RULE_MODALITIES, PERMISSIONS, PROFILES, type Settings, type Step } from "../configuration";
 
 export function ReviewPanel({ settings, goTo, disabled }: {
   settings: Settings;
@@ -18,7 +18,7 @@ export function ReviewPanel({ settings, goTo, disabled }: {
   ] as const;
   const summary = [
     ["Duración de la cita", `${rules.durationMinutes} min`],
-    ["Modalidad", MODALITIES[rules.modality]],
+    ["Modalidad", RULE_MODALITIES[rules.modality]],
     ["Recordatorio", `${rules.reminderHours} h antes`],
     ["Cancelar por WhatsApp", rules.allowCancelByWhatsApp ? "Permitido" : "Desactivado"],
     ["Reprogramar por WhatsApp", rules.allowRescheduleByWhatsApp ? "Permitido" : "Desactivado"],

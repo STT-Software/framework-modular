@@ -29,6 +29,26 @@ const views: Record<View, { label: string; icon: NavItem["icon"] }> = {
   team: { label: "Equipo", icon: "users" },
 };
 
+function BookingLink({ businessId }: { businessId: string }) {
+  const [manual, setManual] = useState(false);
+  const link = window.location.origin + "/agendamiento/reservar/" + encodeURIComponent(businessId);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setManual(false);
+      toastStore.announce("Enlace de reservas copiado.");
+    } catch {
+      setManual(true);
+    }
+  }
+  return <div className="flex flex-wrap items-center justify-end gap-2">
+    <Button type="button" size="sm" variant="outline" onClick={copy}>Copiar enlace de reservas</Button>
+    {manual && <label className="w-full text-sm">Copia este enlace
+      <input readOnly value={link} onFocus={e => e.target.select()} className="block w-full rounded-lg border p-2" />
+    </label>}
+  </div>;
+}
+
 function Operation({ businessId, role, section, appointmentId }: {
   businessId: string; role: Role; section: string | undefined; appointmentId: string | undefined;
 }) {
@@ -110,6 +130,7 @@ function Operation({ businessId, role, section, appointmentId }: {
       onSignOut={() => void signOut()}
     >
       <div className="ago-root nd-content-enter" key={section + (appointmentId ?? "") + search}>
+        <BookingLink businessId={businessId} />
         {current === "home" && <Home context={context} />}
         {current === "agenda" && <Agenda context={context} />}
         {current === "calendar" && <Calendar context={context} />}

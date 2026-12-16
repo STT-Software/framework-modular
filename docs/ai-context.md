@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-15**, sobre `origin/integration` (PR #51, recogidas persistidas) con cambios locales de `feature/super-admin-recuperacion-contrasena`. Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-15**, sobre `origin/integration` (PR #51, recogidas persistidas) con cambios locales de `feature/agendamiento-canal-publico`. Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
 
 ## Índice
 
@@ -86,7 +86,7 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
 | Configuración base y dashboard | Datos y logo del negocio, horario con herencia, directorio de módulos y progreso. El dashboard general abre cuando la base y todos los módulos configurables están listos. El directorio permite abrir los que ya estén listos. |
 | Turnos | Configuración de filas, reglas y operadores. Creación, llamada y resolución de turnos, tablero, métricas, exportación y eventos en vivo. El formulario público de satisfacción `/turnos/survey/:token` permite responder desde el correo sin iniciar sesión. El panel de Encuestas recibe las respuestas en vivo. |
 | Pedidos | La configuración (con borrador paralelo sobre `publishedSnapshot`), el equipo de operadores (con permiso explícito de caja `canCollectCash` y trazabilidad `cashGrant`/`cashRevokedAt`) y la operación de pedidos (pedidos versionados, políticas comerciales activas, 7 transportadoras canónicas + envío propio, direcciones de clientes, transiciones de etapa, logística, programación, novedades de entrega, cancelaciones, cierres de pago con `authorizedBy`/`cashCustodian` y RBAC por sección) persisten en MongoDB mediante `necto-api`, sin precarga automática de datos ficticios ni claves API en el navegador. El catálogo publicado, los pedidos de la tienda pública, las recogidas eventuales y las programaciones recurrentes también persisten en MongoDB. La biblioteca de fotos, los borradores del catálogo y las conversaciones siguen en el navegador. |
-| Agendamiento | Configuración de profesionales, horarios, reglas y operadores, más agenda, calendario, gestión de citas, disponibilidad y analítica con datos en MongoDB. El alcance del operador se limita a sus profesionales y permisos. [PR #39](https://github.com/STT-Software/framework-modular/pull/39) |
+| Agendamiento | Configuración de profesionales, horarios, reglas y operadores, más agenda, calendario, gestión de citas, disponibilidad y analítica con datos en MongoDB. Los clientes pueden reservar sin sesión desde `/agendamiento/reservar/:businessId`. El alcance del operador se limita a sus profesionales y permisos. [PR #39](https://github.com/STT-Software/framework-modular/pull/39) |
 | Ayuda y Legal | `/ayuda` y `/ayuda/preguntas` ofrecen guías, artículos Markdown y búsqueda. `/terminos`, `/privacidad` y `/cookies` comparten la fuente de contenido legal y ofrecen descarga, impresión y opciones de accesibilidad. El registro usa el diálogo de términos y la app muestra el aviso de cookies. |
 
 El panel interno reúne el resumen de activación, el directorio de SuperAdmins, sus negocios y módulos, y la bandeja de soporte persistida en MongoDB. Desde un caso abierto se puede cambiar el correo de contacto, reemplazar al administrador o transferir un negocio a otra cuenta de SuperAdmin. El historial registra los cambios y su motivo. El panel ofrece acceso directo en el modo de prueba local y acceso por cuenta autorizada en los demás entornos. [Panel interno de Necto](../packages/apps/web/modules/app/src/modules/necto-internal/README.md)
@@ -129,8 +129,8 @@ El dueño puede elegir «Yo mismo» al crear un negocio. Si el negocio está act
 
 ### Pendientes de producto y operación
 
-- Agendamiento guarda las preferencias para WhatsApp. La bandeja de chats, el canal del cliente, los recordatorios, la fidelización y el acceso independiente del profesional siguen pendientes.
-- Pedidos aún requiere integración con StockFlow, WhatsApp Cloud API, Messenger, Instagram, modelos de IA y una pasarela de pagos real.
+- Agendamiento guarda las preferencias para WhatsApp. La bandeja de chats, los recordatorios, la fidelización y el acceso independiente del profesional siguen pendientes.
+- Pedidos aún requiere persistencia en servidor para bandeja real de conversaciones, además de integración con StockFlow, WhatsApp y una pasarela de pagos real.
 - Reservas, Referidos e Inventario aparecen en el catálogo. El dashboard permite entrar con estos módulos asignados porque todavía carecen de configuración propia.
 - El registro del SuperAdmin está abierto. La compra de suscripciones sigue pendiente.
 - La verificación y aplicación de cambios de correo de SuperAdmins quedan para una iteración posterior al panel interno.
@@ -261,6 +261,8 @@ Las rutas completas, payloads y códigos de error están en el [README de `necto
 | Panel interno | `GET /necto-internal/dashboard` trae clientes, negocios y casos. Las rutas de `/necto-internal/cases` abren casos, registran notas y permiten ejecutar acciones sobre los negocios de su cliente. Las rutas usan la autorización interna o el acceso de pruebas de desarrollo en loopback. |
 
 ### Agendamiento
+
+- «Copiar enlace de reservas» en la operación comparte `/agendamiento/reservar/:businessId`. El canal público consulta `GET /agendamiento/public/:businessId`, pide horas libres en `GET …/slots` y crea citas pendientes con `POST …/appointments`. Requiere negocio activo, módulo habilitado y configuración publicada con profesionales. La duración se fija en el servidor. Si la modalidad es `both`, el cliente elige presencial o virtual. El comprobante no incluye datos de contacto ni notas.
 
 - La configuración web abre en `/business/agendamiento/:id/:step?`. Sus cinco pasos guardan perfil, profesionales, reglas, operadores y revisión. El horario efectivo de la base sugiere franjas para los profesionales. Una configuración publicada conserva su estado al editarla.
 - El administrador entra por `/business/app/:id/agendamiento/:section?`. El operador entra por `/business/operator/:id/agendamiento/:section?` y aterriza en su primera vista autorizada. Las vistas disponibles incluyen inicio, agenda, calendario, citas, disponibilidad y analítica. Equipo y configuración son administrativos.

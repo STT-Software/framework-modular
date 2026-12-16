@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { BusinessAccessChecks, type AccessRole } from '../../business-access/public';
 import { BusinessDirectory } from '../../businesses/public';
 import { Clock } from '../../../platform/time/clock';
-import { AgendaError, OPEN_STATUSES, RELEASED_STATUSES, addDays, dateValue, daysBetween, localTime, isPast, overlaps, slotStarts, transitions, type Appointment, type AppointmentDraft, type AppointmentStatus, type BookingTime } from '../domain/appointment';
+import { AgendaError, OPEN_STATUSES, addDays, dateValue, daysBetween, localTime, isPast, slotAvailability, slotStarts, transitions, type Appointment, type AppointmentDraft, type AppointmentStatus, type BookingTime } from '../domain/appointment';
 import { AppointmentRepository } from '../domain/appointment.repository';
 import { AGENDAMIENTO_MODULE_ID, ConfigurationConflict, OPERATION_VIEWS, validateSettings, type Configuration, type OperationView, type Professional, type Rules } from '../domain/configuration';
 import { AgendamientoRepository } from '../domain/configuration.repository';
@@ -60,7 +60,7 @@ export class AgendamientoOperationService {
   async workspace(actor: Actor) {
     const { name, businessName, timezone, now, views, professionals, settings } = await this.scope(actor);
     const { durationMinutes, modality } = settings.rules;
-    return { name, email: actor.email, businessName, timezone, now, views, professionals, defaults: { durationMinutes, modality } };
+    return { name, email: actor.email, businessName, timezone, now, views, professionals, defaults: { durationMinutes, modality: modality === 'both' ? 'in_person' : modality } };
   }
 
   async home(actor: Actor) {
@@ -137,10 +137,8 @@ export class AgendamientoOperationService {
       if (appointment.professionalId !== professionalId || !OPEN_STATUSES.includes(appointment.status)) throw notFound();
     }
     const occupied = await this.appointments.list(actor.businessId, date, date, [professionalId]);
-    return slotStarts(professional, date, durationMinutes).map(time => ({
-      time,
-      available: !isPast({ date, time }, scope.now) && !occupied.some(row => row.id !== appointmentId && !RELEASED_STATUSES.includes(row.status) && overlaps(row, { date, time, durationMinutes })),
-    }));
+    return slotAvailability(professional, date, durationMinutes, scope.now, occupied, appointmentId)
+      .map(({ time, available }) => ({ time, available }));
   }
 
   async create(actor: Actor, id: string, input: AppointmentDraft) {

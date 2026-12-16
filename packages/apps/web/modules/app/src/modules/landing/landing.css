@@ -47,10 +47,7 @@
   width: min(1116px, calc(100% - 2 * var(--landing-gutter)));
   min-height: calc(var(--landing-header-height) - 3px);
 }
-.landing-logo { display: inline-flex; align-items: center; flex: none; gap: 8px; font-size: 21px; font-weight: 700; letter-spacing: -.045em; }
-.landing-logo > span > span { color: #e63619; }
-.landing-logo-mark { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 13px; background: var(--landing-coral); box-shadow: 0 7px 12px rgb(157 61 38 / 26%); }
-.landing-logo-mark path { fill: #fff; }
+.landing-logo { display: inline-flex; align-items: center; flex: none; min-height: 44px; }
 .landing-navigation { display: flex; align-items: center; gap: 14px; padding-left: 15px; border-radius: 9px; background: #fff; color: var(--landing-brand); }
 .landing-navigation ul, .landing-header-actions { display: flex; align-items: center; gap: clamp(14px, 2.05vw, 30px); }
 .landing-header-actions { gap: clamp(12px, 1.4vw, 20px); }

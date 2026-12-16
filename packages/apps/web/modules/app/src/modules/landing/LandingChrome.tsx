@@ -25,8 +25,7 @@ export function LandingHeader() {
       <a className="landing-skip" href="#contenido">Saltar al contenido</a>
       <div className="landing-container landing-header-inner">
         <a className="landing-logo" href="#inicio" aria-label="Necto, inicio" onClick={closeMenu}>
-          <span className="landing-logo-mark" aria-hidden="true"><NectoLogo variant="mark" width={19} height={19} /></span>
-          <span aria-hidden="true">necto<span>.</span></span>
+          <NectoLogo width={144} height={21} />
         </a>
         <button
           ref={menuButton}

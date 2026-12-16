@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { AppDialog, Badge, Field, Icon, QUEUE_HEX, Toggle } from "@/modules/business-dashboard";
+import { AppDialog, Badge, Field, Icon, QUEUE_HEX, Toggle } from "@/modules/business-dashboard/public";
 import { turnosApi } from "../../api/turnosApi";
 import { firstIssue, turnosErrorMessage } from "../../messages";
 import type { FieldType, QueueColor, QueueMode, TurnosQueue } from "../../types";
 import { operationStore } from "../stores/operation.store";
-import { toastStore } from "@/modules/business-dashboard";
+import { toastStore } from "@/modules/business-dashboard/public";
 import { TurnosError } from "../../api/turnosApi";
 const COLOR_NAMES: Record<QueueColor, string> = { orange: "Naranja", purple: "Morado", blue: "Azul", green: "Verde", pink: "Rosa", amber: "Ámbar" };
 const FIELD_TYPE_NAMES: Record<FieldType, string> = {

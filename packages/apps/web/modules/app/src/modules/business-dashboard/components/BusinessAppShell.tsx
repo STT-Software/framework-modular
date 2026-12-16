@@ -4,7 +4,7 @@ import { BaseAppShell } from "@/shell";
 import { PageMeta } from "@/shell/meta";
 import { NectoFooter } from "@/brand/NectoFooter";
 import { superAdminSessionStore } from "@/modules/super-admin-auth";
-import { WorkspaceSupportWidget } from "@/modules/workspace";
+import { WorkspaceSupportWidget } from "@/modules/workspace/public";
 import { toastStore } from "../stores/toast.store";
 import "../styles/business-app.css";
 import { AppDialog } from "./AppDialog";

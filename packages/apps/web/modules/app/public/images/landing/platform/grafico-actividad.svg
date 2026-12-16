@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="498.421" height="172.344" viewBox="0 0 498.421 172.344" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Image - Gr&#195;&#161;fico de actividad ascendente">
+<path id="Vector" d="M0.361991 147.526C62.4058 136.496 52.7546 89.6189 116.177 99.2701C179.6 108.921 182.357 137.875 234.75 88.2401C287.142 38.6051 307.824 53.7713 339.535 30.3325C371.246 6.89376 398.821 82.7251 436.048 41.3626C473.274 0 496.713 34.4688 496.713 34.4688V172.344H0.361991V147.526Z" fill="url(#paint0_linear_0_4)"/>
+<path id="Vector_2" d="M0.361991 147.526C62.4058 136.496 52.7546 89.6189 116.177 99.2701C179.6 108.921 182.357 137.875 234.75 88.2401C287.142 38.6051 307.824 53.7713 339.535 30.3325C371.246 6.89376 398.821 82.7251 436.048 41.3626C473.274 1.52737e-07 496.713 34.4688 496.713 34.4688" stroke-width="4.13626" stroke="#FF6B22"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_4" x1="0.361991" y1="21.0044" x2="0.361991" y2="172.344" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FF6B22" stop-opacity="0.28"/>
+<stop offset="1" stop-color="#FF6B22" stop-opacity="0"/>
+</linearGradient>
+</defs>
+</svg>

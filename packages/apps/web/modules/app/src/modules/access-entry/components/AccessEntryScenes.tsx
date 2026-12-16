@@ -3,7 +3,7 @@ import { ArtCheckBadge, ArtMark, ArtSpark } from "@/brand/SceneArt";
 export type AccessRole = "owner" | "admin" | "operator";
 
 /*
- * Editorial vector compositions for the three access paths on `/`.
+ * Editorial vector compositions for the three choices in the role selector.
  * Shares the exact Necto visual language of RegisterScenes (/super/register) and BrandScenes (/business/access):
  * flat editorial geometry, rounded cards (stroke 1.3), 1.5 round-cap icon strokes, the Necto mark where it adds
  * meaning, cyan check badges, and CSS-token colors so light and dark themes adapt cleanly with zero raster images.

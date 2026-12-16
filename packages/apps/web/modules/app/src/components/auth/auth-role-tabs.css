@@ -92,7 +92,7 @@
   color: rgba(236, 236, 236, 0.72);
 }
 
-/* ── "¿Qué rol elijo?" link back to `/` ── */
+/* ── Role guide link ── */
 .auth-role-guide-trigger {
   display: inline-flex;
   align-items: center;

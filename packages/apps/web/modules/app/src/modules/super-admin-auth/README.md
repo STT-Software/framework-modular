@@ -12,7 +12,7 @@ vive solo en la máquina de quien la tiene (`referencias html/`, ignorada por gi
 | Ruta | Pantalla |
 |------|----------|
 | `/super` | Redirige a `/super/login`. |
-| `/super/login` | Inicio de sesión con **usuario o correo** y contraseña. Enlaza a `/super/register` y a `/business/access` ("¿Administras un negocio? Entra a tu negocio ↗"): el administrador de un negocio entra por otra puerta, con su correo y un código. |
+| `/super/login` | Inicio de sesión con **usuario o correo** y contraseña. Enlaza al registro en `/super/register`, al acceso con código en `/business/access`, a la recuperación en `/super/forgot-password` y al selector de roles en `/acceso`. |
 | `/super/forgot-password` | Recuperación de la contraseña del dueño con un código enviado al correo. |
 | `/super/register` | Registro con usuario, contraseña (y su confirmación), correo, documento de identidad (tipo + número) y aceptación de términos; después, **paso del código** de 6 dígitos enviado al correo (ver "Registro con código"). Enlaza a `/super/login` y a `/business/access` ("¿Administras un negocio? Entra a tu negocio ↗"). |
 
@@ -74,10 +74,11 @@ Desde `@/modules/super-admin-auth`:
 
 ## Quién lo usa
 
-`src/app/RequireSuperAdmin.tsx` usa `superAdminSessionStore` para proteger el onboarding y el workspace. Si falta la sesión al abrir una ruta protegida, se muestra el login de superadministración. El selector público en `/` enlaza a ese login desde «Soy dueño». El acceso de negocios usa su propia sesión. [Acceso de administradores y operadores](../business-access/README.md)
+`src/app/RequireSuperAdmin.tsx` usa `superAdminSessionStore` para proteger el onboarding y el workspace. Si falta la sesión al abrir una ruta protegida, se muestra el login de superadministración. El selector público en `/acceso` enlaza a ese login desde «Soy dueño». El acceso de negocios usa su propia sesión. [Acceso de administradores y operadores](../business-access/README.md)
 
 ## Dependencias
 
+- `access-entry` publica la ruta que usa el enlace «¿Qué rol elijo?» del componente compartido de acceso.
 - **Backend:** módulo `auth` de `necto-api` (endpoints `/auth/super/register`, `/auth/super/register/verify`, `/auth/super/register/resend`, `/auth/super/password-reset/request`, `/auth/super/password-reset/confirm`, `/auth/super/login`, `/auth/super/me`).
 - **Elements:** `Button`, `Input`, `Label`, `Alert`, `Select` y `Checkbox`. El acabado Necto (altura, foco
   índigo, flecha animada) se aplica con `className` desde este módulo; los

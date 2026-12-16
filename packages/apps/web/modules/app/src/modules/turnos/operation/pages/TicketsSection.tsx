@@ -2,7 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useDebounce } from "@/hooks/useDebounce";
-import { AppDialog, Badge, Empty, Icon, InfoBox, PageHeading, initials } from "@/modules/business-dashboard";
+import { AppDialog, Badge, Empty, Icon, InfoBox, PageHeading, initials } from "@/modules/business-dashboard/public";
 import { operationApi } from "../api/operationApi";
 import { customerName, statusColor, statusText, waitOf } from "../format";
 import { useAct } from "../hooks/useAct";

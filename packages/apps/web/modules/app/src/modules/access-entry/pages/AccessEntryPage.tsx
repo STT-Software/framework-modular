@@ -108,9 +108,9 @@ export default function AccessEntryPage() {
 
       <div className="access-entry-layout">
         <header className="access-entry-masthead">
-          <span className="access-entry-logo">
+          <Link className="access-entry-logo" to="/" aria-label="Ir al inicio de Necto">
             <NectoLogo width={144} height={21} />
-          </span>
+          </Link>
           <div className="access-entry-header-actions">
             <Link className="access-entry-header-link" to={HELP_PATH}>
               Centro de ayuda

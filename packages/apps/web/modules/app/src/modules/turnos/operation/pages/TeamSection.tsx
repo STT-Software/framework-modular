@@ -1,6 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useState } from "react";
-import { AppDialog, Badge, Field, Icon, InfoBox, PageHeading, QueueDot, Toggle, initials, toastStore } from "@/modules/business-dashboard";
+import { AppDialog, Badge, Field, Icon, InfoBox, PageHeading, QueueDot, Toggle, initials, toastStore } from "@/modules/business-dashboard/public";
 import { TurnosError, turnosApi, type OperatorBody } from "../../api/turnosApi";
 import { firstIssue, turnosErrorMessage } from "../../messages";
 import type { OperatorViewId, OperatorStatus, TurnosOperator } from "../../types";

@@ -1,10 +1,16 @@
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from "react-router";
-import { AppShell } from "@/app/AppShell";
+import { lazy } from "react";
+import { ModuleBoundary } from "./ModuleBoundary";
 import { renderModuleRoutes } from "@/app/ModuleRoutes";
-import { RequireOnboardingCompleted } from "@/app/RequireOnboardingCompleted";
 import { RequireSuperAdmin } from "@/app/RequireSuperAdmin";
 import { modules } from "@/app/modules";
+import { ACCESS_ENTRY_PATH } from "@/modules/access-entry";
 import { CookieConsentBanner } from "@/modules/legal";
+
+export const AppShell = lazy(() => import("./AppShell").then(({ AppShell }) => ({ default: AppShell })));
+const RequireOnboardingCompleted = lazy(() =>
+  import("./RequireOnboardingCompleted").then(({ RequireOnboardingCompleted }) => ({ default: RequireOnboardingCompleted })),
+);
 
 /**
  * Composes routes registered in modules.ts. ModuleRoutes renders lazy route
@@ -27,7 +33,7 @@ const router = createBrowserRouter(
           Páginas que comparten el layout AppShell (sidebar + header)
           ════════════════════════════════════════════════════════════════════ */}
       <Route element={<RequireSuperAdmin />}>
-        <Route element={<AppShell />}>
+        <Route element={<ModuleBoundary moduleId="shell"><AppShell /></ModuleBoundary>}>
           {/* Agregar tus rutas aquí */}
         </Route>
       </Route>
@@ -45,12 +51,11 @@ const router = createBrowserRouter(
           modules.filter((module) => module.requiresSuperAdmin && !module.requiresOnboardingCompleted),
         )}
         {/* Módulos que además exigen el perfil de onboarding completo (por ejemplo, el workspace) */}
-        <Route element={<RequireOnboardingCompleted />}>
+        <Route element={<ModuleBoundary moduleId="onboarding"><RequireOnboardingCompleted /></ModuleBoundary>}>
           {renderModuleRoutes(modules.filter((module) => module.requiresOnboardingCompleted))}
         </Route>
       </Route>
-      {/* Cualquier otra URL vuelve a la portada de acceso. */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to={ACCESS_ENTRY_PATH} replace />} />
     </Route>,
   ),
 );

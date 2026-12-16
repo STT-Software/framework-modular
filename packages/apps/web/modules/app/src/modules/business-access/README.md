@@ -14,7 +14,7 @@ El workspace puede iniciar una sesión desde el botón **Abrir negocio**. El cli
 |------|----------|
 | `/business/access` | Acceso de administradores y operadores. `PUBLIC_APP_URL` define la dirección pública del enlace del correo. |
 
-Es **pública**: no pasa por la puerta del superadmin. Enlaces cruzados: "¿Eres superadministrador? Inicia sesión o regístrate ↗" (bajo el formulario de correo) llevan a `/super/login` y `/super/register`.
+La ruta es pública. La pestaña «Dueño» lleva a `/super/login` y «¿Qué rol elijo?» vuelve al selector público en `/acceso`.
 
 ## Las cinco pantallas
 
@@ -74,6 +74,7 @@ business-access/
 
 ## Dependencias
 
+- `access-entry` publica la ruta que usa el enlace «¿Qué rol elijo?» del componente compartido de acceso.
 - `businesses` aporta `categoryLabel` al selector y `legal` aporta `LegalCenterLink` al pie.
 - **Elements:** `Input` y `Label` (el correo). El campo del código, el selector de negocios y las casillas son propios, como en la referencia.
 - `business-setup`, `business-dashboard`, `turnos`, `orders-config` y `agendamiento` usan la sesión y los errores tipados a través de `index.ts` o `public.ts`.

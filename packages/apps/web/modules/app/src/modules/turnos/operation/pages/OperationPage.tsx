@@ -2,7 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { adminAccessStore } from "@/modules/business-access";
-import { BusinessAppShell, Empty, PageHeading, activityText, type IconName, type NavItem } from "@/modules/business-dashboard";
+import { BusinessAppShell, Empty, PageHeading, activityText, type IconName, type NavItem } from "@/modules/business-dashboard/public";
 import type { OperatorViewId } from "../../types";
 import { operationApi } from "../api/operationApi";
 import { useRemote } from "../hooks/useRemote";

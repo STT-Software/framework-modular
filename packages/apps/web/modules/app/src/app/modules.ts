@@ -5,6 +5,7 @@ import { businessAccessModule } from "@/modules/business-access";
 import { businessDashboardModule } from "@/modules/business-dashboard";
 import { businessSetupModule } from "@/modules/business-setup";
 import { helpModule } from "@/modules/help";
+import { landingModule } from "@/modules/landing";
 import { legalModule } from "@/modules/legal";
 import { nectoInternalModule } from "@/modules/necto-internal";
 import { onboardingModule } from "@/modules/onboarding";
@@ -15,6 +16,7 @@ import { workspaceModule } from "@/modules/workspace";
 
 /** Módulos registrados. Para agregar uno: importarlo aquí y sumarlo a la lista. */
 export const modules: AppModule[] = [
+  landingModule,
   accessEntryModule,
   superAdminAuthModule,
   nectoInternalModule,

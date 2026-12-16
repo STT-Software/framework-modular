@@ -1,7 +1,7 @@
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Badge, Empty, Icon, InfoBox, PageHeading, toastStore } from "@/modules/business-dashboard";
+import { Badge, Empty, Icon, InfoBox, PageHeading, toastStore } from "@/modules/business-dashboard/public";
 import { turnosApi } from "../../api/turnosApi";
 import type { QueueMode, TurnosQueue } from "../../types";
 import { operationApi } from "../api/operationApi";

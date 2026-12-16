@@ -17,7 +17,7 @@ import {
   WorkspaceNotificationsDropdown,
   WorkspaceSupportDropdown,
   WorkspaceSupportWidget,
-} from "@/modules/workspace";
+} from "@/modules/workspace/public";
 import {
   BaseAppHeader,
   BaseAppShell,

@@ -1,6 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
-import { AppDialog, Badge, CardHeading, Empty, Field, InfoBox, LineChart, PageHeading, QueueDot, Stat, Toggle, initials, toastStore } from "@/modules/business-dashboard";
+import { AppDialog, Badge, CardHeading, Empty, Field, InfoBox, LineChart, PageHeading, QueueDot, Stat, Toggle, initials, toastStore } from "@/modules/business-dashboard/public";
 import { operationApi } from "../api/operationApi";
 import { useRemote } from "../hooks/useRemote";
 import { operationErrorMessage } from "../messages";

@@ -1,9 +1,9 @@
 import { Link } from "react-router";
+import { ACCESS_ENTRY_PATH } from "@/modules/access-entry";
 import "./auth-role-tabs.css";
 
 export type AuthAccessRole = "owner" | "business";
 
-const ACCESS_ENTRY_PATH = "/";
 const OWNER_PATH = "/super/login";
 const BUSINESS_PATH = "/business/access";
 
@@ -58,7 +58,7 @@ interface RoleGuideLinkProps {
   className?: string;
 }
 
-/** Direct link back to `/` where all three roles are explained side by side. */
+/** Direct link to the public role selector. */
 export function RoleGuideTrigger({ className = "" }: RoleGuideLinkProps) {
   return (
     <Link

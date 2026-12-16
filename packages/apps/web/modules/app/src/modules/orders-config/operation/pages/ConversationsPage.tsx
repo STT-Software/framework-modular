@@ -10,7 +10,7 @@ import { Button } from "@/elements/ui/button";
 import { ConversationOrders } from "../components/conversations/ConversationOrders";
 import { PageMeta } from "@/shell/meta";
 import type { CatalogProduct } from "../domain/catalogDomain";
-import { CHANNEL_LABELS, type Conversation, type ConversationViewTab } from "../domain/conversationsDomain";
+import { CHANNEL_LABELS, type Conversation, type ConversationChannel, type ConversationViewTab } from "../domain/conversationsDomain";
 import type { Order } from "../domain/order";
 import type { ConversationsStore } from "../stores/ConversationsStore";
 import type { OrdersStore } from "../stores/OrdersStore";
@@ -82,6 +82,8 @@ export const ConversationsPage = observer(({
     setSearchParams(next, { replace: true });
   }, [isAdmin, requestedView, searchParams, setSearchParams]);
 
+  useEffect(() => { void store.load(); }, [store]);
+
   const [inboxOpen, setInboxOpen] = useState(true);
   const [infoOpen, setInfoOpen] = useState(false);
   const [showOrders, setShowOrders] = useState(false);
@@ -93,6 +95,7 @@ export const ConversationsPage = observer(({
   const lastAppliedRouteIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
+    if (!store.loaded) return;
     if (!initialMountSyncedRef.current) {
       initialMountSyncedRef.current = true;
       const queryId = searchParams.get("id") || searchParams.get("chatId");
@@ -114,7 +117,7 @@ export const ConversationsPage = observer(({
     }
     // Intentionally omit searchParams after initial mount so view switching or deselect never re-selects
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialConversationId, store]);
+  }, [initialConversationId, store, store.loaded]);
 
   // Reset chat sub-tab when switching conversations
   useEffect(() => {
@@ -161,10 +164,9 @@ export const ConversationsPage = observer(({
 
   const selected = store.selectedConversation ?? null;
 
-  const handleSendQuickTemplate = (text: string) => {
-    if (!selected || selected.status === "closed") return;
-    if (!store.isChannelAvailable(selected.channel)) return;
-    store.sendAgentMessage(selected.id, text, currentOperatorId, currentOperatorName);
+  const handleSendQuickTemplate = async (text: string) => {
+    if (!selected || selected.status === "closed" || !store.isChannelAvailable(selected.channel)) return false;
+    return (await store.sendAgentMessage(selected.id, text)).ok;
   };
 
   const testContact = store.byId(testContactId);
@@ -176,6 +178,16 @@ export const ConversationsPage = observer(({
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [infoOpen]);
+
+  const failure = store.error && (
+    <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-error-50 p-3 text-sm text-error-700">
+      {store.error}
+      <Button size="sm" variant="outline" disabled={store.loading} onClick={() => void store.load()}>Actualizar</Button>
+    </div>
+  );
+  if (!store.loaded) {
+    return store.loading || !failure ? <p role="status" className="p-4 text-sm">Cargando conversaciones…</p> : failure;
+  }
 
   const viewNavigation = (
       <nav aria-label="Vistas de conversaciones" className="necto-view-switcher inline-flex min-w-0 max-w-full shrink-0 self-start items-center gap-1 rounded-full border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
@@ -205,6 +217,8 @@ export const ConversationsPage = observer(({
         title={`Necto · Conversaciones (${VIEW_TABS.find((t) => t.id === activeView)?.label ?? "Chat en vivo"})`}
       />
 
+      {failure}
+      {store.loading && <p role="status" className="text-xs">Actualizando conversaciones…</p>}
       {activeView === "chats" && viewNavigation}
 
 
@@ -336,11 +350,43 @@ export const ConversationsPage = observer(({
             <summary className="cursor-pointer font-medium">Herramientas de prueba · Simular cliente</summary>
             <label className="my-3 flex flex-wrap items-center gap-2">Conversación de prueba
               <select value={testContactId} onChange={(event) => setTestContactId(event.target.value)}
-                className="rounded-md border border-zinc-300 bg-white p-1.5 dark:border-gray-700 dark:bg-gray-900">
-                <option value="">Selecciona un contacto</option>
+                className="min-w-0 max-w-full rounded-md border border-zinc-300 bg-white p-1.5 dark:border-gray-700 dark:bg-gray-900">
+                <option value="">Nuevo contacto</option>
                 {store.conversations.map((conv) => <option key={conv.id} value={conv.id}>{conv.contact.name} · {CHANNEL_LABELS[conv.channel]} · {conv.contact.phone}</option>)}
               </select>
             </label>
+            {!testContact && (
+              <form className="grid min-w-0 gap-3 sm:grid-cols-2" onSubmit={async event => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                const result = await store.inbound({
+                  name: String(form.get("name")).trim(),
+                  phone: String(form.get("phone")).trim(),
+                  channel: form.get("channel") as ConversationChannel,
+                  text: String(form.get("text")).trim(),
+                });
+                if (result.ok) openInLiveConsole(result.value.id);
+              }}>
+                <label className="grid min-w-0 gap-1">Canal
+                  <select name="channel" className="rounded-lg border border-gray-300 p-2 dark:bg-gray-900">
+                    {Object.entries(CHANNEL_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                <label className="grid min-w-0 gap-1">Teléfono del cliente
+                  <input name="phone" type="tel" required maxLength={32} className="min-w-0 rounded-lg border border-gray-300 p-2" />
+                </label>
+                <label className="grid min-w-0 gap-1 sm:col-span-2">Nombre del cliente
+                  <input name="name" required maxLength={160} className="min-w-0 rounded-lg border border-gray-300 p-2" />
+                </label>
+                <label className="grid min-w-0 gap-1 sm:col-span-2">Mensaje entrante
+                  <textarea name="text" required maxLength={4096} className="min-w-0 rounded-lg border border-gray-300 p-2" />
+                </label>
+                <p className="text-xs text-gray-500 sm:col-span-2">La simulación guarda el mensaje en la bandeja del negocio. No se envía a canales externos.</p>
+                <button type="submit" disabled={store.sending} className="w-fit rounded-lg bg-brand-500 px-4 py-2 text-white disabled:opacity-50">
+                  {store.sending ? "Guardando…" : "Simular mensaje entrante"}
+                </button>
+              </form>
+            )}
             {testContact && <ChatComposer key={testContact.id} simulation conversation={testContact} store={store}
               ordersStore={ordersStore} catalogProducts={catalogProducts} currentOperatorId={currentOperatorId}
               currentOperatorName={currentOperatorName} />}

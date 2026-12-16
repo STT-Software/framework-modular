@@ -3,7 +3,17 @@ La **configuración de Turnos** de un negocio, hecha por su **administrador**, y
 `necto-configuracion-turnos` (carpeta `referencias html/`, ignorada por git), **sin** sus controles de demostración (el código `123456`, los
 datos de ejemplo, la «maqueta local»). Qué puede hacer cada persona, qué valores son válidos y cómo se heredan las reglas lo decide el servidor
 (`necto-api`, módulo `turnos`; contrato completo en su README). La **operación** (turnos en marcha, tablero, encuestas, equipo y pantalla de sala) está en la sección «Operación» al final.
-## Rutas
+## Encuesta pública
+
+Al completar un turno con correo y encuestas por correo habilitadas, el cliente recibe un enlace de un solo uso a
+`/turnos/survey/:token`. La página se carga bajo demanda. El enlace es privado y basta para responder, sin iniciar sesión.
+El cliente `api/publicSurveyApi.ts` usa `VITE_TURNOS_API_URL` o el proxy `/api/turnos` de Vite, sin cookies ni encabezado de autorización.
+
+- `GET /turnos/surveys/:token` devuelve el negocio, la fila, la pregunta y la vigencia. Con `closed` igual a `answered` o `expired` se explica el cierre y se oculta el formulario.
+- `POST /turnos/surveys/:token` recibe una calificación entera de 1 a 5 y un comentario opcional de hasta 400 caracteres solo si `allowComment` está activo. Al confirmar, la página muestra la calificación y el agradecimiento. El panel de Encuestas se actualiza por SSE con `survey.answered`.
+- Un `404` indica un enlace inválido. Un `409 survey-closed` cierra el formulario si el enlace venció o se usó mientras estaba abierto. Ante un error de validación, de red o de límite de intentos, la página conserva la respuesta para corregirla o reintentar.
+
+## Rutas del negocio
 | Ruta | Pantalla |
 |------|----------|
 | `/business/turnos` | Entrada: si la persona administra un solo negocio con Turnos lo abre; si no, la manda a `/business/access`. |
@@ -67,4 +77,4 @@ Referencia `necto-dashboard-turnos` (sin sus controles de demostración). Es la 
 | `team` · `display` | solo administrador | Operadores (vistas, filas y estado). Ajustes y vista previa de la pantalla de sala. |
 - **En vivo:** `operation.store` abre el canal SSE con `fetch` y el token; cada evento vuelve a leer lo que muestra la pantalla. `access.updated` relee vistas y filas; `access.revoked` cierra la pantalla con un aviso.
 - Una sección sin permiso muestra «Un espacio a tu medida» (el servidor además la rechaza). El administrador también atiende, con su propia identidad.
-- La API pública de encuestas acepta consultar y responder por token (`GET` y `POST /turnos/surveys/:token`). El formulario web público `/turnos/survey/:token` enlazado en los correos sigue pendiente. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#operación-de-turnos-módulo-turnos)
+- [Encuesta pública](#encuesta-pública) · [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#operación-de-turnos-módulo-turnos)

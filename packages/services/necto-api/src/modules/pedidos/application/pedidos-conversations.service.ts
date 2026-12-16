@@ -1,0 +1,203 @@
+import { Injectable } from '@nestjs/common';
+import { Clock } from '../../../platform/time/clock';
+import type {
+  ChannelConfigState, Conversation, ConversationAction, InboundMessage, OrderNotificationEventType,
+} from '../domain/conversation';
+import { DEFAULT_CHANNEL_CONFIG } from '../domain/conversation-config';
+import {
+  addEvent, appendMessage, applyAction, assignHuman, conversationPhone, messageText, newConversation,
+} from '../domain/conversation-operations';
+import { formatOrderNotificationMessage, generateLocalBotReply } from '../domain/conversation-replies';
+import { ConversationNotFoundError, InvalidPedidosDataError, PedidosOrderNotFoundError } from '../domain/errors';
+import { PedidosConversationRepository } from '../domain/pedidos-conversation.repository';
+import { PedidosOrderRepository } from '../domain/pedidos-order.repository';
+import { PedidosCatalogRepository } from '../domain/storefront';
+import { PedidosOperationService, type PedidosOperationCaller } from './pedidos-operation.service';
+import { PedidosWrites } from './pedidos-writes';
+
+type Scope = Awaited<ReturnType<PedidosOperationService['requireConversationAccess']>>;
+
+@Injectable()
+export class PedidosConversationsService {
+  constructor(
+    private readonly operation: PedidosOperationService,
+    private readonly repository: PedidosConversationRepository,
+    private readonly orders: PedidosOrderRepository,
+    private readonly catalog: PedidosCatalogRepository,
+    private readonly writes: PedidosWrites,
+    private readonly clock: Clock,
+  ) {}
+
+  async list(caller: PedidosOperationCaller) {
+    await this.operation.requireConversationAccess(caller);
+    const [conversations, channelConfig] = await Promise.all([
+      this.repository.list(caller.businessId), this.repository.getConfig(caller.businessId),
+    ]);
+    return { conversations, channelConfig };
+  }
+
+  configure(caller: PedidosOperationCaller, input: Partial<ChannelConfigState>) {
+    return this.writes.run(caller.businessId, async () => {
+      await this.operation.requireConversationAccess(caller, true);
+      const entries = Object.entries(input).filter(([, value]) => value !== undefined);
+      if (!entries.length || entries.some(([key]) => !Object.hasOwn(DEFAULT_CHANNEL_CONFIG, key))) {
+        throw new InvalidPedidosDataError({ config: ['Expected supported settings'] });
+      }
+      return this.repository.updateConfig(caller.businessId, Object.fromEntries(entries));
+    });
+  }
+
+  private write(caller: PedidosOperationCaller, change: (scope: Scope, now: Date) => Promise<Conversation>) {
+    return this.writes.run(caller.businessId, async () => {
+      const scope = await this.operation.requireConversationAccess(caller);
+      const now = this.clock.now();
+      const thread = await change(scope, now);
+      thread.updatedAt = now;
+      return this.repository.save(thread);
+    });
+  }
+
+  private async find(businessId: string, id: string) {
+    const thread = await this.repository.find(businessId, id);
+    if (!thread) throw new ConversationNotFoundError();
+    return thread;
+  }
+
+  state(caller: PedidosOperationCaller, id: string, input: ConversationAction) {
+    return this.write(caller, async ({ actor, operators }, now) => {
+      const thread = await this.find(caller.businessId, id);
+      applyAction(thread, input, actor, operators, now);
+      return thread;
+    });
+  }
+
+  message(caller: PedidosOperationCaller, id: string, input: { text: string; isInternalNote?: boolean }) {
+    return this.write(caller, async ({ actor, operators }, now) => {
+      const thread = await this.find(caller.businessId, id);
+      const text = messageText(input.text);
+      if (!input.isInternalNote) {
+        if (thread.attentionMode === 'bot') applyAction(thread, { action: 'takeOver' }, actor, operators, now);
+        else if (thread.status === 'closed') applyAction(thread, { action: 'reopen' }, actor, operators, now);
+        thread.status = 'attended';
+        thread.needsAttention = false;
+        thread.unreadCount = 0;
+      }
+      appendMessage(thread, now, { author: 'agent', authorName: actor.name, text, isInternalNote: !!input.isInternalNote });
+      return thread;
+    });
+  }
+
+  inbound(caller: PedidosOperationCaller, input: InboundMessage) {
+    const { businessId } = caller;
+    return this.write(caller, async ({ business }, now) => {
+      const text = messageText(input.text);
+      const phone = conversationPhone(input.phone);
+      const thread = await this.repository.findContact(businessId, phone, input.channel)
+        ?? newConversation(businessId, input, now);
+      if (thread.status === 'closed') {
+        thread.status = thread.attentionMode === 'human' ? 'attended' : 'open';
+        addEvent(thread, 'reopened', 'Conversación reabierta por mensaje del cliente.', now);
+      }
+      appendMessage(thread, now, { author: 'customer', authorName: thread.contact.name, text });
+      const config = await this.repository.getConfig(businessId);
+      if (thread.attentionMode === 'bot' && thread.aiActive && config.masterAutoReply) {
+        const [orders, catalog] = await Promise.all([
+          this.orders.findByBusinessId(businessId), this.catalog.get(businessId),
+        ]);
+        const linked = orders.filter(order => order.customerPhone && conversationPhone(order.customerPhone) === phone);
+        const reply = generateLocalBotReply(text, thread, linked, catalog?.products ?? [], config);
+        if (!reply.requestHuman && config.businessHoursEnabled && config.outOfHoursMessage &&
+            !withinHours(now, business.timezone, config)) {
+          reply.text = config.outOfHoursMessage;
+          reply.traceability = {
+            flow: 'Fuera de horario', moduleTag: 'Atención', suggestedAction: 'Responder al abrir', confidence: 1,
+          };
+        }
+        appendMessage(thread, now, {
+          author: 'bot', authorName: config.assistantName || config.modelName, text: reply.text,
+          traceability: reply.traceability, orderId: reply.traceability.orderId,
+        });
+        if (reply.requestHuman) {
+          thread.status = 'waiting';
+          thread.needsAttention = true;
+          thread.aiActive = false;
+          addEvent(thread, 'handoff_requested', 'El asistente solicitó atención humana.', now);
+        }
+      }
+      return thread;
+    });
+  }
+
+  private async orderThread(businessId: string, orderId: string, now: Date, conversationId?: string) {
+    const order = await this.orders.findById(businessId, orderId);
+    if (!order) throw new PedidosOrderNotFoundError();
+    const phone = conversationPhone(order.customerPhone);
+    const address = [order.address?.street, order.address?.city].filter(Boolean).join(', ');
+    const thread = conversationId
+      ? await this.find(businessId, conversationId)
+      : await this.repository.findContact(businessId, phone) ?? newConversation(businessId, {
+          channel: 'whatsapp', phone: order.customerPhone, name: order.customerName, address,
+        }, now);
+    if (thread.normalizedPhone !== phone) throw new ConversationNotFoundError();
+    if (address && !thread.contact.address) thread.contact.address = address;
+    return { order, thread };
+  }
+
+  receipt(caller: PedidosOperationCaller, input: { orderId: string; text?: string; conversationId?: string }) {
+    return this.write(caller, async ({ actor }, now) => {
+      const { order, thread } = await this.orderThread(caller.businessId, input.orderId, now, input.conversationId);
+      const text = messageText(input.text?.trim() || `Hola, aquí tienes el resumen de tu pedido ${order.code}.`);
+      if (!thread.assignedOperatorId) assignHuman(thread, actor);
+      if (thread.status === 'closed') thread.status = 'attended';
+      thread.needsAttention = false;
+      appendMessage(thread, now, { author: 'agent', authorName: actor.name, orderId: order.id, text });
+      addEvent(thread, 'order_linked', `Resumen del pedido ${order.code} enviado al chat.`, now);
+      return thread;
+    });
+  }
+
+  orderEvent(caller: PedidosOperationCaller, input: { orderId: string; eventType: OrderNotificationEventType }) {
+    return this.write(caller, async ({ business, profile }, now) => {
+      const { order, thread } = await this.orderThread(caller.businessId, input.orderId, now);
+      const { eventType } = input;
+      const incident = eventType === 'delivery_incident';
+      const valid = incident ? order.deliveryAttempts.length > 0
+        : eventType === 'paid' ? order.paid : eventType === 'advanced' || eventType === order.stage;
+      if (!valid) throw new InvalidPedidosDataError({ eventType: ['Event does not match the order'] });
+      const config = await this.repository.getConfig(caller.businessId);
+      appendMessage(thread, now, {
+        author: 'bot', authorName: config.assistantName || config.modelName, orderId: order.id,
+        text: formatOrderNotificationMessage(eventType, order, business.name, profile),
+        traceability: {
+          flow: 'Notificación automática de pedido', moduleTag: incident ? 'Incidencias' : 'Pedidos',
+          suggestedAction: incident ? 'Contactar al cliente' : 'Monitorear avance del pedido',
+          confidence: 0.99, orderId: order.id,
+        },
+      });
+      if (incident) {
+        thread.needsAttention = true;
+        if (thread.status === 'open') {
+          thread.status = 'waiting';
+          thread.aiActive = false;
+        }
+        addEvent(thread, 'handoff_requested', `Novedad de entrega en pedido ${order.code}.`, now);
+      }
+      return thread;
+    });
+  }
+}
+
+function withinHours(now: Date, timeZone: string, config: ChannelConfigState) {
+  const parts = new Intl.DateTimeFormat('es-CO', {
+    timeZone, weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now);
+  const part = (name: string) => parts.find(item => item.type === name)?.value ?? '';
+  const time = part('hour') + ':' + part('minute');
+  const { openTime, closeTime, workDays } = config;
+  const overnight = openTime > closeTime;
+  const day = overnight && time < closeTime
+    ? new Intl.DateTimeFormat('es-CO', { timeZone, weekday: 'long' }).format(now.getTime() - 86_400_000)
+    : part('weekday');
+  return workDays.some(value => value.toLowerCase() === day.toLowerCase()) &&
+    (overnight ? time >= openTime || time < closeTime : time >= openTime && time < closeTime);
+}

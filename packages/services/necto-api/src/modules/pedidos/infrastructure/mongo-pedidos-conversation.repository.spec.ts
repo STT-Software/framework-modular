@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { it } from 'node:test';
+import { createConnection } from 'mongoose';
+import type { Conversation } from '../domain/conversation';
+import { appendMessage, newConversation } from '../domain/conversation-operations';
+import { ConcurrentPedidosChangeError } from '../domain/errors';
+import { MongoPedidosConversationRepository } from './mongo-pedidos-conversation.repository';
+import {
+  CONFIG_MODEL, CONVERSATION_MODEL, ConversationConfigSchema, ConversationSchema, type ConfigRecord,
+} from './pedidos-conversation.schema';
+
+const uri = process.env.NECTO_TEST_MONGODB_URI;
+
+it('persists threads, rejects stale/duplicate writes, and isolates contacts and settings in MongoDB', { skip: !uri }, async () => {
+  const connection = createConnection(uri!, { serverSelectionTimeoutMS: 5000 });
+  const threads = connection.model<Conversation>(CONVERSATION_MODEL, ConversationSchema);
+  const configs = connection.model<ConfigRecord>(CONFIG_MODEL, ConversationConfigSchema);
+  const repo = new MongoPedidosConversationRepository(threads, configs);
+  const businessId = randomUUID();
+  const other = randomUUID();
+  try {
+    await repo.onModuleInit();
+    const now = new Date();
+    const input = { channel: 'messenger' as const, phone: '3001234567' };
+    const thread = newConversation(businessId, input, now);
+    appendMessage(thread, now, { author: 'customer', text: 'Hello' });
+    const saved = await repo.save(thread);
+    await assert.rejects(repo.save(newConversation(businessId, input, now)), ConcurrentPedidosChangeError);
+    await repo.save(newConversation(other, input, now));
+    await repo.save(newConversation(businessId, { ...input, channel: 'instagram' }, now));
+    assert.equal((await repo.list(businessId)).length, 2);
+    assert.equal(await repo.find(other, thread.id), null);
+    const found = await repo.findContact(businessId, '+573001234567', 'messenger');
+    assert.equal(found?.messages[0].text, 'Hello');
+    assert.ok(found);
+    const updated = await repo.save({ ...found, starred: true, crmStageOverride: 'customer' });
+    assert.equal(updated.version, 2);
+    await assert.rejects(repo.save(saved), ConcurrentPedidosChangeError);
+    assert.equal((await repo.find(businessId, thread.id))?.crmStageOverride, 'customer');
+    await repo.updateConfig(businessId, { assistantName: 'Custom' });
+    const result = await repo.updateConfig(businessId, { masterAutoReply: false });
+    assert.equal(result.assistantName, 'Custom');
+    assert.equal(result.masterAutoReply, false);
+    assert.equal((await repo.getConfig(other)).masterAutoReply, true);
+  } finally {
+    try {
+      if (connection.readyState === 1) {
+        const filter = { businessId: { $in: [businessId, other] } };
+        await Promise.all([threads.deleteMany(filter), configs.deleteMany(filter)]);
+      }
+    } finally {
+      await connection.close();
+    }
+  }
+});

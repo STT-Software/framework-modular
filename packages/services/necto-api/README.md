@@ -76,6 +76,8 @@ Si falta una variable obligatoria o el secreto es débil, el servicio no arranca
 | `POST` | `/auth/super/register` | Inicia el registro de un superadmin: guarda los datos como pendientes y envía un código de 6 dígitos al correo (`202`). |
 | `POST` | `/auth/super/register/verify` | Confirma el código: crea la cuenta y devuelve `{ accessToken, superAdmin }`. |
 | `POST` | `/auth/super/register/resend` | Envía un código nuevo para un registro pendiente. |
+| `POST` | `/auth/super/password-reset/request` | Recibe `{ email }` y responde `202` sin revelar si la cuenta existe. |
+| `POST` | `/auth/super/password-reset/confirm` | Recibe `{ email, code, newPassword }` y devuelve `200 { updated: true }` al cambiar la contraseña. |
 | `POST` | `/auth/super/login` | Inicia sesión con username o email. Devuelve un JWT. |
 | `GET` | `/auth/super/me` | Perfil del superadmin autenticado (requiere `Authorization: Bearer <token>`). |
 | `GET` | `/onboarding/profile/me` | Perfil de bienvenida de quien tiene el token (requiere token). |
@@ -177,10 +179,20 @@ Errores con `code` estable (cuerpo `{ message, error, statusCode, code }`):
 - Usa la misma configuración que los códigos de acceso: `OTP_SECRET`, `OTP_TTL_MINUTES` (10), `OTP_MAX_ATTEMPTS` (5), `OTP_RESEND_COOLDOWN_SECONDS` (60) y `PUBLIC_APP_URL` (el correo enlaza a `/super/register`). Sin SMTP configurado el correo falla (se registra en el log solo con el id) y el código no llega.
 - Límite por IP: `register` y `resend` 5/min, `verify` 10/min.
 
+### Recuperación de contraseña del SuperAdmin
+
+Desde `/super/forgot-password`, el dueño solicita un código de seis dígitos. Las dos rutas son públicas, usan `Cache-Control: no-store` y rechazan campos adicionales.
+
+- Para todo correo válido, `request` responde `202 { expiresInSeconds: 600, resendCooldownSeconds: 60 }` con los valores predeterminados de `OTP_TTL_MINUTES` y `OTP_RESEND_COOLDOWN_SECONDS`. La respuesta es igual para cuentas ausentes, deshabilitadas y habilitadas. Solo se envía a una cuenta habilitada. Los registros anteriores sin `enabled` se consideran habilitados. El transporte SMTP trabaja en segundo plano.
+- Hay un máximo de cinco envíos por correo en los últimos 60 minutos. Durante la espera y al alcanzar el límite se conserva el código vigente y se devuelve el mismo `202`. Un reenvío efectivo reemplaza el código y reinicia los intentos.
+- `super_admin_password_resets` usa una clave HMAC del correo normalizado. Guarda el código únicamente como HMAC con `OTP_SECRET`, identificador aleatorio, correo y propósito `super-admin-password-reset`. El índice TTL sobre `purgeAt` limpia los registros una vez terminada la vigencia y la ventana de envíos. El servidor verifica el vencimiento con `Clock`.
+- `confirm` reserva cada intento de forma atómica. Tras cinco fallos, el código queda bloqueado. Un código incorrecto, vencido, bloqueado o ya usado y una cuenta desconocida producen el mismo `400 invalid-code`. La contraseña sigue las reglas de registro (8 a 72 caracteres y bcrypt con coste 12).
+- MongoDB debe admitir transacciones. El consumo del código y la escritura del nuevo hash se confirman juntos. El cambio no inicia sesión ni revoca los JWT ya emitidos, que conservan su vencimiento original.
+
 ### Límite de intentos
 
 El límite general es de 100 peticiones por minuto por IP. `GET /health` queda exento. En `/auth/super`, `register`,
-`register/resend` y `login` admiten 5 por minuto, y `register/verify` admite 10. El guardado del teléfono admite 10 y
+`register/resend`, `password-reset/request` y `login` admiten 5 por minuto. `register/verify` y `password-reset/confirm` admiten 10. El guardado del teléfono admite 10 y
 la carga del logo admite 20. En `/business-access`, las peticiones y verificaciones de OTP y reverificación admiten 10
 y la renovación de sesión admite 30. La encuesta pública de Turnos admite 30 lecturas y 10 envíos. Superar el límite devuelve `429`.
 
@@ -214,7 +226,7 @@ Las acciones de negocio requieren un caso abierto, un negocio de su cliente, la 
 | `404` | Cliente o caso inexistente, con `support-client-not-found` o `support-case-not-found`. |
 | `409` | Caso resuelto, acción pendiente, versión de negocio desactualizada o reutilización de una operación con otros datos. |
 
-El restablecimiento de contraseña y el cambio de correo de la cuenta de SuperAdmin quedan pendientes. [Panel web y prueba local](../../apps/web/modules/app/src/modules/necto-internal/README.md)
+El cambio de correo de la cuenta de SuperAdmin queda pendiente. [Panel web y prueba local](../../apps/web/modules/app/src/modules/necto-internal/README.md)
 
 ## Módulo onboarding
 
@@ -934,7 +946,7 @@ El **dashboard general** del administrador. No tiene datos propios: lee la confi
 - **Indicadores reales.** `indicators.turnos` solo existe si Turnos está asignado y su configuración está preparada; se calculan de los turnos y respuestas del día del negocio y de los últimos 30 días (satisfacción). `null` donde no hay datos: nunca se inventa una métrica.
 ## Módulo pedidos
 La API guarda la **configuración** de Pedidos en siete pasos (perfil operativo, modalidades de entrega, despacho y logística, pagos y políticas, tiempos y alertas SLA, operadores por etapa y revisión final) y persiste la **operación** en MongoDB: pedidos versionados con códigos consecutivos por negocio, transiciones de etapa con control por rol, logística, programación, intentos fallidos de entrega, cancelaciones, direcciones reutilizables de clientes y libro inmutable de cobros (`COB-0001…`).
-Colecciones propias: `pedidos_configurations` (un documento por negocio, índices `{ businessId }` único y `{ operators.email }`), `pedidos_orders` (pedidos operativos versionados e idempotencia por `{ businessId, idempotencyKey }`), `pedidos_order_counters` (secuencia atómica de códigos `P-001…`, recogidas `REC-001…` y comprobantes `COB-0001…`), `pedidos_customer_addresses` (direcciones de entrega deduplicadas por teléfono y dirección normalizados), `pedidos_payment_journal` (asientos inmutables de cobro y cierre de entrega), `pedidos_pickups` (eventuales) y `pedidos_pickup_schedules` (recurrentes).
+Colecciones propias: `pedidos_configurations` (un documento por negocio, índices `{ businessId }` único y `{ operators.email }`), `pedidos_orders` (pedidos operativos versionados e idempotencia por `{ businessId, idempotencyKey }`), `pedidos_order_counters` (secuencia atómica de códigos `P-001…`, recogidas `REC-001…` y comprobantes `COB-0001…`), `pedidos_customer_addresses` (direcciones de entrega deduplicadas por teléfono y dirección normalizados), `pedidos_payment_journal` (asientos inmutables de cobro y cierre de entrega), `pedidos_pickups` (eventuales), `pedidos_pickup_schedules` (recurrentes), `pedidos_conversations` (hilos) y `pedidos_conversation_configs` (configuración del canal por negocio).
 
 - **Dos roles, dos controladores.** La configuración (`/pedidos/businesses/:businessId/…`) pertenece al **administrador** del negocio (`@RequiresBusinessModule('pedidos')`: jefe vigente de un negocio activo con Pedidos habilitado). La vista del operador (`/pedidos/businesses/:businessId/operator`) pertenece al **operador** (`@OperatesModule('pedidos')`). Cada petición valida sesión, negocio y rol contra la base; sin token `401`, token de superadmin `403`, negocio ajeno/inexistente/pausado o rol incorrecto `404`, módulo no habilitado `403` con `code: "module-not-enabled"`.
 - **Un documento versionado por negocio.** Modalidades, logística, pagos, SLA, operadores y progreso viven dentro de un único documento (`version` con bloqueo optimista y reintentos; si se agotan, `409 concurrent-change`).
@@ -1074,6 +1086,24 @@ Ambos formularios requieren `carrier`, `warehouse` y `packages` positivo. La eve
 
 `PedidosWrites` serializa las escrituras por negocio. El contador atómico de tipo `pickup` y el índice único `{ businessId, code }` protegen la secuencia `REC-001`. Las claves de idempotencia se aíslan por negocio. La prueba del repositorio usa `NECTO_TEST_MONGODB_URI` y limpia solo sus registros.
 
+#### Conversaciones, seguimiento y configuración
+
+Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/conversations` y responden con `Cache-Control: no-store`. Cada solicitud comprueba la sesión, el negocio activo, el módulo y la asignación actual. El administrador y los operadores con `confirmation` pueden usar la bandeja y el seguimiento. La configuración solo puede modificarla el administrador. La falta de permiso responde `403 pedidos-operation-forbidden`. Un hilo ajeno o inexistente devuelve `404`.
+
+| Método | Ruta relativa | Operación |
+| --- | --- | --- |
+| GET | `/` | Devuelve `{ conversations, channelConfig }` por orden de actividad. Un negocio nuevo recibe una lista vacía y ajustes iniciales. |
+| POST | `/inbound` | Registra `channel`, `phone`, `text` y, opcionalmente, `name`, `lid` y `address`. Crea o reutiliza un hilo por negocio, teléfono normalizado y canal. |
+| POST | `/:conversationId/messages` | Recibe `text` y la marca opcional `isInternalNote`. El agente se identifica por la sesión. Las notas internas conservan el modo de atención. |
+| PATCH | `/:conversationId/state` | Aplica `action` con `takeOver`, `assign` (`operatorId`), `returnToBot`, `requestHuman`, `close`, `reopen`, `markRead`, `markUnread`, `toggleStar`, `saveContactNotes` (`notes`), `pipelineOverride` o `crmStageOverride`. |
+| POST | `/order-receipt` | Registra el comprobante de `orderId` con `text` y `conversationId` opcionales. El teléfono debe corresponder al pedido. |
+| POST | `/order-event` | Genera el aviso de `eventType` a partir del pedido `orderId` del negocio. |
+| PUT | `/config` | Actualiza los campos enviados, incluidos `templates`, `faqs`, horarios, días y `masterAutoReply`. Devuelve la configuración completa. |
+
+Las mutaciones de hilos devuelven la conversación actualizada. `PedidosWrites` serializa las escrituras por negocio y MongoDB compara la versión para evitar sobrescrituras entre procesos. El ajuste `pipelineOverride` incluye `stage` y `autoSnapshot`. El ajuste `crmStageOverride` contiene la etapa comercial. Ambos admiten `null` para volver al cálculo automático.
+
+Los mensajes y las notas admiten hasta 4096 caracteres. Los DTO rechazan campos ajenos al contrato, incluidos `apiKey` y credenciales en objetos anidados. El simulador usa `whatsapp`, `messenger` o `instagram`. El asistente aplica reglas locales al recibir mensajes según el modo de atención y la configuración del negocio. No hay conexión con Meta, WhatsApp Cloud API ni servicios externos de IA. Las pruebas del repositorio requieren `NECTO_TEST_MONGODB_URI`.
+
 ### Integración con login compartido y configuración base (IoC sin ciclos)
 - **Login compartido:** `PedidosOperatorAccessSource` se registra en `MemberAccessRegistry` (`business-access/public`) al iniciar el módulo y solo expone operadores con al menos una etapa asignada en negocios activos con `pedidos` habilitado.
 - **Estado en `business-setup`:** `PedidosSetupStatusSource` se registra en `ModuleSetupStatusRegistry` (`business-setup/public`) y reporta `{ ready, summary: { modalityCount, operatorCount } }` con los datos publicados. Si hay un borrador paralelo, el resumen añade `draftCount: 1` y el acceso sigue disponible.
@@ -1120,7 +1150,7 @@ src/
     ├── business-setup/          Configuración inicial del negocio por su administrador (`business_setups`)
     ├── business-dashboard/      Dashboard general del administrador: módulos asignados, su estado real y los indicadores de los que ya operan (sin datos propios)
     ├── turnos/                  Configuración y operación de Turnos: perfil, filas, reglas, operadores y permisos, turnos, tablero, encuestas y tiempo real (`turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys`)
-    ├── pedidos/                 Configuración y operación de Pedidos: perfil, modalidades, despacho, pagos, SLA, operadores, pedidos versionados, direcciones y libro de cobros (`pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules`)
+    ├── pedidos/                 Configuración y operación de Pedidos: perfil, modalidades, despacho, pagos, SLA, operadores, pedidos versionados, direcciones y libro de cobros (`pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules`, `pedidos_conversations`, `pedidos_conversation_configs`)
     └── agendamiento/            Profesionales, reglas, operadores, citas, disponibilidad y analítica (`agendamiento_configurations`, `agendamiento_appointments`)
 ```
 
@@ -1132,7 +1162,7 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 
 | Módulo | Responsabilidad | Datos de los que es dueño | Rutas |
 |--------|-----------------|---------------------------|-------|
-| `auth` | Registro (con código por correo) y login del superadmin; emite la sesión | Colecciones `super_admins` y `pending_registrations` | `/auth/super/*` |
+| `auth` | Registro, acceso y recuperación de contraseña del SuperAdmin | Colecciones `super_admins`, `pending_registrations` y `super_admin_password_resets` | `/auth/super/*` |
 | `onboarding` | Teléfono (único entre usuarios), dónde conoció Necto el usuario y si ya vio la intro | Colecciones `onboarding_profiles` y `onboarding_intro_views` | `/onboarding/profile/*` |
 | `businesses` | Negocios, jefe vigente, catálogo y habilitación de módulos | Colección `businesses` | `/businesses/*` |
 | `business-access` | Invitación por correo, acceso de administradores y operadores con OTP, sesiones y permisos por negocio/módulo | `access_challenges`, `access_rate_limits`, `admin_sessions` | `/business-access/*`, `/businesses/:id/invitation*` |

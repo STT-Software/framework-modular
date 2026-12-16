@@ -20,6 +20,12 @@ import { PendingRegistrationRepository } from '../domain/pending-registration.re
 import type { RegistrationPolicy } from '../domain/registration-policy';
 import type { NewSuperAdmin, SuperAdmin } from '../domain/super-admin';
 import { SuperAdminRepository } from '../domain/super-admin.repository';
+import { hmacCode } from '../../../platform/otp/code-hmac';
+import { InvalidPasswordResetError } from '../domain/errors';
+import { REGISTRATION_CODE_PURPOSE } from '../domain/pending-registration';
+import { PasswordResetRepository, type PasswordReset } from '../domain/password-reset.repository';
+import { buildPasswordResetEmail } from './password-reset-email';
+import { PasswordResetService } from './password-reset.service';
 import { AuthService } from './auth.service';
 import { RegistrationMailer } from './registration-mailer';
 
@@ -33,6 +39,13 @@ class InMemorySuperAdminRepository extends SuperAdminRepository {
     const created = { ...data, id: `id-${this.items.length + 1}` };
     this.items.push(created);
     return created;
+  }
+
+  async updatePasswordHash(id: string, email: string, passwordHash: string) {
+    const account = this.items.find((a) => a.id === id && a.email === email && a.enabled !== false);
+    if (!account) return false;
+    account.passwordHash = passwordHash;
+    return true;
   }
 
   async findById(id: string) {
@@ -381,5 +394,132 @@ describe('AuthService login and profile', () => {
 
     assert.deepEqual(await service.getProfile(id), { id, username: 'admin.root', email: 'admin@company.com' });
     await assert.rejects(service.getProfile('missing'), SuperAdminNotFoundError);
+  });
+});
+
+class InMemoryResets extends PasswordResetRepository {
+  readonly items = new Map<string, PasswordReset>();
+
+  async find(key: string) {
+    return this.items.get(key) ?? null;
+  }
+
+  async issue(reset: PasswordReset, previousId?: string) {
+    if (this.items.get(reset.key)?.challengeId !== previousId) return false;
+    this.items.set(reset.key, reset);
+    return true;
+  }
+
+  async reserveAttempt(key: string, now: Date, limit: number) {
+    const item = this.items.get(key);
+    if (!item || item.consumed || item.expiresAt <= now || item.attempts >= limit) return null;
+    item.attempts++;
+    return { ...item };
+  }
+
+  async consume(reset: PasswordReset, now: () => Date, update: () => Promise<void>) {
+    const item = this.items.get(reset.key);
+    if (!item || item.challengeId !== reset.challengeId || item.consumed || item.expiresAt <= now()) {
+      throw new InvalidPasswordResetError();
+    }
+    item.consumed = true;
+    await update();
+  }
+}
+
+function resetSetup() {
+  const fixtures = setup();
+  const resets = new InMemoryResets();
+  const { repository, mailer, clock } = fixtures;
+  const passwordReset = new PasswordResetService(repository, resets, policy, mailer, clock);
+  const request = (email = registration.email) => passwordReset.request(email);
+  const confirm = (code: string, email = registration.email) =>
+    passwordReset.confirm({ email, code, newPassword: 'new-password' });
+  return { ...fixtures, request, confirm, resets };
+}
+
+describe('SuperAdmin password recovery', () => {
+  it('returns the same response for unknown, disabled and enabled accounts, mailing only the last', async () => {
+    const { request, confirm, transport, repository, createAccount, resets, lastCode } = resetSetup();
+    await createAccount();
+    transport.sent.length = 0;
+    await repository.create({ ...repository.items[0], email: 'off@example.com', username: 'off', identityDocument: '12345678', enabled: false });
+    const accepted = { expiresInSeconds: 600, resendCooldownSeconds: 60 };
+    assert.deepEqual(await request('unknown@example.com'), accepted);
+    assert.deepEqual(await request('off@example.com'), accepted);
+    assert.deepEqual(await request(), accepted);
+    const code = await lastCode();
+    assert.match(code, /^\d{6}$/);
+    assert.equal(transport.sent.length, 1);
+    assert.equal(transport.sent[0].to, registration.email);
+    const stored = [...resets.items.values()].find((item) => item.accountId)!;
+    assert.match(stored.codeHmac, /^[0-9a-f]{64}$/);
+    assert.ok(!('code' in stored));
+    const binding = { email: registration.email, challengeId: stored.challengeId };
+    assert.equal(stored.codeHmac, hmacCode(policy.secret, { ...binding, purpose: 'super-admin-password-reset' }, code));
+    assert.notEqual(stored.codeHmac, hmacCode(policy.secret, { ...binding, purpose: REGISTRATION_CODE_PURPOSE }, code));
+    await assert.rejects(confirm(code, 'unknown@example.com'), InvalidPasswordResetError);
+    await assert.rejects(confirm(code, 'off@example.com'), InvalidPasswordResetError);
+  });
+
+  it('escapes dynamic content, keeps a single-line subject and contains delivery errors', async () => {
+    const mail = buildPasswordResetEmail('<b>\r\n&', 10);
+    assert.doesNotMatch(mail.subject, /[\r\n]/);
+    assert.match(mail.html, /&lt;b&gt;/);
+    assert.doesNotMatch(mail.html, /<b>/);
+    const { createAccount, request, transport, mailer } = resetSetup();
+    await createAccount();
+    transport.send = async () => { throw new Error('unavailable'); };
+    assert.deepEqual(await request(), { expiresInSeconds: 600, resendCooldownSeconds: 60 });
+    await mailer.drain();
+  });
+
+  it('enforces cooldown, rotates the code and limits sends over a rolling hour', async () => {
+    const { request, confirm, transport, createAccount, clock, lastCode } = resetSetup();
+    await createAccount();
+    transport.sent.length = 0;
+    await Promise.all([request(), request()]);
+    const first = await lastCode();
+    clock.advance(59_999);
+    await request();
+    assert.equal(transport.sent.length, 1);
+    clock.advance(1);
+    await request();
+    assert.notEqual(await lastCode(), first);
+    await assert.rejects(confirm(first), InvalidPasswordResetError);
+    for (let i = 0; i < 4; i++) {
+      clock.advance(60_000);
+      await request();
+    }
+    assert.equal(transport.sent.length, 5);
+    clock.advance(55 * 60_000);
+    await request();
+    assert.equal(transport.sent.length, 6);
+  });
+
+  it('locks after five failures and checks expiry even before the TTL index purges data', async () => {
+    const { request, confirm, createAccount, clock, lastCode } = resetSetup();
+    await createAccount();
+    await request();
+    const code = await lastCode();
+    for (let i = 0; i < 5; i++) await assert.rejects(confirm(wrong(code)), InvalidPasswordResetError);
+    await assert.rejects(confirm(code), InvalidPasswordResetError);
+    clock.advance(60_000);
+    await request();
+    clock.advance(policy.ttlMs);
+    await assert.rejects(confirm(await lastCode()), InvalidPasswordResetError);
+  });
+
+  it('changes the password once in parallel and accepts only the new password on login', async () => {
+    const { request, confirm, service, createAccount, lastCode } = resetSetup();
+    await createAccount();
+    await request();
+    const code = await lastCode();
+    const results = await Promise.allSettled([confirm(code), confirm(code)]);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    await assert.rejects(confirm(code), InvalidPasswordResetError);
+    const identifier = registration.email;
+    await assert.rejects(service.login({ identifier, password: registration.password }), InvalidCredentialsError);
+    assert.equal((await service.login({ identifier, password: 'new-password' })).superAdmin.email, identifier);
   });
 });

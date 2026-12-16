@@ -56,7 +56,8 @@ export interface CreateOrderModalProps {
   initialCustomerPhone?: string;
   initialAddressStreet?: string;
   initialChatId?: string;
-  onSendReceiptToChat?: (order: Order, message: string) => void;
+  onOrderCreated?: (order: Order) => void;
+  onSendReceiptToChat?: (order: Order, message: string) => Promise<boolean>;
   onClose: () => void;
   onOpenCatalog?: () => void;
   onGoToDetail: (order: Order) => void;
@@ -130,6 +131,7 @@ export const CreateOrderModal = observer(
     initialCustomerPhone,
     initialAddressStreet,
     initialChatId,
+    onOrderCreated,
     onSendReceiptToChat,
     onClose,
     onOpenCatalog,
@@ -215,6 +217,7 @@ export const CreateOrderModal = observer(
     const [submitting, setSubmitting] = useState(false);
     const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
     const [copyNotice, setCopyNotice] = useState<string | null>(null);
+    const [sendingReceipt, setSendingReceipt] = useState(false);
     const [receiptSentToChat, setReceiptSentToChat] = useState(false);
 
     const resetForm = (applyInitials = false) => {
@@ -543,6 +546,7 @@ export const CreateOrderModal = observer(
         }
 
         setCreatedOrder(res.order);
+        onOrderCreated?.(res.order);
         setError(null);
       } finally {
         setSubmitting(false);
@@ -753,8 +757,15 @@ export const CreateOrderModal = observer(
                         {onSendReceiptToChat && (
                           <button
                             type="button"
-                            onClick={() => {
-                              onSendReceiptToChat(createdOrder, receiptPaymentMessage);
+                            disabled={sendingReceipt || receiptSentToChat}
+                            onClick={async () => {
+                              setSendingReceipt(true);
+                              const sent = await onSendReceiptToChat(createdOrder, receiptPaymentMessage);
+                              setSendingReceipt(false);
+                              if (!sent) {
+                                setCopyNotice("No se pudo enviar el comprobante. Inténtalo de nuevo.");
+                                return;
+                              }
                               setReceiptSentToChat(true);
                               setCopyNotice("Comprobante enviado al chat");
                               window.setTimeout(() => setCopyNotice(null), 3200);

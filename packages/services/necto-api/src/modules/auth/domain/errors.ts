@@ -72,3 +72,12 @@ export class RegistrationResendTooSoonError extends DomainError {
     super('A code was sent very recently: wait a moment before requesting another');
   }
 }
+
+export class InvalidPasswordResetError extends DomainError {
+  readonly kind = 'invalid';
+  override readonly code = 'invalid-code';
+
+  constructor() {
+    super('Invalid or expired password reset code');
+  }
+}

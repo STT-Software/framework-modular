@@ -160,7 +160,6 @@ export const SupportHistoryView = observer(
   ({
     store,
     ordersStore,
-    currentOperatorName,
     onOpenConversation,
   }: SupportHistoryViewProps) => {
     const [activeTab, setActiveTab] = useState<HistoryTab>("all");
@@ -266,7 +265,7 @@ export const SupportHistoryView = observer(
       for (const id of selectedIds) {
         const conv = store.byId(id);
         if (conv && conv.status !== "closed") {
-          store.closeConversation(id, currentOperatorName);
+          store.closeConversation(id);
         }
       }
       setSelectedIds(new Set());
@@ -699,10 +698,7 @@ export const SupportHistoryView = observer(
                               <button
                                 type="button"
                                 onClick={() =>
-                                  store.closeConversation(
-                                    conv.id,
-                                    currentOperatorName,
-                                  )
+                                  store.closeConversation(conv.id)
                                 }
                                 title="Marcar como resuelta"
                                 aria-label={`Marcar como resuelta la conversación con ${conv.contact.name}`}
@@ -1104,10 +1100,7 @@ export const SupportHistoryView = observer(
                       size="sm"
                       startIcon={<CheckCircleIcon className="h-4 w-4" />}
                       onClick={() => {
-                        store.closeConversation(
-                          detailConv.id,
-                          currentOperatorName,
-                        );
+                        store.closeConversation(detailConv.id);
                       }}
                     >
                       Marcar como resuelta

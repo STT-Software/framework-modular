@@ -6,6 +6,8 @@ export abstract class SuperAdminRepository {
   /** @throws DuplicateSuperAdminError if the username, the email or the identity document already exist. */
   abstract create(data: NewSuperAdmin): Promise<SuperAdmin>;
 
+  abstract updatePasswordHash(id: string, email: string, passwordHash: string): Promise<boolean>;
+
   abstract findById(id: string): Promise<SuperAdmin | null>;
 
   /**

@@ -18,7 +18,7 @@ export interface ConversationOrdersProps {
 }
 
 export const ConversationOrders = observer(({
-  conversation, ordersStore, store, businessName, currentOperatorName,
+  conversation, ordersStore, store, currentOperatorName,
   canCollectCash: canCollectCashProp, onCreateOrder, onOpenOrderDetail, onOpenInOrders,
 }: ConversationOrdersProps) => {
   const [paymentError, setPaymentError] = useState<string | null>(null);
@@ -57,7 +57,7 @@ export const ConversationOrders = observer(({
       setPaymentError(res.error ?? "No se pudo confirmar el pago del pedido.");
       return;
     }
-    store.notifyOrderEvent(res.order ?? order, "paid", businessName);
+    store.notifyOrderEvent(res.order ?? order, "paid");
   };
 
   return (

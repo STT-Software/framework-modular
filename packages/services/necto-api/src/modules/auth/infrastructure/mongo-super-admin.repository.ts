@@ -29,6 +29,7 @@ function toDomain(record: SuperAdminRecordDocument): SuperAdmin {
     username: record.username,
     email: record.email,
     passwordHash: record.passwordHash,
+    enabled: record.enabled,
     identityDocumentType: record.identityDocumentType,
     identityDocument: record.identityDocument,
     termsAcceptedAt: record.termsAcceptedAt,
@@ -50,6 +51,11 @@ export class MongoSuperAdminRepository extends SuperAdminRepository {
       }
       throw error;
     }
+  }
+
+  async updatePasswordHash(id: string, email: string, passwordHash: string) {
+    const result = await this.model.updateOne({ _id: id, email, enabled: { $ne: false } }, { $set: { passwordHash } });
+    return result.matchedCount === 1;
   }
 
   async findById(id: string): Promise<SuperAdmin | null> {

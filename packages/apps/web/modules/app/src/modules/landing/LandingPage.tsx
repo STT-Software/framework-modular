@@ -1,18 +1,24 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { PageMeta } from "@/shell/meta";
-import { ClosingSection, HeroSection, LandingFooter, LandingHeader } from "./LandingChrome";
-import { EcosystemSection, OverviewSection, PlatformSection, WhatsAppSection } from "./ProductSections";
-import { BenefitsSection, ProcessSection } from "./StorySections";
-import PricingSections from "./PricingSections";
+import { HeroSection, LandingHeader } from "./LandingChrome";
 import "./landing.css";
 
-export default function LandingPage() {
-  useEffect(() => {
-    // Initial fragment navigation may run before the lazy page has mounted.
-    const target = document.getElementById(window.location.hash.slice(1));
-    target?.scrollIntoView();
-  }, []);
+const LandingSections = lazy(() => import("./LandingSections"));
+const LandingFooter = lazy(() => import("./LandingSections").then(({ LandingFooter }) => ({ default: LandingFooter })));
 
+export default function LandingPage() {
+  const [loadSections, setLoadSections] = useState(() => Boolean(window.location.hash));
+
+  useEffect(() => {
+    if (loadSections) return;
+    // Give the headline, primary actions and dashboard a paint before loading the rest.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setLoadSections(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loadSections]);
+
+  const placeholder = <div className="landing-sections-placeholder" aria-busy="true" />;
   return (
     <div className="necto-landing">
       <PageMeta
@@ -22,16 +28,11 @@ export default function LandingPage() {
       <LandingHeader />
       <main id="contenido" tabIndex={-1}>
         <HeroSection />
-        <OverviewSection />
-        <EcosystemSection />
-        <WhatsAppSection />
-        <BenefitsSection />
-        <ProcessSection />
-        <PlatformSection />
-        <PricingSections />
-        <ClosingSection />
+        <Suspense fallback={placeholder}>
+          {loadSections ? <LandingSections /> : placeholder}
+        </Suspense>
       </main>
-      <LandingFooter />
+      {loadSections && <Suspense fallback={null}><LandingFooter /></Suspense>}
     </div>
   );
 }

@@ -1,0 +1,52 @@
+.lp-preview--hero {
+  position: relative;
+  width: 100%;
+  margin: 0;
+}
+
+.lp-preview--hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 805 / 594;
+}
+
+.lp-hero-layers {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Cut out the notification along the monitor's perspective. The original
+     image alone supplies every pixel once the animation finishes. */
+  .lp-preview--hero:is([data-awaiting], [data-motion]) img {
+    clip-path: polygon(0 0, 4.3% 0, 4.3% 19.5%, 9.5% 19.5%, 80.7% 16.2%, 80.7% 0, 100% 0, 100% 100%, 0 100%);
+  }
+
+  .lp-preview--hero:is([data-awaiting], [data-motion]) .lp-hero-layers { display: block; }
+  .lp-preview--hero[data-awaiting] :is(.lp-hero-line, .lp-hero-area, .lp-hero-bar, .lp-hero-notice) { opacity: 0; }
+  .lp-preview--hero[data-motion] .lp-hero-line {
+    stroke-dasharray: 1;
+    animation: lp-draw 900ms linear;
+  }
+  .lp-preview--hero[data-motion] .lp-hero-area {
+    animation: lp-fill 750ms ease-out 900ms backwards;
+  }
+  .lp-preview--hero[data-motion] .lp-hero-bar {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: lp-grow 650ms var(--landing-motion-ease) backwards;
+  }
+  .lp-preview--hero[data-motion] .lp-hero-notice {
+    animation: lp-notify 520ms var(--landing-motion-ease) 790ms backwards;
+  }
+}
+
+@keyframes lp-draw { from { stroke-dashoffset: 1; } }
+@keyframes lp-fill { from { opacity: 0; } }
+@keyframes lp-grow { from { transform: scaleY(0); } }
+@keyframes lp-notify { from { opacity: 0; transform: translateY(-21px); } }

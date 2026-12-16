@@ -8,13 +8,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { GrowthIcon } from "./StoryIcons";
 
-export const landingNavigation = [
-  { label: "Necto", target: "necto" },
-  { label: "Módulos", target: "modulos" },
-  { label: "Beneficios", target: "beneficios" },
-  { label: "Cómo funciona", target: "como-funciona" },
-  { label: "Planes", target: "planes" },
-] as const;
+export { landingNavigation } from "./navigation";
 
 export const landingBenefits = [
   { title: "Organización", text: "Procesos claros, información siempre a la mano.", icon: Square3Stack3DIcon, color: "#f65a12" },

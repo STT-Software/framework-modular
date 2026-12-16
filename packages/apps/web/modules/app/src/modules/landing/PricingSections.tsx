@@ -231,7 +231,7 @@ const CommercialDialog = observer(function CommercialDialog() {
   }
 
   return (
-    <dialog id="demo" className="nl-demo" ref={dialogRef} aria-labelledby="nl-demo-heading" onClose={closeRequest}>
+    <dialog className="nl-demo" ref={dialogRef} aria-labelledby="nl-demo-heading" onClose={closeRequest}>
       <button type="button" className="nl-demo-close" aria-label="Cerrar solicitud" onClick={() => dialogRef.current?.close()}>
         <XMarkIcon aria-hidden="true" />
       </button>

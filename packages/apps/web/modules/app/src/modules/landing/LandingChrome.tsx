@@ -1,20 +1,12 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
-import { ArrowRightIcon, ArrowUpRightIcon, Bars3Icon, CheckIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { NectoFooter } from "@/brand/NectoFooter";
+import ArrowRightIcon from "@heroicons/react/24/outline/ArrowRightIcon";
+import Bars3Icon from "@heroicons/react/24/outline/Bars3Icon";
+import XMarkIcon from "@heroicons/react/24/outline/XMarkIcon";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { ACCESS_ENTRY_PATH } from "@/modules/access-entry";
-import { landingNavigation } from "./landingData";
-import { HeroPreview } from "./ProductPreview";
-
-const closeModules = [
-  { id: "referidos", label: "Referidos" },
-  { id: "agendamiento", label: "Agendamiento" },
-  { id: "citas", label: "Citas" },
-  { id: "turnos", label: "Turnos" },
-  { id: "pedidos", label: "Pedidos" },
-  { id: "inventario", label: "Inventario" },
-] as const;
+import { landingNavigation } from "./navigation";
+import { HeroPreview } from "./HeroPreview";
 
 export function LandingHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -83,43 +75,4 @@ export function HeroSection() {
       </div>
     </section>
   );
-}
-
-export function ClosingSection() {
-  return (
-    <section className="landing-closing" aria-labelledby="landing-closing-title">
-      <div className="landing-closing-visual" aria-hidden="true">
-        <img className="landing-closing-orbits" src="/images/landing/closing/orbitas.svg" width="1432" height="1188" alt="" loading="lazy" />
-        {closeModules.map(({ id, label }) => (
-          <div className={`landing-closing-card landing-closing-card--${id}`} key={id}>
-            <span><img src={`/images/landing/closing/${id}.svg`} width="21" height="21" alt="" loading="lazy" /></span>
-            {label}
-            <ArrowUpRightIcon />
-          </div>
-        ))}
-        <div className="landing-closing-card landing-closing-card--activity">
-          <div><img src="/images/landing/closing/actividad.svg" width="20" height="20" alt="" loading="lazy" />Actividad</div>
-          <div className="landing-closing-bars"><i /><i /><i /><i /><i /><i /></div>
-        </div>
-        <div className="landing-closing-card landing-closing-card--whatsapp">
-          <span><img src="/images/landing/closing/whatsapp.svg" width="21" height="21" alt="" loading="lazy" /></span>
-          <div><strong>WhatsApp</strong><small>Conversaciones conectadas</small></div>
-        </div>
-      </div>
-      <div className="landing-container landing-closing-inner">
-        <p className="landing-eyebrow">El siguiente capítulo empieza aquí</p>
-        <h2 id="landing-closing-title">Tu negocio tiene mucho por <em>crecer.</em> <span>¡Hagámoslo posible con Necto!</span></h2>
-        <p className="landing-closing-description">Conecta tus procesos, simplifica tu gestión y descubre nuevas oportunidades para crecer.</p>
-        <div className="landing-actions">
-          <a className="landing-cta landing-cta--warm" href="#demo">Quiero una demo <ArrowUpRightIcon aria-hidden="true" /></a>
-          <a className="landing-cta landing-cta--light-outline" href="#modulos">Explorar módulos <ArrowRightIcon aria-hidden="true" /></a>
-        </div>
-        <p className="landing-closing-note"><CheckIcon aria-hidden="true" />Todo en un solo lugar</p>
-      </div>
-    </section>
-  );
-}
-
-export function LandingFooter() {
-  return <NectoFooter variant="full" className="landing-footer" showBackToTop={false} />;
 }

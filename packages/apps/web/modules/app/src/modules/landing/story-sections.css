@@ -14,7 +14,7 @@
   background: #fff0e8;
   color: #a52c16;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: .06em;
   text-transform: uppercase;
 }
@@ -30,7 +30,7 @@
 .landing-story-heading h2 {
   margin-block: 16px 20px;
   font-size: clamp(34px, 3.35vw, 48px);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -.047em;
   line-height: 1.08;
   text-wrap: pretty;
@@ -102,7 +102,7 @@
 }
 
 .landing-benefits .landing-benefit-icon svg { width: 26px; height: 26px; }
-.landing-benefits .landing-benefit-grid h3 { margin-top: 12px; font-size: 18px; font-weight: 800; line-height: 27px; }
+.landing-benefits .landing-benefit-grid h3 { margin-top: 12px; font-size: 18px; font-weight: 700; line-height: 27px; }
 .landing-benefits .landing-benefit-grid p { max-width: none; margin-top: 7px; color: #c4d3e3; font-size: 14px; line-height: 23.5px; }
 
 .necto-landing .landing-process {
@@ -169,7 +169,7 @@
   border-radius: inherit;
   color: #142b4d;
   font-size: 16px;
-  font-weight: 800;
+  font-weight: 700;
   text-align: left;
 }
 
@@ -181,7 +181,7 @@
   background: transparent;
   color: #a52c16;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: .09em;
 }
 
@@ -190,7 +190,7 @@
   margin-top: 5px;
   color: #556d86;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 19px;
 }
 
@@ -281,6 +281,16 @@
 
 .landing-process .landing-process-art svg { width: 34px; height: 34px; }
 
+@media (prefers-reduced-motion: no-preference) {
+  .landing-process-panel[data-motion] :is(.landing-process-art svg, h3, .landing-process-panel-copy > p:last-child) {
+    animation: landing-step-fade var(--landing-motion-short) var(--landing-motion-ease);
+  }
+}
+
+@keyframes landing-step-fade {
+  from { opacity: .68; }
+}
+
 .landing-process-active {
   display: flex;
   align-items: center;
@@ -306,7 +316,7 @@
   max-width: 320px;
   margin-block: 10px 12px;
   font-size: clamp(30px, 3vw, 43px);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -.05em;
   line-height: 1.08;
 }
@@ -337,7 +347,8 @@
   display: block;
   height: 100%;
   background: var(--landing-process-accent);
-  transition: width .2s ease;
+  transform-origin: left center;
+  transition: transform var(--landing-motion-medium) var(--landing-motion-ease);
 }
 
 .landing-step-progress-stage {
@@ -360,7 +371,7 @@
   background: #34506a;
   color: #fff;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .landing-process .landing-step-progress-stage[data-reached="true"] > span:first-child { background: var(--landing-process-accent); }

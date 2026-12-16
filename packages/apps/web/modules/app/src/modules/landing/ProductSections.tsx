@@ -3,6 +3,7 @@ import { ArrowRightIcon, ChatBubbleLeftEllipsisIcon, CircleStackIcon, SparklesIc
 import { getTabIndex } from "./landingData";
 import { ProductPreview, WhatsAppPreview } from "./ProductPreview";
 import { dashboardView, demoModules, landingModules, type LandingViewId } from "./previewData";
+import { useSelectionMotion } from "./useLandingMotion";
 
 export function OverviewSection() {
   return (
@@ -24,8 +25,21 @@ export function OverviewSection() {
   );
 }
 
+// Normalize the visible part to 100 units. The rest continues behind the frame.
+const connections = {
+  referrals: { path: "M218 50c80 0 125 4 160 61", color: "#ff6b22", length: 250 },
+  appointments: { path: "M162 229H345", color: "#6658e8", length: 145 },
+  orders: { path: "M230 419c72 0 126-24 171-65", color: "#f34d7b", length: 155 },
+  scheduling: { path: "M1038 50c-80 0-125 4-160 61", color: "#36bfe7", length: 250 },
+  queues: { path: "M1094 229H911", color: "#1452c4", length: 145 },
+  inventory: { path: "M1026 419c-72 0-126-24-171-65", color: "#21a980", length: 155 },
+};
+const connectionPaths = Object.values(connections).map(({ path }) => path).join(" ");
+
 export function EcosystemSection() {
   const [view, setView] = useState<LandingViewId>("dashboard");
+  const pulse = useSelectionMotion<SVGPathElement>(view);
+  const connection = view === "dashboard" ? null : connections[view];
   const viewLabel = view === "dashboard" ? "Vista general" : demoModules[view].heading;
 
   return (
@@ -40,7 +54,10 @@ export function EcosystemSection() {
         </div>
         <div className="landing-ecosystem-grid" role="group" aria-label="Explorar módulos">
           <svg className="landing-ecosystem-links" viewBox="0 0 1256 470" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M218 50c80 0 125 4 160 61m-216 118h183m-115 190c72 0 126-24 171-65m637-304c-80 0-125 4-160 61m216 118H911m115 190c-72 0-126-24-171-65" />
+            <path d={connectionPaths} />
+            {connection && (
+              <path key={view} ref={pulse} className="landing-ecosystem-pulse" d={connection.path} stroke={connection.color} pathLength={connection.length} />
+            )}
           </svg>
           {landingModules.map(({ id, label, artwork }, index) => (
             <button
@@ -55,7 +72,7 @@ export function EcosystemSection() {
               onFocus={() => setView(id)}
               onClick={() => setView(id)}
             >
-              <span className="landing-module-icon"><img src={artwork} width="22" height="22" alt="" /></span>
+              <span className="landing-module-icon"><img loading="lazy" src={artwork} width="22" height="22" alt="" /></span>
               {label}
             </button>
           ))}
@@ -132,7 +149,7 @@ export function PlatformSection() {
               onClick={() => setView(id)}
               onKeyDown={event => onTabKeyDown(event, index)}
             >
-              <img src={artwork} width="16" height="16" alt="" />{label}
+              <img loading="lazy" src={artwork} width="16" height="16" alt="" />{label}
             </button>
           ))}
         </div>

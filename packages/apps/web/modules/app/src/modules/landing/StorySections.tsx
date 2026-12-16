@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { ArrowRightIcon, ArrowUpRightIcon, BoltIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { initialLandingStep, landingBenefits, landingStepProgress, landingSteps } from "./landingData";
+import { useSelectionMotion } from "./useLandingMotion";
 import "./story-sections.css";
 
 export function BenefitsSection() {
@@ -32,6 +33,7 @@ export function BenefitsSection() {
 
 export function ProcessSection() {
   const [activeStep, setActiveStep] = useState(initialLandingStep);
+  const panelRef = useSelectionMotion<HTMLDivElement>(activeStep);
   const { title, description, icon: Icon, color } = landingSteps[activeStep];
   const currentStep = activeStep + 1;
   const currentStepLabel = `Paso ${currentStep} de ${landingSteps.length}`;
@@ -76,6 +78,7 @@ export function ProcessSection() {
             })}
           </ol>
           <div
+            ref={panelRef}
             className="landing-process-panel"
             role="region"
             aria-label="Detalle del paso"
@@ -88,7 +91,7 @@ export function ProcessSection() {
               <p className="landing-step-count-value" aria-hidden="true">0{currentStep} / 0{landingSteps.length}</p>
             </div>
             <div className="landing-process-art"><Icon aria-hidden="true" /></div>
-            <div className="landing-process-panel-copy">
+            <div className="landing-process-panel-copy" key={activeStep}>
               <p className="landing-process-active">Etapa activa</p>
               <h3>{title}</h3>
               <p>{description}</p>
@@ -103,7 +106,7 @@ export function ProcessSection() {
               aria-valuetext={currentStepLabel}
             >
               <span className="landing-step-progress-track" aria-hidden="true">
-                <span style={{ width: `${activeStep / (landingSteps.length - 1) * 100}%` }} />
+                <span style={{ transform: `scaleX(${activeStep / (landingSteps.length - 1)})` }} />
               </span>
               {landingSteps.map(({ shortTitle }, index) => (
                 <div className="landing-step-progress-stage" key={shortTitle} data-reached={index <= activeStep} aria-hidden="true">

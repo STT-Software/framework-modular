@@ -11,11 +11,17 @@ import {
 import { SupportActionPendingError, SupportCaseNotFoundError, SupportCaseResolvedError, SupportClientNotFoundError } from '../domain/support-errors';
 
 export function toCaseView(supportCase: SupportCase) {
-  const { id, clientId, type, subject, status, createdAt, updatedAt, history, pendingAction } = supportCase;
+  const { id, clientId, type, subject, status, createdAt, updatedAt, history, pendingAction, pendingEmail } = supportCase;
   return {
     id, clientId, type, subject, status, createdAt, updatedAt,
-    history: history.map(({ kind, at, actorUsername, text, action }) => ({
+    history: history.map(({ kind, at, actorUsername, text, action, emailChange }) => ({
       kind, at, actorUsername, text,
+      ...(emailChange && {
+        emailChange: {
+          from: emailChange.from, to: emailChange.to, reason: emailChange.reason, operationId: emailChange.operationId,
+          requestedAt: emailChange.requestedAt, requestedByUsername: emailChange.requestedByUsername, businessIds: emailChange.businessIds,
+        },
+      }),
       ...(action && {
         action: {
           operationId: action.operationId, kind: action.kind, businessId: action.businessId,
@@ -23,6 +29,12 @@ export function toCaseView(supportCase: SupportCase) {
         },
       }),
     })),
+    pendingEmail: pendingEmail ? {
+      operationId: pendingEmail.operationId, newEmail: pendingEmail.newEmail, previousEmail: pendingEmail.previousEmail,
+      reason: pendingEmail.reason, requestedAt: pendingEmail.requestedAt, requestedByUsername: pendingEmail.requestedByUsername,
+      expiresAt: pendingEmail.expiresAt, resendAt: pendingEmail.resendAt,
+      attemptsLeft: pendingEmail.maxAttempts - pendingEmail.attempts,
+    } : null,
     pendingAction: pendingAction ? {
       operationId: pendingAction.operationId, kind: pendingAction.change.kind, businessId: pendingAction.businessId, at: pendingAction.at,
     } : null,

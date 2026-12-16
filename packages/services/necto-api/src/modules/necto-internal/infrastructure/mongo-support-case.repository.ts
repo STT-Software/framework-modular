@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, type Types } from 'mongoose';
+import type { PendingAccountEmail } from '../domain/account-email-change';
+import { SupportCaseResolvedError } from '../domain/support-errors';
 import type { PendingSupportBusinessAction } from '../domain/support-business-action';
 import { SupportCaseRepository, type SupportCase, type SupportCaseStatus, type SupportEvent } from '../domain/support-case';
 import { SupportCaseRecord } from './support-case.schema';
@@ -16,6 +18,7 @@ function toDomain(record: SupportCaseRecord & { _id: Types.ObjectId }): SupportC
     updatedAt: record.updatedAt,
     history: record.history,
     pendingAction: record.pendingAction,
+    pendingEmail: record.pendingEmail,
   };
 }
 
@@ -29,7 +32,29 @@ function pendingActionFilter(action: PendingSupportBusinessAction) {
 
 @Injectable()
 export class MongoSupportCaseRepository extends SupportCaseRepository {
-  constructor(@InjectModel(SupportCaseRecord.name) private readonly model: Model<SupportCaseRecord>) { super(); }
+  constructor(@InjectModel(SupportCaseRecord.name) private readonly model: Model<SupportCaseRecord>) {
+    super();
+    // All public ports use models on this connection, including assignment revocations.
+    model.db.base.set('transactionAsyncLocalStorage', true);
+  }
+
+  transaction<T>(work: () => Promise<T>) {
+    return this.model.db.transaction(work);
+  }
+
+  async saveEmailChange(id: string, pending: PendingAccountEmail | null, at: Date, event?: SupportEvent) {
+    const record = await this.model.findOneAndUpdate(
+      { _id: id, status: 'open' },
+      {
+        ...(pending ? { $set: { pendingEmail: pending } } : { $unset: { pendingEmail: '' } }),
+        ...(event && { $push: { history: event } }),
+        $max: { updatedAt: at },
+      },
+      { returnDocument: 'after' },
+    ).lean().exec();
+    if (!record) throw new SupportCaseResolvedError();
+    return toDomain(record);
+  }
 
   async list(): Promise<SupportCase[]> {
     const records = await this.model.find().sort({ updatedAt: -1, _id: -1 }).lean().exec();
@@ -50,7 +75,7 @@ export class MongoSupportCaseRepository extends SupportCaseRepository {
     const filter = { _id: id, status: 'open' as const, ...(status === 'resolved' ? { pendingAction: null } : {}) };
     const record = await this.model.findOneAndUpdate(
       filter,
-      { $set: { status }, $max: { updatedAt: event.at }, $push: { history: event } },
+      { $set: { status }, ...(status === 'resolved' && { $unset: { pendingEmail: '' } }), $max: { updatedAt: event.at }, $push: { history: event } },
       { returnDocument: 'after' },
     ).lean().exec();
     return record && toDomain(record);

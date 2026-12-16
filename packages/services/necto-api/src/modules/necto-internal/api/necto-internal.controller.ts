@@ -1,4 +1,8 @@
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Req, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
+import { SupportAccountEmailService } from '../application/support-account-email.service';
+import { ConfirmAccountEmailDto, RequestAccountEmailDto } from './account-email-change.dto';
 import { ClientDashboardService } from '../application/client-dashboard.service';
 import { SupportBusinessActionsService } from '../application/support-business-actions.service';
 import { SupportCasesService } from '../application/support-cases.service';
@@ -10,6 +14,7 @@ import { OpenSupportCaseDto, SupportCaseParams, SupportNoteDto } from './support
 @UseGuards(NectoStaffGuard)
 export class NectoInternalController {
   constructor(
+    private readonly emails: SupportAccountEmailService,
     private readonly dashboard: ClientDashboardService,
     private readonly cases: SupportCasesService,
     private readonly businessActions: SupportBusinessActionsService,
@@ -36,6 +41,22 @@ export class NectoInternalController {
   @HttpCode(HttpStatus.OK)
   resolve(@Req() request: NectoStaffRequest, @Param() params: SupportCaseParams) {
     return this.cases.resolve(request.nectoStaff, params.id);
+  }
+
+  @Post('cases/:id/account-email-change/request')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @UseInterceptors(NoStoreInterceptor)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  requestEmail(@Req() request: NectoStaffRequest, @Param() params: SupportCaseParams, @Body() body: RequestAccountEmailDto) {
+    return this.emails.request(request.nectoStaff, params.id, body);
+  }
+
+  @Post('cases/:id/account-email-change/confirm')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(NoStoreInterceptor)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  confirmEmail(@Req() request: NectoStaffRequest, @Param() params: SupportCaseParams, @Body() body: ConfirmAccountEmailDto) {
+    return this.emails.confirm(request.nectoStaff, params.id, body);
   }
 
   @Get('cases/:id/businesses')

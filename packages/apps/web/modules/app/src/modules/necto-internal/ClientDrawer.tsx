@@ -114,7 +114,17 @@ function CaseDetails({ item, client, busy, businessActions, onNote, onResolve }:
         <ol className="ni-case-history">
           {item.history.map((entry, index) => <li key={`${entry.at}-${index}`}>
             <div><strong>{entry.actorUsername}</strong><time dateTime={entry.at}>{historyLabel(entry.at)}</time></div>
-            {entry.kind === "business-action" && entry.action ? (
+            {entry.emailChange ? (
+              <section className="ni-business-history" aria-label="Cambio de correo de cuenta">
+                <strong>Cambio de correo de cuenta SuperAdmin</strong>
+                <dl>
+                  <div><dt>Antes</dt><dd>{entry.emailChange.from}</dd></div>
+                  <div><dt>Después</dt><dd>{entry.emailChange.to}</dd></div>
+                  <div><dt>Motivo</dt><dd>{entry.emailChange.reason}</dd></div>
+                  <div><dt>Solicitó</dt><dd>{entry.emailChange.requestedByUsername} · {historyLabel(entry.emailChange.requestedAt)}</dd></div>
+                </dl>
+              </section>
+            ) : entry.kind === "business-action" && entry.action ? (
               <section className="ni-business-history" aria-label="Cambio de negocio">
                 <strong>{businessActionLabels[entry.action.kind]} · {entry.action.businessName}</strong>
                 <dl>

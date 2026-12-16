@@ -89,7 +89,7 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
 | Agendamiento | Configuración de profesionales, horarios, reglas y operadores, más agenda, calendario, gestión de citas, disponibilidad y analítica con datos en MongoDB. Los clientes pueden reservar sin sesión desde `/agendamiento/reservar/:businessId`. El alcance del operador se limita a sus profesionales y permisos. [PR #39](https://github.com/STT-Software/framework-modular/pull/39) |
 | Ayuda y Legal | `/ayuda` y `/ayuda/preguntas` ofrecen guías, artículos Markdown y búsqueda. `/terminos`, `/privacidad` y `/cookies` comparten la fuente de contenido legal y ofrecen descarga, impresión y opciones de accesibilidad. El registro usa el diálogo de términos y la app muestra el aviso de cookies. |
 
-El panel interno reúne el resumen de activación, el directorio de SuperAdmins, sus negocios y módulos, y la bandeja de soporte persistida en MongoDB. Desde un caso abierto se puede cambiar el correo de contacto, reemplazar al administrador o transferir un negocio a otra cuenta de SuperAdmin. El historial registra los cambios y su motivo. El panel ofrece acceso directo en el modo de prueba local y acceso por cuenta autorizada en los demás entornos. [Panel interno de Necto](../packages/apps/web/modules/app/src/modules/necto-internal/README.md)
+El panel interno reúne el resumen de activación, el directorio de SuperAdmins, sus negocios y módulos, y la bandeja de soporte persistida en MongoDB. Desde un caso abierto se puede verificar y cambiar el correo de acceso de un SuperAdmin con un código enviado a la nueva dirección. Por separado, se puede cambiar el correo de contacto de un negocio, reemplazar al administrador o transferir un negocio a otra cuenta de SuperAdmin. El historial registra los cambios y su motivo. El panel ofrece acceso directo en el modo de prueba local y acceso por cuenta autorizada en los demás entornos. [Panel interno de Necto](../packages/apps/web/modules/app/src/modules/necto-internal/README.md)
 
 El recorrido de Agendamiento de la PR #39 se verificó en Chromium con `necto-api`, MongoDB y Mailpit. Cubrió publicación, permisos, creación y cambios de estado de las citas, cruces de horarios y revocación de acceso. La revisión visual usó `necto-agendamiento.html` en escritorio y móvil. La validación de esa PR reportó 704 pruebas del backend con MongoDB y 112 de la web.
 
@@ -133,7 +133,7 @@ El dueño puede elegir «Yo mismo» al crear un negocio. Si el negocio está act
 - Pedidos aún requiere persistencia en servidor para bandeja real de conversaciones, además de integración con StockFlow, WhatsApp y una pasarela de pagos real.
 - Reservas, Referidos e Inventario aparecen en el catálogo. El dashboard permite entrar con estos módulos asignados porque todavía carecen de configuración propia.
 - El registro del SuperAdmin está abierto. La compra de suscripciones sigue pendiente.
-- La verificación y aplicación de cambios de correo de SuperAdmins quedan para una iteración posterior al panel interno.
+- El restablecimiento de contraseña queda para una iteración posterior al panel interno.
 - Mailpit permite verificar el envío local de OTP. La entrega a destinatarios reales depende del proveedor SMTP y del remitente del entorno desplegado.
 
 ## 4. Mapa del repo
@@ -258,7 +258,7 @@ Las rutas completas, payloads y códigos de error están en el [README de `necto
 | Turnos | `/turnos/businesses/:id` configura filas, reglas y equipo. `/operation` y `/insights` operan con permisos y eventos SSE. La web pública `/turnos/survey/:token` consulta y responde con `GET/POST /turnos/surveys/:token`, sin cookies ni Bearer. El enlace vence y admite una sola respuesta. |
 | Pedidos | `/pedidos/businesses/:id` guarda el asistente (borrador paralelo + `publishedSnapshot` al publicar) y el equipo (`canCollectCash`); `/operator` devuelve la vista acotada del operador; `/operation/:role/*` persiste pedidos, direcciones, transiciones, novedades de entrega, cancelaciones y libro de cobros en MongoDB aplicando políticas comerciales, permiso de caja, bloqueo optimista e idempotencia. La operación web abre en `/business/app/:id/pedidos/:section?` con RBAC por sección. |
 | Agendamiento | `GET/PUT /agendamiento/businesses/:id` gestiona configuración versionada. `POST …/complete` publica. `/operation/:role` expone agenda, citas, equipo administrativo, disponibilidad y analítica. |
-| Panel interno | `GET /necto-internal/dashboard` trae clientes, negocios y casos. Las rutas de `/necto-internal/cases` abren casos, registran notas y permiten ejecutar acciones sobre los negocios de su cliente. Las rutas usan la autorización interna o el acceso de pruebas de desarrollo en loopback. |
+| Panel interno | `GET /necto-internal/dashboard` trae clientes, negocios y casos. Las rutas de `/necto-internal/cases` abren casos, registran notas y permiten ejecutar acciones sobre los negocios de su cliente. `POST /necto-internal/cases/:id/account-email-change/request` envía un código al nuevo correo y `.../confirm` aplica el cambio. Las rutas usan la autorización interna o el acceso de pruebas de desarrollo en loopback. |
 
 ### Agendamiento
 
@@ -272,6 +272,8 @@ Las rutas completas, payloads y códigos de error están en el [README de `necto
 ## 10. Frontend: patrones y diseño
 
 El módulo web `access-entry` monta el selector público en `/` con o sin sesión. La tarjeta «Soy dueño» abre `/super/login`. «Administro un negocio» y «Atiendo el día a día» abren `/business/access`, donde se resuelven los permisos. Las rutas desconocidas vuelven al selector. Los enlaces directos conservan los guards de sesión y onboarding que correspondan. Cada perfil se presenta con fotografía de estudio 3D propia (`public/images/access-entry/`), tres capacidades concretas y el método de autenticación (contraseña o código OTP).
+
+En soporte, el cambio de correo de cuenta usa `SuperAdminEmailSupport` de `auth` y `BusinessSupportOperations` de `businesses`. Requiere MongoDB con transacciones y el transporte de correo configurado. El código vence a los 15 minutos, se bloquea tras cinco fallos y se puede reemplazar después de 60 segundos. La confirmación actualiza la cuenta, el historial y las asignaciones del titular con el correo anterior en una transacción. Conserva los administradores delegados y los correos de contacto. [Contrato y reintentos](../packages/services/necto-api/README.md#cambio-de-correo-de-cuenta-superadmin)
 
 El panel `necto-internal` usa el diseño del workspace del SuperAdmin para la barra lateral, el encabezado y las superficies en tema claro y oscuro. Conserva la organización de vistas y fichas de `referencias html/necto-dashboard-clientes.html`. Usa controles de Elements y los datos de `necto-api` para calcular los estados y el seguimiento.
 

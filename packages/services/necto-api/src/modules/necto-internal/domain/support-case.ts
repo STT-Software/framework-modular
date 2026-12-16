@@ -1,3 +1,4 @@
+import type { PendingAccountEmail, AccountEmailAudit } from './account-email-change';
 import type { PendingSupportBusinessAction, SupportBusinessActionAudit } from './support-business-action';
 
 export const SUPPORT_CASE_TYPES = ['general', 'access'] as const;
@@ -6,7 +7,7 @@ export type SupportCaseType = (typeof SUPPORT_CASE_TYPES)[number];
 export const SUPPORT_CASE_STATUSES = ['open', 'resolved'] as const;
 export type SupportCaseStatus = (typeof SUPPORT_CASE_STATUSES)[number];
 
-export const SUPPORT_EVENT_KINDS = ['opened', 'note', 'resolved', 'business-action'] as const;
+export const SUPPORT_EVENT_KINDS = ['opened', 'note', 'resolved', 'business-action', 'account-email-change'] as const;
 export type SupportEventKind = (typeof SUPPORT_EVENT_KINDS)[number];
 
 export interface SupportEvent {
@@ -16,6 +17,7 @@ export interface SupportEvent {
   actorUsername: string;
   text: string;
   action?: SupportBusinessActionAudit;
+  emailChange?: AccountEmailAudit;
 }
 
 export interface SupportCase {
@@ -27,6 +29,7 @@ export interface SupportCase {
   createdAt: Date;
   updatedAt: Date;
   history: SupportEvent[];
+  pendingEmail?: PendingAccountEmail | null;
   pendingAction?: PendingSupportBusinessAction | null;
 }
 
@@ -38,6 +41,8 @@ export interface OpenSupportCase {
 }
 
 export abstract class SupportCaseRepository {
+  abstract transaction<T>(work: () => Promise<T>): Promise<T>;
+  abstract saveEmailChange(id: string, pending: PendingAccountEmail | null, at: Date, event?: SupportEvent): Promise<SupportCase>;
   abstract list(): Promise<SupportCase[]>;
   abstract findById(id: string): Promise<SupportCase | null>;
   abstract create(input: Omit<SupportCase, 'id'>): Promise<SupportCase>;

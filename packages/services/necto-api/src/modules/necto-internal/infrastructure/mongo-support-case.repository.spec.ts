@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { ConfigService } from '@nestjs/config';
+import { SupportAccountEmailService } from '../application/support-account-email.service';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import mongoose, { type Model } from 'mongoose';
@@ -178,5 +180,63 @@ describe('Internal support cases (real MongoDB)', { skip: URI ? false : 'set NEC
     }), SupportBusinessChangedError);
     assert.equal((await repo.findById(supportCase.id))?.pendingAction, undefined);
     assert.equal((await cases.resolve(STAFF, supportCase.id)).status, 'resolved');
+  });
+
+  it('commits one audit and only the owner assignment under concurrent confirmations, with rollback and replay', async () => {
+    const item = await cases.open(STAFF, { clientId: CLIENT.id, type: 'access', subject: 'Email', note: 'Identity checked' });
+    const repository = new MongoSupportCaseRepository(model);
+    const request = { operationId: randomUUID(), newEmail: 'changed@necto.test', reason: 'Owner request' };
+    const personal = businessSnapshot();
+    const delegated = { ...personal, id: 'delegated', administrator: { name: 'Other', email: NEW_OWNER.email } };
+    let code = '';
+    let fail = true;
+    let assignments = 0;
+    const service = new SupportAccountEmailService(repository, {
+      checkDestination: async () => CLIENT.email,
+      update: async (id, expected, email) => {
+        assert.deepEqual([id, expected, email], [CLIENT.id, CLIENT.email, request.newEmail]);
+        if (fail) throw new Error('Account changed');
+      },
+    }, {
+      listOwned: async () => [personal, delegated],
+      inspect: async () => personal,
+      apply: async input => {
+        assert.equal(input.businessId, personal.id);
+        assert.deepEqual(input.change, { kind: 'business-administrator', name: CLIENT.username, email: request.newEmail });
+        assignments++;
+        return { operationId: input.operationId, kind: input.change.kind, before: personal, after: personal, appliedAt: clock.now() };
+      },
+    }, {
+      send: async message => {
+        code = message.text.match(/\b\d{6}\b/)![0];
+        return { messageId: null };
+      },
+    }, clock, new ConfigService({ OTP_SECRET: 'secret'.repeat(8) }));
+    const { operationId } = request;
+    await service.request(STAFF, item.id, request);
+    const requestedAt = clock.now();
+    clock.advance(1000);
+    const confirm = () => service.confirm(NEW_OWNER, item.id, { operationId, code });
+    await assert.rejects(confirm(), /Account changed/);
+    const original = await repository.findById(item.id);
+    assert.equal(original?.pendingEmail?.operationId, operationId);
+    assert.equal(original?.history.length, 1);
+    fail = false;
+    await Promise.all([confirm(), confirm(), confirm()]);
+    const replay = await confirm();
+    assert.equal(replay.pendingEmail, null);
+    assert.equal(assignments, 1);
+    const saved = await repository.findById(item.id);
+    assert.equal(saved?.history.length, 2);
+    assert.deepEqual(saved?.history[1], {
+      kind: 'account-email-change', actorId: NEW_OWNER.id, actorUsername: NEW_OWNER.username, at: clock.now(),
+      text: request.reason, emailChange: {
+        operationId, from: CLIENT.email, to: request.newEmail, reason: request.reason, requestedAt,
+        requestedBy: STAFF.id, requestedByUsername: STAFF.username, businessIds: [BUSINESS_ID],
+      },
+    });
+    await service.request(STAFF, item.id, { ...request, operationId: randomUUID() });
+    await cases.resolve(STAFF, item.id);
+    assert.ok(!(await repository.findById(item.id))?.pendingEmail);
   });
 });

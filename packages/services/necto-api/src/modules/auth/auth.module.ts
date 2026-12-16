@@ -14,6 +14,8 @@ import { PasswordResetRecord, PasswordResetSchema } from './infrastructure/passw
 import { RegistrationMailer } from './application/registration-mailer';
 import { PendingRegistrationRepository } from './domain/pending-registration.repository';
 import { RegistrationPolicy } from './domain/registration-policy';
+import { SuperAdminEmailSupport } from './domain/super-admin-email-support';
+import { MongoSuperAdminEmailSupport } from './infrastructure/mongo-super-admin-email-support';
 import { SuperAdminCustomerDirectory } from './domain/super-admin-customer-directory';
 import { SuperAdminRepository } from './domain/super-admin.repository';
 import { MongoPendingRegistrationRepository } from './infrastructure/mongo-pending-registration.repository';
@@ -39,8 +41,9 @@ import { registrationPolicyFromConfig } from './registration-policy.provider';
     ]),
   ],
   controllers: [AuthController],
-  exports: [SuperAdminDirectory, SuperAdminCustomerDirectory],
+  exports: [SuperAdminEmailSupport, SuperAdminDirectory, SuperAdminCustomerDirectory],
   providers: [
+    { provide: SuperAdminEmailSupport, useClass: MongoSuperAdminEmailSupport },
     { provide: SuperAdminDirectory, useClass: AccountDirectory },
     { provide: SuperAdminCustomerDirectory, useClass: MongoSuperAdminCustomerDirectory },
     AuthService,

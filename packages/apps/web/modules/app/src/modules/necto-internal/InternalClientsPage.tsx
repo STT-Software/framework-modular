@@ -12,6 +12,7 @@ import { PanelToggleIcon } from "@/icons";
 import { SuperAdminLoginForm, superAdminSessionStore } from "@/modules/super-admin-auth";
 import { ThemeIconButton } from "@/shell/header/theme-toggle-button/ThemeIconButton";
 import { PageMeta } from "@/shell/meta";
+import { accountEmailProblem } from "./accountEmail";
 import { ClientDrawer, type DrawerView } from "./ClientDrawer";
 import { ClientDirectory } from "./ClientDirectory";
 import { Avatar, Badge, IconButton, Panel } from "./DashboardElements";
@@ -28,6 +29,7 @@ const views = {
 } as const;
 
 type View = keyof typeof views;
+const CaseAccountEmailAction = lazy(() => import("./CaseAccountEmailAction"));
 const CaseBusinessActions = lazy(() => import("./CaseBusinessActions"));
 
 type LoadState = { status: "loading" | "sign-in" | "forbidden" | "failed" } | { status: "ready"; data: DashboardData };
@@ -163,10 +165,14 @@ function Dashboard({ token, view }: { token: string | null; view: View }) {
     changeDrawer({ type: "case", caseId: item.id, fromClient });
   }
 
-  function storeCase(item: SupportCase) {
+  function storeCase(item: SupportCase, email?: string) {
     setLoad(current => current.status === "ready" ? {
       status: "ready",
-      data: { ...current.data, cases: [item, ...current.data.cases.filter(previous => previous.id !== item.id)] },
+      data: {
+        ...current.data,
+        cases: [item, ...current.data.cases.filter(previous => previous.id !== item.id)],
+        clients: email ? current.data.clients.map(client => client.id === item.clientId ? { ...client, email } : client) : current.data.clients,
+      },
     } : current);
   }
 
@@ -185,6 +191,30 @@ function Dashboard({ token, view }: { token: string | null; view: View }) {
       if (controller.signal.aborted) return;
       if (error instanceof InternalApiError && handleAccessError(error.status)) return;
       setProjection("failed");
+    }
+  }
+
+  async function changeAccountEmail(caseId: string, operationId: string, request: () => Promise<SupportCase>) {
+    if (busy) return;
+    setBusy(true);
+    setActionError("");
+    setMessage("");
+    const applied = (item?: SupportCase) => item?.history.find(entry => entry.emailChange?.operationId === operationId)?.emailChange;
+    const success = "Correo de cuenta actualizado y registrado en el historial.";
+    try {
+      const item = await request();
+      const change = applied(item);
+      storeCase(item, change?.to);
+      setMessage(change ? success : "Código enviado al nuevo correo.");
+      if (change) await refreshDashboard();
+    } catch (error) {
+      if (error instanceof InternalApiError && handleAccessError(error.status)) return;
+      const data = await refreshDashboard();
+      const item = data?.cases.find(record => record.id === caseId);
+      if (applied(item)) setMessage(success);
+      else setActionError(accountEmailProblem(error));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -318,7 +348,11 @@ function Dashboard({ token, view }: { token: string | null; view: View }) {
       busy={busy} error={actionError} canReturnToClient={projection === "ready"}
       message={projection === "failed" && message ? `${message} Falta actualizar los datos del directorio.` : message}
       businessActions={item?.status === "open" && <Suspense fallback={<Skeleton height={140} radius={12} />}>
-        <CaseBusinessActions item={item} clients={data.clients} token={token} busy={busy} onAccessError={handleAccessError}
+        {client && <CaseAccountEmailAction key={item.id + (item.pendingEmail?.operationId ?? "")}
+          currentEmail={client.email} item={item} busy={busy}
+          onRequest={body => changeAccountEmail(item.id, body.operationId, () => internalApi.requestAccountEmail(token, item.id, body))}
+          onConfirm={body => changeAccountEmail(item.id, body.operationId, () => internalApi.confirmAccountEmail(token, item.id, body))} />}
+        <CaseBusinessActions key={client?.email} item={item} clients={data.clients} token={token} busy={busy} onAccessError={handleAccessError}
           onApply={(caseId, action) => changeBusiness(caseId, action.operationId, () => internalApi.businessAction(token, caseId, action))}
           onRetry={(caseId, operationId) => changeBusiness(caseId, operationId, () => internalApi.retryBusinessAction(token, caseId, operationId))} />
       </Suspense>}

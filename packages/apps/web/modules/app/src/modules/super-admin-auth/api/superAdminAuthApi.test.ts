@@ -71,3 +71,32 @@ describe("superAdminAuthApi registration code", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ registrationId: "b".repeat(24) });
   });
 });
+
+describe("superAdminAuthApi password recovery", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("requests recovery with just the email and receives no account id", async () => {
+    const receipt = { expiresInSeconds: 600, resendCooldownSeconds: 60 };
+    const input = { email: "owner@example.test" };
+    respondWith(202, receipt);
+    await expect(superAdminAuthApi.requestPasswordReset(input)).resolves.toEqual(receipt);
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/super\/password-reset\/request$/),
+      expect.objectContaining({ method: "POST", body: JSON.stringify(input) }));
+  });
+
+  it("confirms the code without starting a session and maps the uniform failure", async () => {
+    const input = { email: "owner@example.test", code: "001234", newPassword: "password" };
+    respondWith(200, { updated: true });
+    await expect(superAdminAuthApi.confirmPasswordReset(input)).resolves.toEqual({ updated: true });
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/super\/password-reset\/confirm$/),
+      expect.objectContaining({ method: "POST", body: JSON.stringify(input) }));
+    respondWith(400, { code: "invalid-code" });
+    expect((await failure(superAdminAuthApi.confirmPasswordReset(input))).kind).toBe("invalid-code");
+  });
+
+  it("retains the server retry time", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 429, headers: { "Retry-After": "23" } })));
+    const error = await failure(superAdminAuthApi.requestPasswordReset({ email: "owner@example.test" }));
+    expect(error).toMatchObject({ kind: "rate-limited", retryAfterSeconds: 23 });
+  });
+});

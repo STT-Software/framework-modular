@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { createConnection, type Connection, type Model } from 'mongoose';
+import type { BusinessDirectory } from '../../businesses/public';
+import { AgendamientoWrites } from '../application/agendamiento-writes';
+import { PublicBookingService } from '../application/public-booking.service';
+import { initialConfiguration } from '../domain/configuration';
+import type { AgendamientoRepository } from '../domain/configuration.repository';
 import type { Appointment } from '../domain/appointment';
 import { AppointmentRecord, AppointmentSchema, MongoAppointmentRepository } from './mongo-appointment.repository';
 
@@ -26,6 +31,38 @@ describe('MongoAppointmentRepository (real MongoDB)', { skip: !uri && 'set NECTO
     } finally {
       await connection?.close();
     }
+  });
+
+  it('reserves once across two public API instances and frees the slot on cancellation', async () => {
+    const professionalId = randomUUID();
+    const date = '2026-12-07';
+    const config = initialConfiguration('other');
+    config.readyAt = new Date();
+    config.professionals = [{ id: professionalId, name: 'Ana', specialty: 'Consulta', slotMinutes: 30,
+      availability: [{ day: 'mon', ranges: [{ start: '08:00', end: '09:00' }] }] }];
+    const configurations: AgendamientoRepository = {
+      async find() { return config; }, async save() {}, async businessIdsForOperator() { return []; },
+    };
+    const businesses: BusinessDirectory = {
+      async find() {
+        return { id: businessId, ownerId: 'owner', name: 'Test', status: 'active', category: 'other', categoryOther: null,
+          timezone: 'America/Bogota', modules: ['agendamiento'], boss: { assignmentId: 'boss', name: 'Ana', email: 'admin@example.test' } };
+      },
+      async findOwned() { return null; }, async findActiveByBossEmail() { return []; },
+    };
+    const clock = { now: () => new Date('2026-12-07T12:00:00Z') };
+    const instance = () => new PublicBookingService(configurations, repository, businesses, clock, new AgendamientoWrites());
+    const input = { professionalId, date, time: '08:00', service: 'Consulta', clientName: 'Andrea', clientPhone: '+573000000000' };
+    const results = await Promise.allSettled([instance().create(businessId, input), instance().create(businessId, input)]);
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(results.find(result => result.status === 'rejected')?.reason.code, 'appointment-overlap');
+    const records = await repository.list(businessId, date, date, [professionalId]);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].status, 'pending');
+    assert.equal(records[0].createdBy, 'public-booking');
+    assert.deepEqual(await instance().slots(businessId, professionalId, date), ['08:30']);
+    await repository.replace({ ...records[0], status: 'cancelled', revision: 2 }, 1);
+    assert.deepEqual(await instance().slots(businessId, professionalId, date), ['08:00', '08:30']);
   });
 
   it('allows one overlapping booking, then releases its minutes when marked as a no-show', async () => {

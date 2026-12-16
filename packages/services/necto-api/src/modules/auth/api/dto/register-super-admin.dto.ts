@@ -1,5 +1,6 @@
+import { AccountEmail, AccountPassword } from './account-fields';
 import { Transform } from 'class-transformer';
-import { Equals, IsEmail, IsIn, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { Equals, IsIn, IsString, Matches } from 'class-validator';
 import { IDENTITY_DOCUMENT_TYPES, type IdentityDocumentType } from '../../domain/super-admin';
 
 const toLowerTrimmed = ({ value }: { value: unknown }) =>
@@ -17,15 +18,10 @@ export class RegisterSuperAdminDto {
   })
   username: string;
 
-  @Transform(toLowerTrimmed)
-  @IsEmail({}, { message: 'email must be a valid email address' })
-  @MaxLength(254)
+  @AccountEmail()
   email: string;
 
-  /** Max 72: bcrypt only considers the first 72 bytes. */
-  @IsString()
-  @MinLength(8, { message: 'password must be at least 8 characters long' })
-  @MaxLength(72, { message: 'password must be at most 72 characters long' })
+  @AccountPassword()
   password: string;
 
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))

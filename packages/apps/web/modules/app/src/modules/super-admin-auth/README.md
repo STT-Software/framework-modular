@@ -1,6 +1,6 @@
 # Módulo super-admin-auth (frontend)
 
-Pantallas de **login** y **registro** del SuperAdmin. Consume el módulo `auth` del backend
+Pantallas de **login**, **recuperación de contraseña** y **registro** del SuperAdmin. Consume el módulo `auth` del backend
 [`necto-api`](../../../../../../../services/necto-api/README.md).
 
 El diseño sale de la referencia visual `necto-superlogin` (dos columnas, panel de
@@ -12,11 +12,19 @@ vive solo en la máquina de quien la tiene (`referencias html/`, ignorada por gi
 | Ruta | Pantalla |
 |------|----------|
 | `/super` | Redirige a `/super/login`. |
-| `/super/login` | Inicio de sesión con **usuario o correo** y contraseña. Enlaza al registro en `/super/register`, al acceso con código en `/business/access` y al selector de roles en `/acceso`. |
+| `/super/login` | Inicio de sesión con **usuario o correo** y contraseña. Enlaza al registro en `/super/register`, al acceso con código en `/business/access`, a la recuperación en `/super/forgot-password` y al selector de roles en `/acceso`. |
+| `/super/forgot-password` | Recuperación de la contraseña del dueño con un código enviado al correo. |
 | `/super/register` | Registro con usuario, contraseña (y su confirmación), correo, documento de identidad (tipo + número) y aceptación de términos; después, **paso del código** de 6 dígitos enviado al correo (ver "Registro con código"). Enlaza a `/super/login` y a `/business/access` ("¿Administras un negocio? Entra a tu negocio ↗"). |
 
 Tras iniciar sesión se guarda la sesión y se navega a `/welcome` (módulo [`onboarding`](../onboarding/README.md)), que al terminar lleva a `/workspace`. Tras verificar el código del
 registro la cuenta queda creada, se guarda la sesión igual que en el login y también se navega a `/welcome`.
+
+## Recuperación de contraseña
+
+1. En `/super/login`, «¿Olvidaste tu contraseña?» abre `ForgotPasswordPage` dentro de `SuperAdminAuthLayout`. La página envía el correo a `POST /auth/super/password-reset/request`. El mensaje tras el `202` es el mismo aunque la cuenta no exista.
+2. Ingresa o pega los seis dígitos del correo. Se eliminan espacios y se conservan los ceros iniciales. El botón de reenvío sigue la espera comunicada por el servidor. Por defecto el código dura diez minutos y se puede solicitar otro tras un minuto. Hay un máximo de cinco envíos por hora y cinco intentos por código.
+3. La nueva contraseña debe cumplir `validateNewPassword` y coincidir con su confirmación. `POST /auth/super/password-reset/confirm` recibe solo `email`, `code` y `newPassword`. Un código vencido, bloqueado o incorrecto recibe el mismo aviso. Ante un `429`, se muestra la espera de `Retry-After` o un minuto si falta el encabezado.
+4. Al terminar, la página ofrece el enlace a `/super/login`. Las contraseñas y el código viven solo en memoria y se descartan al completar el cambio o volver a elegir el correo.
 
 ## Registro con código
 
@@ -46,7 +54,7 @@ registro la cuenta queda creada, se guarda la sesión igual que en el login y ta
 super-admin-auth/
 ├── index.ts                    Puerta pública: definición del módulo y sesión
 ├── SuperAdminAuthLayout.tsx    Layout compartido (formulario + panel de marca)
-├── pages/                      LoginPage, RegisterPage
+├── pages/                      LoginPage, RegisterPage, ForgotPasswordPage
 ├── components/                 NectoLogo, AuthFields, TermsCheckbox, SubmitButton, RegisterCodeStep, AuthThemeToggle, AuthCrossLinks, FormHeading, DecorativeCircles, RotatingBrandMessages, RegisterScenes
 ├── api/superAdminAuthApi.ts    Cliente HTTP del servicio (timeout y errores tipados)
 ├── stores/                     Sesión del superadmin (MobX + sessionStorage)
@@ -71,7 +79,7 @@ Desde `@/modules/super-admin-auth`:
 ## Dependencias
 
 - `access-entry` publica la ruta que usa el enlace «¿Qué rol elijo?» del componente compartido de acceso.
-- **Backend:** módulo `auth` de `necto-api` (endpoints `/auth/super/register`, `/auth/super/register/verify`, `/auth/super/register/resend`, `/auth/super/login`, `/auth/super/me`).
+- **Backend:** módulo `auth` de `necto-api` (endpoints `/auth/super/register`, `/auth/super/register/verify`, `/auth/super/register/resend`, `/auth/super/password-reset/request`, `/auth/super/password-reset/confirm`, `/auth/super/login`, `/auth/super/me`).
 - **Elements:** `Button`, `Input`, `Label`, `Alert`, `Select` y `Checkbox`. El acabado Necto (altura, foco
   índigo, flecha animada) se aplica con `className` desde este módulo; los
   componentes de `src/elements/` no se modificaron.

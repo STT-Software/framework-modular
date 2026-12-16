@@ -10,6 +10,7 @@ import type { AppModule } from "@/app/module";
  * La operación (turnos en marcha, tablero, encuestas, equipo, pantalla de sala), para el administrador y los operadores:
  *   /business/app/:businessId/turnos/:section/:id  dashboard | tickets | create | created/:id | queues | board/:id | surveys | team | display
  */
+const PublicSurveyPage = lazy(() => import("./pages/PublicSurveyPage"));
 const TurnosPage = lazy(() => import("./pages/TurnosPage"));
 const OperationPage = lazy(() => import("./operation/pages/OperationPage"));
 
@@ -17,6 +18,7 @@ export const turnosModule: AppModule = {
   id: "turnos",
   // Una sola ruta con segmentos opcionales: cambiar de paso no vuelve a montar la página ni recarga lo guardado.
   routes: [
+    { path: "/turnos/survey/:token", component: PublicSurveyPage },
     { path: "/business/turnos/:businessId?/:step?", component: TurnosPage },
     { path: "/business/app/:businessId/turnos/:section?/:id?", component: OperationPage },
   ],

@@ -1,4 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { AccountEmailAudit, PendingAccountEmail } from '../domain/account-email-change';
 import type { BusinessSupportChange } from '../../businesses/public';
 import { SUPPORT_BUSINESS_ACTION_KINDS } from '../domain/support-business-action';
 import type { PendingSupportBusinessAction, SupportBusinessActionAudit, SupportBusinessActionKind } from '../domain/support-business-action';
@@ -80,6 +81,9 @@ class SupportEventRecord implements SupportEvent {
   @Prop({ type: String, default: '' })
   text: string;
 
+  @Prop({ type: Object })
+  emailChange?: AccountEmailAudit;
+
   @Prop({ type: SupportBusinessActionAuditSchema })
   action?: SupportBusinessActionAudit;
 }
@@ -108,6 +112,9 @@ export class SupportCaseRecord {
 
   @Prop({ type: [SupportEventSchema], required: true })
   history: SupportEventRecord[];
+
+  @Prop({ type: Object })
+  pendingEmail?: PendingAccountEmail | null;
 
   @Prop({ type: PendingSupportBusinessActionSchema })
   pendingAction?: PendingSupportBusinessAction | null;

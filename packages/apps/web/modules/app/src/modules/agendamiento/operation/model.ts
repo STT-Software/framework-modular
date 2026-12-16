@@ -22,7 +22,7 @@ export interface Booking extends BookingTime {
   clientName: string;
   clientPhone: string;
   service: string;
-  modality: Rules["modality"];
+  modality: Exclude<Rules["modality"], "both">;
   notes?: string;
 }
 export interface Appointment extends Booking {

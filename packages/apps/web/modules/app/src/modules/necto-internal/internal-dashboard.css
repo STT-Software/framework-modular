@@ -473,6 +473,10 @@
 @keyframes ni-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 
 .ni-business-actions { display: grid; gap: 12px; padding: 13px; border: 1px solid var(--ni-line); border-radius: 16px; background: var(--ni-soft); }
+.ni-account-email { overflow-wrap: anywhere; background: var(--ni-surface); border-inline-start: 3px solid var(--ni-purple); }
+.ni-account-email, .ni-account-email form { grid-template-columns: minmax(0, 1fr); }
+.ni-account-email button { white-space: normal; min-height: 36px; height: auto; }
+.ni-account-email .ni-business-hint { margin-top: 4px; }
 .ni-business-actions > header { display: flex; align-items: flex-start; gap: 9px; }
 .ni-business-actions > header h3 { margin: 0; }
 .ni-business-actions > header p, .ni-business-hint { color: var(--ni-muted); font-size: 12px; }

@@ -4,6 +4,8 @@ import { AuthModule } from '../auth/public';
 import { BusinessSetupModule } from '../business-setup/public';
 import { BusinessesModule } from '../businesses/public';
 import { OnboardingModule } from '../onboarding/public';
+import { MailModule } from '../../platform/mail/mail.module';
+import { SupportAccountEmailService } from './application/support-account-email.service';
 import { SecurityModule } from '../../platform/security/security.module';
 import { TimeModule } from '../../platform/time/time.module';
 import { NectoInternalController } from './api/necto-internal.controller';
@@ -17,7 +19,7 @@ import { SupportCaseRecord, SupportCaseSchema } from './infrastructure/support-c
 
 @Module({
   imports: [
-    AuthModule, BusinessSetupModule, BusinessesModule, OnboardingModule, SecurityModule, TimeModule,
+    MailModule, AuthModule, BusinessSetupModule, BusinessesModule, OnboardingModule, SecurityModule, TimeModule,
     MongooseModule.forFeature([{ name: SupportCaseRecord.name, schema: SupportCaseSchema }]),
   ],
   controllers: [NectoInternalController],
@@ -25,6 +27,7 @@ import { SupportCaseRecord, SupportCaseSchema } from './infrastructure/support-c
     NectoStaffGuard,
     ClientDashboardService,
     SupportBusinessActionsService,
+    SupportAccountEmailService,
     SupportCasesService,
     { provide: SupportCaseRepository, useClass: MongoSupportCaseRepository },
   ],

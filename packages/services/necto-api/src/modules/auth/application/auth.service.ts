@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { compare, hash } from 'bcryptjs';
+import { compare } from 'bcryptjs';
 import { generateCode, hmacCode, sameHmac } from '../../../platform/otp/code-hmac';
 import { TokenService } from '../../../platform/security/token.service';
 import { Clock } from '../../../platform/time/clock';
@@ -18,9 +18,8 @@ import { PendingRegistrationRepository } from '../domain/pending-registration.re
 import { RegistrationPolicy } from '../domain/registration-policy';
 import type { IdentityDocumentType, SuperAdmin } from '../domain/super-admin';
 import { SuperAdminRepository } from '../domain/super-admin.repository';
+import { hashPassword } from './password';
 import { RegistrationMailer } from './registration-mailer';
-
-const BCRYPT_ROUNDS = 12;
 
 export interface RegisterSuperAdminCommand {
   username: string;
@@ -102,7 +101,7 @@ export class AuthService {
     if (window.sends > this.policy.maxSendsPerWindow) {
       throw this.tooManyCodes(window.windowStartedAt, now);
     }
-    const passwordHash = await hash(command.password, BCRYPT_ROUNDS);
+    const passwordHash = await hashPassword(command.password);
     const expiresAt = new Date(now.getTime() + this.policy.ttlMs);
     const id = this.pending.newId();
     const code = generateCode();
@@ -242,7 +241,7 @@ export class AuthService {
   }
 
   private getDummyHash(): Promise<string> {
-    this.dummyHash ??= hash('filler-password', BCRYPT_ROUNDS);
+    this.dummyHash ??= hashPassword('filler-password');
     return this.dummyHash;
   }
 

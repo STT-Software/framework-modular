@@ -19,6 +19,9 @@ export class SuperAdminRecord {
   @Prop({ type: String, required: true })
   passwordHash: string;
 
+  @Prop({ type: Boolean, default: true })
+  enabled: boolean;
+
   @Prop({ type: String, required: true, enum: IDENTITY_DOCUMENT_TYPES })
   identityDocumentType: IdentityDocumentType;
 

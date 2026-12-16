@@ -27,4 +27,3 @@ export const workspaceModule: AppModule = {
     { path: "/workspace/profile", component: lazy(() => import("./pages/ProfilePage")) },
   ],
 };
-export * from "./public";

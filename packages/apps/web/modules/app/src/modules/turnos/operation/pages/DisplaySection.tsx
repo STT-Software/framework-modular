@@ -1,7 +1,7 @@
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { AppDialog, Field, InfoBox, PageHeading, Toggle, toastStore } from "@/modules/business-dashboard";
+import { AppDialog, Field, InfoBox, PageHeading, Toggle, toastStore } from "@/modules/business-dashboard/public";
 import { operationApi } from "../api/operationApi";
 import { useRemote } from "../hooks/useRemote";
 import { operationErrorMessage } from "../messages";

@@ -1,7 +1,7 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { Badge, Empty, Field, Icon, InfoBox, PageHeading, QueueDot } from "@/modules/business-dashboard";
+import { Badge, Empty, Field, Icon, InfoBox, PageHeading, QueueDot } from "@/modules/business-dashboard/public";
 import type { QueueField } from "../../types";
 import { operationApi } from "../api/operationApi";
 import { customerName, newRequestId } from "../format";

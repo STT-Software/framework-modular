@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { toastStore } from "@/modules/business-dashboard";
+import { toastStore } from "@/modules/business-dashboard/public";
 import { isStale, operationErrorMessage } from "../messages";
 import { operationStore } from "../stores/operation.store";
 /**

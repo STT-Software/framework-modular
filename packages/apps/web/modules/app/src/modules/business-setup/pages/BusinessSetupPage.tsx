@@ -9,7 +9,7 @@ import {
 import { Skeleton, SkeletonGroup } from "@/components/skeleton";
 import { Button } from "@/elements/ui/button";
 import { adminAccessStore } from "@/modules/business-access";
-import { useDashboardReady } from "@/modules/business-dashboard";
+import { useDashboardReady } from "@/modules/business-dashboard/public";
 import type { ModuleId } from "@/modules/businesses";
 import { PageMeta } from "@/shell/meta";
 import { ModulesView } from "../components/ModulesView";

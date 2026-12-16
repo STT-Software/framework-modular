@@ -1,7 +1,7 @@
 import { observer } from "mobx-react-lite";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { ActivityList, AppDialog, Badge, CardHeading, Empty, Icon, InfoBox, LineChart, PageHeading, QueueDot, SectionHeading, Stat, activityText, initials, toastStore } from "@/modules/business-dashboard";
+import { ActivityList, AppDialog, Badge, CardHeading, Empty, Icon, InfoBox, LineChart, PageHeading, QueueDot, SectionHeading, Stat, activityText, initials, toastStore } from "@/modules/business-dashboard/public";
 import { operationApi } from "../api/operationApi";
 import { useRemote } from "../hooks/useRemote";
 import { minutes } from "../format";

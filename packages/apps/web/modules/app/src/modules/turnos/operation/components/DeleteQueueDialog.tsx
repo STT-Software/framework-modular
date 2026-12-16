@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppDialog, Field, InfoBox, toastStore } from "@/modules/business-dashboard";
+import { AppDialog, Field, InfoBox, toastStore } from "@/modules/business-dashboard/public";
 import { turnosApi } from "../../api/turnosApi";
 import { operationErrorMessage } from "../messages";
 import { operationStore } from "../stores/operation.store";

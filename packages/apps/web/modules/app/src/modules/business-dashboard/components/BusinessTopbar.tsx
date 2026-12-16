@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { Breadcrumb, HomeIcon, type BreadcrumbItem } from "@/elements/ui/breadcrumb";
 import { BaseAppHeader, ShellDropdown, ShellDropdownItem, ThemeToggleButton, ToggleAppSidebar } from "@/shell";
-import { WorkspaceSupportDropdown } from "@/modules/workspace";
+import { WorkspaceSupportDropdown } from "@/modules/workspace/public";
 import { BusinessRailMark, NavIcon } from "./BusinessSidebar";
 import { initials } from "./ui";
 export interface BusinessTopbarProps {

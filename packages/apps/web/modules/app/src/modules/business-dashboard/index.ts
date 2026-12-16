@@ -12,4 +12,3 @@ export const businessDashboardModule: AppModule = {
   id: "business-dashboard",
   routes: [{ path: "/business/app/:businessId/:section?", component: DashboardPage }],
 };
-export * from "./public";

@@ -5,6 +5,7 @@ import { useLoopMotion } from "./useLandingMotion";
 import { EcosystemSection, OverviewSection, PlatformSection, WhatsAppSection } from "./ProductSections";
 import { BenefitsSection, ProcessSection } from "./StorySections";
 import PricingSections from "./PricingSections";
+import "./closing.css";
 
 export default function LandingSections() {
   useLayoutEffect(() => {
@@ -37,14 +38,13 @@ const closeModules = [
 ] as const;
 
 function ClosingSection() {
-  const reflection = useLoopMotion<HTMLSpanElement>(.1);
-  const bars = useLoopMotion<HTMLDivElement>(.15);
+  const scene = useLoopMotion<HTMLDivElement>(.05);
 
   return (
-    <section className="landing-closing" aria-labelledby="landing-closing-title">
-      <div className="landing-closing-visual" aria-hidden="true">
+    <section id="cierre" className="landing-closing" aria-labelledby="landing-closing-title">
+      <div ref={scene} className="landing-closing-visual" aria-hidden="true">
         <img className="landing-closing-orbits" src="/images/landing/closing/orbitas.svg" width="1432" height="1188" alt="" loading="lazy" />
-        <span ref={reflection} className="landing-closing-reflection" />
+        <span className="landing-closing-reflection" />
         {closeModules.map(({ id, label }) => (
           <div className={`landing-closing-card landing-closing-card--${id}`} key={id}>
             <span><img src={`/images/landing/closing/${id}.svg`} width="21" height="21" alt="" loading="lazy" /></span>
@@ -54,7 +54,7 @@ function ClosingSection() {
         ))}
         <div className="landing-closing-card landing-closing-card--activity">
           <div><img src="/images/landing/closing/actividad.svg" width="20" height="20" alt="" loading="lazy" />Actividad</div>
-          <div ref={bars} className="landing-closing-bars"><i /><i /><i /><i /><i /><i /></div>
+          <div className="landing-closing-bars"><i /><i /><i /><i /><i /><i /></div>
         </div>
         <div className="landing-closing-card landing-closing-card--whatsapp">
           <span><img src="/images/landing/closing/whatsapp.svg" width="21" height="21" alt="" loading="lazy" /></span>
@@ -76,5 +76,5 @@ function ClosingSection() {
 }
 
 export function LandingFooter() {
-  return <NectoFooter variant="full" className="landing-footer" showBackToTop={false} />;
+  return <NectoFooter variant="full" className="landing-footer" />;
 }

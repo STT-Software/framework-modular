@@ -248,28 +248,23 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Keep just the illustration layers in their opening pose while scrolling in. */
-  .lp-preview-chart img[data-awaiting],
-  .lp-preview--whatsapp[data-awaiting] .lp-preview-phone .lp-preview-message,
-  .lp-preview--whatsapp[data-awaiting] .lp-preview-whatsapp-notification { opacity: 0; }
-
   .lp-preview-dashboard-content[data-motion] {
     animation: lp-panel-enter var(--landing-motion-short) var(--landing-motion-ease);
   }
 
-  /* Reveal the original SVG stroke for 920ms, then blend in the full image. */
-  .lp-preview-chart img[data-motion] {
-    animation: lp-chart-fill 230ms ease-out 920ms backwards;
+  /* Crossfade from the traced stroke to the full artwork before each reset. */
+  .lp-preview-chart[data-motion] img {
+    animation: lp-chart-fill var(--landing-motion-cycle) ease-in-out infinite;
   }
 
-  .lp-preview-chart img[data-motion] + .lp-preview-chart-line {
+  .lp-preview-chart[data-motion] .lp-preview-chart-line {
     mask: linear-gradient(to right, black 49%, transparent 50%) 0 0 / 205% 100% no-repeat;
-    animation: lp-chart-trace 1150ms linear;
+    animation: lp-chart-trace var(--landing-motion-cycle) linear infinite;
   }
 
   .lp-preview--whatsapp[data-motion] .lp-preview-phone .lp-preview-message,
   .lp-preview--whatsapp[data-motion] .lp-preview-whatsapp-notification {
-    animation: lp-message-enter var(--landing-motion-medium) var(--landing-motion-ease) backwards;
+    animation: lp-message-enter var(--landing-motion-cycle) ease-in-out infinite backwards;
   }
 
   .lp-preview--whatsapp[data-motion] .lp-preview-whatsapp-notification {
@@ -286,7 +281,7 @@
     inset: 0;
     background: var(--lp-preview-orange);
     opacity: 0;
-    animation: lp-thread-highlight 900ms ease-in-out 700ms;
+    animation: lp-thread-highlight var(--landing-motion-cycle) ease-in-out 700ms infinite;
   }
 }
 
@@ -296,19 +291,23 @@
 
 @keyframes lp-chart-trace {
   0% { opacity: 1; mask-position: 100% 0; }
-  80%, 100% { opacity: 1; mask-position: 0 0; }
+  19% { opacity: 1; mask-position: 0 0; }
+  24%, 100% { opacity: 0; mask-position: 0 0; }
 }
 
 @keyframes lp-chart-fill {
-  from { opacity: 0; }
+  0%, 19%, 100% { opacity: 0; }
+  24%, 90% { opacity: 1; }
 }
 
 @keyframes lp-message-enter {
-  from { opacity: 0; transform: translateY(6px); }
+  0%, 100% { opacity: 0; transform: translateY(6px); }
+  7%, 92% { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes lp-thread-highlight {
-  25%, 55% { opacity: .18; }
+  0%, 19%, 100% { opacity: 0; }
+  5%, 10% { opacity: .18; }
 }
 
 .lp-preview .lp-preview-appointment-list {

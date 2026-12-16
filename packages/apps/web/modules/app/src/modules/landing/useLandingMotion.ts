@@ -1,52 +1,30 @@
 import { useLayoutEffect, useRef } from "react";
 
-function play(element: Element) {
-  const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-  if (preference.matches) return;
-
-  let active = true;
-  const stop = () => {
-    if (!active) return;
-    active = false;
-    preference.removeEventListener("change", stop);
-    element.removeAttribute("data-motion");
-  };
-  element.setAttribute("data-motion", "active");
-  preference.addEventListener("change", stop, { once: true });
-  // Release composited layers after the whole sequence, including delayed bars.
-  const animations = element.getAnimations({ subtree: true });
-  void Promise.allSettled(animations.map(animation => animation.finished)).then(stop);
-  return stop;
-}
-
-export function useEntrance<T extends HTMLElement>(threshold = 0, { enabled = true, blocked = false } = {}) {
+// Start when enough of the artwork is visible, then keep its place between visits.
+export function useLoopMotion<T extends Element>(threshold: number, blocked = false) {
   const ref = useRef<T>(null);
-
-  const played = useRef(false);
 
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!enabled || played.current || !element || !window.IntersectionObserver || !element.getAnimations) return;
-    element.setAttribute("data-awaiting", "");
-    if (blocked) return () => element.removeAttribute("data-awaiting");
+    if (!element || !window.IntersectionObserver || blocked) return;
 
     const target = element.querySelector("[data-motion-target]") ?? element;
-    let stop: (() => void) | undefined;
     let visible = false;
-    const start = () => {
-      if (!visible || document.hidden || played.current) return;
-      played.current = true;
-      document.removeEventListener("visibilitychange", start);
-      observer.disconnect();
-      element.removeAttribute("data-awaiting");
-      stop = play(element);
+    let started = false;
+    const sync = () => {
+      if (visible && !document.hidden) {
+        started = true;
+        element.setAttribute("data-motion", "active");
+      } else if (started) {
+        element.setAttribute("data-motion", "paused");
+      }
     };
     const observer = new IntersectionObserver(entries => {
       const entry = entries[entries.length - 1];
-      visible = entry.isIntersecting && entry.intersectionRatio >= threshold;
-      start();
-    }, { threshold });
-    document.addEventListener("visibilitychange", start);
+      visible = entry.isIntersecting && (started || entry.intersectionRatio >= threshold);
+      sync();
+    }, { threshold: [0, threshold] });
+    document.addEventListener("visibilitychange", sync);
     const observe = () => observer.observe(target);
     if (target instanceof HTMLImageElement && !target.complete) {
       target.addEventListener("load", observe, { once: true });
@@ -54,13 +32,12 @@ export function useEntrance<T extends HTMLElement>(threshold = 0, { enabled = tr
       observe();
     }
     return () => {
-      document.removeEventListener("visibilitychange", start);
+      document.removeEventListener("visibilitychange", sync);
       target.removeEventListener("load", observe);
       observer.disconnect();
-      element.removeAttribute("data-awaiting");
-      stop?.();
+      element.removeAttribute("data-motion");
     };
-  }, [enabled, blocked, threshold]);
+  }, [blocked, threshold]);
 
   return ref;
 }
@@ -73,7 +50,10 @@ export function useSelectionMotion<T extends Element>(selection: string | number
   useLayoutEffect(() => {
     if (previous.current === selection) return;
     previous.current = selection;
-    if (ref.current) return play(ref.current);
+    const element = ref.current;
+    if (!element) return;
+    element.setAttribute("data-motion", "active");
+    return () => element.removeAttribute("data-motion");
   }, [selection]);
 
   return ref;

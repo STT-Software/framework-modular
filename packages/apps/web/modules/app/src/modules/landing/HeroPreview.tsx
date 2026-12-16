@@ -1,6 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { cookieConsentStore } from "@/modules/legal";
-import { useEntrance } from "./useLandingMotion";
+import { useLoopMotion } from "./useLandingMotion";
 import "./hero-preview.css";
 
 // React 18 forwards the native lowercase priority attribute.
@@ -12,7 +12,7 @@ const conversationIcon = "M17.5 10C17.5 11.7681 16.7976 13.4638 15.5474 14.714C1
 const heights = [22, 32, 20, 40, 49];
 
 export const HeroPreview = observer(function HeroPreview() {
-  const scene = useEntrance<HTMLElement>(.7, { blocked: cookieConsentStore.bannerOpen });
+  const scene = useLoopMotion<HTMLElement>(.35, cookieConsentStore.bannerOpen);
 
   return (
     <figure ref={scene} className="lp-preview lp-preview--hero">
@@ -34,7 +34,7 @@ export const HeroPreview = observer(function HeroPreview() {
             <stop offset="1" stopColor="#ff6b22" stopOpacity="0" />
           </linearGradient>
           <clipPath id="lp-hero-sales-edge">
-            <path d="M0 0H805V120H637V98H482V120H0Z" />
+            <path d="M0 -24H805V120H637V98H482V120H0Z" />
           </clipPath>
         </defs>
         {/* Replace the painted regions only while the scene runs. */}

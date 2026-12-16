@@ -1,7 +1,7 @@
 import { useLayoutEffect } from "react";
 import { ArrowRightIcon, ArrowUpRightIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { NectoFooter } from "@/brand/NectoFooter";
-import { useEntrance } from "./useLandingMotion";
+import { useLoopMotion } from "./useLandingMotion";
 import { EcosystemSection, OverviewSection, PlatformSection, WhatsAppSection } from "./ProductSections";
 import { BenefitsSection, ProcessSection } from "./StorySections";
 import PricingSections from "./PricingSections";
@@ -37,8 +37,8 @@ const closeModules = [
 ] as const;
 
 function ClosingSection() {
-  const reflection = useEntrance<HTMLSpanElement>(.1);
-  const bars = useEntrance<HTMLDivElement>(.15);
+  const reflection = useLoopMotion<HTMLSpanElement>(.1);
+  const bars = useLoopMotion<HTMLDivElement>(.15);
 
   return (
     <section className="landing-closing" aria-labelledby="landing-closing-title">

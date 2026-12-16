@@ -8,6 +8,7 @@
   --landing-motion-ease: cubic-bezier(.22, 1, .36, 1);
   --landing-motion-short: 180ms;
   --landing-motion-medium: 320ms;
+  --landing-motion-cycle: 4800ms;
   --landing-gutter: clamp(20px, 6.15vw, 88px);
   background: #fff;
   color: var(--landing-ink);
@@ -165,12 +166,12 @@
   stroke-dasharray: 12 260;
 }
 @media (min-width: 961px) and (prefers-reduced-motion: no-preference) {
-  .landing-ecosystem-pulse[data-motion] { animation: landing-connect 360ms linear; }
+  .landing-ecosystem-links[data-motion] .landing-ecosystem-pulse { animation: landing-connect 2400ms linear infinite; }
 }
 @keyframes landing-connect {
   0% { stroke-dashoffset: 12; opacity: 0; }
-  10%, 80% { opacity: 1; }
-  100% { stroke-dashoffset: -100; opacity: 0; }
+  2%, 12% { opacity: 1; }
+  15%, 100% { stroke-dashoffset: -100; opacity: 0; }
 }
 .landing-ecosystem-art { z-index: 1; grid-area: 1 / 2 / 4 / 3; align-self: center; min-width: 0; margin-top: 44px; }
 .landing-ecosystem-option {
@@ -311,12 +312,11 @@
     inset: 0;
     background: linear-gradient(105deg, transparent 32%, #e6f8ffcc 50%, transparent 68%);
     opacity: 0;
-    animation: landing-orbit-shine 2250ms ease-in-out;
+    animation: landing-orbit-shine var(--landing-motion-cycle) ease-in-out infinite;
   }
-  .landing-closing-bars[data-awaiting] i { transform: scaleY(0); }
   .landing-closing-bars[data-motion] i {
     transform-origin: bottom;
-    animation: landing-bar-rise var(--landing-motion-medium) var(--landing-motion-ease) backwards;
+    animation: landing-bar-rise 2400ms ease-in-out infinite backwards;
   }
   .landing-closing-bars[data-motion] i:nth-child(2) { animation-delay: 70ms; }
   .landing-closing-bars[data-motion] i:nth-child(3) { animation-delay: 140ms; }
@@ -325,11 +325,14 @@
   .landing-closing-bars[data-motion] i:nth-child(6) { animation-delay: 350ms; }
 }
 @keyframes landing-orbit-shine {
-  from { opacity: 1; transform: translateX(-85%); }
-  to { opacity: 1; transform: translateX(85%); }
+  0% { opacity: 0; transform: translateX(-85%); }
+  10%, 38% { opacity: 1; }
+  48%, 100% { opacity: 0; transform: translateX(85%); }
 }
 @keyframes landing-bar-rise {
-  from { transform: scaleY(0); }
+  0%, 100% { transform: scaleY(.28); }
+  16%, 44% { transform: scaleY(1); }
+  68% { transform: scaleY(.72); }
 }
 .landing-closing-card--whatsapp { top: 51%; right: 5%; color: #23334f; background: #f8f9ff; transform: rotate(8deg); text-align: left; }
 .landing-closing-card--whatsapp > span { background: #dbf7e9; }
@@ -457,6 +460,10 @@
   .landing-closing-card--activity, .landing-closing-card--whatsapp { display: none; }
   .necto-landing .landing-footer .nf-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.necto-landing [data-motion="paused"],
+.necto-landing [data-motion="paused"]::after,
+.necto-landing [data-motion="paused"] * { animation-play-state: paused !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .necto-landing *, .necto-landing *::before, .necto-landing *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

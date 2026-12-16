@@ -3,7 +3,7 @@ import { ArrowRightIcon, ChatBubbleLeftEllipsisIcon, CircleStackIcon, SparklesIc
 import { getTabIndex } from "./landingData";
 import { ProductPreview, WhatsAppPreview } from "./ProductPreview";
 import { dashboardView, demoModules, landingModules, type LandingViewId } from "./previewData";
-import { useSelectionMotion } from "./useLandingMotion";
+import { useLoopMotion } from "./useLandingMotion";
 
 export function OverviewSection() {
   return (
@@ -38,7 +38,7 @@ const connectionPaths = Object.values(connections).map(({ path }) => path).join(
 
 export function EcosystemSection() {
   const [view, setView] = useState<LandingViewId>("dashboard");
-  const pulse = useSelectionMotion<SVGPathElement>(view);
+  const links = useLoopMotion<SVGSVGElement>(.1);
   const connection = view === "dashboard" ? null : connections[view];
   const viewLabel = view === "dashboard" ? "Vista general" : demoModules[view].heading;
 
@@ -53,10 +53,10 @@ export function EcosystemSection() {
           <p>Seis módulos, un mismo lugar. Selecciona una herramienta para explorar su interfaz.</p>
         </div>
         <div className="landing-ecosystem-grid" role="group" aria-label="Explorar módulos">
-          <svg className="landing-ecosystem-links" viewBox="0 0 1256 470" preserveAspectRatio="none" aria-hidden="true">
+          <svg ref={links} className="landing-ecosystem-links" viewBox="0 0 1256 470" preserveAspectRatio="none" aria-hidden="true">
             <path d={connectionPaths} />
             {connection && (
-              <path key={view} ref={pulse} className="landing-ecosystem-pulse" d={connection.path} stroke={connection.color} pathLength={connection.length} />
+              <path key={view} className="landing-ecosystem-pulse" d={connection.path} stroke={connection.color} pathLength={connection.length} />
             )}
           </svg>
           {landingModules.map(({ id, label, artwork }, index) => (

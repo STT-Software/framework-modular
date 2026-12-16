@@ -22,7 +22,7 @@ import {
   sampleThreads,
   type LandingViewId,
 } from "./previewData";
-import { useEntrance, useSelectionMotion } from "./useLandingMotion";
+import { useLoopMotion, useSelectionMotion } from "./useLandingMotion";
 import "./product-preview.css";
 
 const productViews = [dashboardView, ...landingModules];
@@ -35,17 +35,17 @@ function DemoMark() {
 
 const chartSource = "/images/landing/platform/grafico-actividad.svg";
 
-function ActivityChart({ trace }: { trace: boolean }) {
-  const chart = useEntrance<HTMLImageElement>(.15, { enabled: trace });
+function ActivityChart() {
+  const chart = useLoopMotion<HTMLDivElement>(.15);
 
   return (
-    <div className="lp-preview-widget lp-preview-chart">
+    <div ref={chart} className="lp-preview-widget lp-preview-chart">
       <div className="lp-preview-widget-heading">
         <strong>Actividad</strong>
         <small>Últimos 7 días</small>
       </div>
       <img
-        ref={chart}
+        data-motion-target
         width={498}
         height={172}
         loading="lazy"
@@ -53,16 +53,14 @@ function ActivityChart({ trace }: { trace: boolean }) {
         alt=""
         decoding="async"
       />
-      {trace && (
-        <svg className="lp-preview-chart-line" viewBox="0 0 498.421 172.344" preserveAspectRatio="none" fill="none">
-          <use href={`${chartSource}#Vector_2`} />
-        </svg>
-      )}
+      <svg className="lp-preview-chart-line" viewBox="0 0 498.421 172.344" preserveAspectRatio="none" fill="none">
+        <use href={`${chartSource}#Vector_2`} />
+      </svg>
     </div>
   );
 }
 
-function DashboardFrame({ view, overview }: { view: LandingViewId; overview: boolean }) {
+function DashboardFrame({ view }: { view: LandingViewId }) {
   const content = useSelectionMotion<HTMLDivElement>(view);
   const descriptor = productViews.find(({ id }) => id === view) ?? dashboardView;
   const module = view === "dashboard" ? null : demoModules[view];
@@ -112,7 +110,7 @@ function DashboardFrame({ view, overview }: { view: LandingViewId; overview: boo
             </div>
           ) : (
             <div className="lp-preview-widgets lp-preview-widgets--dashboard">
-              <ActivityChart trace={overview} />
+              <ActivityChart />
               <div className="lp-preview-widget">
                 <strong>Próximas citas</strong>
                 <ul className="lp-preview-appointment-list">
@@ -201,7 +199,7 @@ export function ProductPreview({ view = "dashboard", variant = "overview" }: {
   return (
     <figure className={`lp-preview lp-preview--${variant}`} data-preview-view={view} role="img" aria-label={`Vista ilustrativa de ${label} con datos de ejemplo`}>
       <div className="lp-preview-scene" aria-hidden="true">
-        <DashboardFrame view={view} overview={variant === "overview"} />
+        <DashboardFrame view={view} />
         {variant === "overview" && <OverviewDetails />}
         {variant === "platform" && <PlatformDetails />}
       </div>
@@ -273,7 +271,7 @@ function WhatsAppContact() {
 }
 
 export function WhatsAppPreview() {
-  const scene = useEntrance<HTMLElement>(.25);
+  const scene = useLoopMotion<HTMLElement>(.25);
 
   return (
     <figure ref={scene} className="lp-preview lp-preview--whatsapp" role="img" aria-label="Centro de conversaciones y vista en un teléfono de WhatsApp con datos ficticios">
@@ -297,7 +295,7 @@ export function WhatsAppPreview() {
             <span className="lp-preview-avatar" data-tone="coral">MO</span>
             <div><strong>Mi negocio</strong><small>en línea</small></div>
           </div>
-          <div className="lp-preview-message" data-own="true" data-motion-target>
+          <div className="lp-preview-message" data-own="true">
             <span>Hola, quisiera agendar una cita para esta semana.</span><small>10:45</small>
           </div>
           <div className="lp-preview-phone-compose">Mensaje <span className="lp-preview-send"><PaperAirplaneIcon /></span></div>

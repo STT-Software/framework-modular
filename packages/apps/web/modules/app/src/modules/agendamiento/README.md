@@ -6,11 +6,20 @@ El administrador configura la atención por citas, habilita operadores y abre la
 
 | Ruta | Uso |
 |------|-----|
+| `/agendamiento/reservar/:businessId` | Reserva pública del cliente, sin sesión. |
 | `/business/agendamiento/:businessId/:step?` | Asistente de configuración, disponible para el administrador. |
 | `/business/app/:businessId/agendamiento/:section?/:appointmentId?` | Operación del administrador, desde el dashboard o «Mis módulos». |
 | `/business/operator/:businessId/agendamiento/:section?/:appointmentId?` | Operación por asignación de operador. El acceso por correo abre la primera vista autorizada. |
 
-Ambos roles usan la sesión de `business-access`. El backend valida el rol, el negocio y la disponibilidad del módulo. Para los operadores aplica además las vistas habilitadas y los profesionales asignados. [Acceso por correo](../business-access/README.md)
+El administrador y el operador usan la sesión de `business-access`. El backend valida el rol, el negocio y la disponibilidad del módulo. Para los operadores aplica además las vistas habilitadas y los profesionales asignados. [Acceso por correo](../business-access/README.md)
+
+## Reservas públicas
+
+El administrador y los operadores pueden usar «Copiar enlace de reservas» desde la operación. El enlace abre `PublicBookingPage` sin solicitar inicio de sesión. El negocio debe estar activo, tener Agendamiento habilitado y haber publicado al menos un profesional.
+
+El cliente selecciona profesional, fecha y hora, e ingresa nombre, teléfono y servicio o motivo. Las notas son opcionales. La fecha mínima se calcula en la zona horaria del negocio. La duración corresponde a la regla publicada. «Presencial y virtual» permite elegir una de las dos modalidades. Las demás reglas fijan la modalidad.
+
+`publicBookingApi.ts` usa el proxy `/api/agendamiento` o `VITE_AGENDAMIENTO_API_URL` sin cookies ni Bearer. Consulta `/agendamiento/public/:businessId` y `/slots` y envía la reserva a `/appointments`. Ante un cruce, el formulario actualiza las horas y conserva los datos escritos. Una cita nueva queda pendiente de confirmación y aparece en Agenda y Calendario. La pantalla de comprobante permite iniciar otra reserva.
 
 ## Configuración
 

@@ -32,16 +32,19 @@ const FormSection = ({
 );
 
 const Toggle = ({
+  disabled,
   enabled,
   onUpdate,
   label,
 }: {
+  disabled: boolean;
   enabled: boolean;
   onUpdate: () => void;
   label: string;
 }) => (
   <button
     type="button"
+    disabled={disabled}
     role="switch"
     aria-checked={enabled}
     aria-label={label}
@@ -60,18 +63,19 @@ const Toggle = ({
 
 interface Props {
   settings: RecurringPickup;
+  disabled: boolean;
   onEdit: () => void;
   onToggle: () => void;
 }
 
 export const RecurringPickupCard = observer(
-  ({ settings: c, onEdit, onToggle }: Props) => {
+  ({ settings: c, disabled, onEdit, onToggle }: Props) => {
     const carrier = carrierByName(c.carrier);
     const days = formatFrequency(c.days);
 
     return (
       <article
-        className={`rounded-2xl border border-[#ECECEC] bg-white p-5 transition-colors dark:border-white/10 dark:bg-gray-900 ${
+        className={`min-w-0 [overflow-wrap:anywhere] rounded-2xl border border-[#ECECEC] bg-white p-5 transition-colors dark:border-white/10 dark:bg-gray-900 ${
           c.enabled ? "" : "opacity-70"
         }`}
       >
@@ -99,12 +103,14 @@ export const RecurringPickupCard = observer(
 
           <div className="flex items-center gap-3">
             <Toggle
+              disabled={disabled}
               enabled={c.enabled}
               onUpdate={onToggle}
               label={`${c.enabled ? "Pausar" : "Activar"} la recolección de ${c.carrier}`}
             />
             <button
               type="button"
+              disabled={disabled}
               onClick={onEdit}
               className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#ECECEC] px-3 text-theme-xs font-bold text-[#212121] transition-colors hover:border-[#FF3F1A] hover:text-[#FF3F1A] dark:border-white/15 dark:text-white/85 dark:hover:border-[#FF3F1A] dark:hover:text-[#FF3F1A]"
             >

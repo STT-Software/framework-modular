@@ -271,7 +271,8 @@ function AssignmentDropdown({
                   key={op.id}
                   type="button"
                   onClick={() => {
-                    store.assign(conversation.id, op.id, op.name);
+                    if (isMe) void store.takeOver(conversation.id);
+                    else void store.assign(conversation.id, op.id);
                     setOpen(false);
                   }}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
@@ -314,7 +315,7 @@ function AssignmentDropdown({
 // ---------------------------------------------------------------------------
 
 function InteractionActions({
-  conversation, store, currentOperatorId, currentOperatorName, onCreateOrder,
+  conversation, store, onCreateOrder,
 }: {
   conversation: Conversation;
   store: ConversationsStore;
@@ -352,7 +353,7 @@ function InteractionActions({
     }] : []),
     ...(conversation.status !== "closed" && conversation.attentionMode === "bot" ? [{
       label: "Tomar conversación", Icon: HeadsetIcon,
-      run: () => store.takeOver(conversation.id, currentOperatorId, currentOperatorName),
+      run: () => store.takeOver(conversation.id),
     }] : []),
     {
       label: "Reactivar Bot en este chat", Icon: BotIcon,
@@ -363,7 +364,7 @@ function InteractionActions({
       Icon: conversation.status === "closed" ? ArrowPathIcon : CheckCircleIcon,
       run: () => conversation.status === "closed"
         ? store.reopenConversation(conversation.id)
-        : store.closeConversation(conversation.id, currentOperatorName),
+        : store.closeConversation(conversation.id),
     },
     { label: "Marcar como no leído", Icon: EnvelopeIcon, run: () => store.markUnread(conversation.id) },
     {

@@ -1,4 +1,8 @@
+import type {
+  ChannelConfigState, Conversation, ConversationChannel, CrmStageId, OrderNotificationEventType, PipelineOverrideEntry,
+} from "../operation/domain/conversationsDomain";
 import type { CatalogProduct } from "../operation/domain/catalogDomain";
+import type { Pickup, PickupInput, RecurringPickup, RecurringPickupInput } from "../operation/domain/pickupDomain";
 import { AccessError, type AccessErrorKind } from "@/modules/business-access/public";
 import type {
   CancellationStage,
@@ -750,6 +754,52 @@ export const pedidosOperationApi: PedidosOperationApi = {
   },
 };
 
+export interface PedidosOperationSession {
+  role: PedidosOperationRole;
+  withToken: <T>(call: (token: string) => Promise<T>) => Promise<T>;
+}
+
+export function makeIdempotencyKey(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export interface PickupWorkspace {
+  pickups: Pickup[];
+  schedules: RecurringPickup[];
+}
+
+export const pickupsApi = {
+  list(token: string, businessId: string, role: PedidosOperationRole) {
+    return call<PickupWorkspace>(`${root(businessId, role)}/pickups`, token);
+  },
+
+  create(token: string, businessId: string, role: PedidosOperationRole, input: PickupInput, idempotencyKey: string) {
+    return call<Pickup>(`${root(businessId, role)}/pickups`, token, {
+      method: "POST",
+      json: { ...input, packages: Number(input.packages) },
+      idempotencyKey,
+    });
+  },
+
+  saveSchedule(token: string, businessId: string, role: PedidosOperationRole, input: RecurringPickupInput, id?: string) {
+    const path = `${root(businessId, role)}/pickups/schedules`;
+    return call<RecurringPickup>(id ? `${path}/${encodeURIComponent(id)}` : path, token, {
+      method: id ? "PUT" : "POST",
+      json: { ...input, packages: Number(input.packages) },
+    });
+  },
+
+  setActive(token: string, businessId: string, role: PedidosOperationRole, id: string, enabled: boolean) {
+    return call<RecurringPickup>(`${root(businessId, role)}/pickups/schedules/${encodeURIComponent(id)}/active`, token, {
+      method: "PATCH",
+      json: { enabled },
+    });
+  },
+};
+
 export interface CatalogSnapshot {
   version: number;
   products: CatalogProduct[];
@@ -797,3 +847,46 @@ export const catalogApi = {
   checkout: (id: string, receiptId: string) =>
     call<StorefrontReceipt>(shopPath(id) + "/orders/" + encodeURIComponent(receiptId), null),
 };
+
+export interface ConversationSession {
+  role: PedidosOperationRole;
+  withToken: <T>(call: (token: string) => Promise<T>) => Promise<T>;
+}
+
+export interface InboundMessage {
+  channel: ConversationChannel;
+  name?: string;
+  phone: string;
+  lid?: string;
+  address?: string;
+  text: string;
+}
+
+export type ConversationAction =
+  | { action: "takeOver" | "returnToBot" | "requestHuman" | "close" | "reopen" | "markRead" | "markUnread" | "toggleStar" }
+  | { action: "assign"; operatorId: string }
+  | { action: "saveContactNotes"; notes: string }
+  | { action: "pipelineOverride"; pipelineOverride: PipelineOverrideEntry | null }
+  | { action: "crmStageOverride"; crmStageOverride: CrmStageId | null };
+
+export function conversationsApi(businessId: string, session: ConversationSession) {
+  const base = `${root(businessId, session.role)}/conversations`;
+  const request = <T>(path: string, method = "GET", json?: unknown) =>
+    session.withToken(token => call<T>(base + path, token, { method, json }));
+  return {
+    list: () => request<{ conversations: Conversation[]; channelConfig: ChannelConfigState }>(""),
+    inbound: (input: InboundMessage) => request<Conversation>("/inbound", "POST", input),
+    message: (id: string, text: string, isInternalNote: boolean) =>
+      request<Conversation>(`/${encodeURIComponent(id)}/messages`, "POST", { text, isInternalNote }),
+    state: (id: string, input: ConversationAction) =>
+      request<Conversation>(`/${encodeURIComponent(id)}/state`, "PATCH", input),
+    receipt: (orderId: string, text: string, conversationId?: string) =>
+      request<Conversation>("/order-receipt", "POST", { orderId, text, conversationId }),
+    orderEvent: (orderId: string, eventType: OrderNotificationEventType) =>
+      request<Conversation>("/order-event", "POST", { orderId, eventType }),
+    configure: (patch: Partial<ChannelConfigState>) =>
+      request<ChannelConfigState>("/config", "PUT", patch),
+  };
+}
+
+export type ConversationsApi = ReturnType<typeof conversationsApi>;

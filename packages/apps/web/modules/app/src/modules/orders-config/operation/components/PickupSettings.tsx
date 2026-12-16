@@ -42,6 +42,7 @@ const FieldLabel = ({ children }: { children: React.ReactNode }) => (
 interface Props {
   initial: RecurringPickupInput;
   editing: boolean;
+  saving: boolean;
   error: string | null;
   availableCarriers?: Carrier[];
   defaultCarrierName?: string;
@@ -55,6 +56,7 @@ interface Props {
 export const PickupSettings = ({
   initial,
   editing,
+  saving,
   error,
   availableCarriers,
   defaultCarrierName,
@@ -97,7 +99,7 @@ export const PickupSettings = ({
   };
 
   return (
-    <div className="flex w-full flex-col gap-6 font-sans">
+    <fieldset disabled={saving} className="flex w-full min-w-0 flex-col gap-6 font-sans">
 
       <header className="flex items-start gap-3">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#ECECEC]/70 text-[#190088] dark:bg-white/[0.06] dark:text-white">
@@ -117,7 +119,7 @@ export const PickupSettings = ({
         title="Elige uno o varios días de la semana para configurar la recolección."
         hint="La transportadora pasará por la bodega todos los días que marques."
       >
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
           {WEEKDAYS.map((day) => {
             const active = data.days.includes(day);
             return (
@@ -288,9 +290,9 @@ export const PickupSettings = ({
           onClick={() => onSave(data)}
           className="flex h-10 cursor-pointer items-center rounded-xl bg-[#FF3F1A] px-4 text-theme-xs font-bold text-white transition-colors hover:bg-[#FF3F1A]/90"
         >
-          {editing ? "Guardar cambios" : "Configurar Recolección"}
+          {saving ? "Guardando…" : editing ? "Guardar cambios" : "Configurar Recolección"}
         </button>
       </div>
-    </div>
+    </fieldset>
   );
 };

@@ -1,3 +1,10 @@
+import { PedidosConversationsController } from './api/pedidos-conversations.controller';
+import { PedidosConversationsService } from './application/pedidos-conversations.service';
+import { PedidosConversationRepository } from './domain/pedidos-conversation.repository';
+import { MongoPedidosConversationRepository } from './infrastructure/mongo-pedidos-conversation.repository';
+import {
+  CONFIG_MODEL, CONVERSATION_MODEL, ConversationConfigSchema, ConversationSchema,
+} from './infrastructure/pedidos-conversation.schema';
 import { PedidosCatalogController, StorefrontController } from './api/storefront.controller';
 import { StorefrontService } from './application/storefront.service';
 import { PedidosCatalogRepository } from './domain/storefront';
@@ -13,6 +20,11 @@ import { BusinessSetupModule } from '../business-setup/public';
 import { BusinessesModule } from '../businesses/public';
 import { PedidosOperationController } from './api/pedidos-operation.controller';
 import { PedidosOperatorController } from './api/pedidos-operator.controller';
+import { PedidosPickupsController } from './api/pedidos-pickups.controller';
+import { PedidosPickupsService } from './application/pedidos-pickups.service';
+import { PedidosPickupRepository } from './domain/pedidos-pickup.repository';
+import { MongoPedidosPickupRepository } from './infrastructure/mongo-pedidos-pickup.repository';
+import { PICKUP_MODEL, SCHEDULE_MODEL, PickupSchema, PickupScheduleSchema } from './infrastructure/pedidos-pickup.schema';
 import { PedidosController } from './api/pedidos.controller';
 import { PedidosConfigurationService } from './application/pedidos-configuration.service';
 import { PedidosConfigurationStore } from './application/pedidos-configuration.store';
@@ -42,7 +54,7 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
 /**
  * Pedidos capability module (configuration, operator workspace view, and operational order persistence).
  * Owns `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`,
- * and `pedidos_payment_journal`.
+ * `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules`, `pedidos_conversations`, and `pedidos_conversation_configs`.
  */
 @Module({
   imports: [
@@ -52,19 +64,27 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
     BusinessAccessModule,
     BusinessSetupModule,
     MongooseModule.forFeature([
+      { name: CONVERSATION_MODEL, schema: ConversationSchema },
+      { name: CONFIG_MODEL, schema: ConversationConfigSchema },
       { name: PedidosCatalogRecord.name, schema: PedidosCatalogSchema },
       { name: PedidosConfigurationRecord.name, schema: PedidosConfigurationSchema },
+      { name: PICKUP_MODEL, schema: PickupSchema },
+      { name: SCHEDULE_MODEL, schema: PickupScheduleSchema },
       { name: PedidosOrderRecord.name, schema: PedidosOrderSchema },
       { name: PedidosOrderCounterRecord.name, schema: PedidosOrderCounterSchema },
       { name: PedidosAddressRecord.name, schema: PedidosAddressSchema },
       { name: PedidosPaymentJournalRecord.name, schema: PedidosPaymentJournalSchema },
     ]),
   ],
-  controllers: [PedidosCatalogController, StorefrontController, PedidosController, PedidosOperatorController, PedidosOperationController],
+  controllers: [PedidosConversationsController, PedidosCatalogController, StorefrontController, PedidosController, PedidosOperatorController, PedidosOperationController, PedidosPickupsController],
   providers: [
+    PedidosConversationsService,
+    { provide: PedidosConversationRepository, useClass: MongoPedidosConversationRepository },
     StorefrontService,
     { provide: PedidosCatalogRepository, useClass: MongoPedidosCatalogRepository },
     { provide: PedidosTransactions, useClass: MongoPedidosTransactions },
+    { provide: PedidosPickupRepository, useClass: MongoPedidosPickupRepository },
+    PedidosPickupsService,
     { provide: PedidosConfigurationRepository, useClass: MongoPedidosConfigurationRepository },
     { provide: PedidosOrderRepository, useClass: MongoPedidosOrderRepository },
     { provide: PedidosAddressRepository, useClass: MongoPedidosAddressRepository },

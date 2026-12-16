@@ -76,6 +76,8 @@ Si falta una variable obligatoria o el secreto es débil, el servicio no arranca
 | `POST` | `/auth/super/register` | Inicia el registro de un superadmin: guarda los datos como pendientes y envía un código de 6 dígitos al correo (`202`). |
 | `POST` | `/auth/super/register/verify` | Confirma el código: crea la cuenta y devuelve `{ accessToken, superAdmin }`. |
 | `POST` | `/auth/super/register/resend` | Envía un código nuevo para un registro pendiente. |
+| `POST` | `/auth/super/password-reset/request` | Recibe `{ email }` y responde `202` sin revelar si la cuenta existe. |
+| `POST` | `/auth/super/password-reset/confirm` | Recibe `{ email, code, newPassword }` y devuelve `200 { updated: true }` al cambiar la contraseña. |
 | `POST` | `/auth/super/login` | Inicia sesión con username o email. Devuelve un JWT. |
 | `GET` | `/auth/super/me` | Perfil del superadmin autenticado (requiere `Authorization: Bearer <token>`). |
 | `GET` | `/onboarding/profile/me` | Perfil de bienvenida de quien tiene el token (requiere token). |
@@ -177,10 +179,20 @@ Errores con `code` estable (cuerpo `{ message, error, statusCode, code }`):
 - Usa la misma configuración que los códigos de acceso: `OTP_SECRET`, `OTP_TTL_MINUTES` (10), `OTP_MAX_ATTEMPTS` (5), `OTP_RESEND_COOLDOWN_SECONDS` (60) y `PUBLIC_APP_URL` (el correo enlaza a `/super/register`). Sin SMTP configurado el correo falla (se registra en el log solo con el id) y el código no llega.
 - Límite por IP: `register` y `resend` 5/min, `verify` 10/min.
 
+### Recuperación de contraseña del SuperAdmin
+
+Desde `/super/forgot-password`, el dueño solicita un código de seis dígitos. Las dos rutas son públicas, usan `Cache-Control: no-store` y rechazan campos adicionales.
+
+- Para todo correo válido, `request` responde `202 { expiresInSeconds: 600, resendCooldownSeconds: 60 }` con los valores predeterminados de `OTP_TTL_MINUTES` y `OTP_RESEND_COOLDOWN_SECONDS`. La respuesta es igual para cuentas ausentes, deshabilitadas y habilitadas. Solo se envía a una cuenta habilitada. Los registros anteriores sin `enabled` se consideran habilitados. El transporte SMTP trabaja en segundo plano.
+- Hay un máximo de cinco envíos por correo en los últimos 60 minutos. Durante la espera y al alcanzar el límite se conserva el código vigente y se devuelve el mismo `202`. Un reenvío efectivo reemplaza el código y reinicia los intentos.
+- `super_admin_password_resets` usa una clave HMAC del correo normalizado. Guarda el código únicamente como HMAC con `OTP_SECRET`, identificador aleatorio, correo y propósito `super-admin-password-reset`. El índice TTL sobre `purgeAt` limpia los registros una vez terminada la vigencia y la ventana de envíos. El servidor verifica el vencimiento con `Clock`.
+- `confirm` reserva cada intento de forma atómica. Tras cinco fallos, el código queda bloqueado. Un código incorrecto, vencido, bloqueado o ya usado y una cuenta desconocida producen el mismo `400 invalid-code`. La contraseña sigue las reglas de registro (8 a 72 caracteres y bcrypt con coste 12).
+- MongoDB debe admitir transacciones. El consumo del código y la escritura del nuevo hash se confirman juntos. El cambio no inicia sesión ni revoca los JWT ya emitidos, que conservan su vencimiento original.
+
 ### Límite de intentos
 
 El límite general es de 100 peticiones por minuto por IP. `GET /health` queda exento. En `/auth/super`, `register`,
-`register/resend` y `login` admiten 5 por minuto, y `register/verify` admite 10. El guardado del teléfono admite 10 y
+`register/resend`, `password-reset/request` y `login` admiten 5 por minuto. `register/verify` y `password-reset/confirm` admiten 10. El guardado del teléfono admite 10 y
 la carga del logo admite 20. En `/business-access`, las peticiones y verificaciones de OTP y reverificación admiten 10
 y la renovación de sesión admite 30. La encuesta pública de Turnos admite 30 lecturas y 10 envíos. Superar el límite devuelve `429`.
 
@@ -946,7 +958,7 @@ El **dashboard general** del administrador. No tiene datos propios: lee la confi
 - **Indicadores reales.** `indicators.turnos` solo existe si Turnos está asignado y su configuración está preparada; se calculan de los turnos y respuestas del día del negocio y de los últimos 30 días (satisfacción). `null` donde no hay datos: nunca se inventa una métrica.
 ## Módulo pedidos
 La API guarda la **configuración** de Pedidos en siete pasos (perfil operativo, modalidades de entrega, despacho y logística, pagos y políticas, tiempos y alertas SLA, operadores por etapa y revisión final) y persiste la **operación** en MongoDB: pedidos versionados con códigos consecutivos por negocio, transiciones de etapa con control por rol, logística, programación, intentos fallidos de entrega, cancelaciones, direcciones reutilizables de clientes y libro inmutable de cobros (`COB-0001…`).
-Colecciones propias: `pedidos_configurations` (un documento por negocio, índices `{ businessId }` único y `{ operators.email }`), `pedidos_orders` (pedidos operativos versionados e idempotencia por `{ businessId, idempotencyKey }`), `pedidos_order_counters` (secuencia atómica de códigos `P-001…` y comprobantes `COB-0001…`), `pedidos_customer_addresses` (direcciones de entrega deduplicadas por teléfono y dirección normalizados) y `pedidos_payment_journal` (asientos inmutables de cobro y cierre de entrega).
+Colecciones propias: `pedidos_configurations` (un documento por negocio, índices `{ businessId }` único y `{ operators.email }`), `pedidos_orders` (pedidos operativos versionados e idempotencia por `{ businessId, idempotencyKey }`), `pedidos_order_counters` (secuencia atómica de códigos `P-001…`, recogidas `REC-001…` y comprobantes `COB-0001…`), `pedidos_customer_addresses` (direcciones de entrega deduplicadas por teléfono y dirección normalizados), `pedidos_payment_journal` (asientos inmutables de cobro y cierre de entrega), `pedidos_pickups` (eventuales), `pedidos_pickup_schedules` (recurrentes), `pedidos_conversations` (hilos) y `pedidos_conversation_configs` (configuración del canal por negocio).
 
 - **Dos roles, dos controladores.** La configuración (`/pedidos/businesses/:businessId/…`) pertenece al **administrador** del negocio (`@RequiresBusinessModule('pedidos')`: jefe vigente de un negocio activo con Pedidos habilitado). La vista del operador (`/pedidos/businesses/:businessId/operator`) pertenece al **operador** (`@OperatesModule('pedidos')`). Cada petición valida sesión, negocio y rol contra la base; sin token `401`, token de superadmin `403`, negocio ajeno/inexistente/pausado o rol incorrecto `404`, módulo no habilitado `403` con `code: "module-not-enabled"`.
 - **Un documento versionado por negocio.** Modalidades, logística, pagos, SLA, operadores y progreso viven dentro de un único documento (`version` con bloqueo optimista y reintentos; si se agotan, `409 concurrent-change`).
@@ -1048,13 +1060,18 @@ El operador se identifica únicamente por el **correo de la sesión**; nunca se 
 ### Operación de Pedidos: `/pedidos/businesses/:businessId/operation/:role`
 Compartida por administradores (`role = admin`) y operadores asignados (`role = operator`), protegida por `@BusinessAdminOnly()` con verificación viva de sesión, negocio, módulo, etapas permitidas y `canCollectCash` en `PedidosOperationService`. Todas las respuestas llevan `Cache-Control: no-store`.
 
-Las mutaciones comprueban permisos en servidor: crear, programar y activar requieren administrador o `confirmation`; editar logística y registrar fallos de entrega requieren administrador o `dispatch`; guardar direcciones admite administrador, `confirmation` o `dispatch`. La cancelación ordinaria requiere administrador o `confirmation` y aplica `cancellationLimit`; cancelar en tránsito es exclusivo del administrador.
+Las mutaciones comprueban permisos en servidor: crear, programar y activar pedidos requieren administrador o `confirmation`; editar logística y registrar fallos de entrega requieren administrador o `dispatch`; guardar direcciones admite administrador, `confirmation` o `dispatch`. La cancelación ordinaria requiere administrador o `confirmation` y aplica `cancellationLimit`; cancelar en tránsito es exclusivo del administrador.
 
 Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se envía `paidWith`, debe cubrir el total recalculado, cualquiera sea el medio de pago. La creación pagada agrega un asiento con `authorizedBy`, `cashCustodian` y versión inicial del pedido; los reintentos con la misma `Idempotency-Key` recuperan el resultado sin duplicarlo. La autorización se revalida antes de devolver reintentos de creación y registro de pago. `GET /journal` exige Caja; el espacio operativo y el detalle del pedido devuelven `journal: []` a actores sin ese permiso. La falta de etapa o Caja responde `403 pedidos-operation-forbidden`.
 
 | Método | Ruta relativa | Qué hace |
 |--------|---------------|----------|
 | `GET` | `/` | Estado operativo completo (`business`, `actor` con `canCollectCash`, `configVersion`, `configReady`, `modalities`, `onSiteMode`, `fulfillment`, `payments`, `sla`, `policy` efectiva desde `publishedSnapshot` cuando existe, `orders`, `addresses`, `journal`). |
+| `GET` | `/pickups` | Devuelve `{ pickups, schedules }` del negocio. Ambas listas empiezan vacías. |
+| `POST` | `/pickups` | Crea una eventual (`kind: "occasional"`, `status: "scheduled"`). Admite `Idempotency-Key` con las mismas reglas que la creación de pedidos. |
+| `POST` | `/pickups/schedules` | Crea una programación activa con días únicos de lunes a domingo. |
+| `PUT` | `/pickups/schedules/:scheduleId` | Edita la programación sin modificar `enabled`. |
+| `PATCH` | `/pickups/schedules/:scheduleId/active` | Recibe `{ enabled: boolean }` para pausar o reactivar. |
 | `GET` | `/orders` | Lista los pedidos del negocio ordenados por actualización reciente. |
 | `POST` | `/orders` | Crea un pedido recalculando totales en el servidor, validando modalidades, medios de pago permitidos, monto mínimo, tarifas de envío y política fuera de horario (`409 pedidos-out-of-hours` cuando `outOfHoursPolicy === "reject"` sin programación), y asignando código secuencial (`P-001…`). Acepta `Idempotency-Key` (`8..64` caracteres `A-Za-z0-9_-`); con misma clave y mismo cuerpo devuelve el mismo pedido; con distinto cuerpo responde `409 idempotency-key-reused`. Si es domicilio con dirección, actualiza `pedidos_customer_addresses`. |
 | `GET` | `/orders/:orderId` | Devuelve `{ order, journal }` del pedido solicitado. |
@@ -1072,6 +1089,32 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 - **Bloqueo optimista (`version`):** cada mutación sobre un pedido exige `expectedVersion` y solo persiste si coincide con la versión vigente en MongoDB; si otro usuario o dispositivo modificó el pedido antes, responde `409` con `code: "stale-order"`.
 - **Transacciones de Caja.** El alta pagada, el cierre de entrega, el cobro y la reversión ejecutan las escrituras de pedido, contadores, dirección y asiento en la misma sesión de MongoDB. `MongoPedidosTransactions` utiliza `Connection.transaction` y la propagación automática de sesión de Mongoose. Se necesita un conjunto de réplicas o un clúster compatible. El entorno local utiliza `rs0` con un nodo. [Arranque local](../../../docs/ai-context.md#8-levantar-y-verificar-todo-runbook)
 - **Serialización por negocio:** las escrituras se coordinan por `businessId` (`PedidosWrites`) para mantener consistentes numeración, idempotencia y cierres de entrega.
+
+#### Recogidas de transportadoras
+
+Para las cinco rutas de recogidas se exige un negocio activo con Pedidos y una sesión de administrador del negocio o de operador con `dispatch`. La API verifica las etapas vigentes incluso al leer o reintentar. Un operador sin Despacho recibe `403 pedidos-operation-forbidden`. Las consultas y actualizaciones incluyen el negocio. Una programación ajena o inexistente devuelve `404`.
+
+Ambos formularios requieren `carrier`, `warehouse` y `packages` positivo. La eventual incluye `date` como fecha local `YYYY-MM-DD`, `timeSlot` como texto (por ejemplo `14:00 - 16:00`) y `dispatcher`. La programación exige `days` con al menos un día, `address`, `dispatcherFirstName`, `dispatcherLastName`, `slot` (`morning` o `afternoon`) y `notes` (puede ser una cadena vacía). Se rechazan campos adicionales. El servidor asigna identificadores, fechas y el correo del actor en `createdBy` o `updatedBy`.
+
+`PedidosWrites` serializa las escrituras por negocio. El contador atómico de tipo `pickup` y el índice único `{ businessId, code }` protegen la secuencia `REC-001`. Las claves de idempotencia se aíslan por negocio. La prueba del repositorio usa `NECTO_TEST_MONGODB_URI` y limpia solo sus registros.
+
+#### Conversaciones, seguimiento y configuración
+
+Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/conversations` y responden con `Cache-Control: no-store`. Cada solicitud comprueba la sesión, el negocio activo, el módulo y la asignación actual. El administrador y los operadores con `confirmation` pueden usar la bandeja y el seguimiento. La configuración solo puede modificarla el administrador. La falta de permiso responde `403 pedidos-operation-forbidden`. Un hilo ajeno o inexistente devuelve `404`.
+
+| Método | Ruta relativa | Operación |
+| --- | --- | --- |
+| GET | `/` | Devuelve `{ conversations, channelConfig }` por orden de actividad. Un negocio nuevo recibe una lista vacía y ajustes iniciales. |
+| POST | `/inbound` | Registra `channel`, `phone`, `text` y, opcionalmente, `name`, `lid` y `address`. Crea o reutiliza un hilo por negocio, teléfono normalizado y canal. |
+| POST | `/:conversationId/messages` | Recibe `text` y la marca opcional `isInternalNote`. El agente se identifica por la sesión. Las notas internas conservan el modo de atención. |
+| PATCH | `/:conversationId/state` | Aplica `action` con `takeOver`, `assign` (`operatorId`), `returnToBot`, `requestHuman`, `close`, `reopen`, `markRead`, `markUnread`, `toggleStar`, `saveContactNotes` (`notes`), `pipelineOverride` o `crmStageOverride`. |
+| POST | `/order-receipt` | Registra el comprobante de `orderId` con `text` y `conversationId` opcionales. El teléfono debe corresponder al pedido. |
+| POST | `/order-event` | Genera el aviso de `eventType` a partir del pedido `orderId` del negocio. |
+| PUT | `/config` | Actualiza los campos enviados, incluidos `templates`, `faqs`, horarios, días y `masterAutoReply`. Devuelve la configuración completa. |
+
+Las mutaciones de hilos devuelven la conversación actualizada. `PedidosWrites` serializa las escrituras por negocio y MongoDB compara la versión para evitar sobrescrituras entre procesos. El ajuste `pipelineOverride` incluye `stage` y `autoSnapshot`. El ajuste `crmStageOverride` contiene la etapa comercial. Ambos admiten `null` para volver al cálculo automático.
+
+Los mensajes y las notas admiten hasta 4096 caracteres. Los DTO rechazan campos ajenos al contrato, incluidos `apiKey` y credenciales en objetos anidados. El simulador usa `whatsapp`, `messenger` o `instagram`. El asistente aplica reglas locales al recibir mensajes según el modo de atención y la configuración del negocio. No hay conexión con Meta, WhatsApp Cloud API ni servicios externos de IA. Las pruebas del repositorio requieren `NECTO_TEST_MONGODB_URI`.
 
 ### Integración con login compartido y configuración base (IoC sin ciclos)
 - **Login compartido:** `PedidosOperatorAccessSource` se registra en `MemberAccessRegistry` (`business-access/public`) al iniciar el módulo y solo expone operadores con al menos una etapa asignada en negocios activos con `pedidos` habilitado.
@@ -1119,7 +1162,7 @@ src/
     ├── business-setup/          Configuración inicial del negocio por su administrador (`business_setups`)
     ├── business-dashboard/      Dashboard general del administrador: módulos asignados, su estado real y los indicadores de los que ya operan (sin datos propios)
     ├── turnos/                  Configuración y operación de Turnos: perfil, filas, reglas, operadores y permisos, turnos, tablero, encuestas y tiempo real (`turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys`)
-    ├── pedidos/                 Configuración y operación de Pedidos: perfil, modalidades, despacho, pagos, SLA, operadores, pedidos versionados, direcciones y libro de cobros (`pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`)
+    ├── pedidos/                 Configuración y operación de Pedidos: perfil, modalidades, despacho, pagos, SLA, operadores, pedidos versionados, direcciones y libro de cobros (`pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules`, `pedidos_conversations`, `pedidos_conversation_configs`)
     └── agendamiento/            Profesionales, reglas, operadores, citas, disponibilidad y analítica (`agendamiento_configurations`, `agendamiento_appointments`)
 ```
 
@@ -1131,7 +1174,7 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 
 | Módulo | Responsabilidad | Datos de los que es dueño | Rutas |
 |--------|-----------------|---------------------------|-------|
-| `auth` | Registro (con código por correo) y login del superadmin; emite la sesión | Colecciones `super_admins` y `pending_registrations` | `/auth/super/*` |
+| `auth` | Registro, acceso y recuperación de contraseña del SuperAdmin | Colecciones `super_admins`, `pending_registrations` y `super_admin_password_resets` | `/auth/super/*` |
 | `onboarding` | Teléfono (único entre usuarios), dónde conoció Necto el usuario y si ya vio la intro | Colecciones `onboarding_profiles` y `onboarding_intro_views` | `/onboarding/profile/*` |
 | `businesses` | Negocios, jefe vigente, catálogo y habilitación de módulos | Colección `businesses` | `/businesses/*` |
 | `business-access` | Invitación por correo, acceso de administradores y operadores con OTP, sesiones y permisos por negocio/módulo | `access_challenges`, `access_rate_limits`, `admin_sessions` | `/business-access/*`, `/businesses/:id/invitation*` |
@@ -1139,8 +1182,8 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 | `business-dashboard` | Dashboard general: módulos asignados, su estado y sus indicadores reales | (ninguno) | `/dashboard/businesses/:businessId` |
 | `necto-internal` | Directorio de clientes, seguimiento de activación y casos de soporte del equipo de Necto | `necto_support_cases` | `/necto-internal/*` |
 | `turnos` | Configuración y operación de Turnos: perfil, filas con campos adicionales, reglas, operadores con vistas y estado; emitir/llamar/atender turnos, tablero, equipo, reporte CSV, pantalla de sala, encuestas y eventos en vivo | `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys` | `/turnos/businesses/:businessId/{operation,insights,…}`, `/turnos/surveys/:token` |
-| `pedidos` | Configuración y operación de Pedidos: perfil operativo, modalidades, logística, pagos/políticas, SLA, operadores y ciclo operativo de pedidos con direcciones y cierres de cobro (con login compartido y estado en `business-setup`) | `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal` | `/pedidos/businesses/:businessId/*`, `/pedidos/businesses/:businessId/operation/:role/*` |
-| `agendamiento` | Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*` |
+| `pedidos` | Configuración y operación de Pedidos: perfil operativo, modalidades, logística, pagos/políticas, SLA, operadores y ciclo operativo de pedidos con direcciones y cierres de cobro (con login compartido y estado en `business-setup`) | `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules` | `/pedidos/businesses/:businessId/*`, `/pedidos/businesses/:businessId/operation/:role/*` |
+| `agendamiento` | Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*`, `/agendamiento/public/:businessId/*` |
 
 - **Puertas públicas.** `modules/<módulo>/public.ts` es lo único que otro código puede importar de un módulo. Hoy exporta
   el módulo de Nest (para que `app.module.ts` lo registre) y, si otro módulo lo necesita, contratos: `businesses` exporta
@@ -1242,9 +1285,21 @@ Las escrituras reciben `revision`, `currentStep`, `profile`, `professionals`, `r
 - `profile` acepta `health`, `beauty`, `services`, `education` y `custom`. La disponibilidad sugerida sirve para iniciar el formulario de un profesional. La agenda usa el horario semanal guardado de cada persona.
 - `professionals[]` recibe `{ id, name, specialty, slotMinutes, availability }`. Cada elemento de `availability` tiene `{ day, ranges: [{ start, end }] }`, con días `mon` a `sun` y hasta seis franjas sin solapamientos por día. `slotMinutes` acepta 30, 45, 60 o 90 minutos.
 - `operators[]` recibe `{ id, name, email, professionalIds, permissions, active }`. Cada operador necesita al menos un profesional existente y una vista operativa. El permiso histórico `chats` se admite para conservar las asignaciones anteriores y queda fuera de las vistas que conceden acceso.
-- `rules` guarda `durationMinutes` (30, 45, 60 o 90), `modality` (`in_person` o `virtual`), `reminderHours` (2, 12, 24 o 48), `allowCancelByWhatsApp` y `allowRescheduleByWhatsApp`. La duración y la modalidad se usan como valores iniciales en la operación. Chats, recordatorios y acciones del cliente por WhatsApp quedan pendientes de integración.
+- `rules` guarda `durationMinutes` (30, 45, 60 o 90), `modality` (`in_person`, `virtual` o `both`), `reminderHours` (2, 12, 24 o 48), `allowCancelByWhatsApp` y `allowRescheduleByWhatsApp`. La duración y la modalidad se usan como valores iniciales en la operación. Con `both`, la operación inicia en presencial y el canal público ofrece ambas opciones. Chats, recordatorios y acciones del cliente por WhatsApp quedan pendientes de integración.
 
 `agendamiento_configurations` guarda un documento por negocio. La revisión inicial es `0` y cada escritura de configuración devuelve la nueva revisión y el estado completo. Una revisión anterior devuelve `409 agendamiento-concurrent-change`. Después de publicar por primera vez, los guardados conservan `readyAt`, aplican los cambios y requieren al menos un profesional. Retirar un profesional o cambiar su horario devuelve `409 agenda-open-appointments` si una cita vigente pierde su franja. `ModuleSetupStatusRegistry` publica la preparación y los conteos `professionalCount` y `operatorCount` para la configuración general.
+
+## Agendamiento · reservas públicas
+
+El enlace web `/agendamiento/reservar/:businessId` funciona sin sesión. Las rutas bajo `/agendamiento/public/:businessId` usan `Cache-Control: no-store`. Las lecturas admiten 30 solicitudes por minuto por IP y ruta, y la creación admite 10. Un negocio inexistente, pausado, sin Agendamiento, sin publicar o sin profesionales recibe el mismo `404 booking-unavailable`.
+
+| Método | Ruta relativa | Contrato |
+| --- | --- | --- |
+| `GET` | `/` | Devuelve `businessName`, `timezone`, `rules` con `durationMinutes` y `modality`, y `professionals[]` con `id`, `name`, `specialty`, `slotMinutes` y `days` de trabajo. |
+| `GET` | `/slots?professionalId=…&date=YYYY-MM-DD` | Devuelve únicamente horas libres `HH:mm` en la zona del negocio para ese profesional y la duración publicada. |
+| `POST` | `/appointments` | Recibe `professionalId` (UUID v4), `clientName`, `clientPhone`, `service`, `date`, `time`, `notes` opcional y `modality` obligatoria si se permiten ambas. Devuelve `201` con `id`, `professionalName`, `service`, `date`, `time`, `durationMinutes`, `modality`, `status` y `timezone`. |
+
+Cada reserva usa la configuración vigente dentro de `AgendamientoWrites`. La API fija duración, identificador, estado `pending` y origen `public-booking`. Las citas solo admiten `in_person` o `virtual`. Una modalidad no permitida, un inicio pasado o una cita fuera del horario válido devuelven `400`. Un cruce devuelve `409 appointment-overlap`. El cálculo de franjas es compartido con la operación y el índice de minutos reservados de MongoDB protege las escrituras concurrentes. Cancelar o marcar una inasistencia libera los minutos. Ninguna ruta pública devuelve el directorio interno, teléfonos, notas ni citas ajenas.
 
 ## Agendamiento · operación
 

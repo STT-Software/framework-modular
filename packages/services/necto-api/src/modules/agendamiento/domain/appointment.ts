@@ -14,7 +14,7 @@ export interface AppointmentDraft {
   date: string;
   time: string;
   durationMinutes: Rules['durationMinutes'];
-  modality: Rules['modality'];
+  modality: Exclude<Rules['modality'], 'both'>;
   notes?: string;
 }
 
@@ -92,6 +92,18 @@ export function overlaps(first: BookingTime, second: BookingTime): boolean {
   const start = minute(first.time);
   const other = minute(second.time);
   return start < other + second.durationMinutes && other < start + first.durationMinutes;
+}
+
+export function slotAvailability(
+  professional: Professional, date: string, durationMinutes: BookingTime['durationMinutes'], now: Pick<BookingTime, 'date' | 'time'>,
+  rows: Appointment[], excludeId?: string,
+) {
+  const occupied = rows.filter(row => row.id !== excludeId && !RELEASED_STATUSES.includes(row.status));
+  return slotStarts(professional, date, durationMinutes).map(time => {
+    const slot = { date, time, durationMinutes };
+    const past = isPast(slot, now);
+    return { time, past, available: !past && !occupied.some(row => overlaps(row, slot)) };
+  });
 }
 
 export const transitions: Record<AppointmentStatus, readonly AppointmentStatus[]> = {

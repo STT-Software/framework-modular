@@ -84,7 +84,7 @@ class OperatorDto implements Operator {
 class RulesDto implements Rules {
   @IsIn(DURATIONS)
   durationMinutes: Rules['durationMinutes'];
-  @IsIn(MODALITIES)
+  @IsIn([...MODALITIES, 'both'])
   modality: Rules['modality'];
   @IsIn(REMINDER_HOURS)
   reminderHours: Rules['reminderHours'];

@@ -64,7 +64,7 @@ export class AppointmentDto extends BookingTimeDto implements AppointmentDraft {
   @MaxLength(120)
   service: string;
   @IsIn(MODALITIES)
-  modality: Rules['modality'];
+  modality: AppointmentDraft['modality'];
   @IsOptional()
   @Transform(trimmed)
   @IsString()

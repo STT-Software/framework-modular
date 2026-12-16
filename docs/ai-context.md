@@ -192,6 +192,14 @@ El [flujo de ramas](flujo-de-ramas.md) detalla comandos, prefijos, revisión y p
 
 Desde la raíz del repo, con Node.js 22 o superior y Docker Compose. En una instalación nueva, copia los ejemplos y conserva los `.env` si ya existen.
 
+**Windows y Git (D02).** El archivo `.gitattributes` fija finales LF para los scripts `.sh`, incluso con `core.autocrlf=true`. En una copia nueva, comprueba el script antes del primer arranque.
+
+```bash
+git ls-files --eol -- infra/mongo-init/01-create-service-users.sh
+```
+
+El resultado esperado es `i/lf`, `w/lf` y `attr/text eol=lf`. Si una copia anterior muestra `w/crlf`, guarda ese archivo con finales LF y repite la comprobación. Puedes mantener la configuración global de Git.
+
 ```bash
 cp infra/.env.example infra/.env
 cp packages/services/necto-api/.env.example packages/services/necto-api/.env
@@ -210,6 +218,8 @@ npm run db:up
 
 En la rama de QA, MongoDB local usa el conjunto de réplicas de un nodo `rs0` para guardar juntos el pedido y el asiento de Caja. Docker Compose inicializa el nodo y comprueba que sea primario. Al pasar desde la instancia anterior, conserva las credenciales y el volumen, haz una copia de seguridad y ejecuta `npm run db:up` con la API detenida. Espera el estado `healthy` antes de iniciar la API. Incluye `directConnection=true&replicaSet=rs0` en la URI local (también en la de pruebas), especialmente si el puerto publicado difiere de 27017. Una instancia independiente no admite estas transacciones.
 
+MongoDB solo ejecuta el script que crea `super_admin_auth` al inicializar un volumen vacío. Para repetir D02 usa una copia de QA con volumen nuevo y comprueba en `docker compose -f infra/docker-compose.yml logs mongo` que se ejecutó `01-create-service-users.sh`. Si hay otra instalación activa, separa el nombre del proyecto, los dos `container_name`, los puertos y el volumen. Conserva los volúmenes con datos.
+
 Cuando MongoDB esté listo, inicia los dos procesos en terminales separadas. En un entorno de agentes usa sesiones de terminal que puedas mantener y detener individualmente.
 
 ```bash
@@ -227,6 +237,8 @@ npm run dev
 | SuperAdmin | `http://localhost:6020/super/register` y `/super/login` |
 | Administrador y operador | `http://localhost:6020/business/access` |
 | Panel interno de Necto | `http://localhost:6020/interno/clientes` |
+
+Para validar el primer arranque, comprueba que la API directa y el proxy de Vite respondan HTTP 200. Inicia un registro de SuperAdmin con un correo de prueba y verifica el código recibido en Mailpit.
 
 El SuperAdmin completa el onboarding y crea un negocio con el módulo y el correo del administrador. El administrador entra por OTP, guarda la base y configura el módulo desde «Mis módulos». Para probar un operador, agrega su correo y permisos en el módulo y entra con esa cuenta. En Agendamiento, publica la configuración con al menos un profesional antes de probar el acceso operativo.
 

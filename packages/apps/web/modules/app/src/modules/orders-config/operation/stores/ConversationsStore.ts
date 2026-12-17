@@ -4,11 +4,12 @@ import {
   conversationsApi, type ConversationAction, type ConversationSession, type ConversationsApi, type InboundMessage,
 } from "../../api/pedidosOperationApi";
 import {
-  DEFAULT_CHANNEL_CONFIG, deriveCrmStage, derivePipelineStage, matchesDateFilter, phonesMatch,
+  PIPELINE_STAGES, DEFAULT_CHANNEL_CONFIG, deriveCrmStage, derivePipelineStage, matchesDateFilter, phonesMatch,
   type ChannelConfigState, type Conversation, type ConversationChannel, type CrmStageId,
   type DateFilter, type InboxFilter, type OrderNotificationEventType, type PipelineOverrideEntry,
   type PipelineStageId, type TimelineItem,
 } from "../domain/conversationsDomain";
+import type { PipelineLayout, StageStyle } from "../domain/pipeline";
 import type { OpportunityCommand, Owner } from "../domain/opportunity";
 import type { Order } from "../domain/order";
 
@@ -48,6 +49,7 @@ function normalizeSearchText(value: string): string {
 }
 export class ConversationsStore {
   conversations: Conversation[] = [];
+  layout: PipelineLayout | null = null;
   owners: Owner[] = [];
   timezone = "America/Bogota";
   selectedId: string | null = null;
@@ -92,6 +94,7 @@ export class ConversationsStore {
             this.selectedId = null;
             this.conversations = [];
             this.owners = [];
+            this.layout = null;
             this.channelConfig = structuredClone(DEFAULT_CHANNEL_CONFIG);
           }
         });
@@ -111,6 +114,7 @@ export class ConversationsStore {
     if (this.loading) return this.queue;
     return this.enqueue(() => this.api.list(), data => {
       this.owners = data.owners;
+      this.layout = data.layout;
       this.timezone = data.timezone;
       this.channelConfig = data.channelConfig;
       this.conversations = data.conversations;
@@ -399,6 +403,28 @@ export class ConversationsStore {
 
   notifyOrderEvent(order: Order, eventType: OrderNotificationEventType) {
     return this.mutate(() => this.api.orderEvent(order.id, eventType));
+  }
+
+  get stages() {
+    return this.layout?.stages.map(style => ({
+      ...PIPELINE_STAGES.find(stage => stage.id === style.id)!, ...style,
+    })) ?? PIPELINE_STAGES;
+  }
+
+  publishLayout(version: number, stages: StageStyle[]) {
+    return this.enqueue(async () => {
+      try {
+        return await this.api.publishLayout(version, stages);
+      } catch (error) {
+        if (error instanceof AccessError && error.status === 409) {
+          throw new Error("Otro administrador publicó cambios. Actualiza las etapas y revisa la nueva versión.");
+        }
+        if (error instanceof AccessError && error.status === 400) {
+          throw new Error("Revisa los nombres y colores de las cinco etapas.");
+        }
+        throw error;
+      }
+    }, layout => { this.layout = layout; });
   }
 
   async changeOpportunity(id: string, command: OpportunityCommand) {

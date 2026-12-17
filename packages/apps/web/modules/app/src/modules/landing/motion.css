@@ -2,7 +2,7 @@
   --cycle: 5.6s;
   position: relative;
   width: 100%;
-  perspective: 1200px;
+
   isolation: isolate;
   user-select: none;
 }
@@ -14,6 +14,7 @@
   mask-image: radial-gradient(ellipse, #000 16%, transparent 71%);
   z-index: -1;
 }
+.nx-example { display: block; perspective: 1200px; border-radius: 24px; }
 .nx-perspective { position: relative; container-type: inline-size; }
 .nx-machine { display: block; width: 100%; overflow: visible; }
 .nx-mark > g:not(:last-child) path[fill="#FF3F1A"] { fill: #c8290c; }
@@ -23,31 +24,36 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: clamp(.73rem, 3.05cqw, 1.34rem);
+  font-size: var(--landing-size-16);
   white-space: nowrap;
   letter-spacing: -.035em;
-  font-weight: 700;
+  font-weight: var(--landing-bold);
   line-height: 1.2;
   padding: .7em 1.05em;
   border: 1px solid white;
   border-radius: 1.2em;
-  color: #160d58;
+  color: var(--landing-ink);
   background: #ffffffed;
   box-shadow: 0 14px 32px -8px #3824ae30, 0 3px 7px #342bac0f;
 }
 .nx-question { left: 30%; top: 4%; border-bottom-left-radius: .18em; transform-origin: bottom left; }
 .nx-reply { bottom: 3%; left: 50%; translate: -50% 0; border-radius: 5em; }
 .nx-reply svg { width: 1.55em; height: 1.55em; flex-shrink: 0; }
-.nx-in { stroke: #4e38ff; }
+@container (max-width: 500px) {
+  .nx-question, .nx-reply { font-size: var(--landing-size-12); }
+}
+@container (max-width: 345px) {
+  .nx-question { top: 0; left: 25%; }
+  .nx-reply { bottom: 0; }
+}
+.nx-in { stroke: var(--landing-brand); }
 .nx-out { stroke: var(--landing-coral); }
 .nx-wave, .nx-ripple, .nx-signal { opacity: 0; }
 .nx-studio:not([data-motion]) * { animation: none !important; }
-.nx-studio[data-paused="true"] * { animation-play-state: paused !important; }
-
 
 /* Each cycle follows a request from chat through the stack to a single module. */
 @media (prefers-reduced-motion: no-preference) {
-  .nx-studio[data-paused="false"] .nx-perspective {
+  .nx-perspective {
     transition: transform .6s cubic-bezier(.2,.8,.2,1);
     transform: rotateX(var(--pitch, 0deg)) rotateY(var(--yaw, 0deg));
   }
@@ -81,7 +87,7 @@
   .nx-core { animation-name: nx-process; }
   .nx-cap { animation-name: nx-push; }
   .nx-led { animation-name: nx-led; }
-  .nx-wave { animation-name: nx-wave; stroke-width: 4; stroke: #6759ff; }
+  .nx-wave { animation-name: nx-wave; stroke-width: 4; stroke: var(--landing-brand); }
   .nx-float { animation-name: nx-float; }
   .nx-target { animation-name: nx-deliver; }
   .nx-reply { animation-name: nx-done; }

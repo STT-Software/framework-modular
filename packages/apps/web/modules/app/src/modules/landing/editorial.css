@@ -1,23 +1,19 @@
-.necto-landing .landing-overview, .necto-landing .nl-pricing { background: #fff; }
-.necto-landing .landing-ecosystem { background: linear-gradient(130deg,#f8f9ff,#f0efff); }
 .necto-landing :is(.landing-title, .landing-story-heading h2, .nl-commercial-heading h2),
 .necto-landing .landing-closing h2 {
-  font-size: clamp(2.25rem, 4.35vw, 4.6rem);
-  letter-spacing: -.063em;
-  line-height: 1.06;
-  font-weight: 700;
+  font-size: var(--landing-size-36);
+  letter-spacing: -.04em;
+  line-height: 1.14;
+  font-weight: var(--landing-bold);
   text-wrap: balance;
 }
-.necto-landing :is(.landing-title, .nl-commercial-heading h2) { color: var(--landing-brand); }
-.necto-landing :is(.landing-title em, .nl-commercial-heading h2 em) { color: var(--landing-coral); font-style: normal; }
-.necto-landing .landing-benefits, .necto-landing .landing-closing {
-  background: radial-gradient(ellipse at right bottom, #4733cb, transparent 65%), #14066f;
+.necto-landing :is(.landing-title em, .landing-story-heading h2 strong, .nl-commercial-heading h2 em, .landing-closing h2 em) {
+  color: inherit;
+  font-style: normal;
 }
-.necto-landing .landing-closing .landing-cta--warm { background: white; color: var(--landing-brand); box-shadow: none; }
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .necto-landing :is(.landing-overview-art,.landing-section-copy,.landing-story-heading,.landing-platform-art,.nl-commercial-heading,.landing-closing-inner) {
+    .necto-landing :is(.trial-stage,.landing-section-copy,.landing-story-heading,.landing-platform-art,.nl-commercial-heading,.landing-closing-inner) {
       animation: landing-arrive linear both;
       animation-timeline: view();
       animation-range: entry 0% entry 65%;

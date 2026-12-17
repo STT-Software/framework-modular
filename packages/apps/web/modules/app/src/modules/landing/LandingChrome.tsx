@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 import ArrowRightIcon from "@heroicons/react/24/outline/ArrowRightIcon";
 import Bars3Icon from "@heroicons/react/24/outline/Bars3Icon";
@@ -6,14 +6,36 @@ import XMarkIcon from "@heroicons/react/24/outline/XMarkIcon";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { ACCESS_ENTRY_PATH } from "@/modules/access-entry";
 import { landingNavigation } from "./navigation";
-import { ArrowUpRightIcon, PauseIcon, PlayIcon } from "@heroicons/react/24/outline";
+import { ArrowUpRightIcon } from "@heroicons/react/24/outline";
 import { MotionStudio } from "./MotionStudio";
-import { scenes, type Scene } from "./scenes";
 
 export function LandingHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [active, setActive] = useState("");
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeMenu = () => setMenuOpen(false);
+
+  useEffect(() => {
+    let frame = 0;
+    const locate = () => {
+      frame = 0;
+      const threshold = Math.min(innerHeight * .35, 280);
+      const current = landingNavigation.find(({ target }) => {
+        const box = document.getElementById(target)?.getBoundingClientRect();
+        return box && box.top <= threshold && box.bottom > threshold;
+      });
+      setActive(current?.target ?? "");
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(locate); };
+    schedule();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
 
   function onHeaderKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape" && menuOpen) {
@@ -43,7 +65,7 @@ export function LandingHeader() {
         <nav className="landing-navigation" data-open={menuOpen} id="landing-navigation" aria-label="Navegación principal">
           <ul>
             {landingNavigation.map(({ label, target }) => (
-              <li key={target}><a href={`#${target}`} onClick={closeMenu}>{label}</a></li>
+              <li key={target}><a href={`#${target}`} aria-current={active === target ? "location" : undefined} onClick={closeMenu}>{label}</a></li>
             ))}
           </ul>
           <div className="landing-header-actions">
@@ -56,39 +78,24 @@ export function LandingHeader() {
   );
 }
 
-export function HeroSection({ scene, select }: { scene: Scene; select: (scene: Scene) => void }) {
-  const [paused, setPaused] = useState(false);
-
+export function HeroSection({ onExplore }: { onExplore: (index: number) => void }) {
+  const [index, setIndex] = useState(0);
   return (
-    <section className="landing-hero" id="inicio" data-scene={scene.id} aria-labelledby="landing-hero-title" tabIndex={-1}>
+    <section className="landing-hero" id="inicio" aria-labelledby="landing-hero-title" tabIndex={-1}>
       <div className="landing-hero-inner landing-container">
         <div className="landing-hero-copy">
           <p className="landing-kicker"><span aria-hidden="true" />Gestión para negocios</p>
-          <div aria-live="polite" aria-atomic="true">
-            <div key={scene.id} className="scene-copy">
-              <h1 id="landing-hero-title">{scene.title} <em>{scene.accent}</em></h1>
-              <p className="landing-hero-description">{scene.description}</p>
-            </div>
+          <div className="scene-copy">
+            <h1 id="landing-hero-title">Tu negocio, <em>conectado.</em></h1>
+            <p className="landing-hero-description">Con Necto, tu equipo gestiona pedidos, citas y turnos desde un solo lugar y sabe a quién atender en cada momento.</p>
           </div>
           <div className="landing-actions">
-            <a className="landing-cta landing-cta--brand" href="#necto">Ver en acción <ArrowRightIcon aria-hidden="true" /></a>
+            <a className="landing-cta landing-cta--brand" href="#modulos" onClick={() => onExplore(index)}>Ver en acción <ArrowRightIcon aria-hidden="true" /></a>
             <a className="landing-cta landing-cta--outline" href="#demo">Solicitar una demo</a>
           </div>
         </div>
         <div className="scene-stage">
-          <MotionStudio key={scene.id} paused={paused} scene={scene} />
-          <div className="scene-controls">
-            <div className="scene-options" role="group" aria-label="Explorar soluciones">
-              {scenes.map(item =>
-                <button key={item.id} type="button" onClick={() => select(item)} aria-pressed={scene.id === item.id}>
-                  {item.label}
-                </button>)}
-            </div>
-            <button type="button" className="scene-motion" onClick={() => setPaused(!paused)}
-              aria-label={paused ? "Reanudar animación" : "Pausar animación"}>
-              {paused ? <PlayIcon aria-hidden="true" /> : <PauseIcon aria-hidden="true" />}
-            </button>
-          </div>
+          <MotionStudio index={index} select={setIndex} onExplore={onExplore} />
         </div>
       </div>
     </section>

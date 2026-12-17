@@ -1,29 +1,22 @@
-import type { LandingViewId } from "./previewData";
+import type { LandingModuleId } from "./previewData";
 
-export const scenes = [
+export const stories = [
   {
-    id: "dashboard", label: "Necto", title: "Tu negocio,", accent: "conectado.",
-    description: "Con Necto, tu equipo gestiona pedidos, citas y turnos desde un solo lugar y sabe a quién atender en cada momento.",
-    heading: "Una vista de tu día", detail: "Revisa la actividad del negocio y pasa de una conversación a un pedido sin perder el contexto del cliente.",
+    id: "orders", name: "Pedidos", title: "Pedido #1048", customer: "Ana Violeta", initials: "AV",
+    question: "¿Ya salió mi pedido?", action: "Marcar en camino", result: "Pedido en camino",
+    detail: "Ana Violeta · 2 productos", reply: "¡Sí, Ana! Tu pedido #1048 ya va en camino.",
   },
   {
-    id: "orders", label: "Pedidos", title: "Cada pedido,", accent: "paso a paso.",
-    description: "Pasa de la primera pregunta al pedido confirmado. Coordina la preparación, el cobro y la entrega.",
-    heading: "Del chat a la entrega", detail: "Consulta el pedido, identifica quién lo atiende y revisa el estado del pago antes de despachar.",
+    id: "scheduling", name: "Agenda", title: "Nueva reserva", customer: "Sofía López", initials: "SL",
+    question: "¿Hay cita el miércoles?", action: "Reservar horario", result: "Cita confirmada",
+    detail: "Miércoles 14 · 10:30", reply: "¡Listo! Tu cita quedó reservada para el miércoles a las",
   },
   {
-    id: "scheduling", label: "Agenda", title: "Tus citas,", accent: "en orden.",
-    description: "Comparte tu disponibilidad y deja que cada cliente elija el servicio, el profesional y la hora de su cita.",
-    heading: "Una agenda compartida", detail: "Consulta los horarios disponibles y las reservas de cada profesional para organizar el día del equipo.",
-  },
-  {
-    id: "queues", label: "Turnos", title: "Cada cliente,", accent: "a su turno.",
-    description: "Organiza las filas, llama al siguiente cliente y consulta cuánto tiempo lleva esperando cada persona.",
-    heading: "De la fila a la atención", detail: "Revisa los turnos pendientes, distribuye la atención y usa los tiempos de espera para detectar dónde hace falta apoyo.",
+    id: "queues", name: "Turnos", title: "Fila de atención", customer: "Daniel Sol", initials: "DS",
+    question: "¿Qué turno sigue?", action: "Llamar al siguiente", result: "Turno A-031 llamado",
+    detail: "Atención general · Módulo 2", reply: "Es tu turno, Daniel. Puedes pasar al módulo 2 con el A-031.",
   },
 ] as const satisfies readonly {
-  id: LandingViewId; label: string; title: string; accent: string;
-  description: string; heading: string; detail: string;
+  id: LandingModuleId; name: string; title: string; customer: string; initials: string;
+  question: string; action: string; result: string; detail: string; reply: string;
 }[];
-
-export type Scene = (typeof scenes)[number];

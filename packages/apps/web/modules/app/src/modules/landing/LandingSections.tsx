@@ -2,14 +2,16 @@ import { useLayoutEffect } from "react";
 import { ArrowRightIcon, ArrowUpRightIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { NectoFooter } from "@/brand/NectoFooter";
 import { useLoopMotion } from "./useLandingMotion";
-import { EcosystemSection, OverviewSection, PlatformSection, WhatsAppSection } from "./ProductSections";
+import { Ecosystem } from "./Ecosystem";
+import type { ModuleSelection } from "./moduleExamples";
+import { PlatformSection } from "./ProductSections";
 import { BenefitsSection, ProcessSection } from "./StorySections";
 import PricingSections from "./PricingSections";
-import type { Scene } from "./scenes";
+import { ProductTrial } from "./ProductTrial";
 import "./closing.css";
 import "./editorial.css";
 
-export default function LandingSections({ scene }: { scene: Scene }) {
+export default function LandingSections(selection: ModuleSelection) {
   useLayoutEffect(() => {
     // A direct fragment or early click can precede the deferred sections.
     const id = window.location.hash.slice(1);
@@ -18,9 +20,8 @@ export default function LandingSections({ scene }: { scene: Scene }) {
 
   return (
     <>
-      <OverviewSection scene={scene} />
-      <EcosystemSection />
-      <WhatsAppSection />
+      <Ecosystem {...selection} />
+      <ProductTrial {...selection} />
       <BenefitsSection />
       <ProcessSection />
       <PlatformSection />

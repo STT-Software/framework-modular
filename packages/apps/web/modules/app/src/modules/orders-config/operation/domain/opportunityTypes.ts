@@ -9,6 +9,7 @@ export type Owner = { id: string; name: string };
 export interface OpportunityState {
   outcome: "open" | "won" | "lost";
   stage: PipelineStageId;
+  estimate?: number;
   manual: boolean;
   suggestedStage?: PipelineStageId;
   owner: Owner | null;
@@ -18,6 +19,7 @@ export interface OpportunityState {
 
 export type OpportunityChange =
   | { action: "open"; stage?: PipelineStageId }
+  | { action: "estimate"; estimate: number | null }
   | { action: "move"; stage: PipelineStageId }
   | { action: "plan"; ownerId: string; task?: string; dueAt?: string }
   | { action: "complete" | "automatic" | "won" }

@@ -21,8 +21,8 @@ export function fingerprint(input: OpportunityCommand) {
 }
 
 function snapshot(item: Opportunity): OpportunityState {
-  const { stage, manual, suggestedStage, owner, nextAction, orderId, outcome } = item;
-  return { stage, manual, suggestedStage, owner, nextAction, orderId, outcome };
+  const { stage, manual, suggestedStage, owner, nextAction, orderId, estimate, outcome } = item;
+  return { stage, manual, suggestedStage, owner, nextAction, orderId, estimate, outcome };
 }
 
 const stageReasons: Record<PipelineStageId, string> = {
@@ -105,6 +105,7 @@ export function applyOpportunity(thread: Conversation, command: OpportunityComma
   operators: Participant[], admin: boolean, now: Date, order?: PedidosOrder) {
   const { action, stage, reason, task, dueAt, ownerId, orderId } = command;
   if (thread.version !== command.expectedVersion) throw conflict();
+  if (command.estimate !== undefined && action !== 'estimate') invalid('estimate');
   if (stage !== undefined && action !== 'move' && action !== 'open') invalid('stage');
   if (reason !== undefined && action !== 'lost' && action !== 'correct') invalid('reason');
   if (orderId !== undefined && action !== 'link') invalid('orderId');
@@ -119,6 +120,11 @@ export function applyOpportunity(thread: Conversation, command: OpportunityComma
   if (!item || (item.outcome !== 'open' && action !== 'correct')) throw conflict();
   const before = snapshot(item);
   switch (action) {
+    case 'estimate':
+      if (command.estimate === null) delete item.estimate;
+      else if (command.estimate === undefined || !Number.isSafeInteger(command.estimate) || command.estimate < 0) invalid('estimate');
+      else item.estimate = command.estimate;
+      break;
     case 'move':
       item.stage = stage ?? invalid('stage');
       item.manual = true;

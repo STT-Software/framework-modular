@@ -27,9 +27,7 @@ import { SavedDialog } from "../components/SavedDialog";
 import { operatorStore } from "../stores/operator.store";
 import { turnosStore } from "../stores/turnos.store";
 import { TURNOS_STEPS, type TurnosStep } from "../types";
-
-const isStep = (value: string | undefined): value is TurnosStep => TURNOS_STEPS.includes(value as TurnosStep);
-const pathOf = (businessId: string, step: TurnosStep | "operator") => `/business/turnos/${businessId}/${step}`;
+import { resolveSetupStep, turnosSetupPath } from "../setupNavigation";
 
 const COPY: Record<TurnosStep, { nav: string; short: string; hint: string; title: string; description: string; document: string }> = {
   profile: {
@@ -88,7 +86,9 @@ const TurnosPage = observer(() => {
   const [saved, setSaved] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const isOperator = stepParam === "operator";
-  const view: TurnosStep = isStep(stepParam) ? stepParam : "profile";
+  const state = store.state?.business.id === businessId ? store.state : null;
+  const ready = store.status === "ready" && state !== null;
+  const view = resolveSetupStep(stepParam, state?.progress.currentStep);
 
   // Sin negocio en la dirección: si la persona administra uno solo con Turnos, se abre; si no, elige en el acceso.
   useEffect(() => {
@@ -99,7 +99,7 @@ const TurnosPage = observer(() => {
       try {
         if (await adminAccessStore.ensureSession()) {
           const withTurnos = adminAccessStore.businesses.filter((business) => business.modules.includes("turnos"));
-          if (withTurnos.length === 1) target = pathOf(withTurnos[0].id, "profile");
+          if (withTurnos.length === 1) target = turnosSetupPath(withTurnos[0].id);
         }
       } catch {
         // Sin conexión: el acceso mostrará su propio aviso.
@@ -127,10 +127,15 @@ const TurnosPage = observer(() => {
     if (signedOut) navigate("/business/access", { replace: true });
   }, [signedOut, navigate]);
 
-  // Recuerda en el servidor el paso en el que está el administrador, también al recargar.
+  // Resolve a step-free entry from the loaded business before writing any progress.
   useEffect(() => {
-    if (!isOperator && store.status === "ready") void store.rememberStep(view);
-  }, [isOperator, store, store.status, view]);
+    if (!businessId || isOperator || !ready) return;
+    if (stepParam !== view) {
+      navigate(turnosSetupPath(businessId, view), { replace: true });
+      return;
+    }
+    void store.rememberStep(view);
+  }, [businessId, isOperator, navigate, ready, stepParam, store, view]);
 
   // Cada pantalla vuelve a entrar con su animación (si la persona no pidió menos movimiento).
   useEffect(() => {
@@ -148,10 +153,10 @@ const TurnosPage = observer(() => {
       const result = await store.leaveStep(view, target);
       if (!result.ok) {
         store.announce(result.fix === "queues" ? "Crea al menos una fila antes de continuar." : "Revisa las reglas indicadas.");
-        navigate(pathOf(businessId, result.fix));
+        navigate(turnosSetupPath(businessId, result.fix));
         return;
       }
-      navigate(pathOf(businessId, target));
+      navigate(turnosSetupPath(businessId, target));
       window.scrollTo({ top: 0 });
     },
     [businessId, navigate, store, view],
@@ -176,7 +181,7 @@ const TurnosPage = observer(() => {
       setSaved(true);
     } else if (result.fix) {
       store.announce(result.message);
-      navigate(pathOf(businessId, result.fix));
+      navigate(turnosSetupPath(businessId, result.fix));
     }
   }, [businessId, go, navigate, store, view]);
 
@@ -190,11 +195,9 @@ const TurnosPage = observer(() => {
   const switchBusiness = async (id: string) => {
     if (!businessId || id === businessId) return;
     await store.leaveStep(view, "profile");
-    navigate(pathOf(id, "profile"));
+    navigate(turnosSetupPath(id));
   };
 
-  const state = store.state;
-  const ready = store.status === "ready" && state !== null;
   // El atajo al dashboard solo existe cuando todo está preparado (el servidor lo dice); quien configura por primera vez no lo ve.
   const dashboardReady = useDashboardReady(isOperator ? undefined : businessId, state?.progress.readyAt ?? "");
   const withTurnos = adminAccessStore.businesses.filter((business) => business.modules.includes("turnos"));
@@ -336,11 +339,13 @@ const TurnosPage = observer(() => {
               </div>
             ) : (
               <>
-                <header className="nt-stage-heading">
-                  <span className="nt-eyebrow">{`PASO ${index + 1} DE 5 · CONFIGURACIÓN DE TURNOS`}</span>
-                  <h1 tabIndex={-1}>{copy.title}</h1>
-                  <p>{copy.description}</p>
-                </header>
+                {ready && (
+                  <header className="nt-stage-heading">
+                    <span className="nt-eyebrow">{`PASO ${index + 1} DE 5 · CONFIGURACIÓN DE TURNOS`}</span>
+                    <h1 tabIndex={-1}>{copy.title}</h1>
+                    <p>{copy.description}</p>
+                  </header>
+                )}
                 {ready ? (
                   <div className={view === "rules" ? "config-step-workspace is-single-col" : "config-step-workspace"}>
                     <div className="config-form-col">

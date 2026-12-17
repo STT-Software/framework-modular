@@ -17,6 +17,7 @@ El cliente `api/publicSurveyApi.ts` usa `VITE_TURNOS_API_URL` o el proxy `/api/t
 | Ruta | Pantalla |
 |------|----------|
 | `/business/turnos` | Entrada: si la persona administra un solo negocio con Turnos lo abre; si no, la manda a `/business/access`. |
+| `/business/turnos/:businessId` | «Configurar» consulta el progreso del negocio y reemplaza la URL por la del paso guardado. Si aún no hay progreso, empieza en Perfil de atención. |
 | `/business/turnos/:businessId/profile` | Paso 1, **perfil de atención**: parte del que se eligió en la configuración base (o el que sugiere la categoría). |
 | `/business/turnos/:businessId/queues` | Paso 2, **filas**: crear, editar, eliminar (con reasignación de operadores). |
 | `/business/turnos/:businessId/rules` | Paso 3, **reglas generales**: prefijo, reinicio diario, urgencia, ocupada y llena, con vista previa del turno. |

@@ -1,3 +1,4 @@
+import { assistanceMetrics } from "../../domain/assistance";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { observer } from "mobx-react-lite";
 import { ArrowDownIcon, ArrowUpIcon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -187,3 +188,40 @@ export function Metrics({ stats, filters, projected }: {
     <div><dt>Resultados</dt><dd>{won} {won === 1 ? "ganada" : "ganadas"}</dd><small>{lost} {lost === 1 ? "perdida" : "perdidas"}</small></div>
   </dl>;
 }
+
+export const AssistancePanel = observer(function AssistancePanel({ store, close }: {
+  store: ConversationsStore; close: () => void;
+}) {
+  const [error, setError] = useState("");
+  const { enabled } = store.assistance;
+  const { stages, averageSeconds } = assistanceMetrics(store.conversations);
+  async function toggle() {
+    const result = await store.setAssistance(!enabled);
+    setError(result.ok ? "" : result.error);
+  }
+  return <Panel title="Asistencia del pipeline" close={close} busy={store.saving}>
+    <section className="op-section">
+      <h3 role="status">{enabled ? "Activa para este negocio" : "Desactivada para este negocio"}</h3>
+      <p>En «Gestionar oportunidad» el equipo puede solicitar una sugerencia de etapa. Una persona decide si la aplica.</p>
+      <p>Las reglas locales usan mensajes del cliente. No leen notas privadas, envían respuestas ni registran pagos.</p>
+      <Button size="sm" disabled={store.saving} onClick={() => void toggle()}>
+        {enabled ? "Desactivar asistencia" : "Activar asistencia"}
+      </Button>
+      {error && <p role="alert">{error}</p>}
+    </section>
+    <section className="op-section">
+      <h3>Revisión por etapa sugerida</h3>
+      {!stages.size && <p>Aún no se han generado sugerencias.</p>}
+      {store.stages.map(stage => {
+        const row = stages.get(stage.id);
+        if (!row) return null;
+        return <div className="assist-summary" key={stage.id}>
+          <strong>{stage.label} · {row.generated}</strong>
+          <p>Aceptadas {row.accepted} · Corregidas {row.corrected} · Descartadas {row.dismissed}</p>
+        </div>;
+      })}
+      <p>Historial del negocio sin filtros. Una corrección indica que se eligió otra etapa. Las sugerencias sin decisión solo se incluyen en el total.</p>
+      <p>{averageSeconds === null ? "Sin revisiones todavía." : "Tiempo medio hasta la decisión · " + averageSeconds + " s."} Coste de proveedor · $0 COP.</p>
+    </section>
+  </Panel>;
+});

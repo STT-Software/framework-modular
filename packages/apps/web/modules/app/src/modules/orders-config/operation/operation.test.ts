@@ -251,8 +251,9 @@ function conversationFixture(businessId: string) {
     return response({ attentionMode: "human" });
   };
   const api = {
-    list: vi.fn<ConversationsApi["list"]>().mockResolvedValue({ conversations: [], channelConfig: DEFAULT_CHANNEL_CONFIG, owners: [], layout: null, timezone: "America/Bogota" }),
+    list: vi.fn<ConversationsApi["list"]>().mockResolvedValue({ conversations: [], channelConfig: DEFAULT_CHANNEL_CONFIG, owners: [], layout: null, assistance: { version: 0, enabled: false }, timezone: "America/Bogota" }),
     publishLayout: vi.fn(),
+    setAssistance: vi.fn<ConversationsApi["setAssistance"]>(),
     opportunity: vi.fn<ConversationsApi["opportunity"]>(),
     inbound: vi.fn<ConversationsApi["inbound"]>(async input => append(input.text, "customer")),
     message: vi.fn<ConversationsApi["message"]>(async (_id, text, note) => append(text, "agent", note)),

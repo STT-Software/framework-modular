@@ -77,6 +77,14 @@ En **Pedidos → Conversaciones → Seguimiento**, el administrador y los operad
 5. **Resolver.** Con el pago completo registrado en Pedidos se puede confirmar «Ganada». Para «Perdida» escribe un motivo. Ambas acciones finalizan la tarea pendiente. Si el pedido sigue activo, revisa su operación por separado en Pedidos.
 6. **Revisar.** En «Resultados» abre el historial. Si un cobro o pedido ya no respalda una venta ganada, revisa el aviso. Un administrador puede reabrir con motivo si no hay otra oportunidad abierta. La corrección queda registrada y no restaura la tarea anterior.
 
+##### Asistencia del pipeline
+
+En **Conversaciones → Seguimiento → Asistencia**, el administrador puede activar o desactivar la función para el negocio. En **Gestionar oportunidad**, pulsa **Solicitar sugerencia**. Se necesitan cinco mensajes del cliente y un minuto desde el último. Para volver a analizar se requieren tres mensajes nuevos y tres minutos desde el análisis anterior.
+
+Revisa la etapa, el motivo y la confianza. Aceptar o corregir fija la etapa manualmente. Descartar la deja intacta. Puedes pausar por oportunidad. Una señal débil requiere revisión manual. Si cambió el hilo o la configuración, actualiza antes de decidir. «Ya transferí» sugiere revisar el pago en Caja y conserva el estado del cobro.
+
+El panel del administrador agrupa propuestas por etapa sugerida, incluidas las que quedaron sin decisión. Muestra aceptaciones, correcciones explícitas, descartes y tiempo medio de revisión sobre el historial completo. Una corrección sirve como señal de error. Las reglas son locales, sin coste de proveedor ni envío de mensajes a un modelo externo.
+
 ##### Gestión del pipeline
 
 Los indicadores se calculan sobre el último listado autorizado. Usa «Actualizar» para recoger cambios de otras sesiones. Los hilos anteriores a la fase 1 que aún no tienen oportunidad se señalan por separado. No cuentan como ventas ni oportunidades abiertas hasta abrir su seguimiento.

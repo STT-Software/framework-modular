@@ -1,4 +1,4 @@
-.conv-pipeline .conv-pipeline-filters { flex-basis: min(100%, 400px); justify-content: flex-end; }
+.conv-pipeline .conv-pipeline-filters { flex-basis: min(100%, 520px); flex-wrap: wrap; justify-content: flex-end; }
 .conv-pipeline .conv-pipeline-search { max-width: 360px; }
 .pipeline-tool {
   display: inline-flex;
@@ -82,3 +82,8 @@
 .pipeline-active span { overflow-wrap: anywhere; }
 .pipeline-active button { flex-shrink: 0; font-weight: 600; text-decoration: underline; }
 .dark .pipeline-active { color: #dad2ff; }
+
+.assist-review { background: #7865da09; }
+.assist-summary { display: grid; gap: 6px; padding: 12px; border-radius: 10px; background: #7865da14; overflow-wrap: anywhere; }
+.assist-summary strong { font-size: 14px; color: #493795; }
+.dark .assist-summary strong { color: #d5cdff; }

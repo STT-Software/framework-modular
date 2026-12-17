@@ -1,9 +1,10 @@
+import { isAssistanceAction, reviewAssistance } from './pipeline-assistance';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Conversation, PipelineStageId } from './conversation';
 import type { Participant } from './conversation-operations';
 import { ConcurrentPedidosChangeError, InvalidPedidosDataError, PedidosOperationForbiddenError } from './errors';
 import type { PedidosOrder } from './order';
-import type { Opportunity, OpportunityCommand, OpportunityState, OpportunityEvent } from './opportunity-types';
+import type { AssistanceSettings, Opportunity, OpportunityCommand, OpportunityState, OpportunityEvent } from './opportunity-types';
 
 const system = { id: 'system', name: 'Necto' };
 const conflict = () => new ConcurrentPedidosChangeError();
@@ -22,7 +23,7 @@ export function fingerprint(input: OpportunityCommand) {
 
 function snapshot(item: Opportunity): OpportunityState {
   const { stage, manual, suggestedStage, owner, nextAction, orderId, estimate, outcome } = item;
-  return { stage, manual, suggestedStage, owner, nextAction, orderId, estimate, outcome };
+  return { stage, manual, assistancePaused: item.assistancePaused, suggestedStage, owner, nextAction, orderId, estimate, outcome };
 }
 
 const stageReasons: Record<PipelineStageId, string> = {
@@ -34,13 +35,13 @@ const stageReasons: Record<PipelineStageId, string> = {
 };
 
 function log(item: Opportunity, before: OpportunityState | null, actor: Participant, at: Date,
-  action: OpportunityEvent['action'], command?: OpportunityCommand) {
+  action: OpportunityEvent['action'], command?: OpportunityCommand, review?: ReturnType<typeof reviewAssistance>) {
   if (before?.stage !== item.stage) item.stageChangedAt = at;
   const automatic = action === 'signal' || action === 'automatic' || (action === 'open' && !item.manual);
   const signal = item.suggestedStage ?? item.stage;
   const reason = item.orderId && signal === 'closing' ? 'Pedido nuevo vinculado.' : stageReasons[signal];
   item.history.push({
-    action, actor, at, before, after: snapshot(item), operationId: command?.operationId ?? randomUUID(),
+    ...review, action, actor, at, before, after: snapshot(item), operationId: command?.operationId ?? randomUUID(),
     fingerprint: command && fingerprint(command), reason: automatic ? reason : command?.reason?.trim(),
   });
 }
@@ -102,11 +103,12 @@ export function syncOpportunity(thread: Conversation, now: Date, actor: Particip
 }
 
 export function applyOpportunity(thread: Conversation, command: OpportunityCommand, actor: Participant,
-  operators: Participant[], admin: boolean, now: Date, order?: PedidosOrder) {
+  operators: Participant[], admin: boolean, now: Date, order?: PedidosOrder, settings?: AssistanceSettings) {
   const { action, stage, reason, task, dueAt, ownerId, orderId } = command;
   if (thread.version !== command.expectedVersion) throw conflict();
   if (command.estimate !== undefined && action !== 'estimate') invalid('estimate');
-  if (stage !== undefined && action !== 'move' && action !== 'open') invalid('stage');
+  if (!isAssistanceAction(action) && command.assistanceVersion !== undefined) invalid('assistanceVersion');
+  if (stage !== undefined && action !== 'move' && action !== 'open' && action !== 'correctSuggestion') invalid('stage');
   if (reason !== undefined && action !== 'lost' && action !== 'correct') invalid('reason');
   if (orderId !== undefined && action !== 'link') invalid('orderId');
   if (action !== 'plan' && (ownerId !== undefined || task !== undefined || dueAt !== undefined)) invalid('task');
@@ -119,6 +121,11 @@ export function applyOpportunity(thread: Conversation, command: OpportunityComma
   const item = thread.opportunities?.find(candidate => candidate.id === command.opportunityId);
   if (!item || (item.outcome !== 'open' && action !== 'correct')) throw conflict();
   const before = snapshot(item);
+  if (isAssistanceAction(action)) {
+    const review = reviewAssistance(thread, item, command, settings, now);
+    log(item, before, actor, now, action, command, review);
+    return;
+  }
   switch (action) {
     case 'estimate':
       if (command.estimate === null) delete item.estimate;

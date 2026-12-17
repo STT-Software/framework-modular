@@ -50,6 +50,11 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
     assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1);
     const winner = (await repo.list(businessId)).find(item => item.opportunities?.length);
     assert.equal(winner?.opportunities?.[0].history[0].at.toISOString(), now.toISOString());
+    assert.deepEqual(await repo.getAssistance(businessId), { version: 0, enabled: false });
+    const enable = { version: 0, enabled: true };
+    const updates = await Promise.allSettled([repo.saveAssistance(businessId, enable), repo.saveAssistance(businessId, enable)]);
+    assert.equal(updates.filter(entry => entry.status === 'fulfilled').length, 1);
+    assert.equal((await repo.getAssistance(other)).enabled, false);
     const draft = { version: 0, stages: PIPELINE_STAGES.map(id => ({ id, label: id, color: '#123456' })) };
     const writes = await Promise.allSettled([repo.saveLayout(businessId, draft), repo.saveLayout(businessId, draft)]);
     assert.equal(writes.filter(write => write.status === 'fulfilled').length, 1);
@@ -62,6 +67,7 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
     const result = await repo.updateConfig(businessId, { masterAutoReply: false });
     assert.equal((await repo.getLayout(businessId))?.version, 1);
     assert.equal(result.assistantName, 'Custom');
+    assert.deepEqual(await repo.getAssistance(businessId), { version: 1, enabled: true });
     assert.equal(result.masterAutoReply, false);
     assert.equal((await repo.getConfig(other)).masterAutoReply, true);
   } finally {

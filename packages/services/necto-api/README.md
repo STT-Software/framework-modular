@@ -1127,6 +1127,16 @@ Las mutaciones de hilos devuelven la conversación actualizada. `PedidosWrites` 
 
 Los mensajes y las notas admiten hasta 4096 caracteres. Los DTO rechazan campos ajenos al contrato, incluidos `apiKey` y credenciales en objetos anidados. El simulador usa `whatsapp`, `messenger` o `instagram`. El asistente aplica reglas locales al recibir mensajes según el modo de atención y la configuración del negocio. No hay conexión con Meta, WhatsApp Cloud API ni servicios externos de IA. Las pruebas del repositorio requieren `NECTO_TEST_MONGODB_URI`.
 
+#### Asistencia del pipeline
+
+Bajo la ruta de Conversaciones, `PUT /pipeline/assistance` recibe `enabled` y `expectedVersion`. Solo el administrador puede cambiar el ajuste. El listado devuelve `assistance`, inicialmente desactivada con versión 0, independiente de las etapas y del bot.
+
+En `POST /:conversationId/opportunities/actions`, el administrador o un operador con Confirmación envían `operationId`, `opportunityId`, `expectedVersion`, `assistanceVersion` y una acción. `analyze` exige cinco mensajes del cliente del ciclo actual y 60 segundos desde el último. Para repetir hacen falta tres nuevos y 180 segundos entre análisis. La regla local `local-1` interpreta el último mensaje entrante válido. Descarta notas internas y no envía datos a terceros.
+
+El historial guarda etapa propuesta, motivo, confianza cualitativa, versión de regla y versiones de hilo y configuración. `acceptSuggestion` fija la etapa y `correctSuggestion` exige otra `stage`. `dismissSuggestion` conserva la etapa. La decisión referencia la operación original. Las propuestas de confianza baja no se aceptan directamente. `pauseAssistance` y `resumeAssistance` actúan sobre la oportunidad. Cambiar el hilo o la configuración invalida la propuesta y devuelve 409 al intentar aplicarla. Cada escritura conserva el control de versión y la idempotencia del hilo.
+
+La asistencia no registra pagos, cierra ventas, modifica pedidos ni envía mensajes. El cálculo automático preexistente de etapas sigue separado. Un proveedor externo requiere políticas de privacidad, coste y fallos. El movimiento autónomo queda pendiente de calibración y aprobación.
+
 #### Oportunidades de Pedidos
 
 El listado incluye la zona horaria del negocio y los responsables elegibles en `owners` (administrador y operadores con Confirmación). La asignación no concede acceso. El primer mensaje entrante de un hilo nuevo abre una oportunidad. Las lecturas dejan intactos los hilos heredados. Un mensaje posterior al cierre comercial no inicia otra venta.

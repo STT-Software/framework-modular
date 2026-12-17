@@ -1,7 +1,10 @@
+import type { AssistanceSettings } from './opportunity-types';
 import type { PipelineLayout } from './pipeline';
 import type { ChannelConfigState, Conversation, ConversationChannel } from './conversation';
 
 export abstract class PedidosConversationRepository {
+  abstract getAssistance(businessId: string): Promise<AssistanceSettings>;
+  abstract saveAssistance(businessId: string, settings: AssistanceSettings): Promise<AssistanceSettings>;
   abstract getLayout(businessId: string): Promise<PipelineLayout | null>;
   abstract saveLayout(businessId: string, layout: PipelineLayout): Promise<PipelineLayout>;
   abstract list(businessId: string): Promise<Conversation[]>;

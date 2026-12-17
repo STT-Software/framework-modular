@@ -1,3 +1,6 @@
+import { useTick } from "@/hooks/useTick";
+import { currentSuggestion, waitForAnalysis } from "../../domain/assistance";
+import { SparklesIcon } from "@heroicons/react/24/outline";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { observer } from "mobx-react-lite";
 import { XMarkIcon } from "@heroicons/react/24/outline";
@@ -18,6 +21,9 @@ const actions: Record<OpportunityEvent["action"], string> = {
   move: "Movimiento manual", automatic: "Seguimiento automático", plan: "Plan actualizado",
   complete: "Acción completada", link: "Pedido vinculado", won: "Venta ganada", lost: "Oportunidad perdida",
   correct: "Resultado corregido",
+  analyze: "Sugerencia generada", acceptSuggestion: "Sugerencia aceptada",
+  correctSuggestion: "Sugerencia corregida", dismissSuggestion: "Sugerencia descartada",
+  pauseAssistance: "Asistencia en pausa", resumeAssistance: "Asistencia reanudada",
 };
 
 function Timeline({ sale, timezone, orders, store }: { store: ConversationsStore; sale: Opportunity; timezone: string; orders: Order[] }) {
@@ -36,6 +42,7 @@ function Timeline({ sale, timezone, orders, store }: { store: ConversationsStore
         {event.action === "signal" && after.manual && after.suggestedStage &&
           <p>Sugerida · {stageLabel(after.suggestedStage, store.stages)}. Se conservó la etapa manual.</p>}
         {event.action === "estimate" && <p>{after.estimate === undefined ? "Sin estimar" : formatCOP(after.estimate)}</p>}
+        {event.suggestion && <p>{stageLabel(event.suggestion.stage, store.stages)} · Confianza {confidence[event.suggestion.confidence]} · {event.suggestion.ruleVersion}. {event.suggestion.reason}</p>}
         {event.reason && <p>{event.reason}</p>}
       </li>;
     })}</ol>
@@ -47,6 +54,49 @@ type Run = (change: OpportunityChange) => void;
 function ActionGroup({ title, children }: { title: string; children: ReactNode }) {
   return <section className="op-section"><h3>{title}</h3>{children}</section>;
 }
+
+const confidence = { high: "alta", medium: "media", low: "baja" };
+
+const AssistanceReview = observer(function AssistanceReview({ sale, store, thread, run }: {
+  sale: Opportunity; store: ConversationsStore; thread: Conversation; run: Run;
+}) {
+  const [correction, setCorrection] = useState<PipelineStageId | "">("");
+  const { version: assistanceVersion, enabled } = store.assistance;
+  const suggestion = currentSuggestion(thread, sale, store.assistance);
+  const now = useTick(1000, enabled && !sale.assistancePaused && !suggestion);
+  if (!enabled) return null;
+  const waiting = waitForAnalysis(thread, sale, now);
+  return <section className="op-section assist-review">
+    <h3 className="op-line"><SparklesIcon className="size-4" />Asistencia local</h3>
+    {sale.assistancePaused ? <p>En pausa para esta oportunidad.</p> : suggestion ? <>
+      <div className="assist-summary" role="status">
+        <strong>{stageLabel(suggestion.stage, store.stages)} · Confianza {confidence[suggestion.confidence]}</strong>
+        <p>{suggestion.reason}</p>
+      </div>
+      <p>{suggestion.confidence === "low" ? "Señal débil. Elige otra etapa o descarta la propuesta." :
+        "Al aceptar o corregir se fija la etapa manualmente. Los pedidos y pagos se conservan."}</p>
+      <div className="op-line">
+        {suggestion.confidence !== "low" && <Button size="sm" onClick={() => run({ action: "acceptSuggestion", assistanceVersion })}>Aceptar sugerencia</Button>}
+        <Button size="sm" variant="outline" onClick={() => run({ action: "dismissSuggestion", assistanceVersion })}>Descartar</Button>
+      </div>
+      <div className="op-line">
+        <select aria-label="Corregir etapa sugerida" value={correction} onChange={event => setCorrection(event.target.value as PipelineStageId)}>
+          <option value="">Elegir otra etapa</option>
+          {store.stages.filter(stage => stage.id !== suggestion.stage).map(stage => <option value={stage.id} key={stage.id}>{stage.label}</option>)}
+        </select>
+        <Button size="sm" variant="outline" disabled={!correction}
+          onClick={() => correction && run({ action: "correctSuggestion", assistanceVersion, stage: correction })}>Corregir y fijar</Button>
+      </div>
+    </> : <>
+      <p>Se requieren cinco mensajes del cliente y un minuto de espera. Para repetir, tres mensajes nuevos y tres minutos entre análisis.</p>
+      {waiting && <p>{waiting}</p>}
+      <Button size="sm" disabled={!!waiting} onClick={() => run({ action: "analyze", assistanceVersion })}>Solicitar sugerencia</Button>
+    </>}
+    <Button size="sm" variant="outline" onClick={() => run({ action: sale.assistancePaused ? "resumeAssistance" : "pauseAssistance", assistanceVersion })}>
+      {sale.assistancePaused ? "Reanudar asistencia" : "Pausar en esta oportunidad"}
+    </Button>
+  </section>;
+});
 
 function Editor({ sale, store, orders, run }: {
   sale: Opportunity; store: ConversationsStore; orders: Order[]; run: Run;
@@ -76,7 +126,7 @@ function Editor({ sale, store, orders, run }: {
         </Button>
       </div>
       {sale.manual && sale.suggestedStage && sale.suggestedStage !== sale.stage &&
-        <p>Etapa sugerida · {stageLabel(sale.suggestedStage, store.stages)}. La etapa fijada se conserva hasta que la cambies.</p>}
+        <p>Señal del cálculo automático · {stageLabel(sale.suggestedStage, store.stages)}. La etapa fijada se conserva hasta que la cambies.</p>}
       {sale.manual ? <Button size="sm" variant="outline" onClick={() => run({ action: "automatic" })}>Volver a automático</Button>
         : <p>La etapa se calcula según la conversación y el pedido vinculado.</p>}
     </ActionGroup>
@@ -149,7 +199,7 @@ export const OpportunityDialog = observer(function OpportunityDialog({ store, or
   const [error, setError] = useState("");
   const [reason, setReason] = useState("");
   const sale = thread.opportunities?.find(item => item.id === saleId);
-  const [version] = useState(thread.version);
+  const [version, setVersion] = useState(thread.version);
   const stale = thread.version !== version;
 
   useEffect(() => {
@@ -169,8 +219,11 @@ export const OpportunityDialog = observer(function OpportunityDialog({ store, or
     setError("");
     const result = await store.changeOpportunity(thread.id, command);
     pending.current = false;
-    if (result.ok) onDismiss(change.action);
-    else setError(result.error);
+    if (!result.ok) setError(result.error);
+    else if (change.action === "analyze" || change.action === "pauseAssistance" || change.action === "resumeAssistance") {
+      last.current = null;
+      setVersion(result.value.version);
+    } else onDismiss(change.action);
   }
 
   const taken = new Set(store.conversations.flatMap(conv =>
@@ -191,7 +244,10 @@ export const OpportunityDialog = observer(function OpportunityDialog({ store, or
         <p>Se iniciará un seguimiento comercial para este chat. Las compras anteriores conservarán sus resultados.</p>
         <Button size="sm" onClick={() => void submit({ action: "open" })}>Abrir oportunidad</Button>
       </ActionGroup> : sale.outcome === "open" ?
-        <Editor sale={sale} orders={candidates} store={store} run={submit} /> :
+        <>
+          <AssistanceReview sale={sale} thread={thread} store={store} run={submit} />
+          <Editor sale={sale} orders={candidates} store={store} run={submit} />
+        </> :
         <ActionGroup title={sale.outcome === "won" ? "Ganada" : "Perdida"}>
           {isAdmin && !activeSale(thread) && <>
             <div><Label htmlFor="op-correction">Motivo para corregir el resultado</Label>

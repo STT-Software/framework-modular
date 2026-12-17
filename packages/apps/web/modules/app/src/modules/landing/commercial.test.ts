@@ -19,6 +19,7 @@ describe("landing plan selection", () => {
     expect(page).toMatch(/data-selected="true" data-recommended="true"/);
     expect(page).toMatch(/id="nl-plan-recommended"[^>]+checked=""/);
     expect(page).toMatch(/<th scope="col" data-selected="true"><button[^>]*>Plan destacado/);
+    expect(page).not.toContain("Nombre oficial del plan");
     expect(page).toContain('href="#propuesta"');
     expect(page).toContain('href="#comparar-planes"');
     expect(page.match(/aria-expanded="true"/g)).toHaveLength(1);
@@ -29,8 +30,8 @@ describe("landing plan selection", () => {
     const cards = renderToStaticMarkup(createElement(PlanCards, { billing: "annual", selectedPlan: "third", onSelectPlan: vi.fn() }));
     const comparison = renderToStaticMarkup(createElement(PlanComparison, { selectedPlan: "third", filter: "all", onFilter: vi.fn(), onSelectPlan: vi.fn() }));
     expect(cards).toMatch(/id="nl-plan-third"[^>]+checked=""/);
-    expect(cards.match(/>Valor anual pendiente</g)).toHaveLength(2);
-    expect(cards).not.toContain(">Valor mensual pendiente<");
+    expect(cards.match(/>Consulta el valor anual</g)).toHaveLength(2);
+    expect(cards).not.toContain(">Consulta el valor mensual<");
     expect(comparison).toMatch(/<th scope="col" data-selected="true"><button[^>]*>Configuración flexible/);
     expect(comparison).toContain("Por confirmar");
   });

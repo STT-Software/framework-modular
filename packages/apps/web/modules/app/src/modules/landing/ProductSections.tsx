@@ -1,24 +1,28 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { ArrowRightIcon, ChatBubbleLeftEllipsisIcon, CircleStackIcon, SparklesIcon } from "@heroicons/react/24/outline";
+import { HeroPreview } from "./HeroPreview";
+import type { Scene } from "./scenes";
 import { getTabIndex } from "./landingData";
 import { ProductPreview, WhatsAppPreview } from "./ProductPreview";
 import { dashboardView, demoModules, landingModules, type LandingViewId } from "./previewData";
 import { useLoopMotion } from "./useLandingMotion";
 
-export function OverviewSection() {
+export function OverviewSection({ scene }: { scene: Scene }) {
   return (
     <section className="landing-section landing-overview" id="necto" aria-labelledby="landing-overview-title" tabIndex={-1}>
       <div className="landing-container landing-overview-grid">
-        <div className="landing-overview-art"><ProductPreview variant="overview" /></div>
+        <div className="landing-overview-art" key={scene.id}>
+          {scene.id === "dashboard" ? <HeroPreview /> : <ProductPreview variant="overview" view={scene.id} />}
+        </div>
         <div className="landing-section-copy">
-          <p className="landing-eyebrow">Conoce Necto</p>
-          <h2 className="landing-title" id="landing-overview-title">Tu negocio, más simple <br className="landing-desktop-break" />y <em>conectado</em></h2>
-          <p>Necto reúne en un mismo lugar las herramientas que necesitas para organizar tu operación, conectar con tus clientes y tomar mejores decisiones.</p>
+          <p className="landing-eyebrow">{scene.label} en acción</p>
+          <h2 className="landing-title" id="landing-overview-title">{scene.heading}<em>.</em></h2>
+          <p>{scene.detail}</p>
           <ul className="landing-overview-benefits">
             <li><span><CircleStackIcon aria-hidden="true" /></span><div><strong>Una sola plataforma</strong><p>Toda la operación, sin saltar entre herramientas.</p></div></li>
             <li><span><SparklesIcon aria-hidden="true" /></span><div><strong>Hecha para crecer</strong><p>Módulos flexibles que se adaptan a tu ritmo.</p></div></li>
           </ul>
-          <a className="landing-text-link" href="#modulos">Explora las posibilidades <ArrowRightIcon aria-hidden="true" /></a>
+          <a className="landing-text-link" href="#modulos">Explorar módulos <ArrowRightIcon aria-hidden="true" /></a>
         </div>
       </div>
     </section>
@@ -47,10 +51,10 @@ export function EcosystemSection() {
       <div className="landing-container">
         <div className="landing-feature-header landing-ecosystem-heading">
           <div className="landing-section-copy">
-            <p className="landing-eyebrow">Explora el ecosistema</p>
-            <h2 className="landing-title" id="landing-ecosystem-title">Una plataforma.<br />Todo conectado.</h2>
+            <p className="landing-eyebrow">Módulos de Necto</p>
+            <h2 className="landing-title" id="landing-ecosystem-title">Elige tus <em>módulos.</em></h2>
           </div>
-          <p>Seis módulos, un mismo lugar. Selecciona una herramienta para explorar su interfaz.</p>
+          <p>Selecciona una herramienta para explorar su interfaz con datos de ejemplo.</p>
         </div>
         <div className="landing-ecosystem-grid" role="group" aria-label="Explorar módulos">
           <svg ref={links} className="landing-ecosystem-links" viewBox="0 0 1256 470" preserveAspectRatio="none" aria-hidden="true">
@@ -94,13 +98,13 @@ export function WhatsAppSection() {
       <div className="landing-container">
         <div className="landing-feature-header landing-whatsapp-heading">
           <div className="landing-section-copy">
-            <p className="landing-eyebrow">WhatsApp en Necto</p>
-            <h2 className="landing-title" id="landing-whatsapp-title">Tu negocio y tus conversaciones, <em>conectados en un solo <br className="landing-desktop-break" />lugar</em></h2>
-            <p>Explora con datos ficticios cómo se verían las conversaciones y el seguimiento de cada cliente en un mismo espacio.</p>
+            <p className="landing-eyebrow">Vista ilustrativa de WhatsApp</p>
+            <h2 className="landing-title" id="landing-whatsapp-title">Del mensaje <em>al pedido.</em></h2>
+            <p>Explora una conversación de ejemplo y sigue el pedido desde la primera consulta.</p>
           </div>
           <div className="landing-whatsapp-note">
             <span><ChatBubbleLeftEllipsisIcon aria-hidden="true" /></span>
-            <div><strong>Atención conectada a tu operación</strong><p>Cada conversación se puede consultar junto a la información y los procesos relacionados.</p></div>
+            <div><strong>Simulación de atención</strong><p>Esta vista usa datos ficticios y no envía mensajes a WhatsApp.</p></div>
           </div>
         </div>
         <div className="landing-whatsapp-art"><WhatsAppPreview /></div>
@@ -129,8 +133,8 @@ export function PlatformSection() {
         <div className="landing-feature-header landing-platform-heading">
           <div className="landing-section-copy">
             <p className="landing-eyebrow">La plataforma en acción</p>
-            <h2 className="landing-title" id="landing-platform-title">Del primer contacto<br /> a la siguiente <em>decisión.</em></h2>
-            <p>Explora las vistas de la plataforma. Información clara, flujos simples y una operación conectada.</p>
+            <h2 className="landing-title" id="landing-platform-title">Explora <em>la plataforma.</em></h2>
+            <p>Cambia de vista para ver las tareas y los datos que consulta tu equipo.</p>
           </div>
           <div className="landing-platform-note"><strong>Vista ilustrativa · Datos de ejemplo</strong><p>Selecciona una herramienta para cambiar la interfaz principal.</p></div>
         </div>

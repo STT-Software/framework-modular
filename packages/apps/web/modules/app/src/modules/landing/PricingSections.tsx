@@ -39,13 +39,13 @@ export function PlanCards({ billing, selectedPlan, onSelectPlan }: PlanCardsProp
             {recommended && <span className="nl-plan-badge">Recomendado</span>}
             <div className="nl-plan-card-content">
               <p className="nl-plan-kicker">{plan.label}</p>
-              <h3>{plan.name ?? "Nombre oficial del plan"}</h3>
+              <h3>{plan.name}</h3>
               <p className="nl-plan-description">{plan.description}</p>
-              <p className="nl-plan-price">{plan.prices[billing] ?? (flexible ? "Cotización personalizada" : "Precio oficial por confirmar")}</p>
+              <p className="nl-plan-price">{plan.prices[billing] ?? (flexible ? "Cotización personalizada" : "Solicita una cotización")}</p>
               <p className="nl-plan-billing">
-                {flexible ? "Según alcance acordado" : billing === "monthly" ? "Valor mensual pendiente" : "Valor anual pendiente"}
+                {flexible ? "Según alcance acordado" : billing === "monthly" ? "Consulta el valor mensual" : "Consulta el valor anual"}
               </p>
-              <p className="nl-plan-details">Información del paquete</p>
+              <p className="nl-plan-details">Cómo empezar</p>
               <ul>
                 {plan.packageDetails.map((item) => <li key={item}><CheckIcon aria-hidden="true" />{item}</li>)}
               </ul>
@@ -68,7 +68,7 @@ export function PlanCards({ billing, selectedPlan, onSelectPlan }: PlanCardsProp
                 href={flexible ? "#propuesta" : `#consulta-plan-${plan.id}`}
                 onClick={() => onSelectPlan(plan.id)}
               >
-                {flexible ? "Solicitar propuesta" : "Elegir plan"} <ArrowRightIcon aria-hidden="true" />
+                {flexible ? "Solicitar propuesta" : "Consultar opciones"} <ArrowRightIcon aria-hidden="true" />
               </a>
             </div>
           </article>
@@ -92,7 +92,7 @@ export function PlanComparison({ selectedPlan, filter, onFilter, onSelectPlan }:
         <header className="nl-comparison-heading">
           <div className="nl-commercial-heading">
             <p className="nl-commercial-kicker">Compara con claridad</p>
-            <h2 id="nl-comparison-heading">Cada herramienta, frente a frente</h2>
+            <h2 id="nl-comparison-heading">Qué consultar en cada plan</h2>
             <p>Explora los módulos y prestaciones. Selecciona una columna para resaltar el paquete que estás evaluando.</p>
           </div>
           <div className="nl-commercial-filters" role="group" aria-label="Filtrar comparador">
@@ -139,7 +139,7 @@ export function PlanComparison({ selectedPlan, filter, onFilter, onSelectPlan }:
             ))}
           </table>
         </div>
-        <p className="nl-comparison-note">○ Por confirmar: inclusión pendiente de validación. ↗ A cotizar: alcance sujeto a propuesta.</p>
+        <p className="nl-comparison-note">El equipo de Necto confirmará qué incluye cada opción y el precio de los módulos que elijas.</p>
       </div>
     </section>
   );
@@ -156,8 +156,8 @@ function PlansSection() {
         <div className="nl-commercial-container">
           <header className="nl-commercial-heading">
             <p className="nl-commercial-badge">Planes y paquetes</p>
-            <h2 id="nl-pricing-heading">Encuentra el plan ideal para hacer crecer <em>tu negocio</em></h2>
-            <p>Compara las alternativas de Necto y solicita la configuración que mejor responda a las necesidades de tu operación.</p>
+            <h2 id="nl-pricing-heading">Elige <em>cómo empezar.</em></h2>
+            <p>Cuéntanos qué necesitas resolver y solicita una cotización para tu negocio.</p>
           </header>
           <fieldset className="nl-billing">
             <legend className="nl-commercial-visually-hidden">Periodo de facturación</legend>
@@ -195,10 +195,10 @@ const commercialDialogs: Record<string, { title: string; draft: CommercialDraft 
   ...Object.fromEntries(plans.filter((plan) => plan.id !== "third").map((plan) => [
     `#consulta-plan-${plan.id}`,
     {
-      title: `Consulta sobre ${plan.label}`,
+      title: `Consulta sobre ${plan.name.toLowerCase()}`,
       draft: {
-        subject: `Consulta sobre ${plan.label} de Necto`,
-        body: `Hola, equipo de Necto:\r\n\r\nQuisiera conocer el alcance y las condiciones vigentes de ${plan.label}.\r\n\r\nMi negocio: \r\n\r\nGracias.`,
+        subject: `Consulta sobre ${plan.name.toLowerCase()} de Necto`,
+        body: `Hola, equipo de Necto:\r\n\r\nQuisiera conocer el alcance y las condiciones vigentes para ${plan.name.toLowerCase()}.\r\n\r\nMi negocio: \r\n\r\nGracias.`,
       },
     },
   ])),

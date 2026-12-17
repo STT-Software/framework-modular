@@ -11,12 +11,12 @@ import { GrowthIcon } from "./StoryIcons";
 export { landingNavigation } from "./navigation";
 
 export const landingBenefits = [
-  { title: "Organización", text: "Procesos claros, información siempre a la mano.", icon: Square3Stack3DIcon, color: "#f65a12" },
-  { title: "Conexión", text: "Equipos y clientes comunicados sin barreras.", icon: LinkIcon, color: "#139abb" },
-  { title: "Automatización", text: "Menos tareas repetitivas, más valor humano.", icon: SparklesIcon, color: "#7055fa" },
-  { title: "Eficiencia", text: "Respuestas rápidas y decisiones oportunas.", icon: BoltIcon, color: "#ce8505" },
-  { title: "Centralización", text: "Una fuente confiable para todo tu negocio.", icon: ShareIcon, color: "#168a6c" },
-  { title: "Crecimiento", text: "Datos claros para impulsar cada oportunidad.", icon: GrowthIcon, color: "#1555c2" },
+  { title: "Pedidos visibles", text: "Consulta qué está en preparación y qué salió a reparto.", icon: Square3Stack3DIcon, color: "#f65a12" },
+  { title: "Seguimiento", text: "Asigna un responsable y deja anotada la próxima acción.", icon: LinkIcon, color: "#139abb" },
+  { title: "Reservas en línea", text: "Comparte un enlace para que tus clientes elijan su horario.", icon: SparklesIcon, color: "#7055fa" },
+  { title: "Turnos en vivo", text: "Llama al siguiente cliente y revisa los tiempos de espera.", icon: BoltIcon, color: "#ce8505" },
+  { title: "Accesos por rol", text: "Define qué puede hacer cada persona en su área.", icon: ShareIcon, color: "#168a6c" },
+  { title: "Resultados", text: "Revisa los pedidos entregados y los pagos pendientes.", icon: GrowthIcon, color: "#1555c2" },
 ] as const;
 
 export const landingSteps = [

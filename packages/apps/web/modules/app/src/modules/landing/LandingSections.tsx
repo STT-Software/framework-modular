@@ -5,9 +5,11 @@ import { useLoopMotion } from "./useLandingMotion";
 import { EcosystemSection, OverviewSection, PlatformSection, WhatsAppSection } from "./ProductSections";
 import { BenefitsSection, ProcessSection } from "./StorySections";
 import PricingSections from "./PricingSections";
+import type { Scene } from "./scenes";
 import "./closing.css";
+import "./editorial.css";
 
-export default function LandingSections() {
+export default function LandingSections({ scene }: { scene: Scene }) {
   useLayoutEffect(() => {
     // A direct fragment or early click can precede the deferred sections.
     const id = window.location.hash.slice(1);
@@ -16,7 +18,7 @@ export default function LandingSections() {
 
   return (
     <>
-      <OverviewSection />
+      <OverviewSection scene={scene} />
       <EcosystemSection />
       <WhatsAppSection />
       <BenefitsSection />
@@ -62,14 +64,14 @@ function ClosingSection() {
         </div>
       </div>
       <div className="landing-container landing-closing-inner">
-        <p className="landing-eyebrow">El siguiente capítulo empieza aquí</p>
-        <h2 id="landing-closing-title">Tu negocio tiene mucho por <em>crecer.</em> <span>¡Hagámoslo posible con Necto!</span></h2>
-        <p className="landing-closing-description">Conecta tus procesos, simplifica tu gestión y descubre nuevas oportunidades para crecer.</p>
+        <p className="landing-eyebrow">Demo de Necto</p>
+        <h2 id="landing-closing-title">¿Lo vemos <em>en acción?</em></h2>
+        <p className="landing-closing-description">Cuéntanos cómo atiendes a tus clientes y qué proceso te gustaría explorar en la demo.</p>
         <div className="landing-actions">
           <a className="landing-cta landing-cta--warm" href="#demo">Quiero una demo <ArrowUpRightIcon aria-hidden="true" /></a>
           <a className="landing-cta landing-cta--light-outline" href="#modulos">Explorar módulos <ArrowRightIcon aria-hidden="true" /></a>
         </div>
-        <p className="landing-closing-note"><CheckIcon aria-hidden="true" />Todo en un solo lugar</p>
+        <p className="landing-closing-note"><CheckIcon aria-hidden="true" />Revisa tu solicitud antes de enviarla</p>
       </div>
     </section>
   );

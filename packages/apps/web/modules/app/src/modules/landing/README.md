@@ -10,7 +10,7 @@
 
 ## Contenido comercial
 
-`commercialData.ts` contiene los nombres de muestra y los campos editables de planes, precios, prestaciones y preguntas frecuentes. Los valores pendientes aparecen como «Por confirmar». El plan central se preselecciona para el comparador. La elección de módulos de la propuesta se guarda en `sessionStorage` y arranca vacía en una sesión nueva.
+`commercialData.ts` contiene tres opciones para orientar la consulta (un módulo, varios módulos o una selección a medida) y los campos editables de precios, prestaciones y preguntas frecuentes. Estas opciones no establecen tarifas ni inclusiones oficiales. Los valores pendientes aparecen como «Por confirmar». El plan central se preselecciona para el comparador. La elección de módulos de la propuesta se guarda en `sessionStorage` y arranca vacía en una sesión nueva.
 
 Configura `VITE_NECTO_COMMERCIAL_EMAIL` en la web cuando Necto confirme el destinatario de demos, consultas y propuestas. El botón de correo prepara un borrador `mailto` con asunto y cuerpo codificados. Sin destinatario configurado, el borrador queda sin dirección y también se puede copiar. El usuario decide si lo completa y lo envía. El enlace de soporte se identifica como tal.
 
@@ -18,4 +18,20 @@ Configura `VITE_NECTO_COMMERCIAL_EMAIL` en la web cuando Necto confirme el desti
 
 Desde la raíz, ejecuta `npm run dev`, abre `http://localhost:6020/` y responde al aviso de cookies. Las comprobaciones del módulo cubren las rutas públicas, el teclado en las pestañas, los pasos, los planes, los filtros, la selección de módulos y el borrador comercial.
 
-La revisión visual usa los cortes de 1432 px y las medidas del paquete `NECTO-Figma`, exportado del [frame 1:1126](https://www.figma.com/design/xHHtQrsTd5IqAA34mvOv9u/prototipo-landing-page?node-id=1-1126). La portada conserva una sola imagen WebP responsive. Al resolver el aviso de cookies y entrar el dashboard en pantalla, el SVG superpone el trazado de actividad de Figma, las barras y el aviso de conversación sobre áreas recortadas del WebP. El dashboard, los gráficos de actividad, el pulso del módulo seleccionado, la secuencia de WhatsApp y el cierre se repiten mientras están visibles. Al salir de pantalla o cambiar de pestaña se pausan y al volver continúan desde el mismo punto. Con movimiento reducido se muestra directamente el arte final. Los pasos y las pestañas solo cambian por interacción. La plataforma y el cierre reutilizan vectores de ese paquete. El contenido y los controles se componen en React. La adaptación móvil apila el contenido y limita el desplazamiento horizontal al comparador. Las tarjetas del cierre flotan alrededor del mensaje, con un brillo de fondo y un pulso en el icono de WhatsApp. El pie usa `NectoFooter` con fondo blanco, logotipo a color y el botón «Volver arriba». La personalización se limita a la landing en `closing.css`.
+## Portada interactiva
+
+La portada toma como referencia la coordinación del movimiento y los cambios de escena del [video de Viktor Oddy](https://x.com/viktoroddy/status/2131982279375507796). El dibujo se genera localmente. No se incrusta el video ni se carga contenido de X.
+
+- `scenes.ts` relaciona Necto, Pedidos, Agenda y Turnos con sus identificadores de vista. La elección es manual y se mantiene durante la visita. «Ver en acción» lleva a `#necto`, donde el texto y la interfaz corresponden a la opción elegida. La vista general reutiliza la composición WebP del diseño de Necto. Las demás usan `ProductPreview`.
+- `HubArtwork.tsx` construye una ilustración isométrica en SVG con la marca de `NectoLogo`. `MotionStudio.tsx` coordina las preguntas y respuestas de ejemplo. En Necto se alternan el pedido #1048, la cita del miércoles y el turno A-031. Al elegir un módulo se repite solo ese ejemplo y la vista inferior destaca su estado. La animación es ilustrativa y no envía mensajes.
+- `motion.css` sincroniza la llegada del mensaje, el movimiento de las capas, la señal hacia el módulo y la confirmación. El ciclo dura 5,6 segundos. La perspectiva responde al ratón y la pieza central se aleja al salir de pantalla en navegadores con animaciones vinculadas al desplazamiento. Se puede pausar desde la portada. Al cambiar de pestaña o salir de pantalla, `useLoopMotion` suspende los bucles. Con movimiento reducido se oculta la pausa y la pregunta y la confirmación se muestran juntas.
+- `cinema.css` contiene los estilos de portada y navegación. `editorial.css` adapta los bloques de producto, beneficios, planes y cierre. El proyecto mantiene el comparador, el configurador, las preguntas frecuentes y el pie compartido.
+- La vista de WhatsApp y los módulos del recorrido son ilustraciones con datos de ejemplo. La disponibilidad comercial se consulta con el equipo de Necto.
+
+## Prueba manual
+
+1. Abrir la portada y resolver el aviso de cookies. Comprobar el menú móvil, cerrar con Escape y comprobar el foco en el botón de apertura.
+2. Seleccionar cada escena y abrir «Ver en acción». Comprobar que muestra la herramienta correspondiente. Probar las flechas en las pestañas de plataforma.
+3. Pausar y reanudar la animación. Activar la preferencia de movimiento reducido y comprobar que las cuatro escenas se pueden seleccionar.
+4. Abrir y cerrar la solicitud de demo sin enviar correo. Elegir un módulo en la propuesta, recargar y revisar la selección. «Ingresar» debe abrir `/acceso`.
+5. Comprobar el ancho de página en 320, 390, 768, 1280 y 1440 px. La tabla de comparación tiene desplazamiento propio.

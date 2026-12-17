@@ -1,7 +1,17 @@
+import { scenes } from "./scenes";
+import { demoModules } from "./previewData";
 import { describe, expect, it } from "vitest";
 import { getTabIndex, initialLandingStep, landingNavigation, landingStepProgress, landingSteps } from "./landingData";
 
 describe("landing navigation", () => {
+  it("links each scene to a different existing product view", () => {
+    expect(scenes[0].id).toBe("dashboard");
+    expect(new Set(scenes.map(scene => scene.id)).size).toBe(scenes.length);
+    for (const scene of scenes) {
+      if (scene.id !== "dashboard") expect(demoModules[scene.id]).toBeDefined();
+    }
+  });
+
   it("keeps the main sections in public navigation order", () => {
     expect(landingNavigation.map(item => item.target)).toEqual(["necto", "modulos", "beneficios", "como-funciona", "planes"]);
   });

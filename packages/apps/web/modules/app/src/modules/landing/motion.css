@@ -1,0 +1,191 @@
+.nx-studio {
+  --cycle: 5.6s;
+  position: relative;
+  width: 100%;
+  perspective: 1200px;
+  isolation: isolate;
+  user-select: none;
+}
+.nx-studio::before {
+  position: absolute;
+  content: "";
+  inset: -12% -24%;
+  background: radial-gradient(circle, #8175e53d 1px, transparent 1.3px) center / 21px 21px;
+  mask-image: radial-gradient(ellipse, #000 16%, transparent 71%);
+  z-index: -1;
+}
+.nx-perspective { position: relative; container-type: inline-size; }
+.nx-machine { display: block; width: 100%; overflow: visible; }
+.nx-mark > g:not(:last-child) path[fill="#FF3F1A"] { fill: #c8290c; }
+.nx-mark > g:not(:last-child) path[fill="#190088"] { fill: #0c0053; }
+.nx-question, .nx-reply {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: clamp(.73rem, 3.05cqw, 1.34rem);
+  white-space: nowrap;
+  letter-spacing: -.035em;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: .7em 1.05em;
+  border: 1px solid white;
+  border-radius: 1.2em;
+  color: #160d58;
+  background: #ffffffed;
+  box-shadow: 0 14px 32px -8px #3824ae30, 0 3px 7px #342bac0f;
+}
+.nx-question { left: 30%; top: 4%; border-bottom-left-radius: .18em; transform-origin: bottom left; }
+.nx-reply { bottom: 3%; left: 50%; translate: -50% 0; border-radius: 5em; }
+.nx-reply svg { width: 1.55em; height: 1.55em; flex-shrink: 0; }
+.nx-in { stroke: #4e38ff; }
+.nx-out { stroke: var(--landing-coral); }
+.nx-wave, .nx-ripple, .nx-signal { opacity: 0; }
+.nx-studio:not([data-motion]) * { animation: none !important; }
+.nx-studio[data-paused="true"] * { animation-play-state: paused !important; }
+
+
+/* Each cycle follows a request from chat through the stack to a single module. */
+@media (prefers-reduced-motion: no-preference) {
+  .nx-studio[data-paused="false"] .nx-perspective {
+    transition: transform .6s cubic-bezier(.2,.8,.2,1);
+    transform: rotateX(var(--pitch, 0deg)) rotateY(var(--yaw, 0deg));
+  }
+  .nx-studio[data-motion] :is(.nx-source, .nx-target, .nx-question, .nx-dot, .nx-reply, .nx-reply path,
+    .nx-ripple, .nx-mark, .nx-floor, .nx-core, .nx-cap, .nx-wave, .nx-signal, .nx-line, .nx-led, .nx-float) {
+    animation-duration: var(--cycle);
+    animation-iteration-count: infinite;
+    animation-timing-function: cubic-bezier(.45,0,.18,1);
+  }
+  .nx-studio[data-motion] .nx-node {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: nx-assemble .83s cubic-bezier(.24,.85,.35,1.24) backwards;
+  }
+  .nx-studio[data-motion] .nx-node:nth-last-child(3) { animation-delay: .14s; }
+  .nx-studio[data-motion] .nx-node:nth-last-child(2) { animation-delay: .07s; }
+  .nx-studio[data-motion] .nx-node:last-child { animation-delay: .21s; }
+  .nx-mark { animation-name: nx-lift; }
+  .nx-ripple { animation-name: nx-ring; stroke: #ff6333; fill: #ff6a260f; transform-origin: 0 14px; }
+  .nx-source { animation-name: nx-send; }
+  .nx-dot { animation-name: nx-type; transform-box: fill-box; transform-origin: center; }
+  .nx-dot:nth-last-child(2) { animation-delay: .12s; }
+  .nx-dot:last-child { animation-delay: .24s; }
+  .nx-question { animation-name: nx-ask; }
+  .nx-in .nx-signal { animation-name: nx-input; stroke-dasharray: 5 110; }
+  .nx-out .nx-signal { animation-name: nx-output; stroke-dasharray: 5 110; }
+  .nx-line { stroke-dasharray: 100; }
+  .nx-in .nx-line { animation-name: nx-receive; }
+  .nx-out .nx-line { animation-name: nx-dispatch; }
+  .nx-floor { animation-name: nx-base; }
+  .nx-core { animation-name: nx-process; }
+  .nx-cap { animation-name: nx-push; }
+  .nx-led { animation-name: nx-led; }
+  .nx-wave { animation-name: nx-wave; stroke-width: 4; stroke: #6759ff; }
+  .nx-float { animation-name: nx-float; }
+  .nx-target { animation-name: nx-deliver; }
+  .nx-reply { animation-name: nx-done; }
+  .nx-reply path { animation-name: nx-check; stroke-dasharray: 1; }
+}
+@keyframes nx-assemble {
+  from { opacity: 0; scale: .5; translate: 0 48px; rotate: -14deg; }
+  to { opacity: 1; scale: 1; translate: 0; rotate: 0deg; }
+}
+@keyframes nx-ring {
+  0%, 57% { transform: scale(.6); opacity: 0; stroke-width: 9; }
+  62% { opacity: 1; }
+  80%, 100% { transform: scale(1.6); opacity: 0; stroke-width: 1; }
+}
+@keyframes nx-lift {
+  0%, 32%, 68%, 100% { transform: none; }
+  44% { transform: translateY(-24px) scale(1.12); }
+  53% { transform: translateY(3px) scale(1.02,.94); }
+}
+@keyframes nx-type { 0%, 12%, 100% { transform: none; } 6% { transform: translateY(-9px) scale(1.2); } }
+@keyframes nx-ask {
+  0%, 100% { transform: translate(-35px, 20px) scale(.55); opacity: 0; }
+  9%, 50% { opacity: 1; transform: none; }
+  60%, 99% { opacity: 0; transform: translate(18px, 16px) scale(.84); }
+}
+@keyframes nx-send {
+  0%, 100% { transform: translateY(-6px); }
+  9% { transform: translateY(-24px) rotate(-7deg); }
+  17% { transform: translateY(4px) scale(1.05,.83); }
+  24%, 74% { transform: translateY(-9px); }
+  42% { transform: translateY(0); }
+}
+@keyframes nx-input {
+  0%, 12% { opacity: 0; stroke-dashoffset: 6; }
+  16%, 30% { opacity: 1; }
+  36%, 100% { opacity: 0; stroke-dashoffset: -100; }
+}
+@keyframes nx-receive {
+  0%, 12% { stroke-dashoffset: 100; opacity: 1; }
+  36%, 45% { stroke-dashoffset: 0; opacity: 1; }
+  60%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes nx-push {
+  0%, 100% { transform: translateY(-5px); }
+  22% { transform: translateY(-23px); }
+  32% { transform: translateY(29px); }
+  42% { transform: translateY(-39px); }
+  55% { transform: translateY(4px); }
+  68% { transform: translateY(-12px); }
+  86% { transform: translateY(2px); }
+}
+@keyframes nx-process {
+  0%, 100% { transform: translateY(0); }
+  32% { transform: translateY(14px); }
+  44% { transform: translateY(-23px); }
+  60% { transform: translateY(4px); }
+  80% { transform: translateY(-6px); }
+}
+@keyframes nx-base { 0%, 27%, 70%, 100% { transform: none; } 33% { transform: translateY(7px); } 46% { transform: translateY(-7px); } }
+@keyframes nx-led { 0%, 25%, 100% { transform: none; } 35% { transform: translateX(12px); } 45%, 85% { transform: translateX(24px); } }
+@keyframes nx-wave {
+  0%, 32% { transform: scale(1); opacity: 0; }
+  38% { opacity: 1; }
+  65%, 100% { transform: scale(2.7); opacity: 0; stroke-width: .3; }
+}
+@keyframes nx-output {
+  0%, 38% { opacity: 0; stroke-dashoffset: 6; }
+  44%, 59% { opacity: 1; }
+  62%, 100% { opacity: 0; stroke-dashoffset: -100; }
+}
+@keyframes nx-dispatch {
+  0%, 38% { stroke-dashoffset: 100; opacity: 1; }
+  62%, 83% { stroke-dashoffset: 0; opacity: 1; }
+  98%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes nx-float { 0%, 50%, 100% { transform: none; } 25%, 75% { transform: translateY(-12px); } }
+@keyframes nx-deliver {
+  0%, 50%, 100% { transform: none; }
+  25%, 88% { transform: translateY(-12px); }
+  59% { transform: scale(1.08,.75); }
+  68% { transform: translateY(-36px) rotate(7deg) scale(1.17); }
+  79% { transform: translateY(1px) rotate(-3deg); }
+}
+@keyframes nx-done {
+  0%, 56% { transform: translateY(-45px) scale(.65); opacity: 0; }
+  66% { transform: translateY(3px) scale(1.05); opacity: 1; }
+  73%, 91% { transform: none; opacity: 1; }
+  100% { transform: translateY(24px) scale(.95); opacity: 0; }
+}
+@keyframes nx-check { 0%, 68% { stroke-dashoffset: 1; } 77%, 100% { stroke-dashoffset: 0; } }
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (min-width: 801px) {
+    .nx-studio { view-timeline-name: --necto-stage; }
+    .nx-stack {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: nx-depart linear both;
+      animation-timeline: --necto-stage;
+      animation-range: exit 0% exit 90%;
+    }
+    @keyframes nx-depart {
+      from { scale: 1; rotate: 0deg; }
+      to { scale: .67; rotate: -12deg; }
+    }
+  }
+}

@@ -3,8 +3,6 @@ import { cookieConsentStore } from "@/modules/legal";
 import { useLoopMotion } from "./useLandingMotion";
 import "./hero-preview.css";
 
-// React 18 forwards the native lowercase priority attribute.
-const heroPriority = { fetchpriority: "high" } as const;
 
 // Original artwork from NECTO-Figma/recursos/dashboard, in the export's coordinate space.
 const activityLine = "M0.214602 87.4592C36.9965 80.9202 31.2749 53.1294 68.8742 58.8511C106.473 64.5727 108.108 81.7376 139.169 52.3121C170.229 22.8865 182.489 31.8777 201.289 17.9823C220.089 4.08688 236.436 49.0426 258.505 24.5213C280.575 -1.38767e-06 294.47 20.4344 294.47 20.4344";
@@ -17,11 +15,11 @@ export const HeroPreview = observer(function HeroPreview() {
   return (
     <figure ref={scene} className="lp-preview lp-preview--hero">
       <img
-        {...heroPriority}
+        loading="lazy"
         data-motion-target
         src="/images/landing/dashboard/composition.webp"
         srcSet="/images/landing/dashboard/composition-small.webp 480w, /images/landing/dashboard/composition.webp 805w"
-        sizes="(max-width: 800px) 88vw, 805px"
+        sizes="(max-width: 800px) 88vw, 660px"
         width={805}
         height={594}
         alt="Vista ilustrativa del dashboard de Necto con tarjetas de conversaciones, ventas y usuarios"

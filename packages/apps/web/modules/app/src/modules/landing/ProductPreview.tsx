@@ -1,7 +1,6 @@
 import { type ReactNode } from "react";
 import {
   ArrowLeftIcon,
-  ArrowTrendingUpIcon,
   ChatBubbleOvalLeftIcon,
   CheckIcon,
   EllipsisHorizontalIcon,
@@ -127,7 +126,8 @@ function DashboardFrame({ view }: { view: LandingViewId }) {
   );
 }
 
-function OverviewDetails() {
+function OverviewDetails({ view }: { view: LandingViewId }) {
+  const row = view === "dashboard" ? undefined : demoModules[view].rows[view === "scheduling" ? 1 : 0];
   return (
     <>
       <div className="lp-preview-float lp-preview-overview-status">
@@ -135,8 +135,8 @@ function OverviewDetails() {
         <div><strong>Todo al día</strong><small>Operación conectada</small></div>
       </div>
       <div className="lp-preview-float lp-preview-overview-growth">
-        <span className="lp-preview-token" data-tone="coral"><ArrowTrendingUpIcon /></span>
-        <div><strong>+32%</strong><small>Productividad</small></div>
+        <span className="lp-preview-token" data-tone="coral"><CheckIcon /></span>
+        <div><strong>{row?.name ?? "Necto"}</strong><small>{row?.status ?? "Vista general"}</small></div>
       </div>
     </>
   );
@@ -200,7 +200,7 @@ export function ProductPreview({ view = "dashboard", variant = "overview" }: {
     <figure className={`lp-preview lp-preview--${variant}`} data-preview-view={view} role="img" aria-label={`Vista ilustrativa de ${label} con datos de ejemplo`}>
       <div className="lp-preview-scene" aria-hidden="true">
         <DashboardFrame view={view} />
-        {variant === "overview" && <OverviewDetails />}
+        {variant === "overview" && <OverviewDetails view={view} />}
         {variant === "platform" && <PlatformDetails />}
       </div>
     </figure>

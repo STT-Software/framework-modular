@@ -6,7 +6,9 @@ import XMarkIcon from "@heroicons/react/24/outline/XMarkIcon";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { ACCESS_ENTRY_PATH } from "@/modules/access-entry";
 import { landingNavigation } from "./navigation";
-import { HeroPreview } from "./HeroPreview";
+import { ArrowUpRightIcon, PauseIcon, PlayIcon } from "@heroicons/react/24/outline";
+import { MotionStudio } from "./MotionStudio";
+import { scenes, type Scene } from "./scenes";
 
 export function LandingHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -25,7 +27,7 @@ export function LandingHeader() {
       <a className="landing-skip" href="#contenido">Saltar al contenido</a>
       <div className="landing-container landing-header-inner">
         <a className="landing-logo" href="#inicio" aria-label="Necto, inicio" onClick={closeMenu}>
-          <NectoLogo width={144} height={21} />
+          <NectoLogo width={161} height={23} />
         </a>
         <button
           ref={menuButton}
@@ -46,7 +48,7 @@ export function LandingHeader() {
           </ul>
           <div className="landing-header-actions">
             <Link className="landing-login" to={ACCESS_ENTRY_PATH} onClick={closeMenu}>Ingresar</Link>
-            <a className="landing-cta landing-cta--nav" href="#demo" onClick={closeMenu}>Solicitar demo</a>
+            <a className="landing-cta landing-cta--nav" href="#demo" onClick={closeMenu}>Solicitar demo <ArrowUpRightIcon aria-hidden="true" /></a>
           </div>
         </nav>
       </div>
@@ -54,23 +56,40 @@ export function LandingHeader() {
   );
 }
 
-export function HeroSection() {
+export function HeroSection({ scene, select }: { scene: Scene; select: (scene: Scene) => void }) {
+  const [paused, setPaused] = useState(false);
+
   return (
-    <section className="landing-hero" id="inicio" aria-labelledby="landing-hero-title" tabIndex={-1}>
-      <div className="landing-container landing-hero-inner">
+    <section className="landing-hero" id="inicio" data-scene={scene.id} aria-labelledby="landing-hero-title" tabIndex={-1}>
+      <div className="landing-hero-inner landing-container">
         <div className="landing-hero-copy">
-          <p className="landing-hero-pill">Plataforma todo en uno</p>
-          <h1 id="landing-hero-title">
-            <span>Todo lo que</span>{" "}<span>necesitas para</span>{" "}<span>conectar,</span>{" "}<span>gestionar y crecer</span>
-          </h1>
-          <p className="landing-hero-description">Centraliza las conversaciones, operaciones y oportunidades de tu negocio en una plataforma creada para avanzar contigo.</p>
-          <div className="landing-actions">
-            <a className="landing-cta landing-cta--brand" href="#demo">Solicitar una demo <ArrowRightIcon aria-hidden="true" /></a>
-            <a className="landing-cta landing-cta--light-outline" href="#necto">Conocer Necto</a>
+          <p className="landing-kicker"><span aria-hidden="true" />Gestión para negocios</p>
+          <div aria-live="polite" aria-atomic="true">
+            <div key={scene.id} className="scene-copy">
+              <h1 id="landing-hero-title">{scene.title} <em>{scene.accent}</em></h1>
+              <p className="landing-hero-description">{scene.description}</p>
+            </div>
           </div>
-          <p className="landing-hero-note"><span aria-hidden="true"><i /><i /><i /></span>Modular, flexible y listo para crecer contigo</p>
+          <div className="landing-actions">
+            <a className="landing-cta landing-cta--brand" href="#necto">Ver en acción <ArrowRightIcon aria-hidden="true" /></a>
+            <a className="landing-cta landing-cta--outline" href="#demo">Solicitar una demo</a>
+          </div>
         </div>
-        <div className="landing-hero-art"><HeroPreview /></div>
+        <div className="scene-stage">
+          <MotionStudio key={scene.id} paused={paused} scene={scene} />
+          <div className="scene-controls">
+            <div className="scene-options" role="group" aria-label="Explorar soluciones">
+              {scenes.map(item =>
+                <button key={item.id} type="button" onClick={() => select(item)} aria-pressed={scene.id === item.id}>
+                  {item.label}
+                </button>)}
+            </div>
+            <button type="button" className="scene-motion" onClick={() => setPaused(!paused)}
+              aria-label={paused ? "Reanudar animación" : "Pausar animación"}>
+              {paused ? <PlayIcon aria-hidden="true" /> : <PauseIcon aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
       </div>
     </section>
   );

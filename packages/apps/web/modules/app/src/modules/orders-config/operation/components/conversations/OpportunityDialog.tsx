@@ -4,23 +4,23 @@ import { XMarkIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/elements/ui/button";
 import { Label } from "@/elements/form/label";
 import { Input } from "@/elements/form/input";
-import { PIPELINE_STAGES, phonesMatch, type Conversation, type PipelineStageId } from "../../domain/conversationsDomain";
+import { phonesMatch, type Conversation, type PipelineStageId } from "../../domain/conversationsDomain";
 import {
   activeSale, displayTime, localTime, stageLabel, toInstant,
   type Opportunity, type OpportunityChange, type OpportunityCommand, type OpportunityEvent,
 } from "../../domain/opportunity";
-import type { Order } from "../../domain/order";
+import { formatCOP, type Order } from "../../domain/order";
 import type { ConversationsStore } from "../../stores/ConversationsStore";
 import "./opportunity.css";
 
 const actions: Record<OpportunityEvent["action"], string> = {
-  open: "Oportunidad abierta", assignment: "Responsable asignado", signal: "Etapa calculada",
+  estimate: "Estimación actualizada", open: "Oportunidad abierta", assignment: "Responsable asignado", signal: "Etapa calculada",
   move: "Movimiento manual", automatic: "Seguimiento automático", plan: "Plan actualizado",
   complete: "Acción completada", link: "Pedido vinculado", won: "Venta ganada", lost: "Oportunidad perdida",
   correct: "Resultado corregido",
 };
 
-function Timeline({ sale, timezone, orders }: { sale: Opportunity; timezone: string; orders: Order[] }) {
+function Timeline({ sale, timezone, orders, store }: { store: ConversationsStore; sale: Opportunity; timezone: string; orders: Order[] }) {
   return <section className="op-history" aria-label="Historial comercial">
     <h3>Historial comercial</h3>
     <ol>{[...sale.history].reverse().map(event => {
@@ -29,12 +29,13 @@ function Timeline({ sale, timezone, orders }: { sale: Opportunity; timezone: str
       return <li key={event.operationId}>
         <strong>{actions[event.action]}</strong>
         <p>{event.actor.name} · {displayTime(event.at, timezone)}</p>
-        {before?.stage !== after.stage && <p>{before && stageLabel(before.stage) + " → "}{stageLabel(after.stage)}</p>}
+        {before?.stage !== after.stage && <p>{before && stageLabel(before.stage, store.stages) + " → "}{stageLabel(after.stage, store.stages)}</p>}
         {after.owner && before?.owner?.id !== after.owner.id && <p>Responsable · {after.owner.name}</p>}
         {after.nextAction && event.action === "plan" && <p>{after.nextAction.text} · {displayTime(after.nextAction.dueAt, timezone)}</p>}
         {order && before?.orderId !== order.id && <p>Pedido {order.code}</p>}
         {event.action === "signal" && after.manual && after.suggestedStage &&
-          <p>Sugerida · {stageLabel(after.suggestedStage)}. Se conservó la etapa manual.</p>}
+          <p>Sugerida · {stageLabel(after.suggestedStage, store.stages)}. Se conservó la etapa manual.</p>}
+        {event.action === "estimate" && <p>{after.estimate === undefined ? "Sin estimar" : formatCOP(after.estimate)}</p>}
         {event.reason && <p>{event.reason}</p>}
       </li>;
     })}</ol>
@@ -51,6 +52,7 @@ function Editor({ sale, store, orders, run }: {
   sale: Opportunity; store: ConversationsStore; orders: Order[]; run: Run;
 }) {
   const [ownerId, setOwnerId] = useState(sale.owner?.id ?? "");
+  const [amount, setAmount] = useState(String(sale.estimate ?? ""));
   const [task, setTask] = useState(sale.nextAction?.text ?? "");
   const [due, setDue] = useState(sale.nextAction ? localTime(sale.nextAction.dueAt, store.timezone) : "");
   const [stage, setStage] = useState(sale.stage);
@@ -67,14 +69,14 @@ function Editor({ sale, store, orders, run }: {
     <ActionGroup title="Etapa comercial">
       <div className="op-line">
         <select aria-label="Mover a" value={stage} onChange={event => setStage(event.target.value as PipelineStageId)}>
-          {PIPELINE_STAGES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+          {store.stages.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
         <Button size="sm" disabled={stage === sale.stage && sale.manual} onClick={() => run({ action: "move", stage })}>
           {stage === sale.stage ? "Fijar etapa" : "Mover"}
         </Button>
       </div>
       {sale.manual && sale.suggestedStage && sale.suggestedStage !== sale.stage &&
-        <p>Etapa sugerida · {stageLabel(sale.suggestedStage)}. La etapa fijada se conserva hasta que la cambies.</p>}
+        <p>Etapa sugerida · {stageLabel(sale.suggestedStage, store.stages)}. La etapa fijada se conserva hasta que la cambies.</p>}
       {sale.manual ? <Button size="sm" variant="outline" onClick={() => run({ action: "automatic" })}>Volver a automático</Button>
         : <p>La etapa se calcula según la conversación y el pedido vinculado.</p>}
     </ActionGroup>
@@ -98,6 +100,15 @@ function Editor({ sale, store, orders, run }: {
         })}>Guardar seguimiento</Button>
         {sale.nextAction && <Button size="sm" variant="outline" onClick={() => run({ action: "complete" })}>Completar acción</Button>}
       </div>
+    </ActionGroup>
+    <ActionGroup title="Valor estimado">
+      <Label htmlFor="op-estimate">Estimación en pesos colombianos</Label>
+      <Input id="op-estimate" type="number" min="0" max="999999999999" step={1} placeholder="Sin estimar" value={amount}
+        maxLength={12} onChange={event => setAmount(event.target.value)} />
+      <p>El pedido vigente tiene prioridad. Deja el campo vacío para quitar la estimación.</p>
+      {amount && !/^\d{1,12}$/.test(amount) && <p role="alert">Usa hasta 12 dígitos sin separadores.</p>}
+      <Button size="sm" variant="outline" disabled={!/^\d{0,12}$/.test(amount) || amount === String(sale.estimate ?? "")}
+        onClick={() => run({ action: "estimate", estimate: amount ? Number(amount) : null })}>Guardar estimación</Button>
     </ActionGroup>
     <ActionGroup title="Pedido y resultado">
       {order && <p>Pedido {order.code} · {order.stage === "cancelled" ? "Cancelado" : order.paid ? "Pagado" : "Pendiente de pago"}</p>}
@@ -168,7 +179,7 @@ export const OpportunityDialog = observer(function OpportunityDialog({ store, or
   return <dialog className="op-dialog" aria-labelledby="op-title" ref={dialog}
     onCancel={event => { event.preventDefault(); if (!pending.current) onDismiss(); }}>
     <header>
-      <div><p>Oportunidad · {sale ? stageLabel(sale.stage) : "Nueva"}</p><h2 id="op-title">{thread.contact.name}</h2></div>
+      <div><p>Oportunidad · {sale ? stageLabel(sale.stage, store.stages) : "Nueva"}</p><h2 id="op-title">{thread.contact.name}</h2></div>
       <button type="button" aria-label="Cerrar seguimiento" onClick={() => onDismiss()} disabled={store.saving}><XMarkIcon className="size-5" /></button>
     </header>
     {(error || stale) && <div role="alert" className="op-warning">
@@ -189,6 +200,6 @@ export const OpportunityDialog = observer(function OpportunityDialog({ store, or
           </>}
         </ActionGroup>}
     </fieldset>
-    {sale && <Timeline sale={sale} orders={orders} timezone={store.timezone} />}
+    {sale && <Timeline store={store} sale={sale} orders={orders} timezone={store.timezone} />}
   </dialog>;
 });

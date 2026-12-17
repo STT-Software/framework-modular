@@ -77,6 +77,24 @@ En **Pedidos → Conversaciones → Seguimiento**, el administrador y los operad
 5. **Resolver.** Con el pago completo registrado en Pedidos se puede confirmar «Ganada». Para «Perdida» escribe un motivo. Ambas acciones finalizan la tarea pendiente. Si el pedido sigue activo, revisa su operación por separado en Pedidos.
 6. **Revisar.** En «Resultados» abre el historial. Si un cobro o pedido ya no respalda una venta ganada, revisa el aviso. Un administrador puede reabrir con motivo si no hay otra oportunidad abierta. La corrección queda registrada y no restaura la tarea anterior.
 
+##### Gestión del pipeline
+
+Los indicadores se calculan sobre el último listado autorizado. Usa «Actualizar» para recoger cambios de otras sesiones. Los hilos anteriores a la fase 1 que aún no tienen oportunidad se señalan por separado. No cuentan como ventas ni oportunidades abiertas hasta abrir su seguimiento.
+
+| Indicador | Lectura |
+| --- | --- |
+| Abiertas | Cada oportunidad abierta visible se cuenta una vez. Un cliente puede tener otras compras ya resueltas. |
+| Valor abierto | Se suma el pedido principal vigente o, en su ausencia, la estimación guardada en «Gestionar oportunidad». Solo se admiten pesos enteros. Una estimación de cero se cuenta como importe conocido. Dejar el campo vacío elimina la estimación. Este valor no representa ingresos. |
+| Vencidas | Acciones pendientes con fecha anterior a la hora actual. Una oportunidad sin tarea queda fuera de este contador. |
+| Tasa de cierre | Ganadas divididas entre ganadas más perdidas, en porcentaje. Si no hay resultados se muestra «Sin cierres». Reabrir una venta la retira del cálculo y conserva el historial. |
+| Resultados | Ganadas y perdidas por fecha de resolución, excluyendo las abiertas. |
+
+**Filtros.** Combina búsqueda, canal, responsable y etapas. Las fechas de apertura y la próxima acción solo afectan las abiertas. Las fechas de cierre afectan los resultados y su tasa. Los intervalos incluyen ambos días en la zona del negocio. Sin fechas se consulta todo el historial. Los resultados conservan la etapa y el responsable comercial que tenían al cerrarse. Limpiar filtros no modifica oportunidades.
+
+**Personalización.** Como administrador, entra en «Etapas». Cambia nombres y colores y reordena con arrastre o flechas. Revisa el resumen y publica para todo el negocio. «Descartar» deja intacta la configuración publicada. «Restablecer» recupera el diseño inicial en el borrador. Si otro administrador publica primero, actualiza y vuelve a revisar. El orden visual no modifica la etapa inicial, los porcentajes, los identificadores de las reglas ni el historial. Los operadores con Confirmación ven el diseño publicado al actualizar.
+
+**Caso de control.** Cuatro abiertas, tres con importes de 80.000, 100.000 y 140.000 COP y una sin estimar, deben mostrar 320.000 COP y una sin estimar. Si una acción está atrasada debe aparecer una vencida. Tres ganadas y dos perdidas en el periodo dan 60 % de cierre, independientemente de las cuatro abiertas. La integración con citas, las etapas adicionales y la exportación quedan fuera de esta entrega.
+
 **Comprobación con dos sesiones.** Abre la misma tarjeta como administrador y como operador con Confirmación. Guarda un cambio en la primera sesión e intenta guardar en la segunda. Se muestra un conflicto. Pulsa «Actualizar» para recargar hilos y pedidos, revisa el historial y decide si aún corresponde el cambio. No hay sincronización en tiempo real. Un operador con solo Despacho no puede acceder.
 
 Los nombres de canal corresponden a una simulación. WhatsApp Cloud API, Messenger, Instagram y los proveedores de IA siguen pendientes. Las sugerencias y respuestas automáticas usan reglas locales. No se envían mensajes fuera de Necto.

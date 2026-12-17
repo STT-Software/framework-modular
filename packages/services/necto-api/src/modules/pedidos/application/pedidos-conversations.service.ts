@@ -1,3 +1,4 @@
+import { validateLayout, type PipelineStage } from '../domain/pipeline';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../platform/time/clock';
@@ -36,13 +37,23 @@ export class PedidosConversationsService {
 
   async list(caller: PedidosOperationCaller) {
     const { business, operators } = await this.operation.requireConversationAccess(caller);
-    const [conversations, channelConfig] = await Promise.all([
+    const [conversations, channelConfig, layout] = await Promise.all([
       this.repository.list(caller.businessId), this.repository.getConfig(caller.businessId),
+      this.repository.getLayout(caller.businessId),
     ]);
     return {
-      conversations, channelConfig, timezone: business.timezone,
+      conversations, channelConfig, layout, timezone: business.timezone,
       owners: [{ id: 'admin', name: 'Administrador' }, ...operators.map(({ id, name }) => ({ id, name }))],
     };
+  }
+
+  publishLayout(caller: PedidosOperationCaller, input: { expectedVersion: number; stages: PipelineStage[] }) {
+    return this.writes.run(caller.businessId, async () => {
+      await this.operation.requireConversationAccess(caller, true);
+      return this.repository.saveLayout(caller.businessId, {
+        version: input.expectedVersion, stages: validateLayout(input.stages),
+      });
+    });
   }
 
   configure(caller: PedidosOperationCaller, input: Partial<ChannelConfigState>) {

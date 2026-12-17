@@ -1,3 +1,5 @@
+import { PIPELINE_STAGES } from '../domain/opportunity-types';
+import type { PipelineLayout } from '../domain/pipeline';
 import type { ChannelConfigState, Conversation } from '../domain/conversation';
 import { DEFAULT_CHANNEL_CONFIG } from '../domain/conversation-config';
 import type { PedidosConversationRepository } from '../domain/pedidos-conversation.repository';
@@ -642,7 +644,14 @@ describe('PedidosConversationsService', () => {
     const base = setupOperation();
     const threads = new Map<string, Conversation>();
     const configs = new Map<string, ChannelConfigState>();
+    const layouts = new Map<string, PipelineLayout>();
     const repository: PedidosConversationRepository = {
+      async getLayout(id) { return layouts.get(id) ?? null; },
+      async saveLayout(id, input) {
+        const result = { ...input, version: input.version + 1 };
+        layouts.set(id, result);
+        return result;
+      },
       async list(businessId) {
         return structuredClone([...threads.values()].filter(t => t.businessId === businessId));
       },
@@ -677,6 +686,36 @@ describe('PedidosConversationsService', () => {
     }
     return { ...base, api, operator };
   }
+
+  it('publishes validated layouts only for administrators and keeps stage references stable', async () => {
+    const { api, operator } = setup();
+    const thread = await api.inbound(admin, input);
+    const op = await operator('confirmation');
+    const stages = PIPELINE_STAGES.map(id => ({ id, label: id, color: '#9944ab' })).reverse();
+    const publish = { expectedVersion: 0, stages };
+    await assert.rejects(api.publishLayout(op, publish), PedidosOperationForbiddenError);
+    for (const patch of [{ id: stages[1].id }, { label: '  CLOSÍNG ' }, { color: 'red' }]) {
+      await assert.rejects(api.publishLayout(admin, {
+        ...publish, stages: [{ ...stages[0], ...patch }, ...stages.slice(1)],
+      }), InvalidPedidosDataError);
+    }
+    const layout = await api.publishLayout(admin, publish);
+    assert.equal(layout.version, 1);
+    assert.deepEqual((await api.list(op)).layout, layout);
+    assert.equal((await api.list(other)).layout, null);
+    const estimated = await api.opportunity(op, thread.id, {
+      action: 'estimate', operationId: randomUUID(), opportunityId: thread.opportunities![0].id,
+      expectedVersion: thread.version, estimate: 0,
+    });
+    const item = estimated.opportunities![0];
+    assert.equal(item.stage, thread.opportunities![0].stage);
+    assert.equal(item.history.at(-1)?.after.estimate, 0);
+    const cleared = await api.opportunity(op, thread.id, {
+      action: 'estimate', operationId: randomUUID(), opportunityId: item.id, expectedVersion: estimated.version, estimate: null,
+    });
+    assert.equal(cleared.opportunities![0].estimate, undefined);
+    assert.equal(cleared.opportunities![0].history.at(-1)?.before?.estimate, 0);
+  });
 
   it('shares a thread with confirmation operators, keeps notes private and persists the lifecycle and overrides', async () => {
     const { api, operator, access } = setup();

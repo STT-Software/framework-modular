@@ -6,8 +6,8 @@ export function activeSale(thread: Conversation) {
   return thread.opportunities?.find(sale => sale.outcome === "open");
 }
 
-export function stageLabel(stage: PipelineStageId) {
-  return PIPELINE_STAGES.find(item => item.id === stage)?.label;
+export function stageLabel(stage: PipelineStageId, stages = PIPELINE_STAGES) {
+  return stages.find(item => item.id === stage)?.label;
 }
 
 export function localTime(iso: string, timeZone: string) {

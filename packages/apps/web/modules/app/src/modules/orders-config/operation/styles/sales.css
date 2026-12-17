@@ -369,12 +369,6 @@
 .conv-pipeline-toolbar > nav { align-self: center; }
 .conv-pipeline-filters { display: flex; align-items: center; flex: 1; gap: 8px; min-width: min(100%, 230px); }
 .conv-pipeline-search { flex: 1; min-width: 0; max-width: 256px; }
-.conv-pipeline-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
-.conv-pipeline-summary-label, .conv-pipeline-summary-icon, .conv-pipeline-reset-label { display: none; }
-@container conversation-pipeline (min-width: 1280px) {
-  .conv-pipeline-summary-label, .conv-pipeline-reset-label { display: inline; }
-  .conv-pipeline-summary-icon { display: flex; }
-}
 @container conversation-pipeline (max-width: 800px) {
   .conv-pipeline-toolbar > nav { flex: 0 0 auto; max-width: 100%; }
   .conv-pipeline-filters { flex-basis: calc(100% - 240px); }
@@ -384,7 +378,6 @@
   .conv-pipeline-toolbar > nav { width: 100%; gap: 0; }
   .conv-pipeline-toolbar > nav button { flex: 1; gap: 4px; padding-inline: 6px; font-size: 13px; }
   .conv-pipeline-filters { flex-basis: 100%; }
-  .conv-pipeline-actions { width: 100%; justify-content: space-between; margin-left: 0; }
 }
 @container conversation-pipeline (max-width: 300px) {
   .conv-pipeline-toolbar > nav button { flex-direction: column; gap: 2px; height: 46px; font-size: 12px; }

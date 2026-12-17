@@ -1,4 +1,4 @@
-import { IsDateString, IsIn, IsInt, IsUUID, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { PIPELINE_STAGES, type PipelineStageId } from '../../domain/conversation';
 import { OPPORTUNITY_ACTIONS, type OpportunityCommand } from '../../domain/opportunity-types';
 
@@ -8,6 +8,8 @@ export class OpportunityDto implements OpportunityCommand {
   @IsUUID('4') operationId: string;
   @IsInt() @Min(1) expectedVersion: number;
   @IsIn(OPPORTUNITY_ACTIONS) action: OpportunityCommand['action'];
+  @ValidateIf((_object, value) => value != null) @IsInt() @Min(0) @Max(999999999999)
+  estimate?: number | null;
   @provided() @IsUUID('4') opportunityId?: string;
   @provided() @IsIn(PIPELINE_STAGES) stage?: PipelineStageId;
   @provided() @Matches(/\S/) @MaxLength(120) ownerId?: string;

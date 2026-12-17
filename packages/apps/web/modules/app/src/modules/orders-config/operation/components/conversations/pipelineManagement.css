@@ -87,3 +87,10 @@
 .assist-summary { display: grid; gap: 6px; padding: 12px; border-radius: 10px; background: #7865da14; overflow-wrap: anywhere; }
 .assist-summary strong { font-size: 14px; color: #493795; }
 .dark .assist-summary strong { color: #d5cdff; }
+
+.automation-rule { display: grid; gap: 8px; min-width: 0; padding: 12px; border-radius: 10px; background: #7865da0d; }
+.automation-rule strong { font-size: 14px; overflow-wrap: anywhere; }
+.automation-rule .pipeline-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
+.automation-rule select { font-size: 13px; }
+.automation-approval { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.5; }
+.automation-approval input { margin-top: 4px; flex: none; }

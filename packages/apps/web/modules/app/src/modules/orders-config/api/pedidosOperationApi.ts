@@ -881,8 +881,8 @@ export function conversationsApi(businessId: string, session: ConversationSessio
     list: () => request<{ conversations: Conversation[]; channelConfig: ChannelConfigState; layout: PipelineLayout | null; assistance: AssistanceSettings; owners: Owner[]; timezone: string }>(""),
     publishLayout: (expectedVersion: number, stages: StageStyle[]) =>
       request<PipelineLayout>("/pipeline", "PUT", { expectedVersion, stages }),
-    setAssistance: (expectedVersion: number, enabled: boolean) =>
-      request<AssistanceSettings>("/pipeline/assistance", "PUT", { expectedVersion, enabled }),
+    setAssistance: (expectedVersion: number, enabled: boolean, rules?: AssistanceSettings["rules"]) =>
+      request<AssistanceSettings>("/pipeline/assistance", "PUT", { expectedVersion, enabled, rules }),
     opportunity: (id: string, command: OpportunityCommand) =>
       request<Conversation>(`/${encodeURIComponent(id)}/opportunities/actions`, "POST", command),
     inbound: (input: InboundMessage) => request<Conversation>("/inbound", "POST", input),

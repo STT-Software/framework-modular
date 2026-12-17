@@ -53,6 +53,33 @@ export class MongoPedidosConversationRepository extends PedidosConversationRepos
     return next;
   }
 
+  async dueAnalyses(now: Date) {
+    return this.threads.find({ 'automation.dueAt': { $lte: now } }, { _id: 0, businessId: 1, id: 1, version: 1 })
+      .sort({ 'automation.dueAt': 1 }).limit(50).lean().exec();
+  }
+
+  async discardAnalysis(businessId: string, id: string, version: number) {
+    await this.threads.updateOne({ businessId, id, version }, { $unset: { automation: 1 } });
+  }
+
+  async commitAnalysis(thread: Conversation, settingsVersion: number) {
+    // A settings write in the same transaction fences concurrent disable/reconfigure requests across replicas.
+    const { businessId, id, version } = thread;
+    await this.threads.db.transaction(async session => {
+      const guarded = await this.configs.updateOne({
+        businessId, 'assistance.version': settingsVersion, 'assistance.enabled': true,
+      }, { $inc: { automationRevision: 1 } }, { session });
+      if (!guarded.matchedCount) throw new ConcurrentPedidosChangeError();
+      const result = await this.threads.updateOne({
+        businessId, id, version, 'automation.threadVersion': version,
+      }, {
+        $set: { opportunities: thread.opportunities, updatedAt: thread.updatedAt },
+        $unset: { automation: 1 }, $inc: { version: 1 },
+      }, { session, runValidators: true });
+      if (!result.matchedCount) throw new ConcurrentPedidosChangeError();
+    });
+  }
+
   async getAssistance(businessId: string) {
     const stored = await this.configs.findOne({ businessId }, { assistance: 1 }).lean();
     return stored?.assistance ?? { enabled: false, version: 0 };

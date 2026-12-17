@@ -26,6 +26,8 @@ export interface StageSuggestion {
   incomingCount: number;
   settingsVersion: number;
   threadVersion: number;
+  automated?: "suggested" | "moved" | "unchanged";
+  threshold?: "suggest" | "high" | "medium";
 }
 
 export type OpportunityChange =

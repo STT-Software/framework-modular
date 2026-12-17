@@ -648,6 +648,9 @@ describe('PedidosConversationsService', () => {
     const layouts = new Map<string, PipelineLayout>();
     const settings = new Map<string, { version: number; enabled: boolean }>();
     const repository: PedidosConversationRepository = {
+      async dueAnalyses() { return []; },
+      async discardAnalysis() {},
+      async commitAnalysis(thread) { await this.save(thread); },
       async getAssistance(id) { return settings.get(id) ?? { version: 0, enabled: false }; },
       async saveAssistance(id, change) {
         if ((await this.getAssistance(id)).version !== change.version) throw new ConcurrentPedidosChangeError();
@@ -693,8 +696,32 @@ describe('PedidosConversationsService', () => {
       await base.service.createOperator(BOSS, BUSINESS_ID, { name: 'Test Operator', email, stages: [stage] });
       return { ...admin, role: 'operator' as const, email };
     }
-    return { ...base, api, operator };
+    return { ...base, api, operator, repository };
   }
+
+  it('queues only eligible new inbound messages and never applies the legacy movement before analysis', async () => {
+    const { api, clock, operator } = setup();
+    const rules = PIPELINE_STAGES.map(stage => ({ stage, phrase: '', threshold: 'suggest' as const }));
+    const enable = { enabled: true, expectedVersion: 0, rules };
+    await assert.rejects(api.setAssistance(await operator('confirmation'), enable), PedidosOperationForbiddenError);
+    await assert.rejects(api.setAssistance(admin, { ...enable, rules: rules.slice(1) }), InvalidPedidosDataError);
+    await api.setAssistance(admin, enable);
+    let thread = await api.inbound(admin, input);
+    for (let i = 0; i < 3; i++) thread = await api.inbound(admin, input);
+    assert.equal(thread.automation, undefined);
+    thread = await api.inbound(admin, { ...input, text: 'Ya transferí' });
+    assert.equal(thread.automation?.threadVersion, thread.version);
+    assert.equal(thread.opportunities![0].stage, 'initial_contact');
+    const due = clock.now().getTime() + 60_000;
+    assert.equal(thread.automation?.dueAt.getTime(), due);
+    const read = await api.state(admin, thread.id, { action: 'markRead' });
+    assert.equal(read.automation?.threadVersion, read.version);
+    const pinned = await api.opportunity(admin, thread.id, {
+      action: 'move', operationId: randomUUID(), expectedVersion: read.version,
+      opportunityId: read.opportunities![0].id, stage: 'offer_sent',
+    });
+    assert.equal(pinned.automation, undefined);
+  });
 
   it('keeps assistance opt-in, ignores private notes, and requires an explicit human decision', async () => {
     const { api, clock, operator, orders } = setup();

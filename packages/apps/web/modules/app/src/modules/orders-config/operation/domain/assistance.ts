@@ -1,11 +1,25 @@
 import type { Conversation } from "./conversationsDomain";
 import type { Opportunity, PipelineStageId } from "./opportunityTypes";
 
-export type AssistanceSettings = { enabled: boolean; version: number };
+export type AutomationRule = { stage: PipelineStageId; threshold: "suggest" | "high" | "medium"; phrase: string };
+export type AssistanceSettings = { enabled: boolean; version: number; rules?: AutomationRule[] };
+
+export const thresholdLabels = {
+  suggest: "Solo sugerir",
+  high: "Mover con confianza alta",
+  medium: "Mover con confianza media o alta",
+};
+
+export function duplicateCriteria(rules: AutomationRule[]) {
+  const phrases = rules.map(rule => rule.phrase.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().trim().replace(/\s+/g, " ")).filter(Boolean);
+  return new Set(phrases).size !== phrases.length;
+}
 
 export function currentSuggestion(thread: Conversation, sale: Opportunity, settings: AssistanceSettings) {
   if (!settings.enabled || sale.assistancePaused || sale.outcome !== "open") return;
   const suggestion = sale.history.at(-1)?.suggestion;
+  if (suggestion?.automated && suggestion.automated !== "suggested") return;
   if (suggestion && suggestion.threadVersion === thread.version && suggestion.settingsVersion === settings.version) {
     return suggestion;
   }
@@ -24,7 +38,7 @@ export function waitForAnalysis(thread: Conversation, sale: Opportunity, now: nu
 }
 
 export function assistanceMetrics(threads: Conversation[]) {
-  const stages = new Map<PipelineStageId, { generated: number; accepted: number; corrected: number; dismissed: number }>();
+  const stages = new Map<PipelineStageId, { moved: number; generated: number; accepted: number; corrected: number; dismissed: number }>();
   let seconds = 0;
   let decisions = 0;
   for (const thread of threads) {
@@ -33,9 +47,10 @@ export function assistanceMetrics(threads: Conversation[]) {
       for (const event of sale.history) {
         if (!event.suggestion) continue;
         const { stage } = event.suggestion;
-        const row = stages.get(stage) ?? { generated: 0, accepted: 0, corrected: 0, dismissed: 0 };
+        const row = stages.get(stage) ?? { moved: 0, generated: 0, accepted: 0, corrected: 0, dismissed: 0 };
         stages.set(stage, row);
         row.generated++;
+        if (event.suggestion.automated === "moved") row.moved++;
         const review = reviews.get(event.operationId);
         if (!review) continue;
         if (review.action === "acceptSuggestion") row.accepted++;

@@ -383,6 +383,14 @@ export const PipelineBoardView = observer(
     const [search, setSearch] = useState("");
     const [filters, setFilters] = useState(emptyFilters);
     const [panel, setPanel] = useState<"filters" | "layout" | "assistance" | null>(null);
+    const automated = !!store.assistance.rules?.length;
+    useEffect(() => {
+      if (!automated || panel || selected) return;
+      const timer = setInterval(() => {
+        if (!document.hidden && !store.saving && !store.loading) void store.load();
+      }, 30_000);
+      return () => clearInterval(timer);
+    }, [automated, store, panel, selected]);
     const [dragOverStage, setDragOverStage] = useState<PipelineStageId | null>(null);
     const matches = pipelineFilter(filters, store.timezone, now);
     const stages = store.stages;

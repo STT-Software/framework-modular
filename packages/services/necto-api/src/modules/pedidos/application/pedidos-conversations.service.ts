@@ -1,4 +1,4 @@
-import { isAssistanceAction } from '../domain/pipeline-assistance';
+import { isAssistanceAction, validateRules } from '../domain/pipeline-assistance';
 import { validateLayout, type PipelineStage } from '../domain/pipeline';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
@@ -6,8 +6,8 @@ import { Clock } from '../../../platform/time/clock';
 import type {
   ChannelConfigState, Conversation, ConversationAction, InboundMessage, OrderNotificationEventType,
 } from '../domain/conversation';
-import { activeOpportunity, applyOpportunity, fingerprint, startOpportunity, syncOpportunity } from '../domain/opportunity';
-import type { OpportunityCommand } from '../domain/opportunity-types';
+import { scheduleAnalysis, activeOpportunity, applyOpportunity, fingerprint, startOpportunity, syncOpportunity } from '../domain/opportunity';
+import type { AutomationRule, OpportunityCommand } from '../domain/opportunity-types';
 import { DEFAULT_CHANNEL_CONFIG } from '../domain/conversation-config';
 import {
   addEvent, appendMessage, applyAction, assignHuman, conversationPhone, messageText, newConversation,
@@ -48,10 +48,13 @@ export class PedidosConversationsService {
     };
   }
 
-  setAssistance(caller: PedidosOperationCaller, input: { expectedVersion: number; enabled: boolean }) {
+  setAssistance(caller: PedidosOperationCaller, input: { expectedVersion: number; enabled: boolean; rules?: AutomationRule[] }) {
     return this.writes.run(caller.businessId, async () => {
       await this.operation.requireConversationAccess(caller, true);
-      return this.repository.saveAssistance(caller.businessId, { version: input.expectedVersion, enabled: input.enabled });
+      const rules = input.enabled && input.rules ? validateRules(input.rules) : undefined;
+      return this.repository.saveAssistance(caller.businessId, {
+        version: input.expectedVersion, enabled: input.enabled, ...(rules && { rules }),
+      });
     });
   }
 
@@ -75,13 +78,20 @@ export class PedidosConversationsService {
     });
   }
 
-  private write(caller: PedidosOperationCaller, change: (scope: Scope, now: Date) => Promise<Conversation | { replay: Conversation }>, sync = true) {
+  private write(caller: PedidosOperationCaller, change: (scope: Scope, now: Date) => Promise<Conversation | { replay: Conversation }>, mode: 'standard' | 'inbound' | 'assistance' | 'receipt' = 'standard') {
     return this.writes.run(caller.businessId, async () => {
       const scope = await this.operation.requireConversationAccess(caller);
       const now = this.clock.now();
       const thread = await change(scope, now);
       if ('replay' in thread) return thread.replay;
-      if (sync) syncOpportunity(thread, now, scope.actor);
+      if (mode !== 'assistance') {
+        const settings = await this.repository.getAssistance(caller.businessId);
+        syncOpportunity(thread, now, scope.actor, undefined, !!(settings.enabled && settings.rules?.length));
+        if (mode === 'inbound') scheduleAnalysis(thread, settings);
+        else if (mode === 'receipt' && thread.automation && thread.automation.settingsVersion === settings.version) {
+          thread.automation.threadVersion = thread.version + 1;
+        } else delete thread.automation;
+      } else delete thread.automation;
       thread.updatedAt = now;
       return this.repository.save(thread);
     });
@@ -112,7 +122,7 @@ export class PedidosConversationsService {
       const settings = assistance ? await this.repository.getAssistance(caller.businessId) : undefined;
       applyOpportunity(thread, command, actor, operators, caller.role === 'admin', now, order ?? undefined, settings);
       return thread;
-    }, !assistance);
+    }, assistance ? 'assistance' : 'standard');
   }
 
   state(caller: PedidosOperationCaller, id: string, input: ConversationAction) {
@@ -128,7 +138,7 @@ export class PedidosConversationsService {
         }, actor, operators, caller.role === 'admin', now);
       }
       return thread;
-    });
+    }, input.action === 'markRead' || input.action === 'markUnread' ? 'receipt' : 'standard');
   }
 
   message(caller: PedidosOperationCaller, id: string, input: { text: string; isInternalNote?: boolean }) {
@@ -191,7 +201,7 @@ export class PedidosConversationsService {
         }
       }
       return thread;
-    });
+    }, 'inbound');
   }
 
   private async orderThread(businessId: string, orderId: string, now: Date, conversationId?: string) {

@@ -1,4 +1,4 @@
-import { assistanceMetrics, currentSuggestion, waitForAnalysis } from "./assistance";
+import { assistanceMetrics, currentSuggestion, duplicateCriteria, waitForAnalysis } from "./assistance";
 import type { Conversation } from "./conversationsDomain";
 import { describe, expect, it } from "vitest";
 import { emptyFilters, pipelineFilter, pipelineMetrics } from "./pipeline";
@@ -68,6 +68,15 @@ describe("pipeline assistance", () => {
     return { opportunity, thread, event };
   }
 
+  it("separates automated moves from proposals and catches duplicate criteria", () => {
+    const { thread, opportunity, event } = fixture();
+    opportunity.history.push({ ...event, suggestion: { ...event.suggestion, automated: "moved", threshold: "high" } });
+    expect(currentSuggestion(thread, opportunity, { enabled: true, version: 1 })).toBeUndefined();
+    expect(assistanceMetrics([thread]).stages.get("closing")?.moved).toBe(1);
+    expect(duplicateCriteria([{ stage: "closing", phrase: "Ya pagué", threshold: "high" },
+      { stage: "offer_sent", phrase: " ya  pague ", threshold: "suggest" }])).toBe(true);
+  });
+
   it("applies the timing limits to customer messages from the current cycle only", () => {
     const { opportunity, thread, event } = fixture();
     expect(waitForAnalysis(thread, opportunity, now + 59_000)).toContain("1 s");
@@ -92,6 +101,6 @@ describe("pipeline assistance", () => {
       action: "correctSuggestion", at: new Date(now + 12_000).toISOString(), after: { ...event.after, stage: "offer_sent" } });
     const result = assistanceMetrics([thread]);
     expect(result.averageSeconds).toBe(12);
-    expect(result.stages.get("closing")).toEqual({ generated: 1, corrected: 1, dismissed: 0, accepted: 0 });
+    expect(result.stages.get("closing")).toEqual({ moved: 0, generated: 1, corrected: 1, dismissed: 0, accepted: 0 });
   });
 });

@@ -1,3 +1,4 @@
+import type { AssistanceSettings } from "../domain/assistance";
 import { makeAutoObservable, runInAction } from "mobx";
 import { AccessError } from "@/modules/business-access/public";
 import {
@@ -50,7 +51,7 @@ function normalizeSearchText(value: string): string {
 export class ConversationsStore {
   conversations: Conversation[] = [];
   layout: PipelineLayout | null = null;
-  assistance = { version: 0, enabled: false };
+  assistance: AssistanceSettings = { version: 0, enabled: false };
   owners: Owner[] = [];
   timezone = "America/Bogota";
   selectedId: string | null = null;
@@ -430,9 +431,17 @@ export class ConversationsStore {
     }, layout => { this.layout = layout; });
   }
 
-  setAssistance(enabled: boolean) {
-    const version = this.assistance.version;
-    return this.enqueue(() => this.api.setAssistance(version, enabled), settings => { this.assistance = settings; });
+  setAssistance(enabled: boolean, rules?: AssistanceSettings["rules"], version = this.assistance.version) {
+    return this.enqueue(async () => {
+      try {
+        return await this.api.setAssistance(version, enabled, rules);
+      } catch (error) {
+        if (error instanceof AccessError && error.status === 409) {
+          throw new Error("Otro administrador cambió la asistencia. Cierra el panel y actualiza el tablero.");
+        }
+        throw error;
+      }
+    }, settings => { this.assistance = settings; });
   }
 
   async changeOpportunity(id: string, command: OpportunityCommand) {

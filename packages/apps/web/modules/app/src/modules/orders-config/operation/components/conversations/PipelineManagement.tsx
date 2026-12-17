@@ -1,4 +1,4 @@
-import { assistanceMetrics } from "../../domain/assistance";
+import { assistanceMetrics, duplicateCriteria, thresholdLabels, type AutomationRule } from "../../domain/assistance";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { observer } from "mobx-react-lite";
 import { ArrowDownIcon, ArrowUpIcon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -189,6 +189,58 @@ export function Metrics({ stats, filters, projected }: {
   </dl>;
 }
 
+const AutomationSettings = observer(function AutomationSettings({ store }: { store: ConversationsStore }) {
+  const [version] = useState(store.assistance.version);
+  const [active, setActive] = useState(!!store.assistance.rules?.length);
+  const [rules, setRules] = useState<AutomationRule[]>(() => store.stages.map(({ id }) => {
+    const rule = store.assistance.rules?.find(item => item.stage === id);
+    return rule ? { ...rule } : { stage: id, threshold: "suggest", phrase: "" };
+  }));
+  const [approved, setApproved] = useState(false);
+  const [error, setError] = useState("");
+  const moves = active && rules.some(rule => rule.threshold !== "suggest");
+  const duplicate = active && duplicateCriteria(rules);
+  function edit(index: number, patch: Partial<AutomationRule>) {
+    setRules(rules.map((rule, i) => index === i ? { ...rule, ...patch } : rule));
+    setApproved(false);
+  }
+  async function save() {
+    const result = await store.setAssistance(true, active ? rules : undefined, version);
+    if (!result.ok) setError(result.error);
+  }
+  return <section className="op-section">
+    <h3>Automatización</h3>
+    <div className="pipeline-choices" role="group" aria-label="Modo de análisis">
+      <button type="button" aria-pressed={!active} onClick={() => { setActive(false); setApproved(false); }}>A solicitud</button>
+      <button type="button" aria-pressed={active} onClick={() => setActive(true)}>Al recibir mensajes</button>
+    </div>
+    {active ? <>
+      <p>El análisis comienza con cinco mensajes del cliente y un minuto de silencio. Para repetir se necesitan tres mensajes nuevos y tres minutos desde el análisis anterior.</p>
+      <p>Elige la acción por destino. Puedes añadir una frase exacta del cliente a cada etapa. Las preguntas y señales ambiguas siempre requieren revisión.</p>
+      {rules.map((rule, index) => {
+        const stage = store.stages.find(item => item.id === rule.stage)!;
+        return <div className="automation-rule" key={rule.stage}>
+          <strong><i className="pipeline-dot" style={{ background: stage.color }} />{stage.label}</strong>
+          <select aria-label={"Acción para " + stage.label} value={rule.threshold}
+            onChange={event => edit(index, { threshold: event.target.value as AutomationRule["threshold"] })}>
+            {Object.entries(thresholdLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+          </select>
+          <Input id={"criterion-" + rule.stage} aria-label={"Frase para " + stage.label}
+            value={rule.phrase} maxLength={300} placeholder="Frase exacta opcional"
+            onChange={event => edit(index, { phrase: event.target.value })} />
+        </div>;
+      })}
+      {duplicate && <p role="alert">Una frase solo puede corresponder a una etapa.</p>}
+      {moves && <label className="automation-approval">
+        <input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} />
+        Revisé los resultados de las reglas y autorizo los movimientos seleccionados. Se respetan las etapas fijadas y los pedidos vinculados.
+      </label>}
+    </> : <p>El equipo solicita cada sugerencia. Guardar este modo elimina las reglas automáticas.</p>}
+    <Button size="sm" disabled={store.saving || duplicate || (moves && !approved)} onClick={() => void save()}>Guardar automatización</Button>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+});
+
 export const AssistancePanel = observer(function AssistancePanel({ store, close }: {
   store: ConversationsStore; close: () => void;
 }) {
@@ -202,13 +254,15 @@ export const AssistancePanel = observer(function AssistancePanel({ store, close 
   return <Panel title="Asistencia del pipeline" close={close} busy={store.saving}>
     <section className="op-section">
       <h3 role="status">{enabled ? "Activa para este negocio" : "Desactivada para este negocio"}</h3>
-      <p>En «Gestionar oportunidad» el equipo puede solicitar una sugerencia de etapa. Una persona decide si la aplica.</p>
-      <p>Las reglas locales usan mensajes del cliente. No leen notas privadas, envían respuestas ni registran pagos.</p>
+      <p role="status">{store.assistance.rules?.length ? "Análisis automático activo" : "Análisis a solicitud"}</p>
+      <p>La asistencia funciona con reglas locales. Los movimientos requieren autorización por etapa.</p>
+      <p>Solo se analizan mensajes del cliente. No se envían respuestas ni se registran pagos.</p>
       <Button size="sm" disabled={store.saving} onClick={() => void toggle()}>
         {enabled ? "Desactivar asistencia" : "Activar asistencia"}
       </Button>
       {error && <p role="alert">{error}</p>}
     </section>
+    {enabled && <AutomationSettings store={store} key={store.assistance.version} />}
     <section className="op-section">
       <h3>Revisión por etapa sugerida</h3>
       {!stages.size && <p>Aún no se han generado sugerencias.</p>}
@@ -217,10 +271,10 @@ export const AssistancePanel = observer(function AssistancePanel({ store, close 
         if (!row) return null;
         return <div className="assist-summary" key={stage.id}>
           <strong>{stage.label} · {row.generated}</strong>
-          <p>Aceptadas {row.accepted} · Corregidas {row.corrected} · Descartadas {row.dismissed}</p>
+          <p>Movidas automáticamente {row.moved} · Aceptadas {row.accepted} · Corregidas {row.corrected} · Descartadas {row.dismissed}</p>
         </div>;
       })}
-      <p>Historial del negocio sin filtros. Una corrección indica que se eligió otra etapa. Las sugerencias sin decisión solo se incluyen en el total.</p>
+      <p>Historial del negocio sin filtros. Una corrección indica que se eligió otra etapa. El tiempo medio corresponde a decisiones humanas.</p>
       <p>{averageSeconds === null ? "Sin revisiones todavía." : "Tiempo medio hasta la decisión · " + averageSeconds + " s."} Coste de proveedor · $0 COP.</p>
     </section>
   </Panel>;

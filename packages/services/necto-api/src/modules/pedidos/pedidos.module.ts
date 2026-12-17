@@ -1,3 +1,4 @@
+import { PipelineAutomationWorker } from './application/pipeline-automation.worker';
 import { PedidosConversationsController } from './api/pedidos-conversations.controller';
 import { PedidosConversationsService } from './application/pedidos-conversations.service';
 import { PedidosConversationRepository } from './domain/pedidos-conversation.repository';
@@ -78,6 +79,7 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
   ],
   controllers: [PedidosConversationsController, PedidosCatalogController, StorefrontController, PedidosController, PedidosOperatorController, PedidosOperationController, PedidosPickupsController],
   providers: [
+    PipelineAutomationWorker,
     PedidosConversationsService,
     { provide: PedidosConversationRepository, useClass: MongoPedidosConversationRepository },
     StorefrontService,

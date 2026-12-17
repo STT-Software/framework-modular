@@ -7,7 +7,17 @@ export const ASSISTANCE_ACTIONS = [
   'analyze', 'acceptSuggestion', 'dismissSuggestion', 'correctSuggestion', 'pauseAssistance', 'resumeAssistance',
 ] as const;
 
-export interface AssistanceSettings { enabled: boolean; version: number }
+export interface AutomationRule {
+  stage: PipelineStageId;
+  threshold: 'suggest' | 'high' | 'medium';
+  phrase: string;
+}
+
+export interface AssistanceSettings {
+  enabled: boolean;
+  version: number;
+  rules?: AutomationRule[];
+}
 
 export interface StageSuggestion {
   stage: PipelineStageId;
@@ -15,6 +25,8 @@ export interface StageSuggestion {
   confidence: 'high' | 'medium' | 'low';
   ruleVersion: string;
   settingsVersion: number;
+  automated?: 'suggested' | 'moved' | 'unchanged';
+  threshold?: AutomationRule['threshold'];
   threadVersion: number;
   incomingCount: number;
 }

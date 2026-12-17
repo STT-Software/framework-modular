@@ -1,5 +1,5 @@
 import { useTick } from "@/hooks/useTick";
-import { currentSuggestion, waitForAnalysis } from "../../domain/assistance";
+import { currentSuggestion, thresholdLabels, waitForAnalysis } from "../../domain/assistance";
 import { SparklesIcon } from "@heroicons/react/24/outline";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { observer } from "mobx-react-lite";
@@ -33,7 +33,10 @@ function Timeline({ sale, timezone, orders, store }: { store: ConversationsStore
       const { after, before } = event;
       const order = orders.find(item => item.id === after.orderId);
       return <li key={event.operationId}>
-        <strong>{actions[event.action]}</strong>
+        <strong>{event.suggestion?.automated === "moved" ? "Movimiento automático" :
+          event.suggestion?.automated === "unchanged" ? "Etapa confirmada por la regla" :
+          event.suggestion?.automated === "suggested" ? "Revisión humana pendiente al analizar" : actions[event.action]}</strong>
+        {event.suggestion?.threshold && <p>Reglas v{event.suggestion.settingsVersion} · {thresholdLabels[event.suggestion.threshold]}</p>}
         <p>{event.actor.name} · {displayTime(event.at, timezone)}</p>
         {before?.stage !== after.stage && <p>{before && stageLabel(before.stage, store.stages) + " → "}{stageLabel(after.stage, store.stages)}</p>}
         {after.owner && before?.owner?.id !== after.owner.id && <p>Responsable · {after.owner.name}</p>}
@@ -128,7 +131,8 @@ function Editor({ sale, store, orders, run }: {
       {sale.manual && sale.suggestedStage && sale.suggestedStage !== sale.stage &&
         <p>Señal del cálculo automático · {stageLabel(sale.suggestedStage, store.stages)}. La etapa fijada se conserva hasta que la cambies.</p>}
       {sale.manual ? <Button size="sm" variant="outline" onClick={() => run({ action: "automatic" })}>Volver a automático</Button>
-        : <p>La etapa se calcula según la conversación y el pedido vinculado.</p>}
+        : <p>{store.assistance.rules?.length ? "Las reglas respetan las etapas fijadas y los pedidos vinculados." :
+          "La etapa se calcula según la conversación y el pedido vinculado."}</p>}
     </ActionGroup>
     <ActionGroup title="Próxima acción">
       <div><Label htmlFor="op-owner">Responsable comercial</Label>

@@ -48,6 +48,13 @@ export interface CreateTicketBody {
   answers?: Record<string, unknown>;
   clientRequestId: string;
 }
+export function roomQuery(queueId: string | undefined, view?: "preview" | "display") {
+  const params = new URLSearchParams();
+  if (view) params.set("view", view);
+  if (queueId !== undefined) params.set("queueId", queueId);
+  return params.size ? `?${params}` : "";
+}
+
 export const operationApi = {
   /** «Inicio»: el operador pide su resumen; el administrador, el tablero del negocio. */
   overview: (token: string, role: Role, businessId: string, range = "today") =>
@@ -76,7 +83,10 @@ export const operationApi = {
     call<SurveyResponsePage>(`${side(role, businessId)}/surveys/responses${query(params)}`, token),
   /** Solo el administrador. */
   team: async (token: string, businessId: string, range = "today") => (await call<{ members: TeamMember[] }>(`${side("admin", businessId)}/team${query({ range })}`, token)).members,
-  roomScreen: (token: string, businessId: string) => call<RoomScreen>(`${side("admin", businessId)}/room-screen`, token),
+  roomScreen: (token: string, businessId: string, queueId?: string) =>
+    call<RoomScreen>(`${side("admin", businessId)}/room-screen${roomQuery(queueId, "preview")}`, token),
+  roomDisplay: (token: string, businessId: string, queueId?: string) =>
+    call<RoomScreen>(`${side("admin", businessId)}/room-screen${roomQuery(queueId, "display")}`, token),
   saveRoomScreen: (token: string, businessId: string, body: RoomScreen["settings"]) =>
     call<RoomScreen>(`${side("admin", businessId)}/room-screen`, token, { method: "PUT", json: body }),
   saveSurvey: (token: string, businessId: string, body: unknown) => call<unknown>(`${side("admin", businessId)}/surveys/config`, token, { method: "PUT", json: body }),

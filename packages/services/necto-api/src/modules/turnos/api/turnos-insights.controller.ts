@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, MessageEvent, Param, Post, Put, Query, Req, Res, Sse, StreamableFile, UseInterceptors } from '@nestjs/common';
 import type { Response } from 'express';
-import { map, type Observable } from 'rxjs';
+import { filter, map, type Observable } from 'rxjs';
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { RequiresBusinessModule, type AdminRequest } from '../../business-access/public';
 import type { TurnosScope } from '../application/turnos-access.service';
@@ -136,8 +136,10 @@ export class TurnosInsightsController {
   }
   /** The settings of the room screen and the calls it would show now. */
   @Get('room-screen')
-  async roomScreen(@Scope() scope: TurnosScope) {
-    return toRoomScreenResponse(await this.insights.roomScreen(scope));
+  async roomScreen(@Scope() scope: TurnosScope, @Query('view') view?: string, @Query('queueId') queueId?: string) {
+    const mode = view === 'display' || view === 'preview' ? view : undefined;
+    const screen = await this.insights.roomScreen(scope, scope.configuration.roomScreen, mode, queueId);
+    return toRoomScreenResponse(screen);
   }
   @Put('room-screen')
   async saveRoomScreen(@Scope() scope: TurnosScope, @Body() dto: RoomScreenDto) {
@@ -165,7 +167,13 @@ export class TurnosInsightsController {
   }
   /** Live updates of the whole business (Server-Sent Events); see the operator route for the events. */
   @Sse('events')
-  events(@Scope() scope: TurnosScope, @Req() request: AdminRequest): Observable<MessageEvent> {
-    return this.stream.open({ role: 'admin', businessId: scope.businessId, email: scope.email, sessionId: request.adminSession!.id }).pipe(map(toEventItem));
+  events(@Scope() scope: TurnosScope, @Req() request: AdminRequest, @Query('view') view?: string, @Query('queueId') queueId?: string): Observable<MessageEvent> {
+    const stream = this.stream.open({ role: 'admin', businessId: scope.businessId, email: scope.email, sessionId: request.adminSession!.id });
+    // The display only needs invalidations. Never stream customer records into the room.
+    if (view !== 'display') return stream.pipe(map(toEventItem));
+    return stream.pipe(
+      filter((item) => queueId === undefined || !item.event?.queueId || item.event.queueId === queueId),
+      map((item) => ({ type: item.name, data: {} })),
+    );
   }
 }

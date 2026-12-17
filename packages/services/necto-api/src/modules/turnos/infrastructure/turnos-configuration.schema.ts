@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { FIELD_TYPES, OPERATOR_STATUSES, OPERATOR_VIEWS, PREFIX_MODES, QUEUE_COLORS, QUEUE_MODES, QUEUE_STATUSES, ROOM_NAME_DISPLAYS, SETUP_STEPS, TURNOS_PROFILE_IDS } from '../domain/catalog';
+import { FIELD_TYPES, OPERATOR_STATUSES, OPERATOR_VIEWS, PREFIX_MODES, QUEUE_COLORS, QUEUE_MODES, QUEUE_STATUSES, ROOM_NAME_DISPLAYS, ROOM_SCREEN_MODES, type RoomScreenMode, SETUP_STEPS, TURNOS_PROFILE_IDS } from '../domain/catalog';
 
 @Schema({ _id: false })
 export class QueueOverridesRecord {
@@ -118,6 +118,8 @@ const RulesSchema = SchemaFactory.createForClass(RulesRecord);
 
 @Schema({ _id: false })
 export class RoomScreenRecord {
+  @Prop({ type: String, enum: ROOM_SCREEN_MODES, default: 'shared' })
+  mode: RoomScreenMode;
   @Prop({ type: Boolean, required: true })
   enabled: boolean;
   @Prop({ type: [String], default: null })

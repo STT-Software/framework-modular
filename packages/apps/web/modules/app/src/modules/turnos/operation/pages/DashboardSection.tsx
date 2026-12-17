@@ -1,7 +1,9 @@
 import { observer } from "mobx-react-lite";
 import { useMemo, useState } from "react";
+import { Cog6ToothIcon } from "@heroicons/react/24/outline";
 import { useNavigate } from "react-router";
 import { ActivityList, AppDialog, Badge, CardHeading, Empty, Icon, InfoBox, LineChart, PageHeading, QueueDot, SectionHeading, Stat, activityText, initials, toastStore } from "@/modules/business-dashboard/public";
+import { RoomLink } from "../display/RoomLink";
 import { operationApi } from "../api/operationApi";
 import { useRemote } from "../hooks/useRemote";
 import { minutes } from "../format";
@@ -61,9 +63,28 @@ export const DashboardSection = observer(() => {
                 <button type="button" className="nd-secondary" onClick={() => void exportReport()}>
                   Exportar reporte
                 </button>
-                <button type="button" className="nd-secondary" onClick={() => navigate(base(businessId, "display"))}>
-                  Pantalla de sala
-                </button>
+                {store.config?.roomScreen.mode === "per-queue" ? (
+                  <button type="button" className="nd-secondary" onClick={() => navigate(base(businessId, "display"))}>
+                    Pantallas de sala
+                  </button>
+                ) : store.config?.roomScreen.enabled ? (
+                  <>
+                    <RoomLink businessId={businessId} secondary />
+                    <button
+                      type="button"
+                      className="nd-icon-button"
+                      title="Configurar pantalla de sala"
+                      aria-label="Configurar pantalla de sala"
+                      onClick={() => navigate(base(businessId, "display"))}
+                    >
+                      <Cog6ToothIcon aria-hidden="true" />
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="nd-secondary" onClick={() => navigate(base(businessId, "display"))}>
+                    Pantalla de sala
+                  </button>
+                )}
               </>
             ) : null}
             {store.can("create-turn") ? (

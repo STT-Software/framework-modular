@@ -1,8 +1,9 @@
-import { LIMITS, ROOM_NAME_DISPLAYS } from './catalog';
+import { LIMITS, ROOM_NAME_DISPLAYS, ROOM_SCREEN_MODES } from './catalog';
 import type { Queue, RoomScreenConfig, SurveyConfig } from './configuration';
 import { TurnosInvalidError } from './errors';
 import { isInt, isRecord, Issues } from './issues';
 export const DEFAULT_ROOM_SCREEN: RoomScreenConfig = {
+  mode: 'shared',
   enabled: false,
   queueIds: null,
   customerName: 'first-name',
@@ -20,6 +21,7 @@ export const DEFAULT_SURVEY: SurveyConfig = {
   queueIds: null,
 };
 export interface RoomScreenInput {
+  mode?: string;
   enabled: boolean;
   queueIds?: string[] | null;
   customerName: string;
@@ -62,9 +64,11 @@ function optionalMessage(raw: unknown, max: number, name: string, issues: Issues
   return text === '' ? null : text;
 }
 /** @throws TurnosInvalidError (`invalid-room-screen`) with every problem found. */
-export function parseRoomScreen(input: RoomScreenInput, queues: readonly Queue[]): RoomScreenConfig {
+export function parseRoomScreen(input: RoomScreenInput, queues: readonly Queue[], currentMode = DEFAULT_ROOM_SCREEN.mode): RoomScreenConfig {
   const issues = new Issues();
   if (typeof input.enabled !== 'boolean') issues.add('enabled', 'enabled must be true or false');
+  const mode = input.mode === undefined ? currentMode : ROOM_SCREEN_MODES.find((candidate) => candidate === input.mode);
+  if (!mode) issues.add('mode', 'mode must be shared or per-queue');
   const customerName = ROOM_NAME_DISPLAYS.find((candidate) => candidate === input.customerName);
   if (!customerName) issues.add('customerName', `customerName must be one of: ${ROOM_NAME_DISPLAYS.join(', ')}`);
   if (typeof input.playSound !== 'boolean') issues.add('playSound', 'playSound must be true or false');
@@ -73,8 +77,8 @@ export function parseRoomScreen(input: RoomScreenInput, queues: readonly Queue[]
   }
   const queueIds = parseQueueSelection(input.queueIds, queues, issues);
   const message = optionalMessage(input.message, LIMITS.roomMessage, 'message', issues);
-  if (issues.any || !customerName) throw new TurnosInvalidError('invalid-room-screen', issues.fields);
-  return { enabled: input.enabled, queueIds, customerName, playSound: input.playSound, recentCalls: input.recentCalls, message };
+  if (issues.any || !customerName || !mode) throw new TurnosInvalidError('invalid-room-screen', issues.fields);
+  return { mode, enabled: input.enabled, queueIds, customerName, playSound: input.playSound, recentCalls: input.recentCalls, message };
 }
 /** @throws TurnosInvalidError (`invalid-survey`) with every problem found. */
 export function parseSurveyConfig(input: SurveyInput, queues: readonly Queue[]): SurveyConfig {

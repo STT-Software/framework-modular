@@ -77,6 +77,14 @@ En **Pedidos → Conversaciones → Seguimiento**, el administrador y los operad
 5. **Resolver.** Con el pago completo registrado en Pedidos se puede confirmar «Ganada». Para «Perdida» escribe un motivo. Ambas acciones finalizan la tarea pendiente. Si el pedido sigue activo, revisa su operación por separado en Pedidos.
 6. **Revisar.** En «Resultados» abre el historial. Si un cobro o pedido ya no respalda una venta ganada, revisa el aviso. Un administrador puede reabrir con motivo si no hay otra oportunidad abierta. La corrección queda registrada y no restaura la tarea anterior.
 
+##### Conexiones con Agenda
+
+En **Conversaciones → Seguimiento → Gestionar oportunidad → Citas de Agenda** aparecen las próximas citas del mismo teléfono a las que tiene acceso la persona. Comprueba profesional y horario antes de pulsar **Vincular cita**. Una coincidencia de teléfono no crea un vínculo automático. **Quitar vínculo** conserva la reserva. La tarjeta muestra la próxima cita vinculada. Se pueden vincular citas de más de siete días, que entran en el indicador cuando se acerca la fecha.
+
+El indicador aplica los filtros de las tarjetas y cuenta una sola vez una cita vinculada en dos canales. Se actualiza al volver a la pestaña, cada minuto mientras el tablero está visible o al pulsar **Actualizar agenda**. Una cita cancelada deja de aparecer al consultar. «Sin conexión con Agenda» indica que se necesita el módulo publicado y acceso a Agenda o Calendario para los profesionales correspondientes. Un cero indica una consulta válida sin citas vinculadas dentro del intervalo. Ante un fallo de consulta se muestra un aviso y se puede reintentar.
+
+La web consume el contrato de Pedidos y no importa código del módulo web de Agendamiento.
+
 ##### Gestión del pipeline
 
 Los indicadores se calculan sobre el último listado autorizado. Usa «Actualizar» para recoger cambios de otras sesiones. Los hilos anteriores a la fase 1 que aún no tienen oportunidad se señalan por separado. No cuentan como ventas ni oportunidades abiertas hasta abrir su seguimiento.
@@ -86,6 +94,7 @@ Los indicadores se calculan sobre el último listado autorizado. Usa «Actualiza
 | Abiertas | Cada oportunidad abierta visible se cuenta una vez. Un cliente puede tener otras compras ya resueltas. |
 | Valor abierto | Se suma el pedido principal vigente o, en su ausencia, la estimación guardada en «Gestionar oportunidad». Solo se admiten pesos enteros. Una estimación de cero se cuenta como importe conocido. Dejar el campo vacío elimina la estimación. Este valor no representa ingresos. |
 | Vencidas | Acciones pendientes con fecha anterior a la hora actual. Una oportunidad sin tarea queda fuera de este contador. |
+| Citas a 7 días | Citas distintas, pendientes o confirmadas, vinculadas a oportunidades abiertas visibles desde ahora hasta antes de la misma hora local dentro de siete días. |
 | Tasa de cierre | Ganadas divididas entre ganadas más perdidas, en porcentaje. Si no hay resultados se muestra «Sin cierres». Reabrir una venta la retira del cálculo y conserva el historial. |
 | Resultados | Ganadas y perdidas por fecha de resolución, excluyendo las abiertas. |
 

@@ -76,3 +76,27 @@ export function pipelineMetrics(rows: { sale: Opportunity; order?: LinkedOrder }
   const rate = won + lost ? Math.round(won * 1000 / (won + lost)) / 10 : null;
   return { open, total, unknown, overdue, won, lost, rate };
 }
+
+export type PipelineAppointment = {
+  id: string;
+  opportunityId: string;
+  date: string;
+  time: string;
+  professional: string;
+  status: "pending" | "confirmed";
+  withinWeek: boolean;
+  linked: boolean;
+};
+
+export function appointmentCount(appointments: PipelineAppointment[] | null | undefined, visible: Set<string>) {
+  if (!appointments) return appointments;
+  const ids = new Set(appointments
+    .filter(item => item.linked && item.withinWeek && visible.has(item.opportunityId))
+    .map(item => item.id));
+  return ids.size;
+}
+
+export function appointmentTime({ date, time }: PipelineAppointment) {
+  const [year, month, day] = date.split("-");
+  return day + "/" + month + "/" + year + " · " + time;
+}

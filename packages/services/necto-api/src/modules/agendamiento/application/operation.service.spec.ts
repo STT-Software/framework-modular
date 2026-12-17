@@ -23,7 +23,7 @@ const booking: Appointment = {
   date, time: '08:00', durationMinutes: 30, modality: 'in_person', status: 'pending', revision: 2,
 };
 
-function fixture(rows: Appointment[], permissions: Configuration['operators'][number]['permissions'] = ['create']) {
+function fixture(rows: Appointment[], permissions: Configuration['operators'][number]['permissions'] = ['create'], at = '2026-12-07T13:20:00Z') {
   const readyAt = new Date('2026-12-01T12:00:00Z');
   let config: Configuration = {
     ...initialConfiguration('other'), revision: 4, readyAt,
@@ -65,7 +65,7 @@ function fixture(rows: Appointment[], permissions: Configuration['operators'][nu
     async requireAdministrator(email) { assert.equal(email, admin.email); },
     async requireOperator(email) { assert.equal(email, operator.email); },
   };
-  const clock = { now: () => new Date('2026-12-07T13:20:00Z') };
+  const clock = { now: () => new Date(at) };
   return { service: new AgendamientoOperationService(configurations, appointments, businesses, access, clock, new AgendamientoWrites()), configuration: () => config };
 }
 
@@ -164,4 +164,39 @@ it('counts returning clients from completed appointments and excludes released m
   assert.equal(report.clients, 1);
   assert.equal(report.returning, 1);
   assert.equal(report.occupancy[0].bookedMinutes, 90);
+});
+
+it('exposes only upcoming contact slots in the permitted agenda and applies a half-open local week', async () => {
+  const rows: Appointment[] = [
+    booking,
+    { ...booking, id: 'now', time: '08:20' },
+    { ...booking, id: 'last', date: '2026-12-14', time: '08:19', status: 'confirmed' },
+    { ...booking, id: 'end', date: '2026-12-14', time: '08:20' },
+    { ...booking, id: 'private', time: '09:00', professionalId: other.id },
+    { ...booking, id: 'elsewhere', time: '09:00', businessId: 'another' },
+    { ...booking, id: 'unrelated', time: '09:00', clientPhone: '3111111111' },
+    { ...booking, id: 'past', time: '08:19' },
+    { ...booking, id: 'completed', time: '09:00', status: 'completed' },
+  ];
+  const phones = new Set(['573000000000']);
+  const { service } = fixture(rows, ['calendar']);
+  const visits = await service.upcomingForContacts(operator, phones);
+  assert.deepEqual(visits?.map(row => [row.id, row.withinWeek]), [['now', true], ['last', true], ['end', false]]);
+  assert.deepEqual(Object.keys(visits![0]).sort(), ['date', 'id', 'phone', 'professional', 'status', 'time', 'withinWeek']);
+  assert.equal((await service.upcomingForContacts(admin, phones))?.length, 4);
+  const later = fixture(rows, ['agenda'], '2026-12-07T13:20:01Z');
+  const next = await later.service.upcomingForContacts(operator, phones);
+  assert.deepEqual(next?.map(row => [row.id, row.withinWeek]), [['last', true], ['end', true]]);
+  rows[1].status = 'cancelled';
+  assert.deepEqual((await service.upcomingForContacts(operator, phones))?.map(row => row.id), ['last', 'end']);
+  assert.deepEqual(await service.upcomingForContacts(operator, new Set()), []);
+});
+
+it('distinguishes missing agenda access from an empty authorized query', async () => {
+  const phones = new Set(['573000000000']);
+  const { service, configuration } = fixture([], ['agenda']);
+  assert.deepEqual(await service.upcomingForContacts(operator, phones), []);
+  configuration().operators[0].active = false;
+  assert.equal(await service.upcomingForContacts(operator, phones), null);
+  assert.equal(await fixture([], ['home', 'create']).service.upcomingForContacts(operator, phones), null);
 });

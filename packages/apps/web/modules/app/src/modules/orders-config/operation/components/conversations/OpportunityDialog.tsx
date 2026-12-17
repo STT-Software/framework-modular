@@ -1,3 +1,4 @@
+import { appointmentTime } from "../../domain/pipeline";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { observer } from "mobx-react-lite";
 import { XMarkIcon } from "@heroicons/react/24/outline";
@@ -47,6 +48,29 @@ type Run = (change: OpportunityChange) => void;
 function ActionGroup({ title, children }: { title: string; children: ReactNode }) {
   return <section className="op-section"><h3>{title}</h3>{children}</section>;
 }
+
+const AppointmentLinks = observer(function AppointmentLinks({ id, store }: { id: string; store: ConversationsStore }) {
+  const visits = store.appointments?.filter(item => item.opportunityId === id);
+  return <ActionGroup title="Citas de Agenda">
+    {store.appointmentError ? <p role="alert">{store.appointmentError}</p> :
+      store.appointments === null ? <p>Sin conexión con Agenda</p> :
+      !visits ? <p>Consultando…</p> :
+      !visits.length ? <p>No hay próximas citas disponibles para este teléfono.</p> : <>
+        <p>Confirma la cita del contacto. Quitar el vínculo conserva la reserva. Horario de {store.timezone}.</p>
+        {visits.map(item => <div key={item.id} className="op-line op-appointment">
+          <div>
+            <strong>{appointmentTime(item)}</strong>
+            <p>{item.professional} · {item.status === "pending" ? "Pendiente" : "Confirmada"}</p>
+            {item.linked && <p role="status">Vinculada al seguimiento</p>}
+          </div>
+          <Button size="sm" variant="outline" onClick={() => void store.setAppointment(item)}>
+            {item.linked ? "Quitar vínculo" : "Vincular cita"}
+          </Button>
+        </div>)}
+      </>}
+    <Button size="sm" variant="outline" onClick={() => void store.loadAppointments()}>Actualizar agenda</Button>
+  </ActionGroup>;
+});
 
 function Editor({ sale, store, orders, run }: {
   sale: Opportunity; store: ConversationsStore; orders: Order[]; run: Run;
@@ -101,6 +125,7 @@ function Editor({ sale, store, orders, run }: {
         {sale.nextAction && <Button size="sm" variant="outline" onClick={() => run({ action: "complete" })}>Completar acción</Button>}
       </div>
     </ActionGroup>
+    <AppointmentLinks id={sale.id} store={store} />
     <ActionGroup title="Valor estimado">
       <Label htmlFor="op-estimate">Estimación en pesos colombianos</Label>
       <Input id="op-estimate" type="number" min="0" max="999999999999" step={1} placeholder="Sin estimar" value={amount}

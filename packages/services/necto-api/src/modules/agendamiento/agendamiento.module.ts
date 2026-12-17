@@ -1,3 +1,4 @@
+import { UpcomingAppointments } from './application/upcoming-appointments';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { SecurityModule } from '../../platform/security/security.module';
@@ -37,6 +38,8 @@ import {
     AgendamientoConfigurationService,
     AgendamientoOperationService,
     AgendamientoOperatorAccessSource,
+    { provide: UpcomingAppointments, useExisting: AgendamientoOperationService },
   ],
+  exports: [UpcomingAppointments],
 })
 export class AgendamientoModule {}

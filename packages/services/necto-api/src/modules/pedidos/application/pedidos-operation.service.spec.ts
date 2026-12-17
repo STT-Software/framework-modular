@@ -1,12 +1,13 @@
 import type { ChannelConfigState, Conversation } from '../domain/conversation';
 import { DEFAULT_CHANNEL_CONFIG } from '../domain/conversation-config';
-import { ConversationNotFoundError, PedidosBusinessNotFoundError, PedidosNotEnabledError } from '../domain/errors';
 import type { PedidosConversationRepository } from '../domain/pedidos-conversation.repository';
 import { PedidosConversationsService } from './pedidos-conversations.service';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { BusinessAccessChecks } from '../../business-access/public';
 import {
+  ConversationNotFoundError,
   InvalidOrderTransitionError,
   InvalidPedidosDataError,
   PedidosIdempotencyConflictError,
@@ -727,6 +728,85 @@ describe('PedidosConversationsService', () => {
     await assert.rejects(api.list(admin), PedidosBusinessNotFoundError);
     directory.set(aBusiness({ modules: [] }));
     await assert.rejects(api.inbound(admin, input), PedidosNotEnabledError);
+  });
+
+  it('retains manual stages across messages and chat closure, protects plans, and audits separate sales cycles', async () => {
+    const { api, operator } = setup();
+    const op = await operator('confirmation');
+    const arrival = { ...input, operationId: randomUUID() };
+    const thread = await api.inbound(admin, arrival);
+    assert.equal((await api.inbound(admin, arrival)).version, thread.version);
+    await assert.rejects(api.inbound(admin, { ...arrival, text: 'changed' }), PedidosIdempotencyConflictError);
+    const opportunityId = thread.opportunities![0].id;
+    const move = {
+      action: 'move' as const, opportunityId, operationId: randomUUID(),
+      expectedVersion: thread.version, stage: 'offer_sent' as const,
+    };
+    await assert.rejects(api.opportunity(op, thread.id, { ...move, reason: 'unexpected' }), InvalidPedidosDataError);
+    const moved = await api.opportunity(op, thread.id, move);
+    assert.equal((await api.opportunity(op, thread.id, move)).version, moved.version);
+    await assert.rejects(api.opportunity(op, thread.id, { ...move, stage: 'closing' }), PedidosIdempotencyConflictError);
+    await assert.rejects(api.opportunity(op, thread.id, { ...move, operationId: randomUUID() }), { code: 'concurrent-change' });
+    await assert.rejects(api.opportunity(await operator('dispatch'), thread.id, move), PedidosOperationForbiddenError);
+    await assert.rejects(api.opportunity(other, thread.id, move), ConversationNotFoundError);
+    await api.inbound(admin, { ...input, text: 'Ya pagué' });
+    const closed = await api.state(admin, thread.id, { action: 'close' });
+    assert.equal(closed.opportunities![0].outcome, 'open');
+    assert.equal(closed.opportunities![0].stage, 'offer_sent');
+    assert.equal(closed.opportunities![0].suggestedStage, 'closing');
+    assert.ok(closed.opportunities![0].history[0].reason);
+    const plan = {
+      action: 'plan' as const, operationId: randomUUID(), opportunityId,
+      expectedVersion: closed.version, task: 'Call', dueAt: '2026-12-18T12:00:00Z', ownerId: 'admin',
+    };
+    await assert.rejects(api.opportunity(op, thread.id, { ...plan, ownerId: 'foreign' }), InvalidPedidosDataError);
+    const planned = await api.opportunity(op, thread.id, plan);
+    const rescheduled = await api.opportunity(op, thread.id, {
+      ...plan, operationId: randomUUID(), expectedVersion: planned.version, dueAt: '2026-12-19T12:00:00Z',
+    });
+    const history = rescheduled.opportunities![0].history;
+    assert.equal(history.at(-1)?.before?.nextAction?.dueAt.getTime(), Date.parse(plan.dueAt));
+    assert.equal(history.at(-1)?.after.owner?.id, 'admin');
+    const loss = { action: 'lost' as const, operationId: randomUUID(), opportunityId, expectedVersion: rescheduled.version };
+    await assert.rejects(api.opportunity(op, thread.id, loss), InvalidPedidosDataError);
+    const lost = await api.opportunity(op, thread.id, { ...loss, reason: 'Too expensive' });
+    assert.equal(lost.opportunities![0].nextAction, null);
+    await assert.rejects(api.opportunity(op, thread.id, {
+      ...loss, operationId: randomUUID(), expectedVersion: lost.version, action: 'correct', reason: 'Mistake',
+    }), PedidosOperationForbiddenError);
+    const reopened = await api.inbound(admin, input);
+    assert.equal(reopened.opportunities!.length, 1);
+    const second = await api.opportunity(admin, thread.id, {
+      action: 'open', operationId: randomUUID(), expectedVersion: reopened.version,
+    });
+    assert.equal(second.opportunities![0].outcome, 'lost');
+    assert.equal(second.opportunities![1].stage, 'initial_contact');
+    await assert.rejects(api.opportunity(op, thread.id, {
+      action: 'open', operationId: randomUUID(), expectedVersion: second.version,
+    }), { code: 'concurrent-change' });
+  });
+
+  it('requires an explicitly linked, paid order for the same customer and never records payment itself', async () => {
+    const { api, operation } = setup();
+    const order = await operation.createOrder(admin, sampleCreateCommand());
+    const thread = await api.inbound(admin, { ...input, phone: order.customerPhone });
+    const unrelated = await api.inbound(admin, input);
+    const link = {
+      action: 'link' as const, operationId: randomUUID(), opportunityId: thread.opportunities![0].id,
+      orderId: order.id, expectedVersion: thread.version,
+    };
+    await assert.rejects(api.opportunity(admin, unrelated.id, { ...link, opportunityId: unrelated.opportunities![0].id }),
+      PedidosOrderNotFoundError);
+    const linked = await api.opportunity(admin, thread.id, link);
+    const win = {
+      action: 'won' as const, operationId: randomUUID(), opportunityId: link.opportunityId, expectedVersion: linked.version,
+    };
+    await assert.rejects(api.opportunity(admin, thread.id, win), InvalidPedidosDataError);
+    await operation.recordPayment(admin, order.id, { expectedVersion: order.version, paid: true, receivedAmount: order.total });
+    const won = await api.opportunity(admin, thread.id, win);
+    assert.equal(won.opportunities![0].outcome, 'won');
+    assert.equal(won.status, linked.status);
+    assert.equal(won.opportunities![0].history.at(-1)?.actor.id, 'admin');
   });
 
   it('serializes simultaneous inbound messages and separates businesses, channels and orders', async () => {

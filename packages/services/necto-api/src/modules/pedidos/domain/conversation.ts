@@ -1,7 +1,8 @@
+import type { Opportunity, PipelineStageId } from './opportunity-types';
+export { PIPELINE_STAGES, type PipelineStageId } from './opportunity-types';
+
 export const CHANNELS = ['whatsapp', 'messenger', 'instagram'] as const;
 export type ConversationChannel = (typeof CHANNELS)[number];
-export const PIPELINE_STAGES = ['initial_contact', 'offer_sent', 'follow_up', 'closing', 'payment_validation'] as const;
-export type PipelineStageId = (typeof PIPELINE_STAGES)[number];
 export const CRM_STAGES = ['new', 'in_conversation', 'interested', 'customer', 'lost'] as const;
 export type CrmStageId = (typeof CRM_STAGES)[number];
 export const ORDER_EVENTS = [
@@ -22,6 +23,7 @@ export interface ConversationAction {
 }
 
 export interface InboundMessage {
+  operationId?: string;
   channel: ConversationChannel;
   phone: string;
   name?: string;
@@ -84,6 +86,8 @@ export interface ConversationContact {
 }
 
 export interface Conversation {
+  opportunities?: Opportunity[];
+  opportunityOrderIds?: string[];
   businessId: string;
   normalizedPhone: string;
   version: number;

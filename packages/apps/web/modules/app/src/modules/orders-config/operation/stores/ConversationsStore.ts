@@ -9,6 +9,7 @@ import {
   type DateFilter, type InboxFilter, type OrderNotificationEventType, type PipelineOverrideEntry,
   type PipelineStageId, type TimelineItem,
 } from "../domain/conversationsDomain";
+import type { OpportunityCommand, Owner } from "../domain/opportunity";
 import type { Order } from "../domain/order";
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -47,6 +48,8 @@ function normalizeSearchText(value: string): string {
 }
 export class ConversationsStore {
   conversations: Conversation[] = [];
+  owners: Owner[] = [];
+  timezone = "America/Bogota";
   selectedId: string | null = null;
   channelConfig: ChannelConfigState = structuredClone(DEFAULT_CHANNEL_CONFIG);
   inboxFilter: InboxFilter = "all";
@@ -88,6 +91,7 @@ export class ConversationsStore {
             this.loaded = false;
             this.selectedId = null;
             this.conversations = [];
+            this.owners = [];
             this.channelConfig = structuredClone(DEFAULT_CHANNEL_CONFIG);
           }
         });
@@ -106,6 +110,8 @@ export class ConversationsStore {
   async load() {
     if (this.loading) return this.queue;
     return this.enqueue(() => this.api.list(), data => {
+      this.owners = data.owners;
+      this.timezone = data.timezone;
       this.channelConfig = data.channelConfig;
       this.conversations = data.conversations;
       this.loaded = true;
@@ -376,7 +382,7 @@ export class ConversationsStore {
   }
 
   inbound(input: InboundMessage) {
-    return this.send(input.text, () => this.api.inbound({ ...input, text: input.text.trim() }));
+    return this.send(input.text, () => this.api.inbound({ ...input, operationId: input.operationId ?? crypto.randomUUID(), text: input.text.trim() }));
   }
 
   async sendCustomerMessage(id: string, text: string): Promise<Result<Conversation>> {
@@ -393,6 +399,23 @@ export class ConversationsStore {
 
   notifyOrderEvent(order: Order, eventType: OrderNotificationEventType) {
     return this.mutate(() => this.api.orderEvent(order.id, eventType));
+  }
+
+  async changeOpportunity(id: string, command: OpportunityCommand) {
+    if (this.saving) return { ok: false as const, error: "Espera a que termine el cambio anterior." };
+    return this.mutate(async () => {
+      try {
+        return await this.api.opportunity(id, command);
+      } catch (error) {
+        if (error instanceof AccessError && error.status === 409) {
+          throw new Error("La conversación cambió o el pedido ya está vinculado. Actualiza y revisa el historial antes de continuar.");
+        }
+        if (error instanceof AccessError && error.status === 400) {
+          throw new Error("Revisa la acción, el responsable y el estado del pedido antes de continuar.");
+        }
+        throw error;
+      }
+    });
   }
 
   get pipelineOverrides() {

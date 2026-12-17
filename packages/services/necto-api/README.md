@@ -1104,10 +1104,11 @@ Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/
 
 | Método | Ruta relativa | Operación |
 | --- | --- | --- |
-| GET | `/` | Devuelve `{ conversations, channelConfig }` por orden de actividad. Un negocio nuevo recibe una lista vacía y ajustes iniciales. |
-| POST | `/inbound` | Registra `channel`, `phone`, `text` y, opcionalmente, `name`, `lid` y `address`. Crea o reutiliza un hilo por negocio, teléfono normalizado y canal. |
+| GET | `/` | Devuelve `{ conversations, channelConfig, owners, timezone }` por orden de actividad. Un negocio nuevo recibe una lista vacía y ajustes iniciales. |
+| POST | `/inbound` | Registra `channel`, `phone`, `text` y, opcionalmente, `name`, `lid`, `address` y `operationId` (UUID v4 para deduplicar mensajes del simulador). Crea o reutiliza un hilo por negocio, teléfono normalizado y canal. |
 | POST | `/:conversationId/messages` | Recibe `text` y la marca opcional `isInternalNote`. El agente se identifica por la sesión. Las notas internas conservan el modo de atención. |
 | PATCH | `/:conversationId/state` | Aplica `action` con `takeOver`, `assign` (`operatorId`), `returnToBot`, `requestHuman`, `close`, `reopen`, `markRead`, `markUnread`, `toggleStar`, `saveContactNotes` (`notes`), `pipelineOverride` o `crmStageOverride`. |
+| POST | `/:conversationId/opportunities/actions` | Ejecuta un cambio comercial y devuelve el hilo actualizado. |
 | POST | `/order-receipt` | Registra el comprobante de `orderId` con `text` y `conversationId` opcionales. El teléfono debe corresponder al pedido. |
 | POST | `/order-event` | Genera el aviso de `eventType` a partir del pedido `orderId` del negocio. |
 | PUT | `/config` | Actualiza los campos enviados, incluidos `templates`, `faqs`, horarios, días y `masterAutoReply`. Devuelve la configuración completa. |
@@ -1115,6 +1116,37 @@ Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/
 Las mutaciones de hilos devuelven la conversación actualizada. `PedidosWrites` serializa las escrituras por negocio y MongoDB compara la versión para evitar sobrescrituras entre procesos. El ajuste `pipelineOverride` incluye `stage` y `autoSnapshot`. El ajuste `crmStageOverride` contiene la etapa comercial. Ambos admiten `null` para volver al cálculo automático.
 
 Los mensajes y las notas admiten hasta 4096 caracteres. Los DTO rechazan campos ajenos al contrato, incluidos `apiKey` y credenciales en objetos anidados. El simulador usa `whatsapp`, `messenger` o `instagram`. El asistente aplica reglas locales al recibir mensajes según el modo de atención y la configuración del negocio. No hay conexión con Meta, WhatsApp Cloud API ni servicios externos de IA. Las pruebas del repositorio requieren `NECTO_TEST_MONGODB_URI`.
+
+#### Oportunidades de Pedidos
+
+El listado incluye la zona horaria del negocio y los responsables elegibles en `owners` (administrador y operadores con Confirmación). La asignación no concede acceso. El primer mensaje entrante de un hilo nuevo abre una oportunidad. Las lecturas dejan intactos los hilos heredados. Un mensaje posterior al cierre comercial no inicia otra venta.
+
+Cada comando requiere `action`, `operationId` (UUID v4 nuevo por intención), `expectedVersion` (versión positiva del hilo leído) y, salvo en `open`, `opportunityId`. La identidad proviene de la sesión. Ejemplo de programación para las 16 h de Bogotá del 18 de diciembre de 2026.
+
+```json
+{
+  "action": "plan",
+  "operationId": "022d0e0f-9bee-4ef9-81c2-72b0d8101cc2",
+  "expectedVersion": 4,
+  "opportunityId": "f89bb9a8-ccee-45c4-a805-7e2757f56de1",
+  "ownerId": "admin",
+  "task": "Confirmar la cotización",
+  "dueAt": "2026-12-18T21:00:00.000Z"
+}
+```
+
+| Acción | Datos y efecto |
+| --- | --- |
+| `open` | Crea un ciclo si no existe uno abierto. `stage` opcional fija la etapa inicial. Una recompra excluye los mensajes de ciclos previos del cálculo. |
+| `move`, `automatic` | La primera fija `stage`. La segunda retira el control manual y recalcula. Etapas válidas en `PIPELINE_STAGES`. Las notas internas no intervienen. |
+| `plan`, `complete` | La primera requiere `ownerId` y permite `task` (hasta 200 caracteres) junto con `dueAt` (ISO UTC con Z). Omitir ambos conserva la tarea. La segunda completa la acción pendiente. |
+| `link` | Asocia `orderId` del mismo negocio y teléfono normalizado. Excluye cancelados y pedidos vinculados a otra oportunidad. |
+| `won`, `lost` | La primera vuelve a consultar el pedido vinculado y exige pago registrado y estado distinto de cancelado. La segunda exige `reason` de hasta 400 caracteres. Ambas cierran la tarea y guardan fecha y actor. |
+| `correct` | Solo el administrador puede reabrir un resultado con `reason` obligatorio y sin otro ciclo abierto. |
+
+La respuesta incluye `opportunities[]` con etapa, sugerencia, control manual, responsable, próxima acción, pedido, resultado, fechas e historial de estados anterior y posterior. Un reintento idéntico del mismo actor devuelve el hilo vigente sin repetir el evento. Reutilizar la clave con otros datos, guardar sobre una versión antigua o disputar un vínculo devuelve HTTP 409. Volver a leer y solicitar una nueva decisión. Un comando inválido devuelve 400, la falta de permisos 403 y un hilo o pedido ajeno 404.
+
+MongoDB conserva el historial dentro de `pedidos_conversations`. La escritura compara la versión del hilo y actualiza el índice único parcial de negocio y `opportunityOrderIds`. La aplicación comprueba además las repeticiones dentro de cada hilo. No se vinculan pedidos históricos por teléfono ni se deducen resultados de chats cerrados. Desplegar primero el esquema y la API. Si se revierte la interfaz, mantener la API compatible con los nuevos campos para evitar perderlos al reemplazar documentos.
 
 ### Integración con login compartido y configuración base (IoC sin ciclos)
 - **Login compartido:** `PedidosOperatorAccessSource` se registra en `MemberAccessRegistry` (`business-access/public`) al iniciar el módulo y solo expone operadores con al menos una etapa asignada en negocios activos con `pedidos` habilitado.

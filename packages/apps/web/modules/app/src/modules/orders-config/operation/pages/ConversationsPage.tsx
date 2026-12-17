@@ -308,6 +308,7 @@ export const ConversationsPage = observer(({
       {activeView === "pipeline" && (
         <>
           <PipelineBoardView
+            isAdmin={isAdmin}
             navigation={viewNavigation}
             store={store}
             ordersStore={ordersStore}

@@ -4,6 +4,7 @@ import { it } from 'node:test';
 import { createConnection } from 'mongoose';
 import type { Conversation } from '../domain/conversation';
 import { appendMessage, newConversation } from '../domain/conversation-operations';
+import { startOpportunity } from '../domain/opportunity';
 import { ConcurrentPedidosChangeError } from '../domain/errors';
 import { MongoPedidosConversationRepository } from './mongo-pedidos-conversation.repository';
 import {
@@ -38,6 +39,16 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
     assert.equal(updated.version, 2);
     await assert.rejects(repo.save(saved), ConcurrentPedidosChangeError);
     assert.equal((await repo.find(businessId, thread.id))?.crmStageOverride, 'customer');
+    const first = await repo.find(businessId, thread.id);
+    const second = await repo.findContact(businessId, '+573001234567', 'instagram');
+    assert.ok(first && second);
+    const orderId = randomUUID();
+    startOpportunity(first, now).orderId = orderId;
+    startOpportunity(second, now).orderId = orderId;
+    const attempts = await Promise.allSettled([repo.save(first), repo.save(second)]);
+    assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1);
+    const winner = (await repo.list(businessId)).find(item => item.opportunities?.length);
+    assert.equal(winner?.opportunities?.[0].history[0].at.toISOString(), now.toISOString());
     await repo.updateConfig(businessId, { assistantName: 'Custom' });
     const result = await repo.updateConfig(businessId, { masterAutoReply: false });
     assert.equal(result.assistantName, 'Custom');

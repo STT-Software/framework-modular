@@ -1,0 +1,51 @@
+export const PIPELINE_STAGES = ['initial_contact', 'offer_sent', 'follow_up', 'closing', 'payment_validation'] as const;
+export type PipelineStageId = (typeof PIPELINE_STAGES)[number];
+
+interface Participant { id: string; name: string }
+
+export const OPPORTUNITY_ACTIONS = [
+  'open', 'move', 'automatic', 'plan', 'complete', 'link', 'won', 'lost', 'correct',
+] as const;
+
+export interface OpportunityCommand {
+  action: (typeof OPPORTUNITY_ACTIONS)[number];
+  operationId: string;
+  expectedVersion: number;
+  opportunityId?: string;
+  stage?: PipelineStageId;
+  ownerId?: string;
+  task?: string;
+  dueAt?: string;
+  orderId?: string;
+  reason?: string;
+}
+
+export interface OpportunityState {
+  stage: PipelineStageId;
+  manual: boolean;
+  suggestedStage?: PipelineStageId;
+  owner: Participant | null;
+  nextAction: { text: string; dueAt: Date } | null;
+  orderId?: string;
+  outcome: 'open' | 'won' | 'lost';
+}
+
+export interface OpportunityEvent {
+  operationId: string;
+  fingerprint?: string;
+  action: OpportunityCommand['action'] | 'signal' | 'assignment';
+  actor: Participant;
+  at: Date;
+  reason?: string;
+  before: OpportunityState | null;
+  after: OpportunityState;
+}
+
+export interface Opportunity extends OpportunityState {
+  id: string;
+  createdAt: Date;
+  stageChangedAt: Date;
+  resolvedAt?: Date;
+  messageOffset: number;
+  history: OpportunityEvent[];
+}

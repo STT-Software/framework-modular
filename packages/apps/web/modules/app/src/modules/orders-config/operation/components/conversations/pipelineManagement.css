@@ -17,7 +17,7 @@
 .pipeline-metrics {
   display: grid;
   flex: none;
-  grid-template-columns: 1fr 1.3fr 1fr 1.25fr 1fr;
+  grid-template-columns: 1fr 1.3fr 1fr 1.2fr 1.25fr 1fr;
   border-radius: 14px;
   border: 1px solid #9191a638;
   padding: 14px 0;
@@ -61,7 +61,7 @@
 @container conversation-pipeline (max-width: 800px) {
   .pipeline-metrics { grid-template-columns: 1fr 1.4fr 1fr; row-gap: 8px; padding: 10px 0; }
   .pipeline-metrics div { padding: 0 10px; }
-  .pipeline-metrics div:nth-child(4) { grid-column: span 2; border: 0; }
+  .pipeline-metrics div:nth-child(4) { border: 0; }
   .conv-pipeline .conv-pipeline-filters { flex-basis: 100%; }
   .conv-pipeline .conv-pipeline-search { max-width: none; }
 }
@@ -94,3 +94,4 @@
 .automation-rule select { font-size: 13px; }
 .automation-approval { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.5; }
 .automation-approval input { margin-top: 4px; flex: none; }
+.pipeline-metrics dd.pipeline-agenda-state { font-size: 12px; font-weight: 500; line-height: 1.35; }

@@ -1,4 +1,5 @@
 import { scheduleAnalysis, runAnalysis } from '../domain/opportunity';
+import { LINK_MODEL, LinkSchema, MongoPipelineAppointmentsRepository } from './mongo-pipeline-appointments.repository';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { it } from 'node:test';
@@ -19,6 +20,8 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
   const connection = createConnection(uri!, { serverSelectionTimeoutMS: 5000 });
   const threads = connection.model<Conversation>(CONVERSATION_MODEL, ConversationSchema);
   const configs = connection.model<ConfigRecord>(CONFIG_MODEL, ConversationConfigSchema);
+  const links = connection.model(LINK_MODEL, LinkSchema);
+  const agenda = new MongoPipelineAppointmentsRepository(threads, links);
   const repo = new MongoPedidosConversationRepository(threads, configs);
   const businessId = randomUUID();
   const other = randomUUID();
@@ -56,6 +59,17 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
     const updates = await Promise.allSettled([repo.saveAssistance(businessId, enable), repo.saveAssistance(businessId, enable)]);
     assert.equal(updates.filter(entry => entry.status === 'fulfilled').length, 1);
     assert.equal((await repo.getAssistance(other)).enabled, false);
+    const opportunityId = winner!.opportunities![0].id;
+    const appointmentId = randomUUID();
+    const key = { businessId, opportunityId, appointmentId };
+    assert.deepEqual(await agenda.openContacts(businessId), [{ opportunityId, phone: '+573001234567' }]);
+    await agenda.setLink(key, true, 'admin');
+    await agenda.setLink(key, true, 'admin');
+    assert.equal((await agenda.links(businessId, [appointmentId])).length, 1);
+    assert.deepEqual(await agenda.links(other, [appointmentId]), []);
+    assert.ok(!JSON.stringify(await repo.list(businessId)).includes(appointmentId));
+    await agenda.setLink(key, false, 'admin');
+    assert.deepEqual(await agenda.links(businessId, [appointmentId]), []);
     const draft = { version: 0, stages: PIPELINE_STAGES.map(id => ({ id, label: id, color: '#123456' })) };
     const writes = await Promise.allSettled([repo.saveLayout(businessId, draft), repo.saveLayout(businessId, draft)]);
     assert.equal(writes.filter(write => write.status === 'fulfilled').length, 1);
@@ -75,7 +89,7 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
     try {
       if (connection.readyState === 1) {
         const filter = { businessId: { $in: [businessId, other] } };
-        await Promise.all([threads.deleteMany(filter), configs.deleteMany(filter)]);
+        await Promise.all([threads.deleteMany(filter), configs.deleteMany(filter), links.deleteMany(filter)]);
       }
     } finally {
       await connection.close();

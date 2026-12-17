@@ -60,3 +60,7 @@
   .op-tabs select { width: 100%; }
   .op-tabs button { padding: 0 7px; }
 }
+
+.op-appointment { justify-content: space-between; border-top: 1px solid #9191a638; padding: 10px 0; }
+.op-appointment > div { min-width: 0; overflow-wrap: anywhere; }
+.op-appointment strong { font-size: 14px; }

@@ -1,14 +1,5 @@
 import { type ReactNode } from "react";
-import {
-  ArrowLeftIcon,
-  ArrowTrendingUpIcon,
-  ChatBubbleOvalLeftIcon,
-  CheckIcon,
-  EllipsisHorizontalIcon,
-  MagnifyingGlassIcon,
-  PaperAirplaneIcon,
-  PlusIcon,
-} from "@heroicons/react/24/outline";
+import { NectoLogo } from "@/brand/NectoLogo";
 import { Card } from "@/elements/ui/card";
 import {
   dashboardAppointments,
@@ -18,19 +9,17 @@ import {
   landingModules,
   platformOrders,
   platformWeek,
-  sampleMessages,
-  sampleThreads,
   type LandingViewId,
 } from "./previewData";
 import { useLoopMotion, useSelectionMotion } from "./useLandingMotion";
 import "./product-preview.css";
 
 const productViews = [dashboardView, ...landingModules];
-const sidebarViews = productViews.slice(0, 5);
+const sidebarViews = productViews;
 const metricMarks = ["●", "↗", "◆"];
 
 function DemoMark() {
-  return <span className="lp-preview-mark">N</span>;
+  return <span className="lp-preview-mark"><NectoLogo variant="mark" width={18} height={18} /></span>;
 }
 
 const chartSource = "/images/landing/platform/grafico-actividad.svg";
@@ -74,8 +63,8 @@ function DashboardFrame({ view }: { view: LandingViewId }) {
         <div className="lp-preview-sidebar">
           <DemoMark />
           <div className="lp-preview-sidebar-items">
-            {sidebarViews.map(({ id }, index) => (
-              <span data-current={index === activeSidebarIndex} key={id} />
+            {sidebarViews.map(({ id, icon: Icon }, index) => (
+              <span data-current={index === activeSidebarIndex} key={id}><Icon /></span>
             ))}
           </div>
         </div>
@@ -85,7 +74,7 @@ function DashboardFrame({ view }: { view: LandingViewId }) {
               <small>{module?.description ?? "Vista general"}</small>
               <strong>{module?.heading ?? "Hola, Camila"}</strong>
             </div>
-            <span className="lp-preview-profile" />
+            <span className="lp-preview-profile">C</span>
           </div>
           <div className="lp-preview-metrics">
             {metrics.map(({ label, tone, value }, index) => (
@@ -124,21 +113,6 @@ function DashboardFrame({ view }: { view: LandingViewId }) {
         </div>
       </div>
     </div>
-  );
-}
-
-function OverviewDetails() {
-  return (
-    <>
-      <div className="lp-preview-float lp-preview-overview-status">
-        <span className="lp-preview-status-dot" />
-        <div><strong>Todo al día</strong><small>Operación conectada</small></div>
-      </div>
-      <div className="lp-preview-float lp-preview-overview-growth">
-        <span className="lp-preview-token" data-tone="coral"><ArrowTrendingUpIcon /></span>
-        <div><strong>+32%</strong><small>Productividad</small></div>
-      </div>
-    </>
   );
 }
 
@@ -190,9 +164,9 @@ function PlatformDetails() {
   );
 }
 
-export function ProductPreview({ view = "dashboard", variant = "overview" }: {
+export function ProductPreview({ view = "dashboard", variant }: {
   view?: LandingViewId;
-  variant?: "overview" | "ecosystem" | "platform";
+  variant: "ecosystem" | "platform";
 }) {
   const label = productViews.find(({ id }) => id === view)?.label ?? dashboardView.label;
 
@@ -200,114 +174,7 @@ export function ProductPreview({ view = "dashboard", variant = "overview" }: {
     <figure className={`lp-preview lp-preview--${variant}`} data-preview-view={view} role="img" aria-label={`Vista ilustrativa de ${label} con datos de ejemplo`}>
       <div className="lp-preview-scene" aria-hidden="true">
         <DashboardFrame view={view} />
-        {variant === "overview" && <OverviewDetails />}
         {variant === "platform" && <PlatformDetails />}
-      </div>
-    </figure>
-  );
-}
-
-function WhatsAppThreads() {
-  return (
-    <div className="lp-preview-thread-list">
-      <div className="lp-preview-thread-heading">
-        <div><strong>Bandeja de entrada</strong><small>3 conversaciones activas</small></div>
-        <span className="lp-preview-chat-action">⌁</span>
-      </div>
-      <div className="lp-preview-thread-search"><MagnifyingGlassIcon /> Buscar conversación</div>
-      <div className="lp-preview-thread-tabs"><strong>Todas 3</strong><strong>Nuevas 1</strong></div>
-      {sampleThreads.map(({ id, name, initials, snippet, time, status, tone }) => (
-        <div className="lp-preview-thread" data-thread={id} data-current={id === "ana"} key={id}>
-          <span className="lp-preview-avatar" data-tone={tone}>{initials}</span>
-          <span className="lp-preview-thread-name"><strong>{name}</strong><small>{snippet}</small><small>{status}</small></span>
-          <small>{time}</small>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function WhatsAppChat() {
-  return (
-    <div className="lp-preview-inbox-chat">
-      <div className="lp-preview-inbox-contact">
-        <span className="lp-preview-avatar" data-tone="violet">AT</span>
-        <div><strong>Ana Torres</strong><small><i />WhatsApp · En línea</small></div>
-        <span className="lp-preview-chat-action"><EllipsisHorizontalIcon /></span>
-      </div>
-      <div className="lp-preview-messages">
-        <span className="lp-preview-message-date">Hoy</span>
-        {sampleMessages.map(({ own, text, time }) => (
-          <div className="lp-preview-message" data-own={own} key={time}>
-            <span>{text}</span><small>{time}</small>
-          </div>
-        ))}
-      </div>
-      <div className="lp-preview-message-compose">
-        <span className="lp-preview-chat-action"><PlusIcon /></span>
-        <span>Escribe una respuesta…</span>
-        <span className="lp-preview-send"><PaperAirplaneIcon /></span>
-      </div>
-    </div>
-  );
-}
-
-function WhatsAppContact() {
-  return (
-    <div className="lp-preview-contact-details">
-      <div><span className="lp-preview-avatar" data-tone="violet">AT</span><strong>Ana Torres</strong><small>Cliente desde enero</small></div>
-      <div>
-        <small>DATOS DE CONTACTO</small>
-        <small>Teléfono</small><strong>Ejemplo ficticio</strong>
-        <small>Canal</small><strong className="lp-preview-contact-channel"><i />WhatsApp</strong>
-      </div>
-      <div>
-        <small>CONECTADO CON NECTO</small>
-        <span>Pedidos</span><span>Agendamiento</span>
-      </div>
-      <strong className="lp-preview-contact-label">Organizar seguimiento</strong>
-    </div>
-  );
-}
-
-export function WhatsAppPreview() {
-  const scene = useLoopMotion<HTMLElement>(.25);
-
-  return (
-    <figure ref={scene} className="lp-preview lp-preview--whatsapp" role="img" aria-label="Centro de conversaciones y vista en un teléfono de WhatsApp con datos ficticios">
-      <div className="lp-preview-scene" aria-hidden="true">
-        <div className="lp-preview-inbox">
-          <div className="lp-preview-inbox-bar">
-            <DemoMark />
-            <strong>Centro de conversaciones</strong>
-            <span><i />Equipo disponible</span>
-          </div>
-          <div className="lp-preview-inbox-layout">
-            <WhatsAppThreads />
-            <WhatsAppChat />
-            <WhatsAppContact />
-          </div>
-        </div>
-        <div className="lp-preview-phone">
-          <div className="lp-preview-phone-camera" />
-          <div className="lp-preview-phone-heading">
-            <ArrowLeftIcon />
-            <span className="lp-preview-avatar" data-tone="coral">MO</span>
-            <div><strong>Mi negocio</strong><small>en línea</small></div>
-          </div>
-          <div className="lp-preview-message" data-own="true">
-            <span>Hola, quisiera agendar una cita para esta semana.</span><small>10:45</small>
-          </div>
-          <div className="lp-preview-phone-compose">Mensaje <span className="lp-preview-send"><PaperAirplaneIcon /></span></div>
-        </div>
-        <div className="lp-preview-float lp-preview-whatsapp-notification">
-          <span className="lp-preview-token" data-tone="mint"><ChatBubbleOvalLeftIcon /></span>
-          <div><strong>Nuevo mensaje</strong><small>Mariana · hace un momento</small></div>
-        </div>
-        <div className="lp-preview-float lp-preview-whatsapp-saved">
-          <span className="lp-preview-token" data-tone="coral"><CheckIcon /></span>
-          <div><strong>Contacto organizado</strong><small>Listo para seguimiento</small></div>
-        </div>
       </div>
     </figure>
   );

@@ -10,11 +10,11 @@ export function BenefitsSection() {
       <div className="landing-container landing-benefits-layout">
         <div className="landing-story-heading">
           <p className="landing-story-label">El impacto en tu día a día</p>
-          <h2 id="landing-benefits-title">Menos tareas. Más tiempo para <strong>crecer.</strong></h2>
-          <p className="landing-story-intro">Tecnología que se siente simple y se traduce en una operación más inteligente.</p>
+          <h2 id="landing-benefits-title">Más tiempo para <strong>atender.</strong></h2>
+          <p className="landing-story-intro">Cuando llega un cliente, el equipo puede consultar qué pidió, quién lo atendió y qué falta por hacer.</p>
           <p className="landing-benefits-callout">
             <span><BoltIcon aria-hidden="true" /></span>
-            Conecta la atención con la operación
+            Historial compartido por tu equipo
           </p>
         </div>
         <ul className="landing-benefit-grid">
@@ -43,11 +43,11 @@ export function ProcessSection() {
       <div className="landing-container">
         <div className="landing-process-header">
           <div className="landing-story-heading">
-            <p className="landing-story-label">Un inicio sin fricción</p>
-            <h2 id="landing-process-title">De la complejidad a una operación <strong>que fluye</strong></h2>
-            <p className="landing-story-intro">Necto no se trata de sumar otra herramienta. Se trata de construir una forma más clara de trabajar, paso a paso y alrededor de tu negocio.</p>
+            <p className="landing-story-label">Cómo funciona</p>
+            <h2 id="landing-process-title">De la primera consulta <strong>al día a día.</strong></h2>
+            <p className="landing-story-intro">Elige un proceso y configura Necto según los horarios y las responsabilidades de tu equipo.</p>
           </div>
-          <p className="landing-process-aside">Explora el recorrido para entender cómo cada etapa convierte necesidades reales en una experiencia conectada.</p>
+          <p className="landing-process-aside">Selecciona un paso para ver el recorrido.</p>
         </div>
         <div className="landing-process-grid">
           <ol className="landing-process-steps" aria-label="Pasos para empezar">

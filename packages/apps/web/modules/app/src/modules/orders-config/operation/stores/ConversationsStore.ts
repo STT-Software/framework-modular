@@ -10,7 +10,7 @@ import {
   type DateFilter, type InboxFilter, type OrderNotificationEventType, type PipelineOverrideEntry,
   type PipelineStageId, type TimelineItem,
 } from "../domain/conversationsDomain";
-import type { PipelineLayout, StageStyle } from "../domain/pipeline";
+import type { PipelineAppointment, PipelineLayout, StageStyle } from "../domain/pipeline";
 import type { OpportunityCommand, Owner } from "../domain/opportunity";
 import type { Order } from "../domain/order";
 
@@ -50,6 +50,9 @@ function normalizeSearchText(value: string): string {
 }
 export class ConversationsStore {
   conversations: Conversation[] = [];
+  appointments: PipelineAppointment[] | null | undefined = undefined;
+  appointmentError = "";
+  private agendaVersion = 0;
   layout: PipelineLayout | null = null;
   assistance: AssistanceSettings = { version: 0, enabled: false };
   owners: Owner[] = [];
@@ -98,6 +101,7 @@ export class ConversationsStore {
             this.owners = [];
             this.assistance = { version: 0, enabled: false };
             this.layout = null;
+            this.clearAppointments();
             this.channelConfig = structuredClone(DEFAULT_CHANNEL_CONFIG);
           }
         });
@@ -111,6 +115,48 @@ export class ConversationsStore {
     });
     this.queue = task;
     return task;
+  }
+
+  clearAppointments() {
+    this.agendaVersion++;
+    this.appointments = undefined;
+    this.appointmentError = "";
+  }
+
+  async loadAppointments() {
+    const version = ++this.agendaVersion;
+    try {
+      const data = await this.api.appointments();
+      runInAction(() => {
+        if (this.agendaVersion !== version) return;
+        this.appointments = data.appointments;
+        this.appointmentError = "";
+      });
+    } catch {
+      runInAction(() => {
+        if (this.agendaVersion !== version) return;
+        this.appointments = undefined;
+        this.appointmentError = "No se pudo consultar Agenda.";
+      });
+    }
+  }
+
+  async setAppointment(item: PipelineAppointment) {
+    const version = ++this.agendaVersion;
+    const result = await this.enqueue(
+      () => this.api.setAppointment(item.opportunityId, item.id, !item.linked),
+      data => {
+        if (this.agendaVersion !== version) return;
+        this.appointments = data.appointments;
+        this.appointmentError = "";
+      },
+    );
+    if (!result.ok && this.agendaVersion === version) {
+      runInAction(() => {
+        this.appointments = undefined;
+        this.appointmentError = "No se pudo confirmar el vínculo. Actualiza la agenda.";
+      });
+    }
   }
 
   async load() {

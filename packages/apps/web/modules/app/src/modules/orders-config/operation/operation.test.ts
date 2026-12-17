@@ -252,6 +252,7 @@ function conversationFixture(businessId: string) {
   };
   const api = {
     list: vi.fn<ConversationsApi["list"]>().mockResolvedValue({ conversations: [], channelConfig: DEFAULT_CHANNEL_CONFIG, owners: [], layout: null, assistance: { version: 0, enabled: false }, timezone: "America/Bogota" }),
+    appointments: vi.fn<ConversationsApi["appointments"]>(), setAppointment: vi.fn<ConversationsApi["setAppointment"]>(),
     publishLayout: vi.fn(),
     setAssistance: vi.fn<ConversationsApi["setAssistance"]>(),
     opportunity: vi.fn<ConversationsApi["opportunity"]>(),
@@ -271,6 +272,23 @@ function conversationFixture(businessId: string) {
 }
 
 describe("ConversationsStore server persistence", () => {
+  it("discards late Agenda responses after access changes and clears stale results on errors", async () => {
+    const { store, api } = conversationFixture("business");
+    let finish!: () => void;
+    api.appointments.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ appointments: [] });
+    })).mockResolvedValueOnce({ appointments: null });
+    const slow = store.loadAppointments();
+    await store.loadAppointments();
+    finish();
+    await slow;
+    expect(store.appointments).toBeNull();
+    api.appointments.mockRejectedValueOnce(new Error("network"));
+    await store.loadAppointments();
+    expect(store.appointments).toBeUndefined();
+    expect(store.appointmentError).toContain("Agenda");
+  });
+
   it("loads without seeds, guards double sends and propagates a failed write without changing messages", async () => {
     const { store, api } = conversationFixture("business");
     const loading = store.load();

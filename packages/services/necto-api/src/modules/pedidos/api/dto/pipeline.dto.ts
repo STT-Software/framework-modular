@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsString, Matches, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsString, IsUUID, Matches, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { PIPELINE_STAGES, type PipelineStageId } from '../../domain/opportunity-types';
 
 class PipelineStageDto {
@@ -27,4 +27,10 @@ export class AssistanceSettingsDto {
   @Type(() => AutomationRuleDto) @ValidateNested({ each: true }) rules?: AutomationRuleDto[];
   @IsInt() @Min(0) expectedVersion: number;
   @IsBoolean() enabled: boolean;
+}
+
+export class AppointmentLinkDto {
+  @IsUUID('4') opportunityId: string;
+  @IsUUID('4') appointmentId: string;
+  @IsBoolean() linked: boolean;
 }

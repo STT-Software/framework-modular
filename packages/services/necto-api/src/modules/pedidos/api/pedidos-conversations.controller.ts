@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, ParseEnumPipe, Patch, Post, Put, Req, UseInterceptors } from '@nestjs/common';
-import { AssistanceSettingsDto, PipelineDto } from './dto/pipeline.dto';
+import { PipelineAppointmentsService } from '../application/pipeline-appointments.service';
+import { AppointmentLinkDto, AssistanceSettingsDto, PipelineDto } from './dto/pipeline.dto';
 import { OpportunityDto } from './dto/opportunity.dto';
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { BusinessAdminOnly, type AdminRequest } from '../../business-access/public';
@@ -14,7 +15,29 @@ const ROLES = { admin: 'admin', operator: 'operator' } as const;
 @BusinessAdminOnly()
 @UseInterceptors(NoStoreInterceptor)
 export class PedidosConversationsController {
-  constructor(private readonly service: PedidosConversationsService) {}
+  constructor(
+    private readonly service: PedidosConversationsService,
+    private readonly agenda: PipelineAppointmentsService,
+  ) {}
+
+  @Get('pipeline/appointments')
+  appointments(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: keyof typeof ROLES,
+  ) {
+    return this.agenda.list({ email: request.adminSession!.email, businessId, role });
+  }
+
+  @Put('pipeline/appointments')
+  linkAppointment(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: keyof typeof ROLES,
+    @Body() body: AppointmentLinkDto,
+  ) {
+    return this.agenda.setLink({ email: request.adminSession!.email, businessId, role }, body);
+  }
 
   @Get()
   list(

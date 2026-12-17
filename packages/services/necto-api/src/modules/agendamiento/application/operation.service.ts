@@ -1,3 +1,5 @@
+import { DomainError } from '../../../platform/errors/domain-error';
+import type { UpcomingAppointments, UpcomingAppointment } from './upcoming-appointments';
 import { Injectable } from '@nestjs/common';
 import { BusinessAccessChecks, type AccessRole } from '../../business-access/public';
 import { BusinessDirectory } from '../../businesses/public';
@@ -47,7 +49,7 @@ function requireRevision(appointment: Appointment, revision: number) {
 }
 
 @Injectable()
-export class AgendamientoOperationService {
+export class AgendamientoOperationService implements UpcomingAppointments {
   constructor(
     private readonly configurations: AgendamientoRepository,
     private readonly appointments: AppointmentRepository,
@@ -56,6 +58,39 @@ export class AgendamientoOperationService {
     private readonly clock: Clock,
     private readonly writes: AgendamientoWrites,
   ) {}
+
+  async upcomingForContacts(actor: Actor, phones: ReadonlySet<string>): Promise<UpcomingAppointment[] | null> {
+    let scope: Scope;
+    try {
+      scope = await this.scope(actor);
+    } catch (error) {
+      if (error instanceof DomainError && (error.kind === 'forbidden' || error.kind === 'not-found' || error.code === 'agenda-setup-required')) return null;
+      throw error;
+    }
+    if (!scope.views.includes('agenda') && !scope.views.includes('calendar')) return null;
+    if (!phones.size) return [];
+
+    const names = new Map(scope.professionals.map(person => [person.id, person.name]));
+    const instant = this.clock.now();
+    const { date, time } = localTime(instant, scope.timezone);
+    const end = addDays(date, 7);
+    // Bookings start on the minute. Compare both local boundaries with the same subminute offset.
+    const before = (row: Appointment, day: string) =>
+      isPast(row, { date: day, time }) || (row.date === day && row.time === time && instant.getTime() % 60_000 !== 0);
+    const rows = await this.appointments.listOpenFrom(actor.businessId, date, [...names.keys()]);
+    const visible: UpcomingAppointment[] = [];
+    for (const row of rows) {
+      const professional = names.get(row.professionalId);
+      const phone = row.clientPhone.replace(/\D/g, '');
+      if (!professional || !phones.has(phone) || before(row, date)) continue;
+      if (row.status !== 'pending' && row.status !== 'confirmed') continue;
+      visible.push({
+        id: row.id, date: row.date, time: row.time, status: row.status, professional, phone,
+        withinWeek: before(row, end),
+      });
+    }
+    return visible.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  }
 
   async workspace(actor: Actor) {
     const { name, businessName, timezone, now, views, professionals, settings } = await this.scope(actor);

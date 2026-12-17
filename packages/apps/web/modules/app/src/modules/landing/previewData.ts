@@ -159,14 +159,3 @@ export const demoModules: Record<LandingModuleId, DemoModule> = {
     ],
   },
 };
-
-export const sampleThreads = [
-  { id: "mariana", name: "Mariana Ortiz", initials: "MO", snippet: "Hola, quisiera agendar una cita", time: "Ahora", status: "Nuevo", tone: "coral" },
-  { id: "carlos", name: "Carlos Vélez", initials: "CV", snippet: "Perfecto, muchas gracias", time: "10:42", status: "En atención", tone: "cyan" },
-  { id: "ana", name: "Ana Torres", initials: "AT", snippet: "¿Mi pedido ya está listo?", time: "09:18", status: "Seguimiento", tone: "violet" },
-] as const;
-
-export const sampleMessages = [
-  { own: false, text: "Hola, ¿mi pedido ya está listo para recoger? Mi número de orden es el 2841.", time: "10:45" },
-  { own: true, text: "¡Hola, Ana! Claro, con gusto te ayudamos. Permíteme revisar la información.", time: "10:46" },
-] as const;

@@ -26,7 +26,7 @@ export type PlanId = "first" | "recommended" | "third";
 type Plan = {
   id: PlanId;
   label: string;
-  name: string | null;
+  name: string;
   description: string;
   packageDetails: readonly string[];
   prices: Record<BillingPeriod, string | null>;
@@ -35,30 +35,25 @@ type Plan = {
 
 export const recommendedPlan: PlanId = "recommended";
 
-const pendingPackage = {
-  name: null,
-  description: "Descripción comercial del paquete pendiente de confirmar.",
-  packageDetails: [
-    "Cantidad de módulos por definir",
-    "Módulos incluidos por confirmar",
-    "Condiciones comerciales pendientes",
-  ],
-  prices: { monthly: null, annual: null },
-  availability: {},
-};
-
-// The plans display pending values until commercial terms are confirmed.
+// These are consultation paths. Only confirmed commercial terms belong in the price and availability fields.
 export const plans: readonly Plan[] = [
-  { id: "first", label: "Plan 01", ...pendingPackage },
-  { id: "recommended", label: "Plan destacado", ...pendingPackage },
   {
-    id: "third",
-    label: "Configuración flexible",
-    name: "Plan personalizado",
-    description: "Una propuesta construida a partir de las necesidades particulares del negocio.",
-    packageDetails: ["Selección de módulos por acordar", "Alcance definido con el equipo", "Cotización personalizada"],
-    prices: { monthly: null, annual: null },
-    availability: {},
+    id: "first", label: "Primer paso", name: "Un módulo",
+    description: "Empieza por la tarea que más tiempo le quita a tu equipo.",
+    packageDetails: ["Elige una prioridad", "Describe tu proceso actual", "Consulta la disponibilidad del módulo"],
+    prices: { monthly: null, annual: null }, availability: {},
+  },
+  {
+    id: "recommended", label: "Plan destacado", name: "Varios módulos",
+    description: "Explora cómo conectar la atención al cliente con el trabajo de tu equipo.",
+    packageDetails: ["Combina áreas de trabajo", "Define quién participa", "Consulta las opciones de configuración"],
+    prices: { monthly: null, annual: null }, availability: {},
+  },
+  {
+    id: "third", label: "Configuración flexible", name: "A tu medida",
+    description: "Prepara una consulta con las herramientas que te interesa evaluar.",
+    packageDetails: ["Selecciona los módulos", "Revisa tu solicitud", "Pide una propuesta personalizada"],
+    prices: { monthly: null, annual: null }, availability: {},
   },
 ];
 

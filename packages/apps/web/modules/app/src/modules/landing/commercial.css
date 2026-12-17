@@ -1,17 +1,10 @@
 .necto-landing :is(.nl-commercial-section, .nl-demo) {
-  --commercial-ink: #17264b;
-  --commercial-violet: #271689;
-  --commercial-muted: #425670;
-  --commercial-coral: #ff3e23;
-  --commercial-coral-dark: #a82911;
-  --commercial-border: #dce4ee;
-  --commercial-ice: #edf7fb;
-  color: var(--commercial-ink);
-  font-size: .875rem;
+  color: var(--landing-ink);
+  font-size: var(--landing-size-14);
   line-height: 1.65;
 }
 
-.necto-landing .nl-commercial-section { background: #fff; }
+.necto-landing .nl-commercial-section { background: var(--landing-paper); }
 .necto-landing .nl-commercial-container {
   width: min(1257px, calc(100% - 2 * clamp(20px, 5.8vw, 88px)));
   margin-inline: auto;
@@ -20,23 +13,23 @@
 .necto-landing .nl-commercial-heading h2,
 .necto-landing .nl-demo h2 {
   margin: 0;
-  color: var(--commercial-ink);
-  font-size: clamp(1.68rem, 2.35vw, 1.875rem);
-  font-weight: 700;
+  color: var(--landing-brand);
+  font-size: var(--landing-size-24);
+  font-weight: var(--landing-bold);
   letter-spacing: -.035em;
   line-height: 1.2;
 }
 
 .necto-landing .nl-commercial-heading > p:not(.nl-commercial-kicker, .nl-commercial-badge) {
   margin: 16px 0 0;
-  color: var(--commercial-muted);
+  color: var(--landing-ink);
   line-height: 1.72;
 }
 
 .necto-landing .nl-commercial-kicker {
   margin: 0 0 10px;
-  color: var(--commercial-coral-dark);
-  font-weight: 700;
+  color: var(--landing-ink);
+  font-weight: var(--landing-bold);
 }
 
 .necto-landing .nl-commercial-visually-hidden {
@@ -52,14 +45,14 @@
 .necto-landing .nl-pricing { padding-top: clamp(68px, 7vw, 100px); }
 .necto-landing .nl-pricing .nl-commercial-heading { max-width: 672px; margin: 0 auto 34px; text-align: center; }
 .necto-landing .nl-pricing h2 {
-  color: #14294a;
-  font-size: clamp(2rem, 4vw, 3rem);
+  color: var(--landing-brand);
+  font-size: var(--landing-size-36);
   line-height: 1.085;
   letter-spacing: -.035em;
   text-wrap: balance;
 }
-.necto-landing .nl-pricing h2 em { color: var(--commercial-coral); font-style: normal; }
-.necto-landing .nl-pricing .nl-commercial-heading > p:not(.nl-commercial-badge) { margin-top: 20px; font-size: 1rem; }
+.necto-landing .nl-pricing h2 em { color: inherit; font-style: normal; }
+.necto-landing .nl-pricing .nl-commercial-heading > p:not(.nl-commercial-badge) { margin-top: 20px; font-size: var(--landing-size-16); }
 .necto-landing .nl-commercial-badge {
   display: inline-flex;
   align-items: center;
@@ -67,10 +60,10 @@
   margin: 0 0 16px;
   padding: 8px 13px;
   border-radius: 999px;
-  background: #fceee7;
-  color: var(--commercial-coral-dark);
-  font-size: .75rem;
-  font-weight: 700;
+  background: var(--landing-cream);
+  color: var(--landing-ink);
+  font-size: var(--landing-size-12);
+  font-weight: var(--landing-bold);
   line-height: 1.5;
   letter-spacing: .05em;
   text-transform: uppercase;
@@ -79,7 +72,7 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--commercial-coral);
+  background: var(--landing-coral);
   content: "";
 }
 
@@ -88,9 +81,9 @@
   width: max-content;
   margin-inline: auto;
   padding: 4px;
-  border: 1px solid #dadce8;
+  border: 1px solid var(--landing-gray);
   border-radius: 6px;
-  background: #eeeef3;
+  background: var(--landing-gray);
 }
 .necto-landing .nl-billing label {
   display: grid;
@@ -99,17 +92,17 @@
   place-items: center;
   padding: 5px 18px;
   border-radius: 4px;
-  color: #606c82;
-  font-size: .75rem;
-  font-weight: 700;
+  color: var(--landing-ink);
+  font-size: var(--landing-size-12);
+  font-weight: var(--landing-bold);
   cursor: pointer;
 }
 .necto-landing .nl-billing label[data-checked="true"] {
-  background: var(--commercial-violet);
-  color: #fff;
-  box-shadow: 0 2px 7px #22115d33;
+  background: var(--landing-brand);
+  color: var(--landing-gray);
+  box-shadow: 0 2px 7px var(--landing-shadow-deep);
 }
-.necto-landing .nl-billing-note { margin: 12px 0 53px; color: var(--commercial-muted); text-align: center; }
+.necto-landing .nl-billing-note { margin: 12px 0 53px; color: var(--landing-ink); text-align: center; }
 
 .necto-landing .nl-plan-grid {
   display: grid;
@@ -124,22 +117,22 @@
   flex-direction: column;
   min-width: 0;
   padding: 11px;
-  border: 1px solid #d8dce8;
+  border: 1px solid var(--landing-gray);
   border-radius: 21px;
-  background: #fff;
-  box-shadow: 0 8px 22px #14193e13;
+  background: var(--landing-paper);
+  box-shadow: 0 8px 22px var(--landing-shadow);
 }
 .necto-landing .nl-plan-card[data-recommended="true"] {
   transform: translateY(-12px);
-  background: linear-gradient(150deg, #f3f0ff, #fff 43%);
-  box-shadow: 0 13px 28px #241d572b;
+  background: linear-gradient(150deg, var(--landing-ice), var(--landing-paper) 43%);
+  box-shadow: 0 13px 28px var(--landing-shadow-deep);
 }
-.necto-landing .nl-plan-card[data-selected="true"] { border-color: #b5a0e1; outline: 2px solid #ff3e2327; }
+.necto-landing .nl-plan-card[data-selected="true"] { border-color: var(--landing-brand); outline: 2px solid var(--landing-cyan); }
 .necto-landing .nl-plan-kicker,
 .necto-landing .nl-plan-badge {
-  color: var(--commercial-coral-dark);
-  font-size: .75rem;
-  font-weight: 700;
+  color: var(--landing-ink);
+  font-size: var(--landing-size-12);
+  font-weight: var(--landing-bold);
   line-height: 1.5;
   letter-spacing: .07em;
   text-transform: uppercase;
@@ -150,8 +143,8 @@
   right: 12px;
   padding: 6px 9px;
   border-radius: 5px;
-  background: #cf3019;
-  color: #fff;
+  background: var(--landing-brand);
+  color: var(--landing-gray);
   letter-spacing: .015em;
 }
 .necto-landing .nl-plan-card-content { flex: 1; padding: 26px clamp(12px, 1.5vw, 21px) 27px; }
@@ -159,20 +152,20 @@
 .necto-landing .nl-plan-kicker { margin: 0 0 12px; }
 .necto-landing .nl-plan-card h3 {
   margin: 0 0 10px;
-  color: var(--commercial-violet);
-  font-size: clamp(1.2rem, 1.8vw, 1.4375rem);
-  font-weight: 700;
+  color: var(--landing-brand);
+  font-size: var(--landing-size-24);
+  font-weight: var(--landing-bold);
   line-height: 1.5;
   letter-spacing: -.026em;
 }
-.necto-landing :is(.nl-plan-description, .nl-plan-billing, .nl-plan-details, .nl-plan-card li) { color: var(--commercial-muted); }
+.necto-landing :is(.nl-plan-description, .nl-plan-billing, .nl-plan-details, .nl-plan-card li) { color: var(--landing-ink); }
 .necto-landing .nl-plan-description { min-height: 46px; margin: 0 0 27px; }
-.necto-landing .nl-plan-price { margin: 0 0 3px; font-size: 1.125rem; font-weight: 700; }
+.necto-landing .nl-plan-price { margin: 0 0 3px; font-size: var(--landing-size-16); font-weight: var(--landing-bold); }
 .necto-landing .nl-plan-billing { margin: 0 0 26px; }
-.necto-landing .nl-plan-details { margin: 0 0 15px; padding-top: 18px; border-top: 1px solid #dfe3ed; font-weight: 700; }
+.necto-landing .nl-plan-details { margin: 0 0 15px; padding-top: 18px; border-top: 1px solid var(--landing-gray); font-weight: var(--landing-bold); }
 .necto-landing .nl-plan-card ul { display: grid; gap: 9px; }
 .necto-landing .nl-plan-card li { display: flex; align-items: flex-start; gap: 9px; }
-.necto-landing .nl-plan-card li svg { width: 19px; height: 19px; flex: none; padding: 4px; border-radius: 50%; background: #e4f6ec; color: #148653; }
+.necto-landing .nl-plan-card li svg { width: 19px; height: 19px; flex: none; padding: 4px; border-radius: 50%; background: var(--landing-ice); color: var(--landing-brand); }
 .necto-landing .nl-plan-actions { display: grid; gap: 8px; }
 
 .necto-landing .nl-commercial-button {
@@ -185,10 +178,10 @@
   padding: 9px 16px;
   border: 1px solid transparent;
   border-radius: 11px;
-  background: var(--commercial-violet);
-  color: #fff;
-  font-size: .875rem;
-  font-weight: 700;
+  background: var(--landing-brand);
+  color: var(--landing-gray);
+  font-size: var(--landing-size-14);
+  font-weight: var(--landing-bold);
   line-height: 1.35;
   text-align: center;
   text-decoration: none;
@@ -196,19 +189,19 @@
 .necto-landing .nl-commercial-button:hover:not(:disabled) { filter: brightness(.91); }
 .necto-landing .nl-commercial-button svg,
 .necto-landing :is(.nl-pricing-links, .nl-individual-module, .nl-landing-faq header) a svg { width: 14px; height: 14px; flex: none; }
-.necto-landing .nl-plan-select { background: #f0eff7; color: #574c80; cursor: pointer; }
-.necto-landing .nl-plan-card[data-selected="true"] .nl-plan-select { background: #e4f6fc; color: #075b77; }
+.necto-landing .nl-plan-select { background: var(--landing-gray); color: var(--landing-brand); cursor: pointer; }
+.necto-landing .nl-plan-card[data-selected="true"] .nl-plan-select { background: var(--landing-cyan); color: var(--landing-brand); }
 .necto-landing :is(.nl-plan-request, .nl-commercial-button-secondary) {
-  border-color: var(--commercial-violet);
-  background: #fff;
-  color: var(--commercial-violet);
+  border-color: var(--landing-brand);
+  background: var(--landing-paper);
+  color: var(--landing-brand);
   box-shadow: none;
 }
-.necto-landing .nl-plan-card[data-recommended="true"] .nl-plan-request { border-color: #cf3019; background: #cf3019; color: #fff; }
-.necto-landing .nl-commercial-button:disabled { cursor: not-allowed; background: #eef3f8; color: #425670; opacity: 1; }
+.necto-landing .nl-plan-card[data-recommended="true"] .nl-plan-request { border-color: var(--landing-brand); background: var(--landing-brand); color: var(--landing-gray); }
+.necto-landing .nl-commercial-button:disabled { cursor: not-allowed; background: var(--landing-gray); color: var(--landing-ink); opacity: 1; }
 .necto-landing .nl-plan-card input:focus-visible + label,
 .necto-landing :is(.nl-billing label, .nl-proposal-card):has(input:focus-visible),
-.necto-landing .nl-comparison-overflow:focus-visible { outline: 2px solid var(--commercial-violet); outline-offset: 3px; }
+.necto-landing .nl-comparison-overflow:focus-visible { outline: 2px solid var(--landing-brand); outline-offset: 3px; }
 
 .necto-landing .nl-individual-module {
   display: flex;
@@ -216,14 +209,14 @@
   gap: 14px;
   margin-top: 46px;
   padding: 19px 22px;
-  border: 1px solid #d8dce8;
+  border: 1px solid var(--landing-gray);
   border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 6px 15px #201c5310;
+  background: var(--landing-paper);
+  box-shadow: 0 6px 15px var(--landing-shadow);
 }
 .necto-landing .nl-individual-module :is(strong, a),
-.necto-landing :is(.nl-pricing-links, .nl-landing-faq header) a { color: var(--commercial-violet); font-weight: 700; }
-.necto-landing .nl-individual-module p { margin: 1px 0 0; color: var(--commercial-muted); }
+.necto-landing :is(.nl-pricing-links, .nl-landing-faq header) a { color: var(--landing-brand); font-weight: var(--landing-bold); }
+.necto-landing .nl-individual-module p { margin: 1px 0 0; color: var(--landing-ink); }
 .necto-landing .nl-individual-module a {
   display: inline-flex;
   min-height: 44px;
@@ -231,8 +224,8 @@
   align-items: center;
   gap: 8px;
   margin-left: auto;
-  color: var(--commercial-coral-dark);
-  font-size: .75rem;
+  color: var(--landing-brand);
+  font-size: var(--landing-size-12);
 }
 .necto-landing :is(.nl-individual-module, .nl-pricing-links, .nl-landing-faq header, .nl-request-help) a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .necto-landing .nl-pricing-links {
@@ -242,7 +235,7 @@
   gap: 5px clamp(15px, 3.5vw, 50px);
   margin-top: clamp(45px, 10vw, 143px);
   padding: 14px 0;
-  border-block: 1px solid var(--commercial-border);
+  border-block: 1px solid var(--landing-gray);
 }
 .necto-landing .nl-pricing-links a { display: inline-flex; min-height: 44px; align-items: center; gap: 11px; }
 
@@ -262,24 +255,24 @@
   flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--commercial-border);
+  border: 1px solid var(--landing-gray);
   border-radius: 12px;
 }
 .necto-landing .nl-commercial-filters button {
   min-height: 44px;
   padding: 8px 12px;
   border-radius: 8px;
-  color: var(--commercial-muted);
-  font-size: .875rem;
-  font-weight: 700;
+  color: var(--landing-ink);
+  font-size: var(--landing-size-14);
+  font-weight: var(--landing-bold);
 }
-.necto-landing .nl-commercial-filters button[aria-pressed="true"] { background: var(--commercial-ink); color: #fff; }
-.necto-landing .nl-commercial-filters button[aria-pressed="false"]:hover { background: var(--commercial-ice); }
+.necto-landing .nl-commercial-filters button[aria-pressed="true"] { background: var(--landing-brand); color: var(--landing-gray); }
+.necto-landing .nl-commercial-filters button[aria-pressed="false"]:hover { background: var(--landing-ice); }
 .necto-landing .nl-comparison-overflow {
   position: relative;
   max-width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--commercial-border);
+  border: 1px solid var(--landing-gray);
   border-radius: 16px;
 }
 .necto-landing .nl-comparison table {
@@ -288,41 +281,41 @@
   border-collapse: collapse;
   text-align: center;
 }
-.necto-landing .nl-comparison :is(th, td) { height: 61px; padding: 10px clamp(10px, 1.4vw, 20px); border-top: 1px solid #edf1f6; }
+.necto-landing .nl-comparison :is(th, td) { height: 61px; padding: 10px clamp(10px, 1.4vw, 20px); border-top: 1px solid var(--landing-gray); }
 .necto-landing .nl-comparison tr > :first-child { width: 31%; text-align: left; }
 .necto-landing .nl-comparison tr > :nth-child(2) { width: 20.5%; }
 .necto-landing .nl-comparison tr > :nth-child(3) { width: 21%; }
-.necto-landing .nl-comparison tbody th { font-weight: 700; }
-.necto-landing .nl-comparison thead th { font-weight: 700; }
+.necto-landing .nl-comparison tbody th { font-weight: var(--landing-bold); }
+.necto-landing .nl-comparison thead th { font-weight: var(--landing-bold); }
 .necto-landing .nl-comparison thead th { height: 83px; padding-block: 7px; border-top: 0; }
 .necto-landing .nl-comparison thead th:not(:first-child) { padding-inline: 6px; }
 .necto-landing .nl-comparison thead th button { display: grid; width: 100%; min-height: 55px; place-content: center; padding: 3px 12px; border-radius: 6px; }
 .necto-landing .nl-comparison thead th button:hover { text-decoration: underline; }
-.necto-landing .nl-comparison thead th button span { color: var(--commercial-muted); font-weight: 400; }
-.necto-landing .nl-comparison td[data-selected="true"] { background: #fdf8f1; }
-.necto-landing .nl-comparison thead th[data-selected="true"] { background: #fdf5e9; }
+.necto-landing .nl-comparison thead th button span { color: var(--landing-ink); font-weight: var(--landing-regular); }
+.necto-landing .nl-comparison td[data-selected="true"] { background: var(--landing-cream); }
+.necto-landing .nl-comparison thead th[data-selected="true"] { background: var(--landing-cream); }
 .necto-landing .nl-comparison-status {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 4px 12px;
   border-radius: 999px;
-  background: #fdf4e9;
-  color: #8d2d15;
-  font-size: .75rem;
-  font-weight: 700;
+  background: var(--landing-cream);
+  color: var(--landing-brand);
+  font-size: var(--landing-size-12);
+  font-weight: var(--landing-bold);
   white-space: nowrap;
 }
-.necto-landing .nl-comparison-status[data-quote="true"] { background: var(--commercial-ice); color: #075074; }
+.necto-landing .nl-comparison-status[data-quote="true"] { background: var(--landing-ice); color: var(--landing-brand); }
 .necto-landing .nl-comparison-status svg { width: 12px; height: 12px; flex: none; }
-.necto-landing .nl-comparison-note { margin: 16px 0 0; color: var(--commercial-muted); }
+.necto-landing .nl-comparison-note { margin: 16px 0 0; color: var(--landing-ink); }
 
 .necto-landing .nl-proposal { padding-top: clamp(64px, 6.75vw, 96px); }
 .necto-landing .nl-proposal > .nl-commercial-container {
   padding: clamp(20px, 2.6vw, 36px);
-  border: 1px solid #d8edf8;
+  border: 1px solid var(--landing-cyan);
   border-radius: 24px;
-  background: #ebf6fa;
+  background: var(--landing-ice);
 }
 .necto-landing .nl-proposal .nl-commercial-heading { max-width: 672px; margin-bottom: 32px; }
 .necto-landing .nl-proposal .nl-commercial-heading h2 { max-width: 540px; }
@@ -346,13 +339,13 @@
   padding: clamp(15px, 1.5vw, 22px);
   border: 1px solid transparent;
   border-radius: 16px;
-  background: #fff;
-  font-size: 1rem;
+  background: var(--landing-paper);
+  font-size: var(--landing-size-16);
   cursor: pointer;
 }
 .necto-landing .nl-proposal-card:nth-child(-n+4) { min-height: 184px; }
-.necto-landing .nl-proposal-card:hover { border-color: #96b2c4; }
-.necto-landing .nl-proposal-card[data-checked="true"] { border-color: #2390b3; background: #f7fcfe; }
+.necto-landing .nl-proposal-card:hover { border-color: var(--landing-cyan); }
+.necto-landing .nl-proposal-card[data-checked="true"] { border-color: var(--landing-brand); background: var(--landing-ice); }
 .necto-landing .nl-proposal-icon {
   display: inline-grid;
   width: 44px;
@@ -360,12 +353,12 @@
   flex: none;
   place-items: center;
   border-radius: 12px;
-  background: var(--commercial-ice);
-  color: var(--commercial-ink);
+  background: var(--landing-ice);
+  color: var(--landing-ink);
 }
 .necto-landing .nl-proposal-icon svg { width: 23px; height: 23px; }
-.necto-landing .nl-individual-module .nl-proposal-icon { border-radius: 7px; background: #e4f6fc; color: #087297; }
-.necto-landing .nl-proposal-card[data-checked="true"] .nl-proposal-icon { background: var(--commercial-ink); color: #fff; }
+.necto-landing .nl-individual-module .nl-proposal-icon { border-radius: 7px; background: var(--landing-cyan); color: var(--landing-brand); }
+.necto-landing .nl-proposal-card[data-checked="true"] .nl-proposal-icon { background: var(--landing-brand); color: var(--landing-gray); }
 .necto-landing .nl-proposal-toggle {
   display: grid;
   width: 24px;
@@ -374,29 +367,29 @@
   grid-column: 2;
   align-self: center;
   place-items: center;
-  border: 1px solid #8da6bf;
+  border: 1px solid var(--landing-brand);
   border-radius: 50%;
 }
 .necto-landing .nl-proposal-toggle svg { width: 12px; height: 12px; }
 .necto-landing .nl-proposal-card > :is(strong, small) { grid-column: 1/-1; overflow-wrap: anywhere; }
-.necto-landing .nl-proposal-card strong { margin-top: 6px; font-weight: 700; }
-.necto-landing .nl-proposal-card small { color: var(--commercial-muted); font-size: .875rem; line-height: 1.72; }
+.necto-landing .nl-proposal-card strong { margin-top: 6px; font-weight: var(--landing-bold); }
+.necto-landing .nl-proposal-card small { color: var(--landing-ink); font-size: var(--landing-size-14); line-height: 1.72; }
 .necto-landing .nl-proposal-summary {
   min-width: 0;
   padding: clamp(18px, 1.8vw, 24px);
-  border: 1px solid var(--commercial-border);
+  border: 1px solid var(--landing-gray);
   border-radius: 16px;
-  background: #fff;
+  background: var(--landing-paper);
 }
-.necto-landing .nl-proposal-summary h3 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 1.125rem; font-weight: 700; }
+.necto-landing .nl-proposal-summary h3 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: var(--landing-size-16); font-weight: var(--landing-bold); }
 .necto-landing .nl-proposal-summary h3 svg { width: 24px; height: 24px; }
-.necto-landing .nl-proposal-summary p { margin: 9px 0 0; color: var(--commercial-muted); }
-.necto-landing .nl-proposal-summary .nl-proposal-count { margin: 10px 0 20px; padding-bottom: 20px; border-bottom: 1px solid var(--commercial-border); }
-.necto-landing .nl-proposal-selection { padding: 18px 20px; border: 1px dashed #b8cbe0; border-radius: 12px; }
+.necto-landing .nl-proposal-summary p { margin: 9px 0 0; color: var(--landing-ink); }
+.necto-landing .nl-proposal-summary .nl-proposal-count { margin: 10px 0 20px; padding-bottom: 20px; border-bottom: 1px solid var(--landing-gray); }
+.necto-landing .nl-proposal-selection { padding: 18px 20px; border: 1px dashed var(--landing-gray); border-radius: 12px; }
 .necto-landing .nl-proposal-selection p { margin: 0; }
-.necto-landing .nl-proposal-summary .nl-proposal-price { margin-top: 18px; color: var(--commercial-ink); }
+.necto-landing .nl-proposal-summary .nl-proposal-price { margin-top: 18px; color: var(--landing-ink); }
 .necto-landing .nl-proposal-summary ul { display: flex; flex-wrap: wrap; gap: 6px; }
-.necto-landing .nl-proposal-summary li { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: var(--commercial-ice); }
+.necto-landing .nl-proposal-summary li { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: var(--landing-ice); }
 .necto-landing .nl-proposal-summary li svg { width: 14px; height: 14px; }
 .necto-landing .nl-proposal-summary .nl-request { margin-top: 24px; }
 .necto-landing .nl-proposal-summary .nl-request-actions .nl-commercial-button:first-child { width: 100%; min-height: 48px; }
@@ -409,8 +402,8 @@
 }
 .necto-landing .nl-landing-faq header a { display: inline-flex; min-height: 44px; align-items: center; gap: 9px; margin-top: 19px; }
 .necto-landing .nl-faq-list { display: grid; gap: 12px; }
-.necto-landing .nl-faq-item { border: 1px solid var(--commercial-border); border-radius: 16px; background: #fff; }
-.necto-landing .nl-faq-item[data-expanded="true"] { border-color: #72d2fa; }
+.necto-landing .nl-faq-item { border: 1px solid var(--landing-gray); border-radius: 16px; background: var(--landing-paper); }
+.necto-landing .nl-faq-item[data-expanded="true"] { border-color: var(--landing-cyan); }
 .necto-landing .nl-faq-item button {
   display: flex;
   width: 100%;
@@ -420,14 +413,14 @@
   gap: 12px;
   padding: 14px 20px;
   border-radius: 15px;
-  font-size: .875rem;
-  font-weight: 700;
+  font-size: var(--landing-size-14);
+  font-weight: var(--landing-bold);
   text-align: left;
 }
-.necto-landing .nl-faq-item button span { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 50%; background: #eef3f8; }
-.necto-landing .nl-faq-item[data-expanded="true"] button span { background: #daf0fc; }
+.necto-landing .nl-faq-item button span { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 50%; background: var(--landing-gray); }
+.necto-landing .nl-faq-item[data-expanded="true"] button span { background: var(--landing-cyan); }
 .necto-landing .nl-faq-item button svg { width: 12px; height: 12px; }
-.necto-landing .nl-faq-item p { padding: 0 20px 22px; color: var(--commercial-muted); line-height: 2; }
+.necto-landing .nl-faq-item p { padding: 0 20px 22px; color: var(--landing-ink); line-height: 2; }
 
 .necto-landing .nl-demo {
   position: fixed;
@@ -436,22 +429,22 @@
   max-height: calc(100dvh - 36px);
   margin: auto;
   padding: clamp(24px, 4vw, 42px);
-  border: 1px solid var(--commercial-border);
+  border: 1px solid var(--landing-gray);
   border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 24px 60px #17083953;
+  background: var(--landing-paper);
+  box-shadow: 0 24px 60px color-mix(in srgb, var(--landing-brand) 30%, transparent);
 }
-.necto-landing .nl-demo::backdrop { background: #1710409c; }
+.necto-landing .nl-demo::backdrop { background: color-mix(in srgb, var(--landing-ink) 60%, transparent); }
 .necto-landing .nl-demo h2 { padding-right: 35px; margin-bottom: 22px; }
 .necto-landing .nl-demo-close { position: absolute; top: 14px; right: 14px; display: grid; width: 44px; height: 44px; place-items: center; border-radius: 10px; }
-.necto-landing .nl-demo-close:hover { background: var(--commercial-ice); }
+.necto-landing .nl-demo-close:hover { background: var(--landing-ice); }
 .necto-landing .nl-demo-close svg { width: 22px; height: 22px; }
 .necto-landing .nl-request-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.necto-landing :is(.nl-request-help, .nl-commercial-copy-status) { margin: 12px 0 0; color: var(--commercial-muted); font-size: .875rem; line-height: 1.7; }
-.necto-landing .nl-request-help a { color: var(--commercial-violet); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.necto-landing :is(.nl-request-help, .nl-commercial-copy-status) { margin: 12px 0 0; color: var(--landing-ink); font-size: var(--landing-size-14); line-height: 1.7; }
+.necto-landing .nl-request-help a { color: var(--landing-brand); font-weight: var(--landing-bold); text-decoration: underline; text-underline-offset: 2px; }
 .necto-landing .nl-commercial-copy-status:empty { position: absolute; margin: 0; }
-.necto-landing .nl-request-draft label { display: block; margin-block: 10px 5px; font-weight: 700; }
-.necto-landing .nl-request-draft textarea { width: 100%; padding: 12px; border: 1px solid var(--commercial-border); border-radius: 8px; background: #fff; }
+.necto-landing .nl-request-draft label { display: block; margin-block: 10px 5px; font-weight: var(--landing-bold); }
+.necto-landing .nl-request-draft textarea { width: 100%; padding: 12px; border: 1px solid var(--landing-gray); border-radius: 8px; background: var(--landing-paper); }
 
 @media (prefers-reduced-motion: no-preference) {
   .necto-landing :is(
@@ -505,10 +498,10 @@
   .necto-landing .nl-individual-module { flex-wrap: wrap; align-items: start; padding: 17px; }
   .necto-landing .nl-individual-module > div { flex: 1 1 160px; }
   .necto-landing .nl-individual-module a { margin-left: 0; }
-  .necto-landing .nl-commercial-filters button { padding-inline: 9px; font-size: .8125rem; }
+  .necto-landing .nl-commercial-filters button { padding-inline: 9px; font-size: var(--landing-size-14); }
   .necto-landing .nl-proposal-grid { gap: 8px; }
-  .necto-landing .nl-proposal-card { padding: 12px; font-size: .9375rem; }
-  .necto-landing .nl-proposal-card small { font-size: .82rem; }
+  .necto-landing .nl-proposal-card { padding: 12px; font-size: var(--landing-size-16); }
+  .necto-landing .nl-proposal-card small { font-size: var(--landing-size-14); }
 }
 
 @media (max-width: 420px) {

@@ -279,7 +279,9 @@ export function setQueueStatus(config: TurnosConfiguration, queueId: string, sta
   return { ...config, queues: config.queues.map((candidate) => (candidate.id === queueId ? { ...candidate, status } : candidate)), updatedAt: now };
 }
 export function setRoomScreen(config: TurnosConfiguration, input: RoomScreenInput, now: Date): TurnosConfiguration {
-  return { ...config, roomScreen: parseRoomScreen(input, config.queues), updatedAt: now };
+  // Clients predating dedicated displays can still edit the common settings.
+  const roomScreen = parseRoomScreen(input, config.queues, config.roomScreen.mode);
+  return { ...config, roomScreen, updatedAt: now };
 }
 export function setSurveyConfig(config: TurnosConfiguration, input: SurveyInput, now: Date): TurnosConfiguration {
   return { ...config, survey: parseSurveyConfig(input, config.queues), updatedAt: now };

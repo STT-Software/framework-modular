@@ -1,7 +1,7 @@
-import type { Overview, RoomCall } from '../application/turnos-insights.service';
+import type { Overview, RoomCall, RoomScreen } from '../application/turnos-insights.service';
 import type { TicketOutcome } from '../application/turnos-ticket.service';
 import type { TurnosEvent } from '../application/turnos-realtime.hub';
-import type { Queue, RoomScreenConfig, SurveyConfig } from '../domain/configuration';
+import type { Queue, SurveyConfig } from '../domain/configuration';
 import type { QueueBoardEntry, TeamMember } from '../domain/metrics';
 import { serviceMinutes, waitMinutes } from '../domain/metrics';
 import { RANGE_PRESETS, type DayRange } from '../domain/range';
@@ -90,8 +90,9 @@ export function toActivityResponse(entries: ActivityEntry[]) {
     queue: { id: entry.queueId, name: entry.queueName },
   }));
 }
-export function toRoomScreenResponse(result: { settings: RoomScreenConfig; calls: RoomCall[] }) {
-  return { settings: { ...result.settings }, calls: result.calls.map((call) => ({ ...call, calledAt: call.calledAt.toISOString() })) };
+export function toRoomScreenResponse(result: RoomScreen) {
+  const serialize = (call: RoomCall) => ({ ...call, calledAt: call.calledAt.toISOString() });
+  return { ...result, current: result.current ? serialize(result.current) : null, calls: result.calls.map(serialize) };
 }
 export const toSurveyConfigResponse = (config: SurveyConfig) => ({ ...config, channels: { ...config.channels } });
 export function toAnalyticsResponse(result: { range: { from: string; to: string }; analytics: SurveyAnalytics; truncated: boolean }) {

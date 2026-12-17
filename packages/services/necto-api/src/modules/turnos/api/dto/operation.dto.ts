@@ -129,6 +129,9 @@ export class SurveyQueryDto extends RangeQueryDto {
   pageSize?: number;
 }
 export class RoomScreenDto {
+  @IsOptional()
+  @IsString({ message: 'mode must be text' })
+  mode?: string;
   @IsBoolean({ message: 'enabled must be true or false' })
   enabled: boolean;
   @IsOptional()

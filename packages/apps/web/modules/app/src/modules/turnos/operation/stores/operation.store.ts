@@ -2,6 +2,7 @@ import { makeAutoObservable, runInAction } from "mobx";
 import { AccessError, adminAccessStore } from "@/modules/business-access";
 import { turnosApi } from "../../api/turnosApi";
 import type { EffectiveRules, OperatorViewId, QueueColor, QueueField, QueueMode, TurnosQueue, TurnosState } from "../../types";
+import { readLiveEvents } from "../api/liveEvents";
 import { eventsUrl } from "../api/operationApi";
 import type { Role } from "../types";
 export type OperationStatus = "loading" | "ready" | "signed-out" | "denied" | "error";
@@ -176,22 +177,8 @@ class OperationStore {
     let attempt = 0;
     while (!controller.signal.aborted) {
       try {
-        const response = await adminAccessStore.withToken(async (token) => {
-          const result = await fetch(eventsUrl(this.role, this.businessId), {
-            credentials: "include",
-            headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
-            signal: controller.signal,
-          });
-          if (result.status === 401) throw new AccessError("session-expired", 401, "No session");
-          return result;
-        });
-        if (!response.ok || !response.body) {
-          // El servidor dice que ya no (permiso, negocio, módulo): no se insiste.
-          if (response.status === 403 || response.status === 404) return this.revoked();
-          throw new Error(`events ${response.status}`);
-        }
+        await readLiveEvents(eventsUrl(this.role, this.businessId), controller.signal, this.onEvent);
         attempt = 0;
-        await this.read(response.body, controller);
       } catch (error) {
         if (controller.signal.aborted) return;
         if (error instanceof AccessError && error.kind === "session-expired") return this.finish("signed-out");
@@ -203,35 +190,15 @@ class OperationStore {
       await new Promise((resolve) => setTimeout(resolve, Math.min(15_000, 1_500 * attempt)));
     }
   }
-  private async read(body: ReadableStream<Uint8Array>, controller: AbortController): Promise<void> {
-    const reader = body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    while (!controller.signal.aborted) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      buffer += decoder.decode(value, { stream: true });
-      let index = buffer.indexOf("\n\n");
-      while (index >= 0) {
-        const block = buffer.slice(0, index);
-        buffer = buffer.slice(index + 2);
-        const type = /^event: (.*)$/m.exec(block)?.[1];
-        const data = /^data: (.*)$/m.exec(block)?.[1];
-        if (type) this.onEvent(type, data ? safeParse(data) : null);
-        index = buffer.indexOf("\n\n");
-      }
-    }
-  }
-  private onEvent(type: string, data: unknown): void {
+  private onEvent(type: string): void {
     runInAction(() => {
       this.live = true;
     });
     if (type === "ping" || type === "ready") return;
     if (type === "access.revoked") return this.revoked();
-    if (type === "access.updated" || type === "config.updated") {
+    if (type === "access.updated" || type === "config.updated" || type === "room-screen.updated") {
       // Cambió lo que la persona puede ver o cómo están configuradas las filas: se vuelve a leer y se avisa a las pantallas.
       void this.readScope().then(() => this.bump(), (error) => this.fail(error));
-      void data;
       return;
     }
     this.bump();
@@ -242,13 +209,6 @@ class OperationStore {
       this.status = "denied";
       this.deniedReason = "revoked";
     });
-  }
-}
-function safeParse(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
   }
 }
 export const operationStore = new OperationStore();

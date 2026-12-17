@@ -45,6 +45,15 @@ export interface RoomCall {
   calledAt: Date;
   status: Ticket['status'];
 }
+export interface RoomScreen {
+  business: { name: string; timezone: string };
+  settings: RoomScreenConfig;
+  available: boolean;
+  queue: { id: string; name: string } | null;
+  current: RoomCall | null;
+  calls: RoomCall[];
+  upcoming: Array<Pick<RoomCall, 'ticketId' | 'code' | 'queueId' | 'queueName'>>;
+}
 const displayName = (name: string | null, mode: RoomNameDisplay): string | null => (name === null || mode === 'hidden' ? null : mode === 'first-name' ? (name.split(/\s+/)[0] ?? null) : name);
 /**
  * What the dashboards show, computed from the real turns: never a number that was not counted. An administrator sees the whole business; an
@@ -101,22 +110,53 @@ export class TurnosInsightsService {
     const range = resolveRange(query.from || query.to || query.preset ? query : { preset: 'today' }, this.clock.now(), scope.timezone);
     return { csv: buildCsv(items), rows: items.length, truncated, fileName: `turnos-${range.fromDay}_${range.toDay}.csv` };
   }
-  /** The calls the room screen would show, following its settings (the queues chosen and how the names appear). Administrator only. */
-  async roomScreen(scope: TurnosScope, settings: RoomScreenConfig = scope.configuration.roomScreen): Promise<{ settings: RoomScreenConfig; calls: RoomCall[] }> {
+  /** The preview remains available for configuration. A disabled display receives no tickets. */
+  async roomScreen(
+    scope: TurnosScope,
+    settings = scope.configuration.roomScreen,
+    view?: 'preview' | 'display',
+    queueId?: string,
+  ): Promise<RoomScreen> {
     this.requireAdmin(scope);
-    const queueIds = settings.queueIds ?? null;
-    const called = await this.tickets.lastCalled(scope.businessId, queueIds, settings.recentCalls);
+    const business = { name: scope.businessName, timezone: scope.timezone };
+    const separate = settings.mode === 'per-queue';
+    const selected = scope.configuration.queues.filter((q) => settings.queueIds === null || settings.queueIds.includes(q.id));
+    // The administrator can preview the first selected queue. A monitor must never silently switch queues.
+    const target = separate ? selected.find((q) => q.id === queueId) ?? (view !== 'display' ? selected[0] : undefined) : undefined;
+    const queue = target ? { id: target.id, name: target.name } : null;
+    const available = separate ? !!queue : view !== 'display' || queueId === undefined;
+    const room = { business, settings, available, queue };
+    if (!available || (view === 'display' && !settings.enabled)) return { ...room, current: null, calls: [], upcoming: [] };
+
+    const { businessId } = scope;
+    const { recentCalls } = settings;
+    // An unrestricted ticket query would also include calls from deleted queues.
+    const queueIds = queue ? [queue.id] : selected.map((q) => q.id);
+    // Apply queue selection before taking the first five, even with a long line in other queues.
+    const [waiting, attending, called] = await Promise.all([
+      this.tickets.findForReport(businessId, { queueIds, statuses: ['waiting'] }, 5),
+      this.tickets.attendingNow(businessId, queueIds),
+      this.tickets.lastCalled(businessId, queueIds, recentCalls + 1),
+    ]);
+    const summary = (ticket: Ticket) => ({
+      ticketId: ticket.id, code: ticket.code, queueId: ticket.queueId, queueName: ticket.queueName,
+    });
+    const call = (ticket: Ticket, nameMode: RoomNameDisplay): RoomCall => ({
+      ...summary(ticket),
+      customer: displayName(ticket.customer.name, nameMode),
+      calledAt: ticket.calledAt!,
+      status: ticket.status,
+    });
+    // A still active call can fall outside the history window.
+    const latest = attending.sort((a, b) => b.calledAt!.getTime() - a.calledAt!.getTime())[0];
+    // Requests without a view keep the original list, which includes the current call.
+    const history = view ? called.filter((ticket) => ticket.id !== latest?.id) : called;
     return {
-      settings,
-      calls: called.map((ticket) => ({
-        ticketId: ticket.id,
-        code: ticket.code,
-        queueId: ticket.queueId,
-        queueName: ticket.queueName,
-        customer: displayName(ticket.customer.name, settings.customerName),
-        calledAt: ticket.calledAt!,
-        status: ticket.status,
-      })),
+      ...room,
+      current: latest ? call(latest, settings.customerName) : null,
+      upcoming: waiting.map(summary),
+      // Only the preview renders names in the history.
+      calls: history.slice(0, recentCalls).map((ticket) => call(ticket, view === 'display' ? 'hidden' : settings.customerName)),
     };
   }
   private requireAdmin(scope: TurnosScope): void {

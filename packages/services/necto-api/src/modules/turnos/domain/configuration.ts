@@ -1,4 +1,4 @@
-import type { FieldType, OperatorStatus, OperatorViewId, PrefixMode, QueueColor, QueueMode, QueueStatus, RoomNameDisplay, SetupStep, TurnosProfileId } from './catalog';
+import type { FieldType, OperatorStatus, OperatorViewId, PrefixMode, QueueColor, QueueMode, QueueStatus, RoomNameDisplay, RoomScreenMode, SetupStep, TurnosProfileId } from './catalog';
 
 /** The general rules of Turnos for a business. A queue that does not set its own value uses these. */
 export interface TurnosRules {
@@ -66,8 +66,9 @@ export interface Operator {
   activatedAt: Date | null;
   createdAt: Date;
 }
-/** What the room screen shows. It is only the configuration: the screen itself is a later stage. */
+/** Shared settings, with either one combined display or one dedicated display per selected queue. */
 export interface RoomScreenConfig {
+  mode: RoomScreenMode;
   enabled: boolean;
   /** The queues shown; null shows all of them. */
   queueIds: string[] | null;

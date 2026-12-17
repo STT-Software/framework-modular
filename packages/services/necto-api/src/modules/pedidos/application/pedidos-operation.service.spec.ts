@@ -1,3 +1,5 @@
+import { PipelineAppointmentsService } from './pipeline-appointments.service';
+import type { AppointmentLink } from '../domain/pipeline-appointments';
 import { PIPELINE_STAGES } from '../domain/opportunity-types';
 import type { PipelineLayout } from '../domain/pipeline';
 import type { ChannelConfigState, Conversation } from '../domain/conversation';
@@ -686,6 +688,42 @@ describe('PedidosConversationsService', () => {
     }
     return { ...base, api, operator };
   }
+
+  it('checks both scopes, matches the full phone and never leaks appointment links into the thread', async () => {
+    const { operation, writes, operator } = setup();
+    const links: AppointmentLink[] = [];
+    let connected = true;
+    const api = new PipelineAppointmentsService(operation, {
+      async openContacts(businessId) {
+        assert.equal(businessId, BUSINESS_ID);
+        return [{ opportunityId: 'sale', phone: '+573001234567' }, { opportunityId: 'other', phone: '+573008765432' }];
+      },
+      async links() { return links; },
+      async setLink(key, linked) { if (linked) links.push(key); else links.splice(0); },
+    }, {
+      async upcomingForContacts(caller, phones) {
+        assert.equal(caller.businessId, BUSINESS_ID);
+        assert.ok(phones.has('3001234567') && phones.has('573001234567'));
+        return connected ? [{ id: 'visit', phone: '3001234567', status: 'pending', professional: 'Ana',
+          date: '2026-12-17', time: '09:30', withinWeek: true }] : null;
+      },
+    }, writes);
+    const change = { opportunityId: 'sale', appointmentId: 'visit', linked: true };
+    const op = await operator('confirmation');
+    await assert.rejects(api.list(await operator('dispatch')));
+    assert.equal((await api.list(admin)).appointments?.length, 1);
+    await assert.rejects(api.setLink(op, { ...change, opportunityId: 'other' }), { kind: 'not-found' });
+    await assert.rejects(api.setLink(op, { ...change, appointmentId: 'private' }), { kind: 'not-found' });
+    const linked = await api.setLink(op, change);
+    assert.equal(linked.appointments?.[0].linked, true);
+    assert.ok(!JSON.stringify(linked).includes('3001234567'));
+    connected = false;
+    assert.deepEqual(await api.list(op), { appointments: null });
+    await assert.rejects(api.setLink(op, { ...change, linked: false }), { kind: 'not-found' });
+    assert.equal(links.length, 1);
+    connected = true;
+    assert.equal((await api.setLink(admin, { ...change, linked: false })).appointments?.[0].linked, false);
+  });
 
   it('publishes validated layouts only for administrators and keeps stage references stable', async () => {
     const { api, operator } = setup();

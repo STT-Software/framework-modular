@@ -1,4 +1,4 @@
-import type { PipelineLayout, StageStyle } from "../operation/domain/pipeline";
+import type { PipelineAppointment, PipelineLayout, StageStyle } from "../operation/domain/pipeline";
 import type { OpportunityCommand, Owner } from "../operation/domain/opportunity";
 import type {
   ChannelConfigState, Conversation, ConversationChannel, CrmStageId, OrderNotificationEventType, PipelineOverrideEntry,
@@ -878,6 +878,9 @@ export function conversationsApi(businessId: string, session: ConversationSessio
     session.withToken(token => call<T>(base + path, token, { method, json }));
   return {
     list: () => request<{ conversations: Conversation[]; channelConfig: ChannelConfigState; layout: PipelineLayout | null; owners: Owner[]; timezone: string }>(""),
+    appointments: () => request<{ appointments: PipelineAppointment[] | null }>("/pipeline/appointments"),
+    setAppointment: (opportunityId: string, appointmentId: string, linked: boolean) =>
+      request<{ appointments: PipelineAppointment[] | null }>("/pipeline/appointments", "PUT", { opportunityId, appointmentId, linked }),
     publishLayout: (expectedVersion: number, stages: StageStyle[]) =>
       request<PipelineLayout>("/pipeline", "PUT", { expectedVersion, stages }),
     opportunity: (id: string, command: OpportunityCommand) =>

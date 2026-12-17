@@ -1117,6 +1117,8 @@ Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/
 | POST | `/inbound` | Registra `channel`, `phone`, `text` y, opcionalmente, `name`, `lid`, `address` y `operationId` (UUID v4 para deduplicar mensajes del simulador). Crea o reutiliza un hilo por negocio, teléfono normalizado y canal. |
 | POST | `/:conversationId/messages` | Recibe `text` y la marca opcional `isInternalNote`. El agente se identifica por la sesión. Las notas internas conservan el modo de atención. |
 | PATCH | `/:conversationId/state` | Aplica `action` con `takeOver`, `assign` (`operatorId`), `returnToBot`, `requestHuman`, `close`, `reopen`, `markRead`, `markUnread`, `toggleStar`, `saveContactNotes` (`notes`), `pipelineOverride` o `crmStageOverride`. |
+| GET | `/pipeline/appointments` | Devuelve las citas futuras visibles que coinciden con contactos de oportunidades abiertas. |
+| PUT | `/pipeline/appointments` | Vincula o desvincula una cita sin modificar la reserva ni el hilo. |
 | PUT | `/pipeline` | Publica el diseño de etapas del negocio con control de versión. Solo administrador. |
 | POST | `/:conversationId/opportunities/actions` | Ejecuta un cambio comercial y devuelve el hilo actualizado. |
 | POST | `/order-receipt` | Registra el comprobante de `orderId` con `text` y `conversationId` opcionales. El teléfono debe corresponder al pedido. |
@@ -1126,6 +1128,16 @@ Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/
 Las mutaciones de hilos devuelven la conversación actualizada. `PedidosWrites` serializa las escrituras por negocio y MongoDB compara la versión para evitar sobrescrituras entre procesos. El ajuste `pipelineOverride` incluye `stage` y `autoSnapshot`. El ajuste `crmStageOverride` contiene la etapa comercial. Ambos admiten `null` para volver al cálculo automático.
 
 Los mensajes y las notas admiten hasta 4096 caracteres. Los DTO rechazan campos ajenos al contrato, incluidos `apiKey` y credenciales en objetos anidados. El simulador usa `whatsapp`, `messenger` o `instagram`. El asistente aplica reglas locales al recibir mensajes según el modo de atención y la configuración del negocio. No hay conexión con Meta, WhatsApp Cloud API ni servicios externos de IA. Las pruebas del repositorio requieren `NECTO_TEST_MONGODB_URI`.
+
+#### Citas del pipeline de Pedidos
+
+Las dos rutas de citas requieren administrador o permiso de Confirmación en Pedidos. Agendamiento comprueba de nuevo el negocio activo, la publicación del módulo, el rol y los profesionales asignados. Un operador necesita Agenda o Calendario. Tener solo Inicio, creación de citas o analítica no habilita esta consulta.
+
+El contrato interno `UpcomingAppointments` de `agendamiento/public.ts` consulta citas pendientes o confirmadas desde la hora local actual. Solo recibe los teléfonos de oportunidades abiertas. Pedidos acepta el número móvil colombiano con o sin 57 y los demás números completos. Nunca se compara por los últimos dígitos. El cliente recibe `{ appointments: null }` sin conexión autorizada y `{ appointments: [] }` en una consulta válida vacía. Cada coincidencia contiene `id`, `opportunityId`, `date`, `time`, `professional`, `status`, `linked` y `withinWeek`. El intervalo termina justo antes de la misma hora local siete días después.
+
+Para cambiar un vínculo, enviar por PUT los UUID v4 `opportunityId` y `appointmentId` y el booleano `linked`. La operación devuelve el mismo formato que GET y repetir el estado es idempotente. Un vínculo inválido, de otro contacto, fuera del alcance del usuario o de una oportunidad ya cerrada recibe el mismo 404. La colección privada `pedidos_appointment_links` usa una clave única por negocio, cita y oportunidad. No replica la ficha, las notas ni el teléfono de la cita. Los cambios de hora, las cancelaciones y las revocaciones se reflejan al volver a consultar. Los hilos y su historial no incluyen datos de Agenda.
+
+**Canales externos.** El ingreso actual por `/inbound` requiere sesión de negocio y no valida firmas de proveedores. Se mantiene como entrada interna. Para recibir mensajes reales hace falta elegir proveedor y cuenta, verificar la firma y el negocio de destino y deduplicar por canal e identificador del evento antes de procesar el mensaje. No se habilitó un webhook público.
 
 #### Oportunidades de Pedidos
 

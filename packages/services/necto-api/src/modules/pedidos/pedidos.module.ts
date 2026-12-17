@@ -1,3 +1,7 @@
+import { AgendamientoModule } from '../agendamiento/public';
+import { PipelineAppointmentsService } from './application/pipeline-appointments.service';
+import { PipelineAppointmentsRepository } from './domain/pipeline-appointments';
+import { LINK_MODEL, LinkSchema, MongoPipelineAppointmentsRepository } from './infrastructure/mongo-pipeline-appointments.repository';
 import { PedidosConversationsController } from './api/pedidos-conversations.controller';
 import { PedidosConversationsService } from './application/pedidos-conversations.service';
 import { PedidosConversationRepository } from './domain/pedidos-conversation.repository';
@@ -54,16 +58,18 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
 /**
  * Pedidos capability module (configuration, operator workspace view, and operational order persistence).
  * Owns `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`,
- * `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules`, `pedidos_conversations`, and `pedidos_conversation_configs`.
+ * `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules`, `pedidos_conversations`, `pedidos_appointment_links`, and `pedidos_conversation_configs`.
  */
 @Module({
   imports: [
+    AgendamientoModule,
     SecurityModule,
     TimeModule,
     BusinessesModule,
     BusinessAccessModule,
     BusinessSetupModule,
     MongooseModule.forFeature([
+      { name: LINK_MODEL, schema: LinkSchema },
       { name: CONVERSATION_MODEL, schema: ConversationSchema },
       { name: CONFIG_MODEL, schema: ConversationConfigSchema },
       { name: PedidosCatalogRecord.name, schema: PedidosCatalogSchema },
@@ -78,6 +84,8 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
   ],
   controllers: [PedidosConversationsController, PedidosCatalogController, StorefrontController, PedidosController, PedidosOperatorController, PedidosOperationController, PedidosPickupsController],
   providers: [
+    PipelineAppointmentsService,
+    { provide: PipelineAppointmentsRepository, useClass: MongoPipelineAppointmentsRepository },
     PedidosConversationsService,
     { provide: PedidosConversationRepository, useClass: MongoPedidosConversationRepository },
     StorefrontService,

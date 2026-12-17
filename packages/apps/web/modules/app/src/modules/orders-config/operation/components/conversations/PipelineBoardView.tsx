@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActiveFilters, FiltersPanel, LayoutPanel, Metrics } from "./PipelineManagement";
-import { emptyFilters, openValue, pipelineFilter, pipelineMetrics } from "../../domain/pipeline";
+import { appointmentCount, appointmentTime, emptyFilters, openValue, pipelineFilter, pipelineMetrics } from "../../domain/pipeline";
 import { useTick } from "@/hooks/useTick";
 import { OpportunityDialog } from "./OpportunityDialog";
 import { activeSale, displayTime, type Opportunity } from "../../domain/opportunity";
@@ -356,6 +356,20 @@ export const PipelineBoardView = observer(
     onCreateOrder,
   }: PipelineBoardViewProps) => {
     const now = useTick(30_000);
+    const opportunityIds = store.conversations.map(thread => activeSale(thread)?.id).filter(Boolean).sort().join(",");
+    useEffect(() => {
+      const update = () => {
+        if (!document.hidden && !store.saving) void store.loadAppointments();
+      };
+      void store.loadAppointments();
+      const timer = setInterval(update, 60_000);
+      document.addEventListener("visibilitychange", update);
+      return () => {
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", update);
+        store.clearAppointments();
+      };
+    }, [store, opportunityIds]);
     const [results, setResults] = useState(false);
     const board = useRef<HTMLDivElement>(null);
     const [focusId, focusEntry] = useState<string | null>(null);
@@ -369,6 +383,7 @@ export const PipelineBoardView = observer(
     const [notice, setNotice] = useState("");
     const refresh = () => {
       void store.load();
+      void store.loadAppointments();
       void ordersStore.loadFromServer();
     };
     useEffect(() => {
@@ -404,6 +419,10 @@ export const PipelineBoardView = observer(
     const candidates = store.conversations.filter(thread => !activeSale(thread));
     const edit = (thread: Conversation, sale?: Opportunity) => setSelected({ id: thread.id, saleId: sale?.id });
 
+    const nextVisits = new Map<string, string>();
+    for (const item of store.appointments ?? []) {
+      if (item.linked && !nextVisits.has(item.opportunityId)) nextVisits.set(item.opportunityId, appointmentTime(item));
+    }
     for (const conv of store.conversations) {
       const sale = activeSale(conv);
 
@@ -436,6 +455,7 @@ export const PipelineBoardView = observer(
         <strong>{(sale ? sale.owner?.name : conv.assignedOperatorName) ?? "Sin asignar"}</strong>
         {sale && <span>{value === undefined ? "Sin estimar" :
           (activeOrder && activeOrder.stage !== "cancelled" ? "Pedido · " : "Estimación · ") + formatCOP(value)}</span>}
+        {sale && nextVisits.has(sale.id) && <span>Próxima cita · {nextVisits.get(sale.id)}</span>}
         {task ? <>
           <span>{task.text}</span>
           <span className={overdue ? "op-overdue" : ""}>{overdue ? "Vencida · " : ""}{displayTime(task.dueAt, store.timezone)}</span>
@@ -468,6 +488,8 @@ export const PipelineBoardView = observer(
     }
 
     const stats = pipelineMetrics(rows, now);
+    const visible = new Set(rows.filter(row => row.sale.outcome === "open").map(row => row.sale.id));
+    const visits = appointmentCount(store.appointments, visible);
     closed.sort((a, b) => (b.sale.resolvedAt ?? "").localeCompare(a.sale.resolvedAt ?? ""));
 
     const handleDragStart = (e: React.DragEvent, convId: string) => {
@@ -550,7 +572,7 @@ export const PipelineBoardView = observer(
         {panel === "layout" && isAdmin && <LayoutPanel store={store} close={() => setPanel(null)}
           done={() => { setNotice("Etapas publicadas"); setPanel(null); }} />}
         {filterCount > 0 && <ActiveFilters store={store} filters={filters} clear={clearFilters} />}
-        <Metrics stats={stats} filters={filters} projected={projected} />
+        <Metrics visits={visits} agendaError={store.appointmentError} stats={stats} filters={filters} projected={projected} />
         <div className="op-tabs" role="group" aria-label="Oportunidades">
           <button type="button" aria-pressed={!results} onClick={() => setResults(false)}>Abiertas</button>
           <button type="button" aria-pressed={results} onClick={() => setResults(true)}>Resultados ({closed.length})</button>

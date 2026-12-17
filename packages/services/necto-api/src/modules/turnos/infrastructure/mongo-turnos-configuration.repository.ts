@@ -63,6 +63,7 @@ function toDomain(record: Lean): TurnosConfiguration {
     })),
     roomScreen: record.roomScreen
       ? {
+          mode: record.roomScreen.mode ?? DEFAULT_ROOM_SCREEN.mode,
           enabled: record.roomScreen.enabled,
           queueIds: record.roomScreen.queueIds ? [...record.roomScreen.queueIds] : null,
           customerName: record.roomScreen.customerName as RoomNameDisplay,

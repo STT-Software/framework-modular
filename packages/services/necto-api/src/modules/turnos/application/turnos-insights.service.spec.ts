@@ -153,6 +153,108 @@ describe('the CSV report', () => {
 });
 
 describe('the room screen', () => {
+  it('keeps independent queues isolated, even on stale links and when switching back to a shared screen', async () => {
+    const world = await operationWorld();
+    const { caja, recogida, insights, ticketService } = world;
+    const save = async (mode: string, queueIds: string[] | null = null) => world.settings.saveRoomScreen(await world.admin(), {
+      mode, queueIds, enabled: true, customerName: 'first-name', playSound: true, recentCalls: 5,
+    });
+    const display = async (queueId?: string) => insights.roomScreen(await world.admin(), undefined, 'display', queueId);
+    const unavailable = async (queueId?: string) => {
+      const room = await display(queueId);
+      assert.deepEqual([room.available, room.current, room.upcoming, room.calls], [false, null, [], []]);
+    };
+    assert.equal((await world.admin()).configuration.roomScreen.mode, 'shared');
+    await assert.rejects(save('unknown'), TurnosInvalidError);
+    await save('per-queue');
+    const legacy = await world.settings.saveRoomScreen(await world.admin(), {
+      enabled: true, customerName: 'first-name', playSound: true, recentCalls: 5,
+    });
+    assert.equal(legacy.mode, 'per-queue');
+    const a = await world.issue(caja.id);
+    const b = await world.issue(recogida.id);
+    const c = await world.issue(caja.id);
+    const d = await world.issue(recogida.id);
+    await ticketService.call(await world.operator(LAURA), a.id);
+    world.clock.advance(MIN);
+    await ticketService.call(await world.operator(MATEO), b.id);
+    const first = await display(caja.id);
+    const second = await display(recogida.id);
+    assert.deepEqual([first.queue?.id, first.current?.ticketId, first.upcoming.map((t) => t.ticketId), first.calls], [caja.id, a.id, [c.id], []]);
+    assert.deepEqual([second.queue?.id, second.current?.ticketId, second.upcoming.map((t) => t.ticketId), second.calls], [recogida.id, b.id, [d.id], []]);
+    const preview = await insights.roomScreen(await world.admin(), undefined, 'preview', recogida.id);
+    assert.deepEqual([preview.queue?.name, preview.current?.ticketId], [recogida.name, b.id]);
+    await unavailable();
+    await unavailable('other-business');
+    await save('per-queue', [recogida.id]);
+    await unavailable(caja.id);
+    assert.equal((await insights.roomScreen(await world.admin())).queue?.id, recogida.id);
+    await save('shared');
+    await unavailable(recogida.id);
+    const combined = await display();
+    assert.equal(combined.current?.ticketId, b.id);
+    assert.equal(combined.calls[0].ticketId, a.id);
+    assert.deepEqual(new Set(combined.upcoming.map((t) => t.ticketId)), new Set([c.id, d.id]));
+  });
+
+  it('keeps the disabled display empty and filters before taking the next five without customer details', async () => {
+    const world = await operationWorld();
+    const { caja, recogida, insights } = world;
+    for (let i = 0; i < 6; i++) await world.issue(recogida.id);
+    const ids: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      world.clock.advance(1000);
+      ids.push((await world.issue(caja.id, { customerName: 'Ana López', note: 'Private' })).id);
+    }
+    await world.ticketService.callNext(await world.operator(LAURA), caja.id);
+    const admin = await world.admin();
+    const off = await insights.roomScreen(admin, admin.configuration.roomScreen, 'display');
+    assert.deepEqual([off.current, off.upcoming, off.calls], [null, [], []]);
+    const settings = await world.settings.saveRoomScreen(admin, {
+      enabled: true, customerName: 'first-name', playSound: true, recentCalls: 5, queueIds: [caja.id],
+    });
+    const display = await insights.roomScreen(await world.admin(), settings, 'display');
+    assert.equal(display.current?.customer, 'Ana');
+    assert.equal(display.current?.ticketId, ids[0]);
+    assert.deepEqual(display.calls, []);
+    assert.deepEqual(display.upcoming.map((ticket) => ticket.ticketId), ids.slice(1, 6));
+    assert.deepEqual(Object.keys(display.upcoming[0]).sort(), ['code', 'queueId', 'queueName', 'ticketId']);
+    assert.doesNotMatch(JSON.stringify(display), /López|Private/);
+    await world.ticketService.complete(await world.operator(LAURA), ids[0]);
+    const next = await insights.roomScreen(await world.admin(), settings, 'display');
+    assert.equal(next.current?.ticketId, ids[1]);
+    assert.equal(next.calls[0].customer, null);
+    assert.equal((await insights.roomScreen(await world.admin(), settings)).calls[0].customer, 'Ana');
+    await assert.rejects(insights.roomScreen(await world.operator(LAURA), settings, 'display'), AdministratorRequiredError);
+  });
+
+  it('keeps the newest active ticket independent of the recent history limit', async () => {
+    const world = await operationWorld();
+    const settings = await world.settings.saveRoomScreen(await world.admin(), {
+      enabled: true, customerName: 'hidden', playSound: true, recentCalls: 1,
+    });
+    const display = async () => world.insights.roomScreen(await world.admin(), settings, 'display');
+    const a = await world.issue(world.caja.id);
+    await world.ticketService.callNext(await world.operator(LAURA), world.caja.id);
+    const mateo = await world.operator(MATEO);
+    for (let i = 0; i < 2; i++) {
+      world.clock.advance(MIN);
+      const b = await world.issue(world.recogida.id, { customerName: 'Beto Soto' });
+      await world.ticketService.call(mateo, b.id);
+      const active = await display();
+      assert.equal(active.current?.ticketId, b.id);
+      assert.equal(active.current?.customer, null);
+      assert.equal(active.calls.length, 1);
+      assert.notEqual(active.calls[0].ticketId, b.id);
+      const preview = await world.insights.roomScreen(await world.admin(), settings, 'preview');
+      assert.deepEqual(preview.calls, active.calls, 'the current ticket does not consume the only history slot');
+      await world.ticketService.complete(mateo, b.id);
+      const previous = await display();
+      assert.equal(previous.current?.ticketId, a.id);
+      assert.deepEqual(previous.calls.map((ticket) => ticket.ticketId), [b.id]);
+    }
+  });
+
   it('is configured by the administrator, validated, and shows only the calls of the queues chosen with the names as set', async () => {
     const world = await operationWorld();
     const admin = await world.admin();
@@ -174,10 +276,16 @@ describe('the room screen', () => {
   });
   it('a queue that is deleted leaves the selection, and an empty selection goes back to every queue', async () => {
     const world = await operationWorld();
+    const { r } = await workedDay(world);
     await world.settings.saveRoomScreen(await world.admin(), { enabled: true, customerName: 'full', playSound: true, recentCalls: 3, queueIds: [world.recogida.id] });
+    assert.equal((await world.insights.roomScreen(await world.admin())).calls[0].ticketId, r.id);
     const mateo = (await world.service.get(BUSINESS_ID)).configuration.operators.find((item) => item.email === MATEO)!;
     await world.service.deleteQueue(BUSINESS_ID, world.recogida.id, [{ operatorId: mateo.id, queueId: world.caja.id }]);
     assert.equal((await world.service.get(BUSINESS_ID)).configuration.roomScreen.queueIds, null);
+    for (const view of ['preview', 'display'] as const) {
+      const room = await world.insights.roomScreen(await world.admin(), undefined, view);
+      assert.deepEqual(room.calls.map((call) => call.queueId), [world.caja.id, world.caja.id]);
+    }
     assert.ok(operatorInput);
   });
 });

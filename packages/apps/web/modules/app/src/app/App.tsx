@@ -1,11 +1,18 @@
-import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from "react-router";
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useMatch } from "react-router";
 import { lazy } from "react";
 import { ModuleBoundary } from "./ModuleBoundary";
 import { renderModuleRoutes } from "@/app/ModuleRoutes";
 import { RequireSuperAdmin } from "@/app/RequireSuperAdmin";
 import { modules } from "@/app/modules";
 import { ACCESS_ENTRY_PATH } from "@/modules/access-entry";
-import { CookieConsentBanner } from "@/modules/legal";
+import { CookieConsentBanner, cookieConsentStore } from "@/modules/legal";
+import { ROOM_DISPLAY_PATH } from "@/modules/turnos";
+
+function ConsentNotice() {
+  const room = useMatch(ROOM_DISPLAY_PATH);
+  // Keep the first consent decision, but do not repeat the QA prompt on a waiting-room monitor.
+  return room && cookieConsentStore.hasDecisionForCurrentVersion ? null : <CookieConsentBanner />;
+}
 
 export const AppShell = lazy(() => import("./AppShell").then(({ AppShell }) => ({ default: AppShell })));
 const RequireOnboardingCompleted = lazy(() =>
@@ -25,7 +32,7 @@ const router = createBrowserRouter(
     <Route element={
       <>
         <Outlet />
-        <CookieConsentBanner />
+        <ConsentNotice />
       </>
     }>
       {/* ════════════════════════════════════════════════════════════════════

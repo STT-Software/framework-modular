@@ -34,6 +34,8 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 export const TICKET_STATUSES = ['waiting', 'attending', 'completed', 'cancelled', 'no-show'] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 export const OPEN_TICKET_STATUSES = ['waiting', 'attending'] as const satisfies readonly TicketStatus[];
+export const ROOM_SCREEN_MODES = ['shared', 'per-queue'] as const;
+export type RoomScreenMode = (typeof ROOM_SCREEN_MODES)[number];
 export const ROOM_NAME_DISPLAYS = ['full', 'first-name', 'hidden'] as const;
 export type RoomNameDisplay = (typeof ROOM_NAME_DISPLAYS)[number];
 /** Numbers and sizes the rules accept (own limits of the product, shown to the interface so it can validate the same way). */

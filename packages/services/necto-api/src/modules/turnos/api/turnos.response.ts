@@ -1,4 +1,4 @@
-import { FIELD_TYPES, LIMITS, OPERATOR_STATUSES, OPERATOR_VIEWS, PREFIX_MODES, QUEUE_COLORS, QUEUE_MODES, QUEUE_STATUSES, ROOM_NAME_DISPLAYS, SETUP_STEPS, TICKET_STATUSES, TURNOS_PROFILES } from '../domain/catalog';
+import { FIELD_TYPES, LIMITS, OPERATOR_STATUSES, OPERATOR_VIEWS, PREFIX_MODES, QUEUE_COLORS, QUEUE_MODES, QUEUE_STATUSES, ROOM_NAME_DISPLAYS, ROOM_SCREEN_MODES, SETUP_STEPS, TICKET_STATUSES, TURNOS_PROFILES } from '../domain/catalog';
 import { RANGE_PRESETS } from '../domain/range';
 import type { Queue, TurnosConfiguration } from '../domain/configuration';
 import { effectiveOf, ticketExample } from '../domain/rules';
@@ -83,6 +83,7 @@ export function toTurnosResponse(state: TurnosState) {
       fieldTypes: FIELD_TYPES,
       ticketStatuses: TICKET_STATUSES,
       roomNameDisplays: ROOM_NAME_DISPLAYS,
+      roomScreenModes: ROOM_SCREEN_MODES,
       ranges: RANGE_PRESETS,
     },
   };

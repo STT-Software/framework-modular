@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, ParseEnumPipe, Patch, Post, Put, Req, UseInterceptors } from '@nestjs/common';
+import { PipelineDto } from './dto/pipeline.dto';
 import { OpportunityDto } from './dto/opportunity.dto';
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { BusinessAdminOnly, type AdminRequest } from '../../business-access/public';
@@ -22,6 +23,16 @@ export class PedidosConversationsController {
     @Param('role', new ParseEnumPipe(ROLES)) role: keyof typeof ROLES,
   ) {
     return this.service.list({ email: request.adminSession!.email, businessId, role });
+  }
+
+  @Put('pipeline')
+  publishLayout(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: keyof typeof ROLES,
+    @Body() body: PipelineDto,
+  ) {
+    return this.service.publishLayout({ email: request.adminSession!.email, businessId, role }, body);
   }
 
   @Post('inbound')

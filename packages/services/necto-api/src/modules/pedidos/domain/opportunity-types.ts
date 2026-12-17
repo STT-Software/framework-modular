@@ -4,7 +4,7 @@ export type PipelineStageId = (typeof PIPELINE_STAGES)[number];
 interface Participant { id: string; name: string }
 
 export const OPPORTUNITY_ACTIONS = [
-  'open', 'move', 'automatic', 'plan', 'complete', 'link', 'won', 'lost', 'correct',
+  'open', 'estimate', 'move', 'automatic', 'plan', 'complete', 'link', 'won', 'lost', 'correct',
 ] as const;
 
 export interface OpportunityCommand {
@@ -12,6 +12,7 @@ export interface OpportunityCommand {
   operationId: string;
   expectedVersion: number;
   opportunityId?: string;
+  estimate?: number | null;
   stage?: PipelineStageId;
   ownerId?: string;
   task?: string;
@@ -22,6 +23,7 @@ export interface OpportunityCommand {
 
 export interface OpportunityState {
   stage: PipelineStageId;
+  estimate?: number;
   manual: boolean;
   suggestedStage?: PipelineStageId;
   owner: Participant | null;

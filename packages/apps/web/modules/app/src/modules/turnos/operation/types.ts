@@ -1,4 +1,4 @@
-import type { OperatorViewId, QueueColor, QueueMode } from "../types";
+import type { OperatorViewId, QueueColor, QueueMode, RoomScreenSettings } from "../types";
 /** Lo que devuelve el servicio de Turnos para la operación (contrato en el README de packages/services/necto-api, «Operación de Turnos»). */
 export type Role = "admin" | "operator";
 export type TicketStatus = "waiting" | "attending" | "completed" | "cancelled" | "no-show";
@@ -126,9 +126,25 @@ export interface SurveyResponsePage {
   pageSize: number;
   items: SurveyResponseItem[];
 }
+export interface RoomTicket {
+  ticketId: string;
+  code: string;
+  queueId: string;
+  queueName: string;
+}
+export interface RoomCall extends RoomTicket {
+  customer: string | null;
+  calledAt: string;
+  status: TicketStatus;
+}
 export interface RoomScreen {
-  settings: { enabled: boolean; queueIds: string[] | null; customerName: "full" | "first-name" | "hidden"; playSound: boolean; recentCalls: number; message: string | null };
-  calls: Array<{ ticketId: string; code: string; queueId: string; queueName: string; customer: string | null; calledAt: string; status: TicketStatus }>;
+  business: { name: string; timezone: string };
+  settings: RoomScreenSettings;
+  available: boolean;
+  queue: { id: string; name: string } | null;
+  current: RoomCall | null;
+  calls: RoomCall[];
+  upcoming: RoomTicket[];
 }
 /** Lo que la persona puede ver y hacer: lo dice el servidor y se renueva al instante si el administrador lo cambia. */
 export interface Scope {

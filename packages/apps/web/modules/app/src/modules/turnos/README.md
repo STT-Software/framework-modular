@@ -76,6 +76,21 @@ Referencia `necto-dashboard-turnos` (sin sus controles de demostración). Es la 
 | `queues` / `board/:id` | `queues` · administrador | Estado de cada fila; tablero esperando / atendiendo / listos con llamar, completar y «no asistió». El administrador crea, edita, pausa y elimina filas. |
 | `surveys` | `surveys` · administrador | Satisfacción real (sin respuestas, «—»); el administrador configura la encuesta. |
 | `team` · `display` | solo administrador | Operadores (vistas, filas y estado). Ajustes y vista previa de la pantalla de sala. |
+| `display/room` | solo administrador | Pantalla de sala independiente que se actualiza con cada llamado. |
+
 - **En vivo:** `operation.store` abre el canal SSE con `fetch` y el token; cada evento vuelve a leer lo que muestra la pantalla. `access.updated` relee vistas y filas; `access.revoked` cierra la pantalla con un aviso.
 - Una sección sin permiso muestra «Un espacio a tu medida» (el servidor además la rechaza). El administrador también atiende, con su propia identidad.
 - [Encuesta pública](#encuesta-pública) · [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#operación-de-turnos-módulo-turnos)
+
+## Pantalla de sala
+
+En **Inicio** de Turnos abre **Pantalla de sala** y luego **Configurar pantalla**. Activa **Pantalla habilitada**, elige la distribución y las filas y guarda. Cada monitor se abre en otra pestaña y conserva la sesión de administrador de `business-access`.
+
+- **Pantalla compartida** (`shared`) reúne las filas elegidas en `/business/app/:businessId/turnos/display/room`. Es el modo inicial y el de los negocios configurados antes de incorporar esta opción. Desde Inicio, el engranaje permite volver a los ajustes.
+- **Una por fila** (`per-queue`) muestra en **Pantallas de sala** una tarjeta con vista previa y un enlace **Abrir pantalla** por fila. Cada enlace añade `?queueId=<id>` a la ruta. El servidor limita el turno actual, la espera y el historial a esa fila. Una pestaña de otra distribución o de una fila retirada deja de mostrar turnos.
+- Los ajustes de nombre, mensaje, cantidad de llamados y permiso de sonido son comunes. Cada pestaña puede silenciar sus avisos u ocultar nombres de forma independiente.
+
+- `operation/display/` implementa la referencia local `necto-display-turnos.html` con Elements, DM Sans y los gráficos del inicio de sesión. El reloj usa la zona horaria del negocio. Las animaciones respetan la preferencia de movimiento reducido.
+- La tarjeta muestra el llamado más reciente que sigue en atención y su fila. Los siguientes cinco turnos se ordenan por llegada entre las filas elegidas. Los llamados anteriores se muestran de cuatro en cuatro y cambian cada ocho segundos si hay más.
+- **F** alterna la pantalla completa. **S** activa o silencia los avisos si el administrador los permite. El primer gesto habilita el audio del navegador. El menú cambia el tema y permite ocultar nombres en esa pestaña dentro de los permisos guardados.
+- `useRoomDisplay` consulta la proyección de sala y escucha los avisos SSE con `view=display`. Vuelve a consultar cada 30 segundos con canal activo y cada 5 segundos al perderlo. Si se apaga la pantalla o se revoca la sesión, retira los turnos. El panel de gestión conserva su vista previa aunque la sala esté apagada.

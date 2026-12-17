@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ActiveFilters, FiltersPanel, LayoutPanel, Metrics } from "./PipelineManagement";
+import { emptyFilters, openValue, pipelineFilter, pipelineMetrics } from "../../domain/pipeline";
 import { useTick } from "@/hooks/useTick";
 import { OpportunityDialog } from "./OpportunityDialog";
 import { activeSale, displayTime, type Opportunity } from "../../domain/opportunity";
@@ -7,7 +9,7 @@ import { observer } from "mobx-react-lite";
 import {
   ArrowPathIcon,
   ArrowTopRightOnSquareIcon,
-  BanknotesIcon,
+  AdjustmentsHorizontalIcon,
   ChatBubbleLeftRightIcon,
   CheckIcon,
   ClipboardDocumentIcon,
@@ -26,7 +28,6 @@ import {
   getLastVisibleMessage,
   INTENTION_META,
   phonesMatch,
-  PIPELINE_STAGES,
   stripHtmlTags,
   type Conversation,
   type ConversationIntention,
@@ -69,6 +70,7 @@ interface PipelineEntry {
   conv: Conversation;
   linkedOrders: Order[];
   activeOrder?: Order;
+  value?: number;
   controls: ReactNode;
   effectiveStage: PipelineStageId;
   isManualOverride: boolean;
@@ -287,7 +289,7 @@ function PipelineColumn({
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span
-              className="h-2.5 w-2.5 shrink-0 rounded-full"
+              className="pipeline-dot h-2.5 w-2.5 shrink-0 rounded-full"
               style={{ backgroundColor: stageMeta.color }}
             />
             <h3 className="truncate text-sm font-bold text-gray-900 dark:text-white">
@@ -311,7 +313,7 @@ function PipelineColumn({
                 : "text-gray-400 dark:text-gray-500",
             )}
           >
-            {formatCOP(columnValue)}
+            {entries.length && entries.every(entry => entry.value === undefined) ? "Sin estimar" : formatCOP(columnValue)}
           </span>
         </div>
       </header>
@@ -377,35 +379,15 @@ export const PipelineBoardView = observer(
     const [selected, setSelected] = useState<{ id: string; saleId?: string } | null>(null);
     const current = selected && store.byId(selected.id);
     const [search, setSearch] = useState("");
-    const [selectedStages, setSelectedStages] = useState<PipelineStageId[]>([]);
-    const [filterMenuOpen, setFilterMenuOpen] = useState(false);
-    const [dragOverStage, setDragOverStage] = useState<PipelineStageId | null>(
-      null,
-    );
-    const filterMenuRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-      if (!filterMenuOpen) return;
-      const handleOutside = (e: MouseEvent) => {
-        if (
-          filterMenuRef.current &&
-          !filterMenuRef.current.contains(e.target as Node)
-        ) {
-          setFilterMenuOpen(false);
-        }
-      };
-      document.addEventListener("mousedown", handleOutside);
-      return () => document.removeEventListener("mousedown", handleOutside);
-    }, [filterMenuOpen]);
-
-    const toggleStageFilter = (stageId: PipelineStageId) => {
-      setSelectedStages((prev) =>
-        prev.includes(stageId)
-          ? prev.filter((id) => id !== stageId)
-          : [...prev, stageId],
-      );
-    };
-
+    const [filters, setFilters] = useState(emptyFilters);
+    const [panel, setPanel] = useState<"filters" | "layout" | null>(null);
+    const [dragOverStage, setDragOverStage] = useState<PipelineStageId | null>(null);
+    const matches = pipelineFilter(filters, store.timezone, now);
+    const stages = store.stages;
+    const visibleStages = stages.filter(stage => !filters.stages.length || filters.stages.includes(stage.id));
+    const filterCount = Object.values(filters).filter(value => value.length > 0).length;
+    const rows: { sale: Opportunity; order?: Order }[] = [];
+    let projected = 0;
     const query = normalizeSearch(search);
     const queryDigits = search.replace(/\D/g, "");
 
@@ -425,32 +407,35 @@ export const PipelineBoardView = observer(
     for (const conv of store.conversations) {
       const sale = activeSale(conv);
 
+      if (filters.channel && filters.channel !== conv.channel) continue;
       const linkedOrders = getLinkedOrders(conv, allOrders);
       const activeOrder = linkedOrders.find(item => item.id === sale?.orderId);
-
-      if (query) {
-        const matchName = normalizeSearch(conv.contact.name).includes(query);
-        const matchPhone =
-          normalizeSearch(conv.contact.phone).includes(query) ||
-          (queryDigits.length >= 3 &&
-            conv.contact.phone.replace(/\D/g, "").includes(queryDigits));
-        const matchOrder = linkedOrders.some((order) =>
-          normalizeSearch(order.code).includes(query),
-        );
-        if (!matchName && !matchPhone && !matchOrder) continue;
-      }
+      const contactMatches = !query || normalizeSearch(conv.contact.name).includes(query) ||
+        normalizeSearch(conv.contact.phone).includes(query) ||
+        (queryDigits.length >= 3 && conv.contact.phone.replace(/\D/g, "").includes(queryDigits));
+      // A search for an order must not include other cycles for the same phone.
+      const found = (item?: Opportunity) => contactMatches || linkedOrders.some(order =>
+        (!item || order.id === item.orderId) && normalizeSearch(order.code).includes(query.replace(/^#/, "")));
 
       for (const result of conv.opportunities ?? []) {
-        if (result.outcome !== "open") closed.push({ thread: conv, sale: result });
+        if (result.outcome !== "open" && found(result) && matches(conv.channel, result.stage, result)) {
+          closed.push({ thread: conv, sale: result });
+          rows.push({ sale: result });
+        }
       }
       if (!sale && conv.opportunities?.length) continue;
       const effectiveStage = sale?.stage ?? store.effectivePipelineStage(conv, linkedOrders);
-      if (!effectiveStage) continue;
+      if (!effectiveStage || !found(sale) || !matches(conv.channel, effectiveStage, sale)) continue;
+      if (sale) rows.push({ sale, order: activeOrder });
+      else projected++;
+      const value = sale && openValue(sale, activeOrder);
       const isManualOverride = sale?.manual ?? effectiveStage !== derivePipelineStage(conv, linkedOrders);
       const task = sale?.nextAction;
       const overdue = task && Date.parse(task.dueAt) < now;
       const controls = <div className="op-summary" onClick={event => event.stopPropagation()}>
-        <strong>{sale?.owner?.name ?? conv.assignedOperatorName ?? "Sin asignar"}</strong>
+        <strong>{(sale ? sale.owner?.name : conv.assignedOperatorName) ?? "Sin asignar"}</strong>
+        {sale && <span>{value === undefined ? "Sin estimar" :
+          (activeOrder && activeOrder.stage !== "cancelled" ? "Pedido · " : "Estimación · ") + formatCOP(value)}</span>}
         {task ? <>
           <span>{task.text}</span>
           <span className={overdue ? "op-overdue" : ""}>{overdue ? "Vencida · " : ""}{displayTime(task.dueAt, store.timezone)}</span>
@@ -468,6 +453,7 @@ export const PipelineBoardView = observer(
         conv,
         linkedOrders,
         activeOrder,
+        value,
         controls,
         effectiveStage,
         isManualOverride,
@@ -475,43 +461,13 @@ export const PipelineBoardView = observer(
       });
     }
 
-    for (const stage of PIPELINE_STAGES) {
+    for (const stage of stages) {
       byStage[stage.id].sort((a, b) =>
         b.conv.lastActivityAt.localeCompare(a.conv.lastActivityAt),
       );
     }
 
-    const visibleStages = useMemo(() => {
-      if (selectedStages.length === 0) return PIPELINE_STAGES;
-      return PIPELINE_STAGES.filter((stage) =>
-        selectedStages.includes(stage.id),
-      );
-    }, [selectedStages]);
-
-    const columnTotals: Record<PipelineStageId, number> = {
-      initial_contact: 0,
-      offer_sent: 0,
-      follow_up: 0,
-      closing: 0,
-      payment_validation: 0,
-    };
-
-    let totalPipelineCop = 0;
-    let totalActiveLeads = 0;
-
-    for (const stage of visibleStages) {
-      const entries = byStage[stage.id];
-      let sum = 0;
-      for (const entry of entries) {
-        if (entry.activeOrder && entry.activeOrder.stage !== "cancelled") {
-          sum += entry.activeOrder.total;
-        }
-      }
-      columnTotals[stage.id] = sum;
-      totalPipelineCop += sum;
-      totalActiveLeads += entries.length;
-    }
-
+    const stats = pipelineMetrics(rows, now);
     closed.sort((a, b) => (b.sale.resolvedAt ?? "").localeCompare(a.sale.resolvedAt ?? ""));
 
     const handleDragStart = (e: React.DragEvent, convId: string) => {
@@ -545,7 +501,7 @@ export const PipelineBoardView = observer(
     };
 
     const clearFilters = () => {
-      setSelectedStages([]);
+      setFilters(emptyFilters);
       setSearch("");
     };
 
@@ -580,149 +536,21 @@ export const PipelineBoardView = observer(
               )}
             </div>
 
-            {/* Multi-select Stage Filter Dropdown */}
-            <div className="relative" ref={filterMenuRef}>
-              <button
-                type="button"
-                onClick={() => setFilterMenuOpen((prev) => !prev)}
-                aria-expanded={filterMenuOpen}
-                aria-haspopup="true"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
-              >
-                <FunnelIcon className="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
-                <span>Etapas</span>
-                {selectedStages.length > 0 && (
-                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 text-[10px] font-bold text-white">
-                    {selectedStages.length}
-                  </span>
-                )}
-              </button>
-
-              {filterMenuOpen && (
-                <div className="absolute right-0 top-full z-40 mt-1.5 w-64 max-w-[calc(100vw-3rem)] rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg dark:border-gray-700 dark:bg-gray-900">
-                  <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-                    Filtrar etapas del embudo
-                  </div>
-                  {PIPELINE_STAGES.map((stage) => {
-                    const active = selectedStages.includes(stage.id);
-                    const count = byStage[stage.id].length;
-                    return (
-                      <button
-                        key={stage.id}
-                        type="button"
-                        onClick={() => toggleStageFilter(stage.id)}
-                        className={cn(
-                          "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors",
-                          active
-                            ? "bg-gray-100 font-semibold text-gray-900 dark:bg-gray-800 dark:text-white"
-                            : "text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800/60",
-                        )}
-                      >
-                        <span className="flex items-center gap-2">
-                          <span
-                            className={cn(
-                              "flex h-4 w-4 items-center justify-center rounded border",
-                              active
-                                ? "border-brand-500 bg-brand-500 text-white"
-                                : "border-gray-300 dark:border-gray-600",
-                            )}
-                          >
-                            {active && <CheckIcon className="h-3 w-3 stroke-[3]" />}
-                          </span>
-                          <span
-                            className="h-2 w-2 rounded-full"
-                            style={{ backgroundColor: stage.color }}
-                          />
-                          <span>{stage.label}</span>
-                        </span>
-                        <span className="text-[11px] font-medium text-gray-400">
-                          {count}
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                  {selectedStages.length > 0 && (
-                    <>
-                      <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
-                      <button
-                        type="button"
-                        onClick={() => setSelectedStages([])}
-                        className="flex w-full items-center justify-center rounded-lg py-1.5 text-[11px] font-semibold text-gray-500 hover:bg-gray-50 hover:text-brand-600 dark:text-gray-400 dark:hover:bg-gray-800"
-                      >
-                        Limpiar filtros
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-
-          </div>
-
-          {/* Pipeline summary and reset stay at the end of the toolbar. */}
-          <div className="conv-pipeline-actions">
-            <div className="conv-pipeline-summary inline-flex h-9 items-center gap-2 rounded-xl border border-gray-200 bg-gray-50/80 px-3 text-xs dark:border-gray-700 dark:bg-gray-900"
-              title={`Valor en seguimiento: ${formatCOP(totalPipelineCop)} · ${totalActiveLeads} contactos activos`}>
-              <span className="conv-pipeline-summary-icon flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
-                <BanknotesIcon className="h-4 w-4" />
-              </span>
-              <span className="conv-pipeline-summary-label text-gray-500 dark:text-gray-400">
-                Valor en seguimiento
-              </span>
-              <strong className="font-bold text-gray-900 dark:text-white">
-                {formatCOP(totalPipelineCop)}
-              </strong>
-              <span className="h-3.5 w-px bg-gray-200 dark:bg-gray-700" />
-              <span className="font-semibold text-gray-700 dark:text-gray-300">
-                {totalActiveLeads}{" "}
-                {totalActiveLeads === 1 ? "contacto activo" : "contactos activos"}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={clearFilters}
-              title="Limpiar filtros"
-              aria-label="Limpiar filtros"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
-            >
-              <ArrowPathIcon className="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
-              <span className="conv-pipeline-reset-label">Limpiar filtros</span>
+            <button type="button" className="pipeline-tool" onClick={() => setPanel("filters")}>
+              <FunnelIcon className="size-4" />Filtros{filterCount ? ` (${filterCount})` : ""}
             </button>
+            {!filterCount && search && <button type="button" aria-label="Limpiar filtros" title="Limpiar filtros"
+              className="pipeline-tool" onClick={clearFilters}><ArrowPathIcon className="size-4" /></button>}
+            {isAdmin && <button type="button" className="pipeline-tool" onClick={() => setPanel("layout")}>
+              <AdjustmentsHorizontalIcon className="size-4" />Etapas</button>}
           </div>
         </div>
-
-        {selectedStages.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2" aria-label="Etapas seleccionadas">
-            {/* Active stage filter chips */}
-            {selectedStages.map((stageId) => {
-              const meta = PIPELINE_STAGES.find((s) => s.id === stageId);
-              if (!meta) return null;
-              return (
-                <span
-                  key={stageId}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-2.5 text-xs font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: meta.color }}
-                  />
-                  <span>{meta.label}</span>
-                  <button
-                    type="button"
-                    onClick={() => toggleStageFilter(stageId)}
-                    aria-label={`Quitar filtro ${meta.label}`}
-                    className="rounded p-0.5 text-gray-400 hover:text-gray-700 dark:hover:text-white"
-                  >
-                    <XMarkIcon className="h-3 w-3" />
-                  </button>
-                </span>
-              );
-            })}
-          </div>
-        )}
-
+        {panel === "filters" && <FiltersPanel store={store} filters={filters} close={() => setPanel(null)}
+          apply={next => { setFilters(next); setPanel(null); }} />}
+        {panel === "layout" && isAdmin && <LayoutPanel store={store} close={() => setPanel(null)}
+          done={() => { setNotice("Etapas publicadas"); setPanel(null); }} />}
+        {filterCount > 0 && <ActiveFilters store={store} filters={filters} clear={clearFilters} />}
+        <Metrics stats={stats} filters={filters} projected={projected} />
         <div className="op-tabs" role="group" aria-label="Oportunidades">
           <button type="button" aria-pressed={!results} onClick={() => setResults(false)}>Abiertas</button>
           <button type="button" aria-pressed={results} onClick={() => setResults(true)}>Resultados ({closed.length})</button>
@@ -746,7 +574,7 @@ export const PipelineBoardView = observer(
             const resolved = action === "won" || action === "lost";
             setResults(resolved);
             if (action === "open" || action === "correct") clearFilters();
-            if (action === "move" || action === "automatic") setSelectedStages([]);
+            if (action === "move" || action === "automatic") setFilters({ ...filters, stages: [] });
             focusEntry(resolved ? selected.saleId! : current.id);
             setNotice(resolved ? "Resultado guardado" : "Seguimiento actualizado");
           }} />}
@@ -757,6 +585,7 @@ export const PipelineBoardView = observer(
             <strong>{thread.contact.name} · {sale.outcome === "won" ? "Ganada" : "Perdida"}</strong>
             {sale.outcome === "won" && !allOrders.some(order => order.id === sale.orderId && order.paid && order.stage !== "cancelled")
               && <span className="op-overdue">Revisar pago y pedido</span>}
+            <span>{stages.find(stage => stage.id === sale.stage)?.label}</span>
             <span>{sale.owner?.name ?? "Sin asignar"} · {displayTime(sale.resolvedAt!, store.timezone)}</span>
             <span className="font-semibold text-brand-600 dark:text-brand-300">Ver historial</span>
           </button>)}
@@ -768,7 +597,7 @@ export const PipelineBoardView = observer(
               key={stage.id}
               stageMeta={stage}
               entries={byStage[stage.id]}
-              columnValue={columnTotals[stage.id]}
+              columnValue={byStage[stage.id].reduce((sum, entry) => sum + (entry.value ?? 0), 0)}
               isDragOver={dragOverStage === stage.id}
               onDragOver={(e) => {
                 e.preventDefault();

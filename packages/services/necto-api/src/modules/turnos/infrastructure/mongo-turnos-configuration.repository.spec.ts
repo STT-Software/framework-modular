@@ -47,6 +47,16 @@ describe('MongoTurnosConfigurationRepository (real MongoDB)', { skip: URI ? fals
     assert.deepEqual(read, config);
   });
 
+  it('persists independent screens and keeps earlier settings on one shared screen', async () => {
+    const id = newId();
+    const config = fresh(id);
+    const roomScreen = { ...config.roomScreen, mode: 'per-queue' as const, enabled: true, queueIds: [config.queues[0].id] };
+    await repository.insert({ ...config, roomScreen });
+    assert.deepEqual((await repository.find(id))?.roomScreen, roomScreen);
+    await model.collection.updateOne({ businessId: id }, { $unset: { 'roomScreen.mode': 1 } });
+    assert.deepEqual((await repository.find(id))?.roomScreen, { ...roomScreen, mode: 'shared' });
+  });
+
   it('returns nothing for a business without configuration', async () => {
     assert.equal(await repository.find(newId()), null);
   });

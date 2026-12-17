@@ -74,6 +74,7 @@ export interface TurnosOperator {
   createdAt: string;
 }
 export interface RoomScreenSettings {
+  mode: "shared" | "per-queue";
   enabled: boolean;
   queueIds: string[] | null;
   customerName: "full" | "first-name" | "hidden";

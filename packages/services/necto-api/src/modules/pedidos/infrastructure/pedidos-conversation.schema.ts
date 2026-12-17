@@ -1,9 +1,10 @@
+import type { PipelineLayout } from '../domain/pipeline';
 import { Schema } from 'mongoose';
 import { CHANNELS, PIPELINE_STAGES, type ChannelConfigState, type Conversation } from '../domain/conversation';
 
 export const CONVERSATION_MODEL = 'PedidosConversation';
 export const CONFIG_MODEL = 'PedidosConversationConfig';
-export type ConfigRecord = { businessId: string; config: ChannelConfigState };
+export type ConfigRecord = { businessId: string; config: ChannelConfigState; layout?: PipelineLayout };
 
 const embedded = { _id: false, strict: 'throw' } as const;
 const required = { type: String, required: true };
@@ -25,7 +26,7 @@ const opportunityState = {
   manual: { type: Boolean, required: true },
   owner: participant,
   nextAction: new Schema({ text: required, dueAt: { type: Date, required: true } }, embedded),
-  orderId: String,
+  orderId: String, estimate: Number,
   outcome: { ...required, enum: ['open', 'won', 'lost'] },
 };
 const snapshot = new Schema(opportunityState, embedded);
@@ -93,6 +94,10 @@ const config = new Schema<ChannelConfigState>({
 }, embedded);
 
 export const ConversationConfigSchema = new Schema<ConfigRecord>({
+  layout: new Schema({
+    version: { type: Number, required: true },
+    stages: [new Schema({ id: required, label: required, color: required }, embedded)],
+  }, embedded),
   businessId: required, config: { type: config, required: true },
 }, { collection: 'pedidos_conversation_configs', versionKey: false, strict: 'throw' });
 ConversationConfigSchema.index({ businessId: 1 }, { unique: true });

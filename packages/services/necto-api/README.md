@@ -853,7 +853,7 @@ operadores). La operación usa `turnos_tickets` (los turnos), `turnos_counters` 
   repetidas. El `id` se conserva (las respuestas se guardan con él); si falta se genera.
 - **Operador**: `views` (lista; sin enviarla se conservan, y un operador nuevo parte con todas) y `status` (`active` | `inactive`; un operador nuevo parte `pending`). Las vistas se guardan en el orden del espacio de trabajo,
   sin importar cómo se envíen. Quien ya inició sesión no vuelve a `pending`.
-- `GET /turnos/businesses/:businessId` ahora trae también `roomScreen`, `survey` y en `catalog`: `operatorViews`, `operatorStatuses`, `queueStatuses`, `fieldTypes`, `ticketStatuses`, `roomNameDisplays`, `ranges` y `limits`.
+- `GET /turnos/businesses/:businessId` ahora trae también `roomScreen`, `survey` y en `catalog`: `operatorViews`, `operatorStatuses`, `queueStatuses`, `fieldTypes`, `ticketStatuses`, `roomNameDisplays`, `roomScreenModes`, `ranges` y `limits`.
 - **Eliminar una fila con turnos esperando o en atención** → `409 queue-has-open-turns`. Las restricciones de reasignación de operadores (`reassignment-required`, `queue-has-operators`) siguen igual.
 ### El turno
 Estados: `waiting` → `attending` → `completed`; `cancelled` (desde esperando o en atención) y `no-show` (ausente: lo llamaron y no llegó).
@@ -889,7 +889,14 @@ Todo se **cuenta de los turnos reales**; si no hay datos, `0` y `null` (nunca un
 | `GET /operation/activity` · `GET /insights/activity?limit=` | operador (`home`) · administrador | Lo último que pasó a los turnos, el más reciente primero (máx. 100). |
 | `GET /operation/queues` · `GET /insights/queues` | operador (`queues`) · administrador | Estado de cada fila. |
 | `GET /insights/tickets.csv` | administrador | Reporte con los mismos filtros (hoy si no se da rango). `text/csv; charset=utf-8` con BOM, `Content-Disposition: attachment`, `X-Report-Rows` y `X-Report-Truncated` (máx. 20 000 filas). Un texto que empieza por `=`, `+`, `-` o `@` lleva un apóstrofo delante para que la hoja de cálculo no lo ejecute como fórmula. Columnas: `code,queue,status,day,created_at,called_at,finished_at,wait_minutes,service_minutes,operator,customer_name,customer_phone,customer_email,note,cancel_reason,answers`. |
-| `GET` · `PUT /insights/room-screen` | administrador | Ajustes de la pantalla de sala `{ enabled, queueIds\|null, customerName: full\|first-name\|hidden, playSound, recentCalls 1..10, message }` y últimos llamados para la vista previa del administrador. `customerName` controla qué nombre se muestra. Quitar una fila de la selección o eliminarla la saca. Una selección vacía vuelve a «todas». |
+| `GET` · `PUT /insights/room-screen` | administrador | Ajustes de la pantalla de sala `{ mode: shared\|per-queue, enabled, queueIds\|null, customerName: full\|first-name\|hidden, playSound, recentCalls 1..10, message }` y últimos llamados para la vista previa del administrador. `customerName` controla qué nombre se muestra. Quitar una fila de la selección o eliminarla la saca. Una selección vacía vuelve a «todas». |
+| `GET /insights/room-screen?view=display` | administrador | Pantalla de sala habilitada. Devuelve `business` (nombre y zona horaria), `settings`, `available`, `queue`, `current`, `upcoming` y `calls`. Si está apagada devuelve `current: null` y ambas listas vacías. |
+| `GET /insights/room-screen?view=preview` | administrador | Vista previa del panel. Muestra la misma cantidad de llamados anteriores que la sala y funciona incluso con la pantalla apagada. |
+
+El modo `shared` reúne las filas seleccionadas y conserva el enlace sin identificador de fila. Los registros anteriores se leen con ese modo. Un `PUT` sin `mode` conserva el valor guardado. En `per-queue`, cada monitor usa `?view=display&queueId=<id>`. La respuesta incluye el identificador y el nombre de la fila en `queue`. Un enlace de otro modo, sin la fila requerida o con una fila ajena, eliminada o desmarcada devuelve `available: false` y ningún turno. La vista previa del administrador acepta `?queueId=<id>` y selecciona la primera fila configurada cuando falta una selección válida.
+
+La sala filtra las filas vigentes y seleccionadas antes de limitar resultados. `current` es el llamado más reciente que sigue en atención. `upcoming` trae hasta cinco turnos en espera por orden de llegada, solo con identificador, código y fila. En `view=display` y `view=preview`, `calls` excluye al turno actual y respeta `recentCalls`. Sin el parámetro `view` se conserva el historial original que incluye el llamado actual. En la pestaña de sala solo el turno actual puede incluir el nombre del cliente. Ambas vistas aplican `customerName` en el servidor y omiten teléfonos, correos, notas y respuestas a campos adicionales.
+
 ### Encuestas de satisfacción
 - **Ajustes** (`GET`/`PUT /insights/surveys/config`, administrador): `{ enabled, channels: { email, whatsapp }, question, allowComment, thanksMessage?, validHours 1..720, queueIds|null }`. Empiezan **apagadas**.
 - **Invitación.** Al **completar** un turno de una fila con encuesta, se crea **una** invitación (una por turno, aunque se complete dos veces) con un enlace privado `…/turnos/survey/<token>` (el token son 256 bits al azar y en la base solo se guarda su hash). Se envía por el **correo que la plataforma ya tiene** (`MailTransport`).
@@ -902,6 +909,8 @@ Todo se **cuenta de los turnos reales**; si no hay datos, `0` y `null` (nunca un
 - **Mismos permisos**: el operador necesita la vista `surveys`, ve **solo sus filas** y de los operadores **solo su propia fila**; pedir otra fila es `400 invalid-filter`.
 ### Tiempo real (Server-Sent Events)
 `GET …/operation/events` (operador) y `GET …/insights/events` (administrador). Se abren con `fetch` y la cabecera `Authorization: Bearer …` (`EventSource` no puede enviarla); el cuerpo es `text/event-stream`.
+La pantalla de sala usa `GET …/insights/events?view=display` con los mismos permisos y validación de sesión. Los monitores independientes añaden `&queueId=<id>` para recibir los avisos de su fila y los cambios generales del negocio y la sesión. Cada evento conserva el nombre y envía `data: {}`. La pestaña vuelve a consultar la vista filtrada cuando recibe el aviso. El canal de operación habitual conserva los datos de la tabla.
+
 | Evento | Cuándo | Datos |
 |--------|--------|-------|
 | `ready` | al conectar | `{ role, queueIds, views, firstView }` (lo que la persona puede ver) |
@@ -1104,10 +1113,11 @@ Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/
 
 | Método | Ruta relativa | Operación |
 | --- | --- | --- |
-| GET | `/` | Devuelve `{ conversations, channelConfig, owners, timezone }` por orden de actividad. Un negocio nuevo recibe una lista vacía y ajustes iniciales. |
+| GET | `/` | Devuelve `{ conversations, channelConfig, owners, timezone, layout }` por orden de actividad. Un negocio nuevo recibe una lista vacía y ajustes iniciales. |
 | POST | `/inbound` | Registra `channel`, `phone`, `text` y, opcionalmente, `name`, `lid`, `address` y `operationId` (UUID v4 para deduplicar mensajes del simulador). Crea o reutiliza un hilo por negocio, teléfono normalizado y canal. |
 | POST | `/:conversationId/messages` | Recibe `text` y la marca opcional `isInternalNote`. El agente se identifica por la sesión. Las notas internas conservan el modo de atención. |
 | PATCH | `/:conversationId/state` | Aplica `action` con `takeOver`, `assign` (`operatorId`), `returnToBot`, `requestHuman`, `close`, `reopen`, `markRead`, `markUnread`, `toggleStar`, `saveContactNotes` (`notes`), `pipelineOverride` o `crmStageOverride`. |
+| PUT | `/pipeline` | Publica el diseño de etapas del negocio con control de versión. Solo administrador. |
 | POST | `/:conversationId/opportunities/actions` | Ejecuta un cambio comercial y devuelve el hilo actualizado. |
 | POST | `/order-receipt` | Registra el comprobante de `orderId` con `text` y `conversationId` opcionales. El teléfono debe corresponder al pedido. |
 | POST | `/order-event` | Genera el aviso de `eventType` a partir del pedido `orderId` del negocio. |
@@ -1140,6 +1150,7 @@ Cada comando requiere `action`, `operationId` (UUID v4 nuevo por intención), `e
 | `open` | Crea un ciclo si no existe uno abierto. `stage` opcional fija la etapa inicial. Una recompra excluye los mensajes de ciclos previos del cálculo. |
 | `move`, `automatic` | La primera fija `stage`. La segunda retira el control manual y recalcula. Etapas válidas en `PIPELINE_STAGES`. Las notas internas no intervienen. |
 | `plan`, `complete` | La primera requiere `ownerId` y permite `task` (hasta 200 caracteres) junto con `dueAt` (ISO UTC con Z). Omitir ambos conserva la tarea. La segunda completa la acción pendiente. |
+| `estimate` | `estimate` admite enteros de 0 a 999999999999 COP o `null` para quitar el importe. El historial conserva los valores anterior y posterior. El pedido vigente tiene prioridad sobre la estimación. |
 | `link` | Asocia `orderId` del mismo negocio y teléfono normalizado. Excluye cancelados y pedidos vinculados a otra oportunidad. |
 | `won`, `lost` | La primera vuelve a consultar el pedido vinculado y exige pago registrado y estado distinto de cancelado. La segunda exige `reason` de hasta 400 caracteres. Ambas cierran la tarea y guardan fecha y actor. |
 | `correct` | Solo el administrador puede reabrir un resultado con `reason` obligatorio y sin otro ciclo abierto. |
@@ -1147,6 +1158,27 @@ Cada comando requiere `action`, `operationId` (UUID v4 nuevo por intención), `e
 La respuesta incluye `opportunities[]` con etapa, sugerencia, control manual, responsable, próxima acción, pedido, resultado, fechas e historial de estados anterior y posterior. Un reintento idéntico del mismo actor devuelve el hilo vigente sin repetir el evento. Reutilizar la clave con otros datos, guardar sobre una versión antigua o disputar un vínculo devuelve HTTP 409. Volver a leer y solicitar una nueva decisión. Un comando inválido devuelve 400, la falta de permisos 403 y un hilo o pedido ajeno 404.
 
 MongoDB conserva el historial dentro de `pedidos_conversations`. La escritura compara la versión del hilo y actualiza el índice único parcial de negocio y `opportunityOrderIds`. La aplicación comprueba además las repeticiones dentro de cada hilo. No se vinculan pedidos históricos por teléfono ni se deducen resultados de chats cerrados. Desplegar primero el esquema y la API. Si se revierte la interfaz, mantener la API compatible con los nuevos campos para evitar perderlos al reemplazar documentos.
+
+#### Diseño de etapas y medición
+
+El listado de conversaciones incluye `layout`. Un valor `null` representa el diseño inicial con versión 0. La web aplica los estilos por identificador a las columnas, la selección de etapa, las sugerencias y los eventos históricos. Para publicar se envía el diseño completo a `PUT /pedidos/businesses/:businessId/operation/:role/conversations/pipeline`.
+
+```json
+{
+  "expectedVersion": 0,
+  "stages": [
+    { "id": "initial_contact", "label": "Contacto inicial", "color": "#64748B" },
+    { "id": "offer_sent", "label": "Propuesta enviada", "color": "#3B82F6" },
+    { "id": "follow_up", "label": "Seguimiento", "color": "#8B5CF6" },
+    { "id": "closing", "label": "En cierre", "color": "#F59E0B" },
+    { "id": "payment_validation", "label": "Validación de pago", "color": "#10B981" }
+  ]
+}
+```
+
+La respuesta devuelve `{ version, stages }`. El orden del arreglo determina la presentación. Se requieren los cinco identificadores base exactamente una vez, colores hexadecimales de seis dígitos y nombres de hasta 36 caracteres distintos al normalizar espacios, mayúsculas y tildes. Una solicitud inválida devuelve 400. El operador recibe 403 al publicar. La escritura condicional en `pedidos_conversation_configs.layout` comprueba la versión por negocio, incluso en la primera publicación. Si ya cambió devuelve 409. Los campos del canal, los pedidos y los hilos permanecen intactos. No se requiere migración.
+
+La web calcula las cifras a partir de los hilos y pedidos ya autorizados del negocio. Las fechas usan la zona del negocio y la tasa solo considera los resultados vigentes del periodo. No se modifica la analítica de conversión de conversaciones del módulo.
 
 ### Integración con login compartido y configuración base (IoC sin ciclos)
 - **Login compartido:** `PedidosOperatorAccessSource` se registra en `MemberAccessRegistry` (`business-access/public`) al iniciar el módulo y solo expone operadores con al menos una etapa asignada en negocios activos con `pedidos` habilitado.

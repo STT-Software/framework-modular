@@ -1,5 +1,5 @@
 import { Schema } from 'mongoose';
-import { CHANNELS, type ChannelConfigState, type Conversation } from '../domain/conversation';
+import { CHANNELS, PIPELINE_STAGES, type ChannelConfigState, type Conversation } from '../domain/conversation';
 
 export const CONVERSATION_MODEL = 'PedidosConversation';
 export const CONFIG_MODEL = 'PedidosConversationConfig';
@@ -18,6 +18,26 @@ const event = new Schema({
   id: required, conversationId: required, kind: required, text: String, createdAt: Date,
 }, embedded);
 
+const participant = new Schema({ id: required, name: required }, embedded);
+const opportunityState = {
+  stage: { ...required, enum: PIPELINE_STAGES },
+  suggestedStage: { type: String, enum: PIPELINE_STAGES },
+  manual: { type: Boolean, required: true },
+  owner: participant,
+  nextAction: new Schema({ text: required, dueAt: { type: Date, required: true } }, embedded),
+  orderId: String,
+  outcome: { ...required, enum: ['open', 'won', 'lost'] },
+};
+const snapshot = new Schema(opportunityState, embedded);
+const opportunity = new Schema({
+  ...opportunityState,
+  id: required, createdAt: Date, stageChangedAt: Date, resolvedAt: Date, messageOffset: Number,
+  history: [new Schema({
+    operationId: required, fingerprint: String, action: required, actor: participant,
+    at: Date, reason: String, before: snapshot, after: snapshot,
+  }, embedded)],
+}, embedded);
+
 export const ConversationSchema = new Schema<Conversation>({
   id: required, businessId: required, normalizedPhone: required,
   channel: { ...required, enum: CHANNELS },
@@ -28,6 +48,8 @@ export const ConversationSchema = new Schema<Conversation>({
   needsAttention: Boolean, aiActive: Boolean, unreadCount: Number, starred: Boolean,
   lastActivityAt: Date, createdAt: Date, updatedAt: Date, version: Number,
   messages: [message], events: [event],
+  opportunities: { type: [opportunity], default: undefined },
+  opportunityOrderIds: { type: [String], default: undefined },
   pipelineOverride: new Schema({ stage: required, autoSnapshot: required }, embedded),
   crmStageOverride: String,
 }, { collection: 'pedidos_conversations', versionKey: false, strict: 'throw' });
@@ -35,6 +57,11 @@ export const ConversationSchema = new Schema<Conversation>({
 ConversationSchema.index({ businessId: 1, id: 1 }, { unique: true });
 ConversationSchema.index({ businessId: 1, lastActivityAt: -1 });
 ConversationSchema.index({ businessId: 1, normalizedPhone: 1, channel: 1 }, { unique: true });
+
+// A multikey index excludes unlinked threads. The domain also checks duplicates within one document.
+ConversationSchema.index({ businessId: 1, opportunityOrderIds: 1 }, {
+  unique: true, partialFilterExpression: { 'opportunityOrderIds.0': { $exists: true } },
+});
 
 const config = new Schema<ChannelConfigState>({
   modelName: String,

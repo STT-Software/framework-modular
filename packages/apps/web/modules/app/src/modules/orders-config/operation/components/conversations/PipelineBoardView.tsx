@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTick } from "@/hooks/useTick";
+import { OpportunityDialog } from "./OpportunityDialog";
+import { activeSale, displayTime, type Opportunity } from "../../domain/opportunity";
 import { ChannelIcon } from "./ChannelAvatar";
 import { observer } from "mobx-react-lite";
 import {
@@ -36,6 +39,7 @@ import type { OrdersStore } from "../../stores/OrdersStore";
 
 export interface PipelineBoardViewProps {
   navigation?: ReactNode;
+  isAdmin: boolean;
   store: ConversationsStore;
   ordersStore: OrdersStore;
   onOpenChatDrawer: (conversationId: string) => void;
@@ -61,21 +65,11 @@ function getLinkedOrders(conv: Conversation, orders: Order[]): Order[] {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-function pickActiveOrder(linkedOrders: Order[]): Order | undefined {
-  return (
-    linkedOrders.find(
-      (order) => order.stage !== "cancelled" && order.stage !== "delivered",
-    ) ??
-    linkedOrders.find((order) => order.stage !== "cancelled") ??
-    linkedOrders[0]
-  );
-}
-
 interface PipelineEntry {
   conv: Conversation;
   linkedOrders: Order[];
   activeOrder?: Order;
-  autoStage: PipelineStageId;
+  controls: ReactNode;
   effectiveStage: PipelineStageId;
   isManualOverride: boolean;
   intention: ConversationIntention;
@@ -231,6 +225,7 @@ function PipelineCard({
         <span>{conv.needsAttention ? "Requiere asesor" : intentionMeta.label}</span>
         {conv.unreadCount > 0 && <span className="font-semibold text-necto dark:text-zinc-200">{conv.unreadCount} sin leer</span>}
       </div>
+      {entry.controls}
       <details onClick={(event) => event.stopPropagation()} className="mt-2 text-sm text-zinc-700 dark:text-zinc-300">
         <summary className="w-fit cursor-pointer rounded-sm py-1 text-xs font-medium">Detalles comerciales</summary>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-zinc-200 pt-2 dark:border-gray-700">
@@ -351,12 +346,36 @@ function PipelineColumn({
 export const PipelineBoardView = observer(
   ({
     navigation,
+    isAdmin,
     store,
     ordersStore,
     onOpenChatDrawer,
     onOpenFullConsole,
     onCreateOrder,
   }: PipelineBoardViewProps) => {
+    const now = useTick(30_000);
+    const [results, setResults] = useState(false);
+    const board = useRef<HTMLDivElement>(null);
+    const [focusId, focusEntry] = useState<string | null>(null);
+    useEffect(() => {
+      if (!focusId) return;
+      const button = board.current?.querySelector<HTMLButtonElement>(`[data-follow-up="${CSS.escape(focusId)}"]`);
+      button?.focus();
+      button?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      focusEntry(null);
+    }, [focusId]);
+    const [notice, setNotice] = useState("");
+    const refresh = () => {
+      void store.load();
+      void ordersStore.loadFromServer();
+    };
+    useEffect(() => {
+      if (!notice) return;
+      const timer = setTimeout(() => setNotice(""), 4000);
+      return () => clearTimeout(timer);
+    }, [notice]);
+    const [selected, setSelected] = useState<{ id: string; saleId?: string } | null>(null);
+    const current = selected && store.byId(selected.id);
     const [search, setSearch] = useState("");
     const [selectedStages, setSelectedStages] = useState<PipelineStageId[]>([]);
     const [filterMenuOpen, setFilterMenuOpen] = useState(false);
@@ -399,12 +418,15 @@ export const PipelineBoardView = observer(
     };
 
     const allOrders = ordersStore.orders;
+    const closed: { thread: Conversation; sale: Opportunity }[] = [];
+    const candidates = store.conversations.filter(thread => !activeSale(thread));
+    const edit = (thread: Conversation, sale?: Opportunity) => setSelected({ id: thread.id, saleId: sale?.id });
 
     for (const conv of store.conversations) {
-      if (conv.status === "closed") continue;
+      const sale = activeSale(conv);
 
       const linkedOrders = getLinkedOrders(conv, allOrders);
-      const activeOrder = pickActiveOrder(linkedOrders);
+      const activeOrder = linkedOrders.find(item => item.id === sale?.orderId);
 
       if (query) {
         const matchName = normalizeSearch(conv.contact.name).includes(query);
@@ -418,23 +440,35 @@ export const PipelineBoardView = observer(
         if (!matchName && !matchPhone && !matchOrder) continue;
       }
 
-      const autoStage = derivePipelineStage(conv, linkedOrders);
-      const effectiveStage = store.effectivePipelineStage(conv, linkedOrders);
-      if (autoStage === null || effectiveStage === null) continue;
-
-      const overrideEntry = store.pipelineOverrides[conv.id];
-      const isManualOverride = Boolean(
-        overrideEntry &&
-          overrideEntry.autoSnapshot === autoStage &&
-          overrideEntry.stage !== autoStage,
-      );
+      for (const result of conv.opportunities ?? []) {
+        if (result.outcome !== "open") closed.push({ thread: conv, sale: result });
+      }
+      if (!sale && conv.opportunities?.length) continue;
+      const effectiveStage = sale?.stage ?? store.effectivePipelineStage(conv, linkedOrders);
+      if (!effectiveStage) continue;
+      const isManualOverride = sale?.manual ?? effectiveStage !== derivePipelineStage(conv, linkedOrders);
+      const task = sale?.nextAction;
+      const overdue = task && Date.parse(task.dueAt) < now;
+      const controls = <div className="op-summary" onClick={event => event.stopPropagation()}>
+        <strong>{sale?.owner?.name ?? conv.assignedOperatorName ?? "Sin asignar"}</strong>
+        {task ? <>
+          <span>{task.text}</span>
+          <span className={overdue ? "op-overdue" : ""}>{overdue ? "Vencida · " : ""}{displayTime(task.dueAt, store.timezone)}</span>
+        </> : <span>Sin próxima acción</span>}
+        {conv.status === "closed" && <span>Chat cerrado</span>}
+        {sale?.orderId && (!activeOrder || activeOrder.stage === "cancelled") && <span className="op-overdue">Revisar pedido</span>}
+        {sale?.manual && <span>Etapa fijada</span>}
+        <button type="button" data-follow-up={conv.id} onClick={() => edit(conv, sale)}>
+          {sale ? "Gestionar oportunidad" : "Abrir oportunidad"}
+        </button>
+      </div>;
       const intention = classifyIntention(conv, linkedOrders);
 
       byStage[effectiveStage].push({
         conv,
         linkedOrders,
         activeOrder,
-        autoStage,
+        controls,
         effectiveStage,
         isManualOverride,
         intention,
@@ -478,7 +512,7 @@ export const PipelineBoardView = observer(
       totalActiveLeads += entries.length;
     }
 
-    const overrideCount = Object.keys(store.pipelineOverrides).length;
+    closed.sort((a, b) => (b.sale.resolvedAt ?? "").localeCompare(a.sale.resolvedAt ?? ""));
 
     const handleDragStart = (e: React.DragEvent, convId: string) => {
       e.dataTransfer.setData("text/plain", convId);
@@ -497,20 +531,26 @@ export const PipelineBoardView = observer(
       const conv = store.byId(convId);
       if (!conv) return;
 
-      const linkedOrders = getLinkedOrders(conv, ordersStore.orders);
-      const autoStage = derivePipelineStage(conv, linkedOrders);
-      if (!autoStage) return;
-      store.setPipelineStageOverride(conv.id, targetStage, autoStage);
+      const sale = activeSale(conv);
+      if (store.saving || (!sale && conv.opportunities?.length)) return;
+      void store.changeOpportunity(conv.id, {
+        operationId: crypto.randomUUID(), expectedVersion: conv.version,
+        ...(sale ? { action: "move", opportunityId: sale.id, stage: targetStage } : { action: "open", stage: targetStage }),
+      }).then(result => {
+        if (result.ok) {
+          focusEntry(conv.id);
+          setNotice("Etapa actualizada");
+        }
+      });
     };
 
-    const handleResetStages = () => {
-      store.resetPipelineOverrides();
+    const clearFilters = () => {
       setSelectedStages([]);
       setSearch("");
     };
 
     return (
-      <div className="conv-pipeline flex h-full min-h-0 min-w-0 flex-1 flex-col gap-4">
+      <div ref={board} className="conv-pipeline flex h-full min-h-0 min-w-0 flex-1 flex-col gap-4">
         {/* Top Toolbar */}
         <div className="conv-pipeline-toolbar"
           role="group" aria-label="Controles de seguimiento">
@@ -642,18 +682,13 @@ export const PipelineBoardView = observer(
 
             <button
               type="button"
-              onClick={handleResetStages}
-              title="Restablecer etapas automáticas y filtros"
-              aria-label="Restablecer etapas"
+              onClick={clearFilters}
+              title="Limpiar filtros"
+              aria-label="Limpiar filtros"
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
             >
               <ArrowPathIcon className="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
-              <span className="conv-pipeline-reset-label">Restablecer etapas</span>
-              {overrideCount > 0 && (
-                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-violet-100 px-1 text-[10px] font-bold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
-                  {overrideCount}
-                </span>
-              )}
+              <span className="conv-pipeline-reset-label">Limpiar filtros</span>
             </button>
           </div>
         </div>
@@ -688,6 +723,44 @@ export const PipelineBoardView = observer(
           </div>
         )}
 
+        <div className="op-tabs" role="group" aria-label="Oportunidades">
+          <button type="button" aria-pressed={!results} onClick={() => setResults(false)}>Abiertas</button>
+          <button type="button" aria-pressed={results} onClick={() => setResults(true)}>Resultados ({closed.length})</button>
+          <button type="button" disabled={store.loading || store.saving} onClick={refresh}>Actualizar</button>
+          {!!candidates.length && <select aria-label="Nueva oportunidad para" value="" onChange={event => {
+            const thread = store.byId(event.target.value);
+            if (thread) edit(thread);
+          }}>
+            <option value="">+ Nueva oportunidad</option>
+            {candidates.map(thread => <option key={thread.id} value={thread.id}>
+              {thread.contact.name} · {CHANNEL_LABELS[thread.channel]} · {thread.contact.phone}
+            </option>)}
+          </select>}
+          <span role="status" className="text-sm text-gray-600 dark:text-gray-300">{notice}</span>
+        </div>
+        {selected && current && <OpportunityDialog key={current.id} thread={current} saleId={selected.saleId}
+          store={store} orders={allOrders} isAdmin={isAdmin} onRefresh={refresh}
+          onDismiss={action => {
+            setSelected(null);
+            if (!action) return;
+            const resolved = action === "won" || action === "lost";
+            setResults(resolved);
+            if (action === "open" || action === "correct") clearFilters();
+            if (action === "move" || action === "automatic") setSelectedStages([]);
+            focusEntry(resolved ? selected.saleId! : current.id);
+            setNotice(resolved ? "Resultado guardado" : "Seguimiento actualizado");
+          }} />}
+        {results ? <div className="min-h-0 flex-1 overflow-y-auto">
+          {!closed.length && <p className="p-6 text-center text-sm text-gray-500 dark:text-gray-300">Sin resultados para esta búsqueda.</p>}
+          {closed.map(({ thread, sale }) => <button key={sale.id} data-follow-up={sale.id} type="button" onClick={() => edit(thread, sale)}
+            className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 p-4 text-left text-sm text-gray-800 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-100 dark:hover:bg-gray-800">
+            <strong>{thread.contact.name} · {sale.outcome === "won" ? "Ganada" : "Perdida"}</strong>
+            {sale.outcome === "won" && !allOrders.some(order => order.id === sale.orderId && order.paid && order.stage !== "cancelled")
+              && <span className="op-overdue">Revisar pago y pedido</span>}
+            <span>{sale.owner?.name ?? "Sin asignar"} · {displayTime(sale.resolvedAt!, store.timezone)}</span>
+            <span className="font-semibold text-brand-600 dark:text-brand-300">Ver historial</span>
+          </button>)}
+        </div> : <>
         {/* 5-Column Kanban Board */}
         <div className="flex min-h-0 flex-1 gap-3.5 overflow-x-auto pb-2">
           {visibleStages.map((stage) => (
@@ -719,8 +792,9 @@ export const PipelineBoardView = observer(
         </div>
 
         <p className="shrink-0 px-1 text-[11px] text-gray-400 dark:text-gray-500">
-          Arrastra cualquier conversación para ajustar su etapa comercial manualmente. Las conversaciones cerradas salen del embudo y se consultan en Historial.
+          Arrastra una tarjeta o abre su seguimiento para moverla. Cerrar el chat conserva la oportunidad.
         </p>
+        </>}
       </div>
     );
   },

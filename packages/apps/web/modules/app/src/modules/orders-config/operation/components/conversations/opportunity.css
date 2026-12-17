@@ -1,0 +1,62 @@
+.op-dialog {
+  margin: auto;
+  width: min(490px, calc(100vw - 24px));
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #dedee9;
+  border-radius: 20px;
+  color: #212443;
+  background: white;
+  box-shadow: 0 16px 60px #14142d26;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.op-dialog::backdrop { background: #0f102968; }
+.op-dialog header, .op-line, .op-tabs { display: flex; align-items: center; gap: 8px; }
+.op-dialog header { position: sticky; top: 0; z-index: 2; justify-content: space-between; background: inherit; padding: 14px 20px; border-bottom: 1px solid #9191a638; }
+.op-dialog header button { padding: 9px; border-radius: 50%; background: #9191a61c; }
+.op-dialog h2 { font-size: 19px; font-weight: 700; }
+.op-dialog h3 { font-size: 15px; font-weight: 650; }
+.op-dialog p { color: #535b73; font-size: 13px; }
+.op-dialog fieldset { min-width: 0; }
+.op-section, .op-history { display: grid; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #9191a638; }
+.op-section > button { justify-self: start; }
+.op-dialog select, .op-tabs select {
+  min-width: 0;
+  width: 100%;
+  color: inherit;
+  background: white;
+  border: 1px solid #cfd3de;
+  border-radius: 9px;
+  height: 40px;
+  padding: 0 10px;
+  font: inherit;
+}
+.op-line { flex-wrap: wrap; }
+.op-line select { flex: 1 1 160px; }
+.op-dialog button { white-space: normal; }
+.op-history li { border-left: 2px solid #9f91ee; padding: 0 12px 14px; }
+.op-history li:last-child { padding-bottom: 0; }
+.op-warning { position: sticky; top: 76px; z-index: 1; background: #fff2db; color: #854112; padding: 10px 20px; }
+.op-tabs { flex-wrap: wrap; font-size: 13px; color: #34364f; }
+.op-tabs select { width: min(100%, 218px); height: 34px; }
+.op-tabs button { height: 34px; padding: 0 10px; border-radius: 8px; font-weight: 600; }
+.op-tabs button[aria-pressed=true] { background: #ece8ff; color: #42289b; }
+.op-tabs button:hover { background: #9994c524; }
+.op-summary { display: grid; gap: 4px; margin-top: 12px; padding: 10px; border-radius: 9px; background: #f5f5fc; color: #41455c; font-size: 12px; overflow-wrap: anywhere; }
+.op-summary button { text-align: left; font-weight: 650; color: #4e35ac; padding-block: 4px; }
+.op-summary button:hover { text-decoration: underline; }
+.op-summary .op-overdue { color: #b13516; font-weight: 650; }
+.dark .op-dialog, .dark .op-dialog select, .dark .op-tabs select { color: #eef0fa; background: #151d30; border-color: #42465a; color-scheme: dark; }
+.dark .op-dialog p, .dark .op-tabs { color: #ccd2e4; }
+.dark .op-summary { background: #242a40; color: #e0e5ff; }
+.dark .op-summary button { color: #c3baff; }
+.dark .op-summary .op-overdue { color: #ffaa80; }
+.dark .op-tabs button[aria-pressed=true] { background: #3e3276; color: #ebe9ff; }
+@container conversation-pipeline (max-width: 560px) {
+  .op-tabs { gap: 3px; }
+  .op-tabs select { width: 100%; }
+  .op-tabs button { padding: 0 7px; }
+}

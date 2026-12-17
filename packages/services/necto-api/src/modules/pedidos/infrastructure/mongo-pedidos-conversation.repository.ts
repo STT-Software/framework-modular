@@ -35,7 +35,8 @@ export class MongoPedidosConversationRepository extends PedidosConversationRepos
 
   async save(thread: Conversation) {
     const { businessId, id, version } = thread;
-    const next = { ...thread, version: version + 1 };
+    const opportunityOrderIds = thread.opportunities?.flatMap(item => item.orderId ? [item.orderId] : []);
+    const next = { ...thread, opportunityOrderIds, version: version + 1 };
     try {
       if (version === 0) {
         await this.threads.create(next);

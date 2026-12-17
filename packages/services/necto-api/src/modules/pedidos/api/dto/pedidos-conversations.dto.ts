@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString,
+  ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID,
   Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 import {
@@ -18,6 +18,9 @@ class TextDto {
 }
 
 export class InboundDto extends TextDto {
+  @IfProvided() @IsUUID('4')
+  operationId?: string;
+
   @IsIn(CHANNELS)
   channel: ConversationChannel;
 

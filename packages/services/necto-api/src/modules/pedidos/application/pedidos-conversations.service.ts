@@ -1,14 +1,20 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../platform/time/clock';
 import type {
   ChannelConfigState, Conversation, ConversationAction, InboundMessage, OrderNotificationEventType,
 } from '../domain/conversation';
+import { activeOpportunity, applyOpportunity, fingerprint, startOpportunity, syncOpportunity } from '../domain/opportunity';
+import type { OpportunityCommand } from '../domain/opportunity-types';
 import { DEFAULT_CHANNEL_CONFIG } from '../domain/conversation-config';
 import {
   addEvent, appendMessage, applyAction, assignHuman, conversationPhone, messageText, newConversation,
 } from '../domain/conversation-operations';
 import { formatOrderNotificationMessage, generateLocalBotReply } from '../domain/conversation-replies';
-import { ConversationNotFoundError, InvalidPedidosDataError, PedidosOrderNotFoundError } from '../domain/errors';
+import {
+  ConcurrentPedidosChangeError, ConversationNotFoundError, InvalidPedidosDataError,
+  PedidosIdempotencyConflictError, PedidosOrderNotFoundError,
+} from '../domain/errors';
 import { PedidosConversationRepository } from '../domain/pedidos-conversation.repository';
 import { PedidosOrderRepository } from '../domain/pedidos-order.repository';
 import { PedidosCatalogRepository } from '../domain/storefront';
@@ -29,11 +35,14 @@ export class PedidosConversationsService {
   ) {}
 
   async list(caller: PedidosOperationCaller) {
-    await this.operation.requireConversationAccess(caller);
+    const { business, operators } = await this.operation.requireConversationAccess(caller);
     const [conversations, channelConfig] = await Promise.all([
       this.repository.list(caller.businessId), this.repository.getConfig(caller.businessId),
     ]);
-    return { conversations, channelConfig };
+    return {
+      conversations, channelConfig, timezone: business.timezone,
+      owners: [{ id: 'admin', name: 'Administrador' }, ...operators.map(({ id, name }) => ({ id, name }))],
+    };
   }
 
   configure(caller: PedidosOperationCaller, input: Partial<ChannelConfigState>) {
@@ -47,11 +56,13 @@ export class PedidosConversationsService {
     });
   }
 
-  private write(caller: PedidosOperationCaller, change: (scope: Scope, now: Date) => Promise<Conversation>) {
+  private write(caller: PedidosOperationCaller, change: (scope: Scope, now: Date) => Promise<Conversation | { replay: Conversation }>) {
     return this.writes.run(caller.businessId, async () => {
       const scope = await this.operation.requireConversationAccess(caller);
       const now = this.clock.now();
       const thread = await change(scope, now);
+      if ('replay' in thread) return thread.replay;
+      syncOpportunity(thread, now, scope.actor);
       thread.updatedAt = now;
       return this.repository.save(thread);
     });
@@ -63,10 +74,38 @@ export class PedidosConversationsService {
     return thread;
   }
 
+  opportunity(caller: PedidosOperationCaller, id: string, command: OpportunityCommand) {
+    return this.write(caller, async ({ actor, operators }, now) => {
+      const thread = await this.find(caller.businessId, id);
+      const previous = thread.opportunities?.flatMap(item => item.history).find(event => event.operationId === command.operationId);
+      if (previous) {
+        if (previous.fingerprint !== fingerprint(command) || previous.actor.id !== actor.id) throw new PedidosIdempotencyConflictError();
+        return { replay: thread };
+      }
+      if (command.expectedVersion !== thread.version) throw new ConcurrentPedidosChangeError();
+      const orderId = command.action === 'link' ? command.orderId
+        : command.action === 'won' || command.action === 'automatic' ? activeOpportunity(thread)?.orderId : undefined;
+      const order = orderId ? await this.orders.findById(caller.businessId, orderId) : undefined;
+      if (orderId && (!order || conversationPhone(order.customerPhone) !== thread.normalizedPhone)) {
+        throw new PedidosOrderNotFoundError();
+      }
+      applyOpportunity(thread, command, actor, operators, caller.role === 'admin', now, order ?? undefined);
+      return thread;
+    });
+  }
+
   state(caller: PedidosOperationCaller, id: string, input: ConversationAction) {
     return this.write(caller, async ({ actor, operators }, now) => {
       const thread = await this.find(caller.businessId, id);
       applyAction(thread, input, actor, operators, now);
+      // Honor legacy drag commands without creating a second source of truth.
+      if (input.action === 'pipelineOverride' && activeOpportunity(thread)) {
+        const item = activeOpportunity(thread)!;
+        applyOpportunity(thread, {
+          action: input.pipelineOverride ? 'move' : 'automatic', stage: input.pipelineOverride?.stage,
+          opportunityId: item.id, expectedVersion: thread.version, operationId: randomUUID(),
+        }, actor, operators, caller.role === 'admin', now);
+      }
       return thread;
     });
   }
@@ -94,11 +133,17 @@ export class PedidosConversationsService {
       const phone = conversationPhone(input.phone);
       const thread = await this.repository.findContact(businessId, phone, input.channel)
         ?? newConversation(businessId, input, now);
+      const duplicate = input.operationId && thread.messages.find(m => m.wamid === input.operationId);
+      if (duplicate) {
+        if (duplicate.text !== text) throw new PedidosIdempotencyConflictError();
+        return { replay: thread };
+      }
+      if (thread.version === 0) startOpportunity(thread, now);
       if (thread.status === 'closed') {
         thread.status = thread.attentionMode === 'human' ? 'attended' : 'open';
         addEvent(thread, 'reopened', 'Conversación reabierta por mensaje del cliente.', now);
       }
-      appendMessage(thread, now, { author: 'customer', authorName: thread.contact.name, text });
+      appendMessage(thread, now, { author: 'customer', authorName: thread.contact.name, text, wamid: input.operationId });
       const config = await this.repository.getConfig(businessId);
       if (thread.attentionMode === 'bot' && thread.aiActive && config.masterAutoReply) {
         const [orders, catalog] = await Promise.all([
@@ -157,9 +202,10 @@ export class PedidosConversationsService {
   }
 
   orderEvent(caller: PedidosOperationCaller, input: { orderId: string; eventType: OrderNotificationEventType }) {
-    return this.write(caller, async ({ business, profile }, now) => {
+    return this.write(caller, async ({ business, profile, actor }, now) => {
       const { order, thread } = await this.orderThread(caller.businessId, input.orderId, now);
       const { eventType } = input;
+      syncOpportunity(thread, now, actor, order);
       const incident = eventType === 'delivery_incident';
       const valid = incident ? order.deliveryAttempts.length > 0
         : eventType === 'paid' ? order.paid : eventType === 'advanced' || eventType === order.stage;

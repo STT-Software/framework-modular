@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, ParseEnumPipe, Patch, Post, Put, Req, UseInterceptors } from '@nestjs/common';
+import { OpportunityDto } from './dto/opportunity.dto';
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { BusinessAdminOnly, type AdminRequest } from '../../business-access/public';
 import { PedidosConversationsService } from '../application/pedidos-conversations.service';
@@ -62,6 +63,17 @@ export class PedidosConversationsController {
     @Body() body: OrderEventDto,
   ) {
     return this.service.orderEvent({ email: request.adminSession!.email, businessId, role }, body);
+  }
+
+  @Post(':conversationId/opportunities/actions')
+  opportunity(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: keyof typeof ROLES,
+    @Param('conversationId') id: string,
+    @Body() body: OpportunityDto,
+  ) {
+    return this.service.opportunity({ email: request.adminSession!.email, businessId, role }, id, body);
   }
 
   @Patch(':conversationId/state')

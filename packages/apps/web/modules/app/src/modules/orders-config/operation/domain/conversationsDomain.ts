@@ -1,3 +1,5 @@
+import type { Opportunity, PipelineStageId } from "./opportunityTypes";
+export type { PipelineStageId } from "./opportunityTypes";
 import type { OrdersProfileId } from "../../types";
 import type { CatalogProduct } from "./catalogDomain";
 import {
@@ -45,13 +47,6 @@ export type InboxFilter =
   | "closed";
 
 export type DateFilter = "all" | "today" | "yesterday" | "7d" | "30d" | "month";
-
-export type PipelineStageId =
-  | "initial_contact"
-  | "offer_sent"
-  | "follow_up"
-  | "closing"
-  | "payment_validation";
 
 export type CrmStageId =
   | "new"
@@ -133,6 +128,7 @@ export interface ConversationContact {
 }
 
 export interface Conversation {
+  opportunities?: Opportunity[];
   businessId: string;
   version: number;
   updatedAt: string;

@@ -1,3 +1,4 @@
+import type { OpportunityCommand, Owner } from "../operation/domain/opportunity";
 import type {
   ChannelConfigState, Conversation, ConversationChannel, CrmStageId, OrderNotificationEventType, PipelineOverrideEntry,
 } from "../operation/domain/conversationsDomain";
@@ -854,6 +855,7 @@ export interface ConversationSession {
 }
 
 export interface InboundMessage {
+  operationId?: string;
   channel: ConversationChannel;
   name?: string;
   phone: string;
@@ -874,7 +876,9 @@ export function conversationsApi(businessId: string, session: ConversationSessio
   const request = <T>(path: string, method = "GET", json?: unknown) =>
     session.withToken(token => call<T>(base + path, token, { method, json }));
   return {
-    list: () => request<{ conversations: Conversation[]; channelConfig: ChannelConfigState }>(""),
+    list: () => request<{ conversations: Conversation[]; channelConfig: ChannelConfigState; owners: Owner[]; timezone: string }>(""),
+    opportunity: (id: string, command: OpportunityCommand) =>
+      request<Conversation>(`/${encodeURIComponent(id)}/opportunities/actions`, "POST", command),
     inbound: (input: InboundMessage) => request<Conversation>("/inbound", "POST", input),
     message: (id: string, text: string, isInternalNote: boolean) =>
       request<Conversation>(`/${encodeURIComponent(id)}/messages`, "POST", { text, isInternalNote }),

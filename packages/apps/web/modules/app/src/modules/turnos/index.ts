@@ -5,6 +5,7 @@ import type { AppModule } from "@/app/module";
  * Puerta pública del módulo turnos (frontend): lo único que se importa desde fuera.
  * La sesión es la de business-access (la misma de administradores y operadores); qué puede hacer cada rol lo decide el servidor en cada petición:
  *   /business/turnos                               entrada: abre el negocio con Turnos o vuelve al acceso
+ *   /business/turnos/:businessId                   administrador: retoma el paso guardado
  *   /business/turnos/:businessId/:step             administrador: profile | queues | rules | operators | review
  *   /business/turnos/:businessId/operator          operador: él y solo sus filas
  * La operación (turnos en marcha, tablero, encuestas, equipo, pantalla de sala), para el administrador y los operadores:
@@ -23,3 +24,5 @@ export const turnosModule: AppModule = {
     { path: "/business/app/:businessId/turnos/:section?/:id?", component: OperationPage },
   ],
 };
+
+export { turnosSetupPath } from "./setupNavigation";

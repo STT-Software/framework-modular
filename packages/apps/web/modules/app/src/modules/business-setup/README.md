@@ -34,6 +34,7 @@ Tanto el directorio de módulos como el asistente de 4 pasos comparten el mismo 
 - `business-access`: sesión del administrador (`adminAccessStore`), `AccessError` y tipos.
 - `businesses`: catálogo de módulos (`moduleInfo`), `categoryLabel` y tipos `ModuleId` y `CategoryId`.
 - `business-dashboard`: `useDashboardReady` para mostrar el acceso al dashboard cuando el espacio está preparado.
+- `turnos` aporta `turnosSetupPath`. «Configurar» abre el asistente pendiente sin imponer un paso. «Revisar configuración» abre la revisión del módulo preparado.
 - `agendamiento/public.ts`: rutas de configuración y operación resueltas en `moduleNavigation.ts`.
 - `workspace`: soporte y notificaciones integrados mediante `BusinessWorkspaceShell`.
 

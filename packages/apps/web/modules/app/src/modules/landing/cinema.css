@@ -1,0 +1,156 @@
+.landing-navigation li a { position: relative; }
+.landing-navigation li a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 5px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--landing-coral);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .26s var(--landing-motion-ease);
+}
+.landing-navigation li a:is(:hover, [aria-current]) { color: var(--landing-brand); text-decoration: none; }
+.landing-navigation li a:is(:hover, [aria-current])::after { transform: scaleX(1); }
+.landing-login { color: var(--landing-brand); }
+.landing-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: radial-gradient(ellipse 52% 73% at 75% 49%, var(--landing-ice), transparent 92%),
+    linear-gradient(164deg, var(--landing-paper) 31%, var(--landing-ice) 95%);
+}
+.landing-hero-inner {
+  display: grid;
+  grid-template-columns: 46% 54%;
+  align-items: center;
+  padding-block: clamp(16px, 4vh, 64px);
+  min-height: calc(100vh - var(--landing-header-height));
+  min-height: calc(100dvh - var(--landing-header-height));
+}
+.landing-hero-copy { position: relative; z-index: 1; }
+.landing-kicker {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: var(--landing-size-12);
+  font-weight: var(--landing-bold);
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  color: var(--landing-ink);
+  margin-bottom: 20px;
+}
+.landing-kicker span {
+  width: 27px;
+  height: 16px;
+  transform: skewX(-24deg);
+  background: repeating-linear-gradient(90deg, var(--landing-coral) 0 6px, transparent 6px 10px);
+  margin-left: 4px;
+}
+.landing-hero h1 {
+  font-size: var(--landing-size-36);
+  font-weight: var(--landing-bold);
+  color: var(--landing-brand);
+  letter-spacing: -.042em;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+.landing-hero h1 em {
+  font-style: normal;
+  color: inherit;
+  background: linear-gradient(var(--landing-coral), var(--landing-coral)) left bottom / 100% 3px no-repeat;
+}
+.landing-hero-description {
+  color: var(--landing-ink);
+  font-size: var(--landing-size-16);
+  line-height: 1.6;
+  letter-spacing: -.02em;
+  margin-top: 18px;
+  max-width: min(94%, 425px);
+  text-wrap: pretty;
+}
+.landing-hero .landing-actions { margin-top: 26px; }
+.landing-hero .landing-cta { font-size: var(--landing-size-16); min-height: 55px; padding-inline: clamp(17px, 1.9vw, 28px); border-radius: 14px; }
+.landing-cta--brand, .landing-cta--nav { transition: box-shadow .25s, background .25s, transform .25s; }
+.landing-cta--brand:hover, .landing-cta--nav:hover { box-shadow: 0 8px 20px var(--landing-shadow-deep); transform: translateY(-2px); }
+.landing-hero .landing-cta--brand { box-shadow: 0 8px 20px -8px var(--landing-shadow-deep); }
+.landing-cta--outline { border-color: var(--landing-cyan); color: var(--landing-brand); background: var(--landing-paper); }
+.landing-cta--outline:hover { border-color: var(--landing-brand); background: var(--landing-ice); }
+.landing-hero .landing-cta svg { width: 20px; height: 20px; transition: transform .23s; }
+.landing-hero .landing-cta:hover svg { transform: translateX(4px); }
+.scene-stage {
+  position: relative;
+  min-width: 0;
+  margin-inline: 0 -3%;
+}
+.scene-stage .nx-studio {
+  max-width: max(415px, calc(115dvh - 180px));
+  margin-inline: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-hero-copy > * { animation: nx-reveal .7s var(--landing-motion-ease) backwards; }
+  .landing-hero-copy > :nth-child(2) { animation-delay: .08s; }
+  .landing-hero-copy > :nth-child(3) { animation-delay: .16s; }
+  @keyframes nx-reveal { from { opacity: 0; transform: translateY(14px); } }
+}
+
+/* Let the first screen grow with wide displays, keeping the header aligned. */
+@media (min-width: 1440px) {
+  .landing-header-inner, .landing-hero-inner { width: clamp(1256px, 82vw, 1570px); }
+}
+@media (min-width: 1650px) {
+  .necto-landing { --landing-header-height: 92px; }
+  .landing-logo svg { width: 196px; height: 28px; }
+  .landing-navigation a { font-size: var(--landing-size-16); }
+  .landing-header .landing-cta--nav { min-height: 52px; padding-inline: 26px; }
+  .landing-kicker { font-size: var(--landing-size-14); }
+  .landing-hero-description {
+    max-width: min(92%, 560px);
+    font-size: var(--landing-size-24);
+    line-height: 1.45;
+    margin-top: 24px;
+  }
+  .landing-hero .landing-actions { margin-top: 32px; gap: 16px; }
+  .landing-hero .landing-cta { min-height: 62px; padding-inline: 34px; }
+}
+
+@media (max-width: 1090px) {
+  .necto-landing { --landing-gutter: 4vw; }
+  .landing-navigation ul { gap: 13px; }
+  .landing-hero .landing-cta { font-size: var(--landing-size-14); padding-inline: 15px; }
+}
+@media (max-width: 960px) {
+  .landing-navigation ul { gap: 0; }
+  .landing-navigation li a { width: fit-content; }
+  .landing-hero .landing-actions { gap: 8px; }
+  .landing-hero .landing-cta { padding-inline: 12px; gap: 5px; }
+
+}
+@media (max-width: 800px) {
+  .necto-landing { --landing-gutter: max(20px, 5vw); }
+  .landing-hero { background: linear-gradient(var(--landing-paper) 40%, var(--landing-ice)); }
+  .landing-hero-inner { grid-template-columns: 100%; align-content: center; gap: 24px; padding-block: 34px; }
+  .landing-hero-copy { text-align: center; }
+  .landing-kicker, .landing-hero .landing-actions { justify-content: center; }
+  .landing-kicker { margin-bottom: 14px; }
+  .landing-hero-description { max-width: 440px; margin: 15px auto 0; line-height: 1.48; }
+  .landing-hero .landing-actions { margin-top: 22px; }
+  .landing-hero .landing-cta { min-height: 48px; }
+  .scene-stage { margin-inline: 0; }
+  .scene-stage .nx-studio { max-width: 490px; }
+}
+@media (max-width: 485px) {
+  .landing-logo svg { width: 143px; }
+  .scene-stage { margin-inline: -3%; }
+  .landing-hero .landing-cta { padding-inline: 3vw; }
+  .landing-hero .landing-cta svg { width: 16px; }
+}
+@media (max-width: 360px) {
+  .landing-hero .landing-cta { flex: 1; padding-inline: 6px; font-size: var(--landing-size-12); }
+}
+@media (max-width: 485px) and (max-height: 760px) {
+  .landing-hero-inner { gap: 12px; padding-block: 12px; }
+  .landing-hero .landing-actions { margin-top: 14px; }
+  .scene-stage .nx-studio { max-width: max(245px, calc(100dvh - 400px)); }
+}

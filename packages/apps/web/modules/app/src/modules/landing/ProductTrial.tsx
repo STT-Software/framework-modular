@@ -1,9 +1,11 @@
+import * as m from "motion/react-m";
+import type { Proposal } from "./useProposal";
+import { stories } from "./scenes";
 import { useRef, useState } from "react";
 import {
   ArrowPathIcon, ArrowRightIcon, CheckIcon, ClockIcon, HomeIcon, ShoppingBagIcon, TruckIcon,
 } from "@heroicons/react/24/outline";
 import { Card } from "@/elements/ui/card";
-import { NectoLogo } from "@/brand/NectoLogo";
 import { examples, getModule, type ModuleSelection } from "./moduleExamples";
 import type { LandingModuleId } from "./previewData";
 import "./trial.css";
@@ -107,11 +109,13 @@ const records = {
   inventory: "Bolsa Nube · Accesorios",
 };
 
-function ExampleWindow({ selected, hour, reserve, onAppointments }: {
+function ExampleWindow({ selected, hour, reserve, onAppointments, proposal }: {
+  proposal: Proposal;
   selected: LandingModuleId; hour: number; reserve: (value: number) => void; onAppointments: () => void;
 }) {
   const [done, setDone] = useState(false);
   const [choice, choose] = useState(selected === "inventory" ? 1 : hour);
+  const story = stories.find(({ id }) => id === selected);
   const { action, result } = examples[selected];
   const { label, icon: Icon } = getModule(selected);
 
@@ -122,18 +126,23 @@ function ExampleWindow({ selected, hour, reserve, onAppointments }: {
   }
 
   return (
-    <Card className="trial-window">
-      <div className="trial-bar"><NectoLogo variant="mark" width={25} height={25} /><strong>Casa Oliva</strong><span>Ejemplo interactivo</span></div>
+    <Card className="trial-window" aria-label="Simulación con datos de ejemplo">
       <div className="trial-body" data-done={done}>
         <div className="trial-heading">
           <span><Icon aria-hidden="true" /></span>
           <div><h3>{label}</h3><p>{records[selected]}</p></div>
         </div>
+        {story && (
+          <div className="trial-message">
+            <strong>{story.initials}</strong>
+            <div><b>{story.customer}</b>{story.question}</div>
+          </div>
+        )}
         <div className="trial-activity">
           <Activity selected={selected} done={done} choice={choice} choose={choose} />
         </div>
         <div className="trial-status" role="status">
-          {done ? <span><CheckIcon aria-hidden="true" />{result}{selected === "scheduling" && " " + hours[choice] + "."}</span> :
+          {done ? <span><CheckIcon aria-hidden="true" />{story?.reply ?? result}{selected === "scheduling" && " " + hours[choice] + "."}</span> :
             <p>{examples[selected].task}</p>}
         </div>
         {done && selected === "scheduling" && (
@@ -141,39 +150,46 @@ function ExampleWindow({ selected, hour, reserve, onAppointments }: {
             Ver en Citas <ArrowRightIcon aria-hidden="true" />
           </button>
         )}
-        <button type="button" className="landing-cta trial-action" data-reset={done && selected === "scheduling"} onClick={run}>
-          {done ? <>Repetir ejemplo <ArrowPathIcon aria-hidden="true" /></> : <>{action} <ArrowRightIcon aria-hidden="true" /></>}
-        </button>
+        <div className="trial-actions">
+          <button type="button" className="landing-cta trial-action" data-reset={done} onClick={run}>
+            {done ? <>Repetir ejemplo <ArrowPathIcon aria-hidden="true" /></> : <>{action} <ArrowRightIcon aria-hidden="true" /></>}
+          </button>
+          {done && (
+            <a href="#propuesta" className="landing-cta trial-action" onClick={() => proposal.setIncluded(selected, true)}>
+              {proposal.selection.includes(selected) ? "Ver mi plan" : `Añadir ${label} a mi plan`} <ArrowRightIcon aria-hidden="true" />
+            </a>
+          )}
+        </div>
       </div>
     </Card>
   );
 }
 
-export function ProductTrial({ selected, select }: ModuleSelection) {
+export function ProductTrial({ selected, select, proposal }: ModuleSelection & { proposal: Proposal }) {
   // Carry a reservation into the appointment list within this local example.
   const stage = useRef<HTMLDivElement>(null);
   const [hour, reserve] = useState(1);
   return (
     <section className="landing-section nx-lab" id="modulos" aria-labelledby="trial-heading" tabIndex={-1}>
       <div className="landing-container trial-layout">
-        <div className="landing-section-copy">
-          <p className="landing-eyebrow">Módulos de Necto</p>
-          <h2 className="landing-title" id="trial-heading">¿Qué quieres hacer hoy?</h2>
-          <p>Elige un módulo y prueba cómo trabaja el equipo de Casa Oliva.</p>
+        <header>
+          <h2 className="landing-title" id="trial-heading">Prueba los módulos.</h2>
+        </header>
+        <div className="trial-console">
           <div className="trial-options" role="group" aria-label="Probar un módulo">
             {modules.map(({ icon: Icon, id, label }) => (
               <button key={id} type="button" onClick={() => select(id)} aria-pressed={selected === id} aria-controls="trial-stage">
+                {selected === id && <m.span className="trial-highlight" layoutId="trial-highlight" transition={{ duration: .26 }} />}
                 <Icon aria-hidden="true" />{label}
               </button>
             ))}
           </div>
-          <p className="trial-note">Datos de ejemplo. No se guarda ningún cambio.</p>
-        </div>
-        <div className="trial-stage" id="trial-stage" ref={stage} role="group" aria-label={getModule(selected).label} tabIndex={-1}>
-          <ExampleWindow key={selected} selected={selected} hour={hour} reserve={reserve} onAppointments={() => {
-            select("appointments");
-            stage.current?.focus({ preventScroll: true });
-          }} />
+          <div className="trial-stage" id="trial-stage" ref={stage} role="group" aria-label={getModule(selected).label} tabIndex={-1}>
+            <ExampleWindow key={selected} proposal={proposal} selected={selected} hour={hour} reserve={reserve} onAppointments={() => {
+              select("appointments");
+              stage.current?.focus({ preventScroll: true });
+            }} />
+          </div>
         </div>
       </div>
     </section>

@@ -1,4 +1,3 @@
-import { type ReactNode } from "react";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { Card } from "@/elements/ui/card";
 import {
@@ -7,15 +6,13 @@ import {
   dashboardView,
   demoModules,
   landingModules,
-  platformOrders,
-  platformWeek,
   type LandingViewId,
 } from "./previewData";
 import { useLoopMotion, useSelectionMotion } from "./useLandingMotion";
 import "./product-preview.css";
 
 const productViews = [dashboardView, ...landingModules];
-const sidebarViews = productViews;
+const dashboardSidebar = [dashboardView, ...landingModules.filter(({ id }) => id === "orders" || id === "appointments")];
 const metricMarks = ["●", "↗", "◆"];
 
 function DemoMark() {
@@ -55,7 +52,7 @@ function DashboardFrame({ view }: { view: LandingViewId }) {
   const module = view === "dashboard" ? null : demoModules[view];
   const metrics = module?.metrics ?? dashboardMetrics;
   const ModuleIcon = descriptor.icon;
-  const activeSidebarIndex = Math.max(0, sidebarViews.findIndex(({ id }) => id === view));
+  const sidebarViews = module ? [dashboardView, descriptor] : dashboardSidebar;
 
   return (
     <div className="lp-preview-window">
@@ -63,8 +60,8 @@ function DashboardFrame({ view }: { view: LandingViewId }) {
         <div className="lp-preview-sidebar">
           <DemoMark />
           <div className="lp-preview-sidebar-items">
-            {sidebarViews.map(({ id, icon: Icon }, index) => (
-              <span data-current={index === activeSidebarIndex} key={id}><Icon /></span>
+            {sidebarViews.map(({ id, icon: Icon }) => (
+              <span data-current={id === view} key={id}><Icon /></span>
             ))}
           </div>
         </div>
@@ -116,65 +113,13 @@ function DashboardFrame({ view }: { view: LandingViewId }) {
   );
 }
 
-function PreviewWindow({ title, className, children }: { title: string; className: string; children: ReactNode }) {
-  return (
-    <div className={`lp-preview-float lp-preview-mini-window ${className}`}>
-      <div className="lp-preview-mini-heading">
-        <span className="lp-preview-window-dots"><i /><i /><i /></span>
-        <strong>{title}</strong>
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function PlatformDetails() {
-  return (
-    <div className="lp-preview-platform-floats">
-      <PreviewWindow title="Pedidos" className="lp-preview-platform-orders">
-        <div className="lp-preview-mini-content">
-          {platformOrders.map(({ number, status, amount }) => (
-            <div className="lp-preview-mini-order" key={number}>
-              <span className="lp-preview-token" data-tone="coral" />
-              <div><strong>Pedido {number}</strong><small>{status}</small></div>
-              <strong>{amount}</strong>
-            </div>
-          ))}
-        </div>
-      </PreviewWindow>
-      <PreviewWindow title="Agenda" className="lp-preview-platform-agenda">
-        <div className="lp-preview-mini-content">
-          <div className="lp-preview-mini-week">
-            {platformWeek.map(({ day, date }) => (
-              <div key={date}><strong>{day}</strong><span data-current={date === "14"}>{date}</span></div>
-            ))}
-          </div>
-          <div className="lp-preview-mini-event" data-tone="coral">10:30 · Reunión comercial</div>
-          <div className="lp-preview-mini-event" data-tone="cyan">14:00 · Seguimiento</div>
-        </div>
-      </PreviewWindow>
-      <PreviewWindow title="Conversaciones" className="lp-preview-platform-chat">
-        <div className="lp-preview-mini-content">
-          <div className="lp-preview-mini-message">Hola, ¿tienen disponibilidad?</div>
-          <div className="lp-preview-mini-message" data-own="true">¡Sí! Te comparto los horarios.</div>
-          <small>Escribiendo…</small>
-        </div>
-      </PreviewWindow>
-    </div>
-  );
-}
-
-export function ProductPreview({ view = "dashboard", variant }: {
-  view?: LandingViewId;
-  variant: "ecosystem" | "platform";
-}) {
+export function ProductPreview({ view }: { view: LandingViewId }) {
   const label = productViews.find(({ id }) => id === view)?.label ?? dashboardView.label;
 
   return (
-    <figure className={`lp-preview lp-preview--${variant}`} data-preview-view={view} role="img" aria-label={`Vista ilustrativa de ${label} con datos de ejemplo`}>
+    <figure className="lp-preview" data-preview-view={view} role="img" aria-label={`Vista ilustrativa de ${label} con datos de ejemplo`}>
       <div className="lp-preview-scene" aria-hidden="true">
         <DashboardFrame view={view} />
-        {variant === "platform" && <PlatformDetails />}
       </div>
     </figure>
   );

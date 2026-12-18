@@ -7,6 +7,7 @@ export type ModuleSelection = {
 
 type Example = {
   next: LandingModuleId;
+  headline: string;
   connection: string;
   task: string;
   action: string;
@@ -16,6 +17,7 @@ type Example = {
 export const examples = {
   referrals: {
     next: "scheduling",
+    headline: "De una recomendación a una reserva.",
     connection: "Sofía recomienda tu negocio a Ana. Le compartes los horarios para que elija cuándo visitarte.",
     task: "Registra quién recomendó tu negocio a Ana.",
     action: "Registrar recomendación",
@@ -23,6 +25,7 @@ export const examples = {
   },
   scheduling: {
     next: "appointments",
+    headline: "De la reserva a la cita.",
     connection: "Publicas tus horarios. Sofía reserva el miércoles y tu equipo confirma la cita.",
     task: "Elige la hora de la reserva de Sofía para el miércoles.",
     action: "Reservar horario",
@@ -30,6 +33,7 @@ export const examples = {
   },
   appointments: {
     next: "queues",
+    headline: "Cada cliente en su turno.",
     connection: "Cuando Sofía llega a su cita, verificas su reserva y le asignas un turno de atención.",
     task: "Confirma la asistencia de Sofía a su cita.",
     action: "Confirmar asistencia",
@@ -37,6 +41,7 @@ export const examples = {
   },
   queues: {
     next: "orders",
+    headline: "Recogidas en orden.",
     connection: "Llamas el turno de Daniel. Cuando llega al mostrador, consultas el pedido que viene a recoger.",
     task: "Llama al siguiente cliente de la fila al módulo 2.",
     action: "Llamar al siguiente",
@@ -44,6 +49,7 @@ export const examples = {
   },
   orders: {
     next: "inventory",
+    headline: "¿Hay stock para el pedido?",
     connection: "Ana pide dos bolsas. Antes de despachar, revisas cuántas tienes disponibles.",
     task: "Actualiza el estado del pedido de Ana cuando salga a reparto.",
     action: "Marcar en camino",
@@ -51,6 +57,7 @@ export const examples = {
   },
   inventory: {
     next: "orders",
+    headline: "Del almacén al despacho.",
     connection: "Recibes más bolsas en la tienda. Con las existencias al día, sabes qué pedidos puedes preparar.",
     task: "Elige cuántas bolsas llegaron y actualiza las existencias.",
     action: "Registrar entrada",

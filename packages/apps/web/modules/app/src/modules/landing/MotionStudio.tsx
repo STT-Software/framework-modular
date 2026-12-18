@@ -1,95 +1,102 @@
-import type { PointerEvent } from "react";
-import { stories } from "./scenes";
-import { observer } from "mobx-react-lite";
-import { cookieConsentStore } from "@/modules/legal";
-import { Calendar, Hub, Materials, Message, Package, Pedestal, Ticket } from "./HubArtwork";
-import { useLoopMotion } from "./useLandingMotion";
+import type { CSSProperties, PointerEvent } from "react";
+import { ArrowRightIcon, CheckIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { Appointment, Calendar, Hub, Inventory, Materials, Package, Pedestal, Referrals, Ticket } from "./HubArtwork";
+import { getModule, type ModuleSelection } from "./moduleExamples";
+import type { LandingModuleId } from "./previewData";
+import type { Proposal } from "./useProposal";
 import "./motion.css";
 
-interface MotionStudioProps {
-  index: number;
-  select: (index: number) => void;
-  onExplore: (index: number) => void;
+const pieces = [
+  { id: "orders", x: 187, y: 152, Art: Package },
+  { id: "scheduling", x: 633, y: 152, Art: Calendar },
+  { id: "referrals", x: 102, y: 364, Art: Referrals },
+  { id: "appointments", x: 718, y: 364, Art: Appointment },
+  { id: "inventory", x: 187, y: 576, Art: Inventory },
+  { id: "queues", x: 633, y: 576, Art: Ticket },
+] as const;
+
+// Bend the traces around the lid so that the signal stays visible as the hub opens.
+function connectionPath(x: number, y: number) {
+  const edge = x < 410 ? 150 : 670;
+  return `M${x} ${y} C${edge} ${y} ${edge} 390 410 390`;
 }
 
-const routes = {
-  orders: { x: 130, y: 497, Icon: Package, path: "M410 354 288 424 Q267 436 237 436H215Q130 436 130 497" },
-  scheduling: { x: 690, y: 186, Icon: Calendar, path: "M410 354 532 284 Q553 272 583 272H605Q690 272 690 186" },
-  queues: { x: 690, y: 497, Icon: Ticket, path: "M410 354 532 424 Q553 436 583 436H605Q690 436 690 497" },
-} as const;
-
-function Trace({ path, incoming = false, active }: { path: string; incoming?: boolean; active: boolean }) {
-  return (
-    <g fill="none" strokeLinecap="round">
-      <path d={path} stroke="#fff" strokeWidth="11" />
-      <path d={path} stroke="#d4d7ff" strokeWidth="5" />
-      <g opacity={active ? 1 : 0} className={incoming ? "nx-in" : "nx-out"}>
-        <path d={path} pathLength="100" strokeWidth="5" className="nx-line" />
-        <path d={path} pathLength="100" strokeWidth="12" className="nx-signal" />
-      </g>
-    </g>
-  );
-}
-
-function tilt(event: PointerEvent<HTMLAnchorElement>) {
-  if (event.pointerType !== "mouse") return;
+function tilt(event: PointerEvent<HTMLDivElement>) {
+  if (event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const stage = event.currentTarget;
   const bounds = stage.getBoundingClientRect();
-  stage.style.setProperty("--yaw", ((event.clientX - bounds.left) / bounds.width - .5) * 16 + "deg");
-  stage.style.setProperty("--pitch", (.5 - (event.clientY - bounds.top) / bounds.height) * 14 + "deg");
+  const pivot = stage.querySelector<HTMLElement>(".nx-pivot");
+  if (!pivot) return;
+  pivot.style.setProperty("--yaw", ((event.clientX - bounds.left) / bounds.width - .5) * 9 + "deg");
+  pivot.style.setProperty("--pitch", (.5 - (event.clientY - bounds.top) / bounds.height) * 8 + "deg");
 }
 
-export const MotionStudio = observer(function MotionStudio({ index, select, onExplore }: MotionStudioProps) {
-  const stage = useLoopMotion<HTMLDivElement>(.25, cookieConsentStore.bannerOpen);
-  const story = stories[index];
+export function MotionStudio({ proposal, select }: Pick<ModuleSelection, "select"> & { proposal: Proposal }) {
+  const { selection, setIncluded } = proposal;
+  const count = selection.length;
+
+  function toggle(id: LandingModuleId) {
+    const adding = !selection.includes(id);
+    setIncluded(id, adding);
+    if (adding) select(id);
+  }
 
   return (
-    <div ref={stage} className="nx-studio">
-      <a className="nx-example" href="#modulos" aria-label={`Probar ${story.name}. ${story.question} ${story.result}. ${story.detail}.`}
-        onClick={() => onExplore(index)}
-        onPointerMove={tilt}
-        onPointerLeave={({ currentTarget }) => {
-          currentTarget.style.removeProperty("--yaw");
-          currentTarget.style.removeProperty("--pitch");
+    <div className="nx-studio">
+      <div className="nx-stage" role="group" aria-label="Elige módulos para tu plan"
+        onPointerMove={tilt} onPointerLeave={({ currentTarget }) => {
+          const pivot = currentTarget.querySelector<HTMLElement>(".nx-pivot");
+          pivot?.style.removeProperty("--yaw");
+          pivot?.style.removeProperty("--pitch");
         }}>
-        <div className="nx-perspective" aria-hidden="true">
-          <svg viewBox="0 0 820 645" className="nx-machine">
-            <Materials />
-            <g transform="translate(410 354)" fill="none" stroke="#9999ec" strokeWidth="1.5" opacity=".45">
-              <use href="#nx-face" transform="scale(1.88)" strokeDasharray="4 5" />
-              <use href="#nx-face" transform="scale(2.56)" opacity=".5" />
-              <use href="#nx-face" className="nx-wave" />
-            </g>
-            <Trace active incoming path="M130 186Q130 272 215 272H237Q267 272 288 284L410 354" />
-            {stories.map(({ id }) => <Trace key={id} active={id === story.id} path={routes[id].path} />)}
-            <Hub />
-            <g className="nx-node" transform="translate(130 186)">
-              <Pedestal />
-              <g className="nx-source"><Message /></g>
-            </g>
-            {stories.map(({ id }) => {
-              const { x, y, Icon } = routes[id];
+        <div className="nx-halo" aria-hidden="true" />
+        <svg viewBox="0 0 820 700" className="nx-machine" aria-hidden="true">
+          <Materials />
+          <g fill="none" strokeLinecap="round">
+            {pieces.map(({ id, x, y }) => {
+              const included = selection.includes(id);
+              const example = !count && (id === "queues" || id === "orders");
+              if (!included && !example) return null;
+
+              const path = connectionPath(x, y);
               return (
-                <g className="nx-node" key={id} transform={`translate(${x} ${y})`}>
-                  {id === story.id && <ellipse className="nx-ripple" cy="14" rx="92" ry="51" />}
-                  <Pedestal />
-                  <g className={id === story.id ? "nx-target" : "nx-float"}><Icon /></g>
+                <g key={id} className={example ? "nx-example" : "nx-beam"} data-outbound={example && id === "orders"}>
+                  <path d={path} stroke={example ? "#8df0ff" : "#ff4a1c"} strokeWidth="16" opacity=".24" />
+                  <path d={path} stroke={example ? "#8df0ff" : "#ff4a1c"} strokeWidth="5" />
+                  <path className="nx-pulse" d={path} pathLength="100" stroke="white" strokeWidth="7" />
                 </g>
               );
             })}
-          </svg>
-          <div className="nx-question">{story.question}</div>
-          <div className="nx-reply" onAnimationIteration={event => {
-            if (event.target === event.currentTarget) select((index + 1) % stories.length);
-          }}>
-            <svg viewBox="0 0 32 32" fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="16" cy="16" r="14" fill="#08ac82" />
-              <path d="m9 16 5 5 9-10" stroke="white" pathLength="1" />
-            </svg>
-            {story.result}
-          </div>
-        </div>
-      </a>
+          </g>
+          <ellipse cx="410" cy="444" rx="235" ry="129" fill="url(#nx-shadow)" />
+        </svg>
+        <Hub />
+        {pieces.map(({ id, x, y, Art }, index) => {
+          const included = selection.includes(id);
+          const { label } = getModule(id);
+          const Symbol = included ? CheckIcon : PlusIcon;
+          return (
+            <button key={id} type="button" className="nx-piece" aria-pressed={included}
+              aria-label={`${included ? "Quitar" : "Añadir"} ${label} ${included ? "de mi plan" : "a mi plan"}`}
+              onClick={() => toggle(id)}
+              style={{ left: x / 820 * 100 + "%", top: y / 700 * 100 + "%", "--order": index } as CSSProperties}>
+              <svg viewBox="-110 -140 220 208" aria-hidden="true">
+                <Pedestal />
+                <g className="nx-object"><g id={`nx-art-${id}`}><Art /></g></g>
+              </svg>
+              <span><Symbol aria-hidden="true" />{label}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="nx-summary" data-empty={count === 0}>
+        <span role="status">
+          {count === 0 ? (
+            <span aria-hidden="true">Ejemplo · Turnos + Pedidos</span>
+          ) : count === 1 ? "1 módulo elegido" : `${count} módulos elegidos`}
+        </span>
+        {count > 0 && <a href="#propuesta">Ver mi plan <ArrowRightIcon aria-hidden="true" /></a>}
+      </div>
     </div>
   );
-});
+}

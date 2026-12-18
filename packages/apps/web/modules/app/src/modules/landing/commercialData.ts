@@ -28,31 +28,25 @@ type Plan = {
   label: string;
   name: string;
   description: string;
-  packageDetails: readonly string[];
   prices: Record<BillingPeriod, string | null>;
   availability: Partial<Record<ComparisonId, boolean>>;
 };
-
-export const recommendedPlan: PlanId = "recommended";
 
 // These are consultation paths. Only confirmed commercial terms belong in the price and availability fields.
 export const plans: readonly Plan[] = [
   {
     id: "first", label: "Primer paso", name: "Un módulo",
     description: "Empieza por la tarea que más tiempo le quita a tu equipo.",
-    packageDetails: ["Elige una prioridad", "Describe tu proceso actual", "Consulta la disponibilidad del módulo"],
     prices: { monthly: null, annual: null }, availability: {},
   },
   {
-    id: "recommended", label: "Plan destacado", name: "Varios módulos",
+    id: "recommended", label: "Combinación", name: "Varios módulos",
     description: "Explora cómo conectar la atención al cliente con el trabajo de tu equipo.",
-    packageDetails: ["Combina áreas de trabajo", "Define quién participa", "Consulta las opciones de configuración"],
     prices: { monthly: null, annual: null }, availability: {},
   },
   {
     id: "third", label: "Configuración flexible", name: "A tu medida",
     description: "Prepara una consulta con las herramientas que te interesa evaluar.",
-    packageDetails: ["Selecciona los módulos", "Revisa tu solicitud", "Pide una propuesta personalizada"],
     prices: { monthly: null, annual: null }, availability: {},
   },
 ];
@@ -83,7 +77,7 @@ export function getComparisonGroups(filter: ComparisonFilter) {
 export const initialPlanSelection = {
   billing: "monthly" as BillingPeriod,
   filter: "all" as ComparisonFilter,
-  plan: recommendedPlan,
+  plan: null,
 };
 
 export type CommercialDraft = { subject: string; body: string };
@@ -149,27 +143,19 @@ export function saveProposalModules(moduleIds: LandingModuleId[]) {
 
 export const landingFaqEntries = [
   {
-    question: "¿Cómo puedo contratar Necto?",
-    answer: "Selecciona un paquete o configura los módulos que te interesen y solicita una propuesta. El equipo de Necto deberá confirmar el alcance, el precio y las condiciones antes de cualquier contratación. Esta página no procesa compras ni pagos.",
+    question: "¿Puedo empezar con un solo módulo?",
+    answer: "Sí. Elige el que resuelva tu prioridad. Si necesitas otro más adelante, consulta cómo añadirlo.",
   },
   {
-    question: "¿Qué métodos de pago están disponibles?",
-    answer: "Los métodos de pago están pendientes de confirmación. El equipo de Necto podrá informarte las opciones vigentes al preparar tu propuesta.",
+    question: "¿Cuánto cuesta Necto?",
+    answer: "El precio depende de los módulos y la configuración. Prepara una solicitud para conocer el valor y los medios de pago.",
   },
   {
-    question: "¿Cuál es la diferencia entre los planes?",
-    answer: "El comparador reúne los módulos y las funcionalidades que puedes consultar. Las inclusiones de cada plan están pendientes de validación.",
+    question: "¿Qué pasa cuando pruebo un módulo?",
+    answer: "Usas datos de ejemplo. La prueba no envía mensajes, modifica tu negocio ni añade módulos a tu plan.",
   },
   {
-    question: "¿Puedo elegir módulos individuales?",
-    answer: "Puedes seleccionar un módulo en el configurador y preparar una consulta sobre su disponibilidad, alcance y condiciones.",
-  },
-  {
-    question: "¿Puedo cambiar de paquete más adelante?",
-    answer: "Consulta con el equipo de Necto las opciones vigentes y las condiciones que aplicarían a un cambio de paquete.",
-  },
-  {
-    question: "¿Cuáles son las condiciones del servicio?",
-    answer: "Puedes consultar los documentos oficiales en el Centro legal. El equipo de Necto confirmará las condiciones comerciales de tu propuesta.",
+    question: "¿Cómo contrato el servicio?",
+    answer: "Envía tu solicitud y revisa la propuesta con el equipo de Necto. En esta página no se realizan cobros.",
   },
 ] as const;

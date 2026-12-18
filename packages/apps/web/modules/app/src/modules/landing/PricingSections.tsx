@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import { cookieConsentStore } from "@/modules/legal";
-import { ArrowDownIcon, ArrowRightIcon, ArrowUpRightIcon, CheckIcon, Square3Stack3DIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowRightIcon, ArrowUpRightIcon, CheckIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { CommercialRequest } from "./CommercialRequest";
 import { LandingFaq } from "./LandingFaq";
 import { ProposalSection } from "./ProposalSection";
+import type { Proposal } from "./useProposal";
 import {
   billingOptions,
   comparisonFilters,
@@ -12,7 +13,6 @@ import {
   getComparisonGroups,
   initialPlanSelection,
   plans,
-  recommendedPlan,
   type BillingPeriod,
   type CommercialDraft,
   type ComparisonFilter,
@@ -22,7 +22,7 @@ import "./commercial.css";
 
 type PlanCardsProps = {
   billing: BillingPeriod;
-  selectedPlan: PlanId;
+  selectedPlan: PlanId | null;
   onSelectPlan: (plan: PlanId) => void;
 };
 
@@ -32,23 +32,16 @@ export function PlanCards({ billing, selectedPlan, onSelectPlan }: PlanCardsProp
       <legend className="nl-commercial-visually-hidden">Selecciona un plan para comparar</legend>
       {plans.map((plan) => {
         const selected = plan.id === selectedPlan;
-        const recommended = plan.id === recommendedPlan;
         const flexible = plan.id === "third";
         return (
-          <article className="nl-plan-card" key={plan.id} data-selected={selected} data-recommended={recommended}>
-            {recommended && <span className="nl-plan-badge">Recomendado</span>}
+          <article className="nl-plan-card" key={plan.id} data-selected={selected}>
             <div className="nl-plan-card-content">
-              <p className="nl-plan-kicker">{plan.label}</p>
               <h3>{plan.name}</h3>
               <p className="nl-plan-description">{plan.description}</p>
               <p className="nl-plan-price">{plan.prices[billing] ?? (flexible ? "Cotización personalizada" : "Solicita una cotización")}</p>
               <p className="nl-plan-billing">
                 {flexible ? "Según alcance acordado" : billing === "monthly" ? "Consulta el valor mensual" : "Consulta el valor anual"}
               </p>
-              <p className="nl-plan-details">Cómo empezar</p>
-              <ul>
-                {plan.packageDetails.map((item) => <li key={item}><CheckIcon aria-hidden="true" />{item}</li>)}
-              </ul>
             </div>
             <div className="nl-plan-actions">
               <input
@@ -61,7 +54,7 @@ export function PlanCards({ billing, selectedPlan, onSelectPlan }: PlanCardsProp
                 aria-label={`Comparar ${plan.label}`}
               />
               <label className="nl-commercial-button nl-plan-select" htmlFor={`nl-plan-${plan.id}`}>
-                {selected ? <><CheckIcon aria-hidden="true" /> Plan seleccionado</> : "Seleccionar para comparar"}
+                {selected ? <><CheckIcon aria-hidden="true" /> En comparación</> : "Seleccionar para comparar"}
               </label>
               <a
                 className="nl-commercial-button nl-plan-request"
@@ -79,7 +72,7 @@ export function PlanCards({ billing, selectedPlan, onSelectPlan }: PlanCardsProp
 }
 
 type PlanComparisonProps = {
-  selectedPlan: PlanId;
+  selectedPlan: PlanId | null;
   filter: ComparisonFilter;
   onFilter: (filter: ComparisonFilter) => void;
   onSelectPlan: (plan: PlanId) => void;
@@ -87,13 +80,12 @@ type PlanComparisonProps = {
 
 export function PlanComparison({ selectedPlan, filter, onFilter, onSelectPlan }: PlanComparisonProps) {
   return (
-    <section className="nl-commercial-section nl-comparison" id="comparar-planes" tabIndex={-1} aria-labelledby="nl-comparison-heading">
+    <section className="nl-commercial-section nl-comparison" tabIndex={-1} aria-labelledby="nl-comparison-heading">
       <div className="nl-commercial-container">
         <header className="nl-comparison-heading">
           <div className="nl-commercial-heading">
-            <p className="nl-commercial-kicker">Compara con claridad</p>
-            <h2 id="nl-comparison-heading">Qué consultar en cada plan</h2>
-            <p>Explora los módulos y prestaciones. Selecciona una columna para resaltar el paquete que estás evaluando.</p>
+            <h2 id="nl-comparison-heading">Qué incluye cada opción</h2>
+            <p>Elige una columna para destacarla.</p>
           </div>
           <div className="nl-commercial-filters" role="group" aria-label="Filtrar comparador">
             {comparisonFilters.map(({ id, label }) => (
@@ -110,7 +102,7 @@ export function PlanComparison({ selectedPlan, filter, onFilter, onSelectPlan }:
                   <th key={plan.id} scope="col" data-selected={plan.id === selectedPlan}>
                     <button type="button" aria-pressed={plan.id === selectedPlan} onClick={() => onSelectPlan(plan.id)}>
                       {plan.label}
-                      <span>{plan.id === selectedPlan ? "● Seleccionado" : "Seleccionar"}</span>
+                      <span>{plan.id === selectedPlan ? "● En comparación" : "Seleccionar"}</span>
                     </button>
                   </th>
                 ))}
@@ -139,7 +131,7 @@ export function PlanComparison({ selectedPlan, filter, onFilter, onSelectPlan }:
             ))}
           </table>
         </div>
-        <p className="nl-comparison-note">El equipo de Necto confirmará qué incluye cada opción y el precio de los módulos que elijas.</p>
+        <p className="nl-comparison-note">Los precios y las inclusiones se confirman al cotizar.</p>
       </div>
     </section>
   );
@@ -147,18 +139,25 @@ export function PlanComparison({ selectedPlan, filter, onFilter, onSelectPlan }:
 
 function PlansSection() {
   const [billing, setBilling] = useState(initialPlanSelection.billing);
-  const [selectedPlan, setSelectedPlan] = useState<PlanId>(initialPlanSelection.plan);
+  const [selectedPlan, setSelectedPlan] = useState<PlanId | null>(initialPlanSelection.plan);
   const [filter, setFilter] = useState(initialPlanSelection.filter);
 
+  const details = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const followLink = () => {
+      if (window.location.hash === "#comparar-planes" && details.current) details.current.open = true;
+    };
+    followLink();
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  }, []);
+
   return (
-    <>
-      <section id="planes" tabIndex={-1} className="nl-commercial-section nl-pricing" aria-labelledby="nl-pricing-heading">
+    <details className="nl-options" id="comparar-planes" ref={details}>
+      <summary>Comparar opciones de plan</summary>
+      <section className="nl-commercial-section nl-pricing" aria-label="Opciones de plan">
         <div className="nl-commercial-container">
-          <header className="nl-commercial-heading">
-            <p className="nl-commercial-badge">Planes y paquetes</p>
-            <h2 id="nl-pricing-heading">Elige <em>cómo empezar.</em></h2>
-            <p>Cuéntanos qué necesitas resolver y solicita una cotización para tu negocio.</p>
-          </header>
           <fieldset className="nl-billing">
             <legend className="nl-commercial-visually-hidden">Periodo de facturación</legend>
             {billingOptions.map(({ id, label }) => (
@@ -168,25 +167,11 @@ function PlansSection() {
               </label>
             ))}
           </fieldset>
-          <p className="nl-billing-note">Los valores, condiciones y disponibilidad deben confirmarse con el equipo de Necto.</p>
           <PlanCards billing={billing} selectedPlan={selectedPlan} onSelectPlan={setSelectedPlan} />
-          <aside className="nl-individual-module">
-            <span className="nl-proposal-icon"><Square3Stack3DIcon aria-hidden="true" /></span>
-            <div>
-              <strong>¿Necesitas contratar un módulo individual?</strong>
-              <p>Consulta su disponibilidad y las condiciones oficiales directamente con nuestro equipo.</p>
-            </div>
-            <a href="#propuesta">Consultar disponibilidad <ArrowRightIcon aria-hidden="true" /></a>
-          </aside>
-          <nav className="nl-pricing-links" aria-label="Explorar planes y propuestas">
-            <a href="#comparar-planes">Comparar planes <ArrowDownIcon aria-hidden="true" /></a>
-            <a href="#propuesta">Personalizar paquete <ArrowDownIcon aria-hidden="true" /></a>
-            <a href="#preguntas-frecuentes">Preguntas frecuentes <ArrowDownIcon aria-hidden="true" /></a>
-          </nav>
         </div>
       </section>
       <PlanComparison selectedPlan={selectedPlan} filter={filter} onFilter={setFilter} onSelectPlan={setSelectedPlan} />
-    </>
+    </details>
   );
 }
 
@@ -241,11 +226,13 @@ const CommercialDialog = observer(function CommercialDialog() {
   );
 });
 
-export default function PricingSections() {
+export default function PricingSections({ proposal }: { proposal: Proposal }) {
   return (
     <>
-      <PlansSection />
-      <ProposalSection />
+      <div id="planes">
+        <ProposalSection {...proposal} />
+        <PlansSection />
+      </div>
       <LandingFaq />
       <CommercialDialog />
     </>

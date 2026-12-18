@@ -2,175 +2,64 @@
   isolation: isolate;
   position: relative;
   overflow: clip;
-  background: radial-gradient(ellipse, var(--landing-paper) 15%, var(--landing-ice) 62%, var(--landing-cyan));
-  color: var(--landing-ink);
+  background: radial-gradient(ellipse 58% 100% at 50% 0%, #4334af, transparent), #0a0828;
+  color: white;
   text-align: center;
 }
-.landing-closing-inner { display: grid; justify-items: center; align-content: start; padding-block: clamp(132px, 11vw, 158px) clamp(155px, 13vw, 188px); }
-.landing-closing .landing-eyebrow { margin-bottom: 25px; border: 1px solid rgb(255 255 255 / 23%); background: var(--landing-cream); color: var(--landing-ink); }
-.landing-closing .landing-eyebrow::before, .landing-closing h2 em { color: inherit; font-style: normal; }
-.landing-closing .landing-eyebrow::before { background: var(--landing-coral); }
-.landing-closing h2 { max-width: min(650px, 53vw); text-wrap: balance; font-size: var(--landing-size-36); line-height: 1.06; font-weight: var(--landing-bold); letter-spacing: -.055em; }
-.landing-closing h2 span { display: block; }
-.landing-closing-description { max-width: min(52ch, 49vw); text-wrap: balance; margin: 26px 0 32px; color: var(--landing-ink); line-height: 1.75; }
-.landing-closing .landing-actions { justify-content: center; }
-.landing-closing-note { font-weight: var(--landing-light); display: inline-flex; gap: 8px; align-items: center; margin-top: 30px; color: var(--landing-ink); font-size: var(--landing-size-14); }
-.landing-closing-note svg { width: 19px; height: 19px; padding: 2px; border-radius: 50%; background: var(--landing-brand); color: var(--landing-cyan); }
-.landing-closing-visual { position: absolute; z-index: -1; inset: 0; width: min(100%, 1320px); margin-inline: auto; pointer-events: none; }
-.landing-closing-orbits, .landing-closing-reflection { position: absolute; width: max(100vw, 780px); max-width: none; height: 116%; top: -16%; left: 50%; transform: translateX(-50%); }
-
-.landing-closing-card {
+.landing-closing-visual {
   position: absolute;
+  z-index: -1;
+  inset: -30% -20%;
+  pointer-events: none;
+  background: url("./silk.svg") center / 100% 100% no-repeat;
+  mask-image: radial-gradient(ellipse closest-side, transparent 18%, #0008 54%, black);
+  transform: rotate(-14deg);
+}
+.landing-closing-inner {
+  display: grid;
+  justify-items: center;
+  padding-block: clamp(78px, 9vw, 145px);
+}
+.landing-closing-mark {
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  margin-bottom: 36px;
+  border-radius: 30%;
+  background: linear-gradient(145deg, white 34%, #c4cfff);
+  box-shadow: 0 5px #a4acff, 0 10px 0 #6350fa, 0 12px 64px #82d8ffaa;
+}
+.necto-landing #cierre h2 {
+  max-width: 9em;
+  color: white;
+  font-size: clamp(2.6rem, 5.6vw, 6rem);
+  line-height: 1.01;
+  letter-spacing: -.065em;
+}
+.necto-landing #cierre em { display: block; color: #a3ebff; }
+.landing-closing-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+  list-style: none;
+}
+.landing-closing-choices li {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-width: 146px;
-  padding: 12px;
-  border: 1px solid rgb(255 255 255 / 18%);
-  border-radius: 14px;
-  background: var(--landing-brand);
-  color: var(--landing-gray);
-  box-shadow: inset 0 1px 0 #ffffff14, 0 15px 35px var(--landing-shadow-deep);
+  gap: 8px;
+  padding: 9px 15px;
+  background: #211969;
+  border: 1px solid #ffffff52;
+  border-radius: 32px;
   font-size: var(--landing-size-14);
-  font-weight: var(--landing-bold);
 }
-.landing-closing-card > span { display: grid; width: 35px; height: 35px; flex: none; place-items: center; border-radius: 10px; background: rgb(255 255 255 / 8%); }
-.landing-closing-card > svg { width: 13px; height: 13px; margin-left: auto; padding: 2px; border-radius: 3px; background: transparent; }
-.landing-closing-card--referidos { top: 12%; left: 17%; transform: rotate(-9deg); }
-.landing-closing-card--agendamiento { top: 12%; right: 15%; transform: rotate(8deg); }
-.landing-closing-card--citas { top: 39%; left: 7%; transform: rotate(5deg); }
-.landing-closing-card--turnos { top: 38%; right: 7%; transform: rotate(-7deg); }
-.landing-closing-card--pedidos { bottom: 9%; left: 25%; transform: rotate(-6deg); }
-.landing-closing-card--inventario { bottom: 9%; right: 24%; transform: rotate(6deg); }
-.landing-closing-card--activity { bottom: 23%; left: 10%; display: grid; width: 146px; transform: rotate(-9deg); }
-.landing-closing-card--activity > div:first-child { display: flex; justify-content: space-between; color: var(--landing-cyan); font-size: var(--landing-size-12); }
-.landing-closing-bars { display: flex; align-items: end; gap: 7px; height: 45px; }
-.landing-closing-bars i { flex: 1; height: 35%; border-radius: 3px 3px 0 0; background: var(--landing-cyan); }
-.landing-closing-bars i:nth-child(2) { height: 48%; }
-.landing-closing-bars i:nth-child(3) { height: 44%; }
-.landing-closing-bars i:nth-child(4) { height: 67%; }
-.landing-closing-bars i:nth-child(5) { height: 81%; }
-.landing-closing-bars i:nth-child(6) { height: 97%; background: var(--landing-coral); }
-@media (prefers-reduced-motion: no-preference) {
-  .landing-closing-visual[data-motion]::before {
-    content: "";
-    position: absolute;
-    inset: 5% 10%;
-    background: radial-gradient(ellipse, var(--landing-ice), transparent 68%);
-    animation: landing-glow 12s ease-in-out infinite alternate;
-  }
-  .landing-closing-visual[data-motion] .landing-closing-card {
-    animation: landing-float 6.4s ease-in-out infinite;
-  }
-  .landing-closing-visual[data-motion] .landing-closing-card:nth-of-type(even) {
-    animation-duration: 7.3s;
-    animation-direction: reverse;
-    animation-delay: -2s;
-  }
-  .landing-closing-visual[data-motion] .landing-closing-card:nth-of-type(3n) { animation-delay: -4.5s; }
-  .landing-closing-visual[data-motion] .landing-closing-card:nth-of-type(4n) { animation-delay: -6s; }
-  .landing-closing-card--whatsapp > span { position: relative; }
-  .landing-closing-visual[data-motion] .landing-closing-card--whatsapp > span::after {
-    content: "";
-    position: absolute;
-    width: 35px;
-    height: 35px;
-    border-radius: inherit;
-    border: 1px solid var(--landing-cyan);
-    animation: landing-message-ring 3.6s ease-out infinite;
-  }
-  .landing-closing-visual[data-motion] .landing-closing-reflection {
-    mask: url("/images/landing/closing/orbitas.svg") center / 100% 100% no-repeat;
-  }
-  .landing-closing-visual[data-motion] .landing-closing-reflection::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(105deg, transparent 32%, #e6f8ffcc 50%, transparent 68%);
-    opacity: 0;
-    animation: landing-orbit-shine var(--landing-motion-cycle) ease-in-out infinite;
-  }
-  .landing-closing-visual[data-motion] .landing-closing-bars i {
-    transform-origin: bottom;
-    animation: landing-bar-rise 2400ms ease-in-out infinite backwards;
-  }
-  .landing-closing-visual[data-motion] .landing-closing-bars i:nth-child(2) { animation-delay: 70ms; }
-  .landing-closing-visual[data-motion] .landing-closing-bars i:nth-child(3) { animation-delay: 140ms; }
-  .landing-closing-visual[data-motion] .landing-closing-bars i:nth-child(4) { animation-delay: 210ms; }
-  .landing-closing-visual[data-motion] .landing-closing-bars i:nth-child(5) { animation-delay: 280ms; }
-  .landing-closing-visual[data-motion] .landing-closing-bars i:nth-child(6) { animation-delay: 350ms; }
-}
-@keyframes landing-glow {
-  from { opacity: .45; transform: translate(-20%, -16%); }
-  to { opacity: 1; transform: translate(20%, 15%); }
-}
-/* Individual transforms keep the original tilt of each card intact. */
-@keyframes landing-float {
-  0%, 100% { translate: 0 -9px; rotate: -1deg; }
-  30% { translate: 5px 1px; }
-  55% { translate: 0 10px; rotate: 1.5deg; }
-  80% { translate: -5px 0; }
-}
-@keyframes landing-message-ring {
-  0% { opacity: 0; scale: .9; }
-  12% { opacity: .7; }
-  50%, 100% { opacity: 0; scale: 1.48; }
-}
-@keyframes landing-orbit-shine {
-  0% { opacity: 0; transform: translateX(-85%); }
-  10%, 38% { opacity: 1; }
-  48%, 100% { opacity: 0; transform: translateX(85%); }
-}
-@keyframes landing-bar-rise {
-  0%, 100% { transform: scaleY(.28); }
-  16%, 44% { transform: scaleY(1); }
-  68% { transform: scaleY(.72); }
-}
-.landing-closing-card--whatsapp { bottom: 25%; right: 6%; color: var(--landing-ink); background: var(--landing-paper); transform: rotate(8deg); text-align: left; }
-.landing-closing-card--whatsapp > span { background: var(--landing-ice); }
-.landing-closing-card--whatsapp small { display: block; color: var(--landing-ink); font-size: var(--landing-size-12); font-weight: var(--landing-light); }
-
-@media (min-width: 961px) and (max-width: 1180px) {
-  .landing-closing-card { scale: .9; }
-  .landing-closing-card--whatsapp { right: 1%; bottom: 21%; }
-  .landing-closing-card--activity { left: 6%; }
-  .landing-closing-card--agendamiento { right: 9%; top: 11%; }
-  .landing-closing-card--referidos { left: 12%; top: 11%; }
-}
-
-@media (max-width: 960px) {
-  .landing-closing-inner { padding-block: 128px 150px; }
-  .landing-closing h2 { max-width: 560px; }
-  .landing-closing-description { max-width: 52ch; }
-  .landing-closing-visual { max-width: 700px; }
-  .landing-closing-card { min-width: 0; padding: 10px; font-size: var(--landing-size-12); }
-  .landing-closing-card--referidos { top: 42px; left: 8%; }
-  .landing-closing-card--agendamiento { top: 38px; right: 6%; }
-  .landing-closing-card--citas { top: 25px; left: 50%; transform: translateX(-50%) rotate(4deg); }
-  .landing-closing-card--turnos { top: auto; bottom: 32px; right: 50%; transform: translateX(50%) rotate(-4deg); }
-  .landing-closing-card--pedidos { bottom: 56px; left: 9%; }
-  .landing-closing-card--inventario { bottom: 54px; right: 8%; }
-  .landing-closing-card--activity, .landing-closing-card--whatsapp { display: none; }
-}
-
-@media (max-width: 599px) {
-  .landing-closing-visual { max-width: 440px; }
-  .landing-closing-inner { padding-block: 116px 128px; }
-  .landing-closing .landing-eyebrow { font-size: var(--landing-size-12); }
-  .landing-closing h2 { font-size: var(--landing-size-36); }
-  .landing-closing-card { padding: 8px; gap: 6px; font-size: var(--landing-size-12); }
-  .landing-closing-card > span { width: 28px; height: 28px; }
-  .landing-closing-card > span img { width: 18px; }
-  .landing-closing-card--citas, .landing-closing-card--turnos { display: none; }
-  .landing-closing-card--referidos { left: 7%; top: 34px; }
-  .landing-closing-card--agendamiento { right: 5%; top: 32px; }
-  .landing-closing-card--pedidos { bottom: 42px; }
-  .landing-closing-card--inventario { bottom: 40px; }
-}
-
-@media (max-width: 349px) {
-  .landing-closing-card > svg { display: none; }
-}
+.landing-closing-choices svg { width: 18px; color: #a3ebff; }
+.landing-closing .landing-actions { justify-content: center; margin-top: 32px; }
+.landing-closing .landing-cta--light-outline { color: white; border-color: #ffffff87; background: #0a0828a6; }
+.landing-closing .landing-cta--light-outline:hover { background: #312888; }
 
 /* Keep the shared footer's light palette local to the public landing page. */
 .necto-landing .necto-footer.landing-footer {

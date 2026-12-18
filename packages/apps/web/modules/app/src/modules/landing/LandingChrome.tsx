@@ -7,6 +7,8 @@ import { NectoLogo } from "@/brand/NectoLogo";
 import { ACCESS_ENTRY_PATH } from "@/modules/access-entry";
 import { landingNavigation } from "./navigation";
 import { ArrowUpRightIcon } from "@heroicons/react/24/outline";
+import type { Proposal } from "./useProposal";
+import type { ModuleSelection } from "./moduleExamples";
 import { MotionStudio } from "./MotionStudio";
 
 export function LandingHeader() {
@@ -78,24 +80,30 @@ export function LandingHeader() {
   );
 }
 
-export function HeroSection({ onExplore }: { onExplore: (index: number) => void }) {
-  const [index, setIndex] = useState(0);
+export function HeroSection({ proposal, select }: Pick<ModuleSelection, "select"> & { proposal: Proposal }) {
   return (
     <section className="landing-hero" id="inicio" aria-labelledby="landing-hero-title" tabIndex={-1}>
-      <div className="landing-hero-inner landing-container">
-        <div className="landing-hero-copy">
-          <p className="landing-kicker"><span aria-hidden="true" />Gestión para negocios</p>
-          <div className="scene-copy">
-            <h1 id="landing-hero-title">Tu negocio, <em>conectado.</em></h1>
-            <p className="landing-hero-description">Con Necto, tu equipo gestiona pedidos, citas y turnos desde un solo lugar y sabe a quién atender en cada momento.</p>
+      <div className="landing-camera">
+        <div className="landing-night" aria-hidden="true" />
+        <div className="landing-silk" aria-hidden="true" />
+        <div className="landing-hero-inner landing-container">
+          <div className="landing-hero-copy">
+            <div className="scene-copy">
+              <h1 id="landing-hero-title">Arma tu negocio <em>a tu medida<span>.</span>
+                <svg viewBox="0 0 415 23" preserveAspectRatio="none" aria-hidden="true">
+                  <path pathLength="1" d="M4 19C93 4 279 -4 410 15C301 6 172 6 97 15" />
+                </svg>
+              </em></h1>
+              <p className="landing-hero-description">Gestiona pedidos, citas y más desde Necto. Todos los módulos son opcionales.</p>
+            </div>
+            <div className="landing-actions">
+              <a className="landing-cta landing-cta--brand" href="#propuesta">Armar mi plan <ArrowRightIcon aria-hidden="true" /></a>
+              <a className="landing-cta landing-cta--outline" href="#modulos">Probar módulos</a>
+            </div>
           </div>
-          <div className="landing-actions">
-            <a className="landing-cta landing-cta--brand" href="#modulos" onClick={() => onExplore(index)}>Ver en acción <ArrowRightIcon aria-hidden="true" /></a>
-            <a className="landing-cta landing-cta--outline" href="#demo">Solicitar una demo</a>
+          <div className="scene-stage">
+            <MotionStudio proposal={proposal} select={select} />
           </div>
-        </div>
-        <div className="scene-stage">
-          <MotionStudio index={index} select={setIndex} onExplore={onExplore} />
         </div>
       </div>
     </section>

@@ -1,3 +1,4 @@
+import { isAssistanceAction, validateRules } from '../domain/pipeline-assistance';
 import { validateLayout, type PipelineStage } from '../domain/pipeline';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
@@ -5,8 +6,8 @@ import { Clock } from '../../../platform/time/clock';
 import type {
   ChannelConfigState, Conversation, ConversationAction, InboundMessage, OrderNotificationEventType,
 } from '../domain/conversation';
-import { activeOpportunity, applyOpportunity, fingerprint, startOpportunity, syncOpportunity } from '../domain/opportunity';
-import type { OpportunityCommand } from '../domain/opportunity-types';
+import { scheduleAnalysis, activeOpportunity, applyOpportunity, fingerprint, startOpportunity, syncOpportunity } from '../domain/opportunity';
+import type { AutomationRule, OpportunityCommand } from '../domain/opportunity-types';
 import { DEFAULT_CHANNEL_CONFIG } from '../domain/conversation-config';
 import {
   addEvent, appendMessage, applyAction, assignHuman, conversationPhone, messageText, newConversation,
@@ -37,14 +38,24 @@ export class PedidosConversationsService {
 
   async list(caller: PedidosOperationCaller) {
     const { business, operators } = await this.operation.requireConversationAccess(caller);
-    const [conversations, channelConfig, layout] = await Promise.all([
+    const [conversations, channelConfig, layout, assistance] = await Promise.all([
       this.repository.list(caller.businessId), this.repository.getConfig(caller.businessId),
-      this.repository.getLayout(caller.businessId),
+      this.repository.getLayout(caller.businessId), this.repository.getAssistance(caller.businessId),
     ]);
     return {
-      conversations, channelConfig, layout, timezone: business.timezone,
+      conversations, channelConfig, layout, assistance, timezone: business.timezone,
       owners: [{ id: 'admin', name: 'Administrador' }, ...operators.map(({ id, name }) => ({ id, name }))],
     };
+  }
+
+  setAssistance(caller: PedidosOperationCaller, input: { expectedVersion: number; enabled: boolean; rules?: AutomationRule[] }) {
+    return this.writes.run(caller.businessId, async () => {
+      await this.operation.requireConversationAccess(caller, true);
+      const rules = input.enabled && input.rules ? validateRules(input.rules) : undefined;
+      return this.repository.saveAssistance(caller.businessId, {
+        version: input.expectedVersion, enabled: input.enabled, ...(rules && { rules }),
+      });
+    });
   }
 
   publishLayout(caller: PedidosOperationCaller, input: { expectedVersion: number; stages: PipelineStage[] }) {
@@ -67,13 +78,20 @@ export class PedidosConversationsService {
     });
   }
 
-  private write(caller: PedidosOperationCaller, change: (scope: Scope, now: Date) => Promise<Conversation | { replay: Conversation }>) {
+  private write(caller: PedidosOperationCaller, change: (scope: Scope, now: Date) => Promise<Conversation | { replay: Conversation }>, mode: 'standard' | 'inbound' | 'assistance' | 'receipt' = 'standard') {
     return this.writes.run(caller.businessId, async () => {
       const scope = await this.operation.requireConversationAccess(caller);
       const now = this.clock.now();
       const thread = await change(scope, now);
       if ('replay' in thread) return thread.replay;
-      syncOpportunity(thread, now, scope.actor);
+      if (mode !== 'assistance') {
+        const settings = await this.repository.getAssistance(caller.businessId);
+        syncOpportunity(thread, now, scope.actor, undefined, !!(settings.enabled && settings.rules?.length));
+        if (mode === 'inbound') scheduleAnalysis(thread, settings);
+        else if (mode === 'receipt' && thread.automation && thread.automation.settingsVersion === settings.version) {
+          thread.automation.threadVersion = thread.version + 1;
+        } else delete thread.automation;
+      } else delete thread.automation;
       thread.updatedAt = now;
       return this.repository.save(thread);
     });
@@ -86,6 +104,7 @@ export class PedidosConversationsService {
   }
 
   opportunity(caller: PedidosOperationCaller, id: string, command: OpportunityCommand) {
+    const assistance = isAssistanceAction(command.action);
     return this.write(caller, async ({ actor, operators }, now) => {
       const thread = await this.find(caller.businessId, id);
       const previous = thread.opportunities?.flatMap(item => item.history).find(event => event.operationId === command.operationId);
@@ -100,9 +119,10 @@ export class PedidosConversationsService {
       if (orderId && (!order || conversationPhone(order.customerPhone) !== thread.normalizedPhone)) {
         throw new PedidosOrderNotFoundError();
       }
-      applyOpportunity(thread, command, actor, operators, caller.role === 'admin', now, order ?? undefined);
+      const settings = assistance ? await this.repository.getAssistance(caller.businessId) : undefined;
+      applyOpportunity(thread, command, actor, operators, caller.role === 'admin', now, order ?? undefined, settings);
       return thread;
-    });
+    }, assistance ? 'assistance' : 'standard');
   }
 
   state(caller: PedidosOperationCaller, id: string, input: ConversationAction) {
@@ -118,7 +138,7 @@ export class PedidosConversationsService {
         }, actor, operators, caller.role === 'admin', now);
       }
       return thread;
-    });
+    }, input.action === 'markRead' || input.action === 'markUnread' ? 'receipt' : 'standard');
   }
 
   message(caller: PedidosOperationCaller, id: string, input: { text: string; isInternalNote?: boolean }) {
@@ -181,7 +201,7 @@ export class PedidosConversationsService {
         }
       }
       return thread;
-    });
+    }, 'inbound');
   }
 
   private async orderThread(businessId: string, orderId: string, now: Date, conversationId?: string) {

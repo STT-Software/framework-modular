@@ -1,4 +1,4 @@
-.conv-pipeline .conv-pipeline-filters { flex-basis: min(100%, 400px); justify-content: flex-end; }
+.conv-pipeline .conv-pipeline-filters { flex-basis: min(100%, 520px); flex-wrap: wrap; justify-content: flex-end; }
 .conv-pipeline .conv-pipeline-search { max-width: 360px; }
 .pipeline-tool {
   display: inline-flex;
@@ -83,4 +83,15 @@
 .pipeline-active button { flex-shrink: 0; font-weight: 600; text-decoration: underline; }
 .dark .pipeline-active { color: #dad2ff; }
 
+.assist-review { background: #7865da09; }
+.assist-summary { display: grid; gap: 6px; padding: 12px; border-radius: 10px; background: #7865da14; overflow-wrap: anywhere; }
+.assist-summary strong { font-size: 14px; color: #493795; }
+.dark .assist-summary strong { color: #d5cdff; }
+
+.automation-rule { display: grid; gap: 8px; min-width: 0; padding: 12px; border-radius: 10px; background: #7865da0d; }
+.automation-rule strong { font-size: 14px; overflow-wrap: anywhere; }
+.automation-rule .pipeline-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
+.automation-rule select { font-size: 13px; }
+.automation-approval { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.5; }
+.automation-approval input { margin-top: 4px; flex: none; }
 .pipeline-metrics dd.pipeline-agenda-state { font-size: 12px; font-weight: 500; line-height: 1.35; }

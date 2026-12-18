@@ -1,3 +1,4 @@
+import type { AssistanceSettings } from "../domain/assistance";
 import { makeAutoObservable, runInAction } from "mobx";
 import { AccessError } from "@/modules/business-access/public";
 import {
@@ -53,6 +54,7 @@ export class ConversationsStore {
   appointmentError = "";
   private agendaVersion = 0;
   layout: PipelineLayout | null = null;
+  assistance: AssistanceSettings = { version: 0, enabled: false };
   owners: Owner[] = [];
   timezone = "America/Bogota";
   selectedId: string | null = null;
@@ -97,6 +99,7 @@ export class ConversationsStore {
             this.selectedId = null;
             this.conversations = [];
             this.owners = [];
+            this.assistance = { version: 0, enabled: false };
             this.layout = null;
             this.clearAppointments();
             this.channelConfig = structuredClone(DEFAULT_CHANNEL_CONFIG);
@@ -161,6 +164,7 @@ export class ConversationsStore {
     return this.enqueue(() => this.api.list(), data => {
       this.owners = data.owners;
       this.layout = data.layout;
+      this.assistance = data.assistance;
       this.timezone = data.timezone;
       this.channelConfig = data.channelConfig;
       this.conversations = data.conversations;
@@ -473,12 +477,29 @@ export class ConversationsStore {
     }, layout => { this.layout = layout; });
   }
 
+  setAssistance(enabled: boolean, rules?: AssistanceSettings["rules"], version = this.assistance.version) {
+    return this.enqueue(async () => {
+      try {
+        return await this.api.setAssistance(version, enabled, rules);
+      } catch (error) {
+        if (error instanceof AccessError && error.status === 409) {
+          throw new Error("Otro administrador cambió la asistencia. Cierra el panel y actualiza el tablero.");
+        }
+        throw error;
+      }
+    }, settings => { this.assistance = settings; });
+  }
+
   async changeOpportunity(id: string, command: OpportunityCommand) {
     if (this.saving) return { ok: false as const, error: "Espera a que termine el cambio anterior." };
     return this.mutate(async () => {
       try {
         return await this.api.opportunity(id, command);
       } catch (error) {
+        if ("assistanceVersion" in command && error instanceof AccessError) {
+          if (error.status === 409) throw new Error("El hilo o la configuración cambiaron. Actualiza antes de volver a analizar.");
+          if (error.status === 400) throw new Error("Falta contexto o tiempo de espera. Actualiza y revisa la sugerencia.");
+        }
         if (error instanceof AccessError && error.status === 409) {
           throw new Error("La conversación cambió o el pedido ya está vinculado. Actualiza y revisa el historial antes de continuar.");
         }

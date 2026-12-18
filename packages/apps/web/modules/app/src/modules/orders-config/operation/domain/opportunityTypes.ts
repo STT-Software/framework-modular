@@ -11,13 +11,28 @@ export interface OpportunityState {
   stage: PipelineStageId;
   estimate?: number;
   manual: boolean;
+  assistancePaused?: boolean;
   suggestedStage?: PipelineStageId;
   owner: Owner | null;
   nextAction: { text: string; dueAt: string } | null;
   orderId?: string;
 }
 
+export interface StageSuggestion {
+  stage: PipelineStageId;
+  confidence: "high" | "medium" | "low";
+  reason: string;
+  ruleVersion: string;
+  incomingCount: number;
+  settingsVersion: number;
+  threadVersion: number;
+  automated?: "suggested" | "moved" | "unchanged";
+  threshold?: "suggest" | "high" | "medium";
+}
+
 export type OpportunityChange =
+  | { action: "analyze" | "acceptSuggestion" | "dismissSuggestion" | "pauseAssistance" | "resumeAssistance"; assistanceVersion: number }
+  | { action: "correctSuggestion"; stage: PipelineStageId; assistanceVersion: number }
   | { action: "open"; stage?: PipelineStageId }
   | { action: "estimate"; estimate: number | null }
   | { action: "move"; stage: PipelineStageId }
@@ -36,6 +51,8 @@ export interface OpportunityEvent {
   operationId: string;
   action: OpportunityChange["action"] | "assignment" | "signal";
   at: string;
+  suggestion?: StageSuggestion;
+  reviewedId?: string;
   actor: Owner;
   before: OpportunityState | null;
   after: OpportunityState;
@@ -46,6 +63,7 @@ export interface Opportunity extends OpportunityState {
   id: string;
   createdAt: string;
   stageChangedAt: string;
+  messageOffset?: number;
   resolvedAt?: string;
   history: OpportunityEvent[];
 }

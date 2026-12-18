@@ -10,6 +10,7 @@ export class OpportunityDto implements OpportunityCommand {
   @IsIn(OPPORTUNITY_ACTIONS) action: OpportunityCommand['action'];
   @ValidateIf((_object, value) => value != null) @IsInt() @Min(0) @Max(999999999999)
   estimate?: number | null;
+  @provided() @IsInt() @Min(1) assistanceVersion?: number;
   @provided() @IsUUID('4') opportunityId?: string;
   @provided() @IsIn(PIPELINE_STAGES) stage?: PipelineStageId;
   @provided() @Matches(/\S/) @MaxLength(120) ownerId?: string;

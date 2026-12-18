@@ -1,3 +1,4 @@
+import { scheduleAnalysis, runAnalysis } from '../domain/opportunity';
 import { LINK_MODEL, LinkSchema, MongoPipelineAppointmentsRepository } from './mongo-pipeline-appointments.repository';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -53,6 +54,11 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
     assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1);
     const winner = (await repo.list(businessId)).find(item => item.opportunities?.length);
     assert.equal(winner?.opportunities?.[0].history[0].at.toISOString(), now.toISOString());
+    assert.deepEqual(await repo.getAssistance(businessId), { version: 0, enabled: false });
+    const enable = { version: 0, enabled: true };
+    const updates = await Promise.allSettled([repo.saveAssistance(businessId, enable), repo.saveAssistance(businessId, enable)]);
+    assert.equal(updates.filter(entry => entry.status === 'fulfilled').length, 1);
+    assert.equal((await repo.getAssistance(other)).enabled, false);
     const opportunityId = winner!.opportunities![0].id;
     const appointmentId = randomUUID();
     const key = { businessId, opportunityId, appointmentId };
@@ -76,6 +82,7 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
     const result = await repo.updateConfig(businessId, { masterAutoReply: false });
     assert.equal((await repo.getLayout(businessId))?.version, 1);
     assert.equal(result.assistantName, 'Custom');
+    assert.deepEqual(await repo.getAssistance(businessId), { version: 1, enabled: true });
     assert.equal(result.masterAutoReply, false);
     assert.equal((await repo.getConfig(other)).masterAutoReply, true);
   } finally {
@@ -87,5 +94,45 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
     } finally {
       await connection.close();
     }
+  }
+});
+
+it('commits a due automation only once and fences disabled configurations in MongoDB', { skip: !uri }, async () => {
+  const connection = createConnection(uri!, { serverSelectionTimeoutMS: 5000 });
+  const threads = connection.model<Conversation>(CONVERSATION_MODEL, ConversationSchema);
+  const configs = connection.model<ConfigRecord>(CONFIG_MODEL, ConversationConfigSchema);
+  const repo = new MongoPedidosConversationRepository(threads, configs);
+  const businessId = randomUUID();
+  try {
+    await repo.onModuleInit();
+    const settings = await repo.saveAssistance(businessId, {
+      version: 0, enabled: true, rules: PIPELINE_STAGES.map(stage => ({ stage, threshold: 'high', phrase: '' })),
+    });
+    const now = new Date();
+    const due = new Date(now.getTime() + 60_000);
+    for (const phone of ['3001234544', '3001234545']) {
+      const thread = newConversation(businessId, { channel: 'whatsapp', phone }, now);
+      startOpportunity(thread, now);
+      for (let i = 0; i < 5; i++) appendMessage(thread, now, { author: 'customer', text: 'Ya transferí' });
+      scheduleAnalysis(thread, settings);
+      await repo.save(thread);
+    }
+    const jobs = (await repo.dueAnalyses(due)).filter(job => job.businessId === businessId);
+    assert.equal(jobs.length, 2);
+    const first = (await repo.find(businessId, jobs[0].id))!;
+    assert.ok(runAnalysis(first, settings, due));
+    const results = await Promise.allSettled([repo.commitAnalysis(first, 1), repo.commitAnalysis(first, 1)]);
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    const saved = await repo.find(businessId, first.id);
+    assert.equal(saved?.opportunities?.[0].history.at(-1)?.suggestion?.automated, 'moved');
+    assert.equal(saved?.automation, undefined);
+    const second = (await repo.find(businessId, jobs[1].id))!;
+    assert.ok(runAnalysis(second, settings, due));
+    await repo.saveAssistance(businessId, { version: 1, enabled: false });
+    await assert.rejects(repo.commitAnalysis(second, 1), ConcurrentPedidosChangeError);
+    assert.equal((await repo.find(businessId, second.id))?.version, 1);
+  } finally {
+    await Promise.all([threads.deleteMany({ businessId }), configs.deleteMany({ businessId })]);
+    await connection.close();
   }
 });

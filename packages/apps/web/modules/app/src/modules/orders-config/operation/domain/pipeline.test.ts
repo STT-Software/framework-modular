@@ -1,3 +1,5 @@
+import { assistanceMetrics, currentSuggestion, duplicateCriteria, waitForAnalysis } from "./assistance";
+import type { Conversation } from "./conversationsDomain";
 import { describe, expect, it } from "vitest";
 import { appointmentCount, emptyFilters, pipelineFilter, pipelineMetrics } from "./pipeline";
 import type { Opportunity } from "./opportunityTypes";
@@ -43,6 +45,63 @@ describe("pipeline management", () => {
     expect(filter("whatsapp", "closing", closed)).toBe(false);
     expect(filter("instagram", "offer_sent", closed)).toBe(false);
     expect(filter("instagram", "closing", { ...closed, owner: { id: "op", name: "Operator" } })).toBe(false);
+  });
+});
+
+describe("pipeline assistance", () => {
+  const at = new Date(now).toISOString();
+  function fixture() {
+    const opportunity = sale("cycle", { messageOffset: 1 });
+    const thread: Conversation = {
+      id: "chat", businessId: "shop", version: 2, channel: "whatsapp",
+      contact: { name: "Ana", phone: "3001234567", avatarColor: "#475569" },
+      status: "open", attentionMode: "human", needsAttention: false, aiActive: false, unreadCount: 0, starred: false,
+      assignedOperatorId: null, assignedOperatorName: null, lastActivityAt: at, createdAt: at, updatedAt: at,
+      messages: Array.from({ length: 7 }, (_, i) => ({ author: "customer", id: String(i), conversationId: "chat",
+        createdAt: at, text: "Hola", isInternalNote: i === 1 })),
+      events: [], opportunities: [opportunity], pipelineOverride: null, crmStageOverride: null,
+    };
+    const suggestion = { stage: "closing" as const, ruleVersion: "local-1", settingsVersion: 1, threadVersion: 2,
+      incomingCount: 5, confidence: "high" as const, reason: "Purchase intent" };
+    const event = { operationId: "a", action: "analyze" as const, actor: { id: "admin", name: "Ana" },
+      at, before: null, after: { ...opportunity, history: [] }, suggestion };
+    return { opportunity, thread, event };
+  }
+
+  it("separates automated moves from proposals and catches duplicate criteria", () => {
+    const { thread, opportunity, event } = fixture();
+    opportunity.history.push({ ...event, suggestion: { ...event.suggestion, automated: "moved", threshold: "high" } });
+    expect(currentSuggestion(thread, opportunity, { enabled: true, version: 1 })).toBeUndefined();
+    expect(assistanceMetrics([thread]).stages.get("closing")?.moved).toBe(1);
+    expect(duplicateCriteria([{ stage: "closing", phrase: "Ya pagué", threshold: "high" },
+      { stage: "offer_sent", phrase: " ya  pague ", threshold: "suggest" }])).toBe(true);
+  });
+
+  it("applies the timing limits to customer messages from the current cycle only", () => {
+    const { opportunity, thread, event } = fixture();
+    expect(waitForAnalysis(thread, opportunity, now + 59_000)).toContain("1 s");
+    expect(waitForAnalysis(thread, opportunity, now + 60_000)).toBe("");
+    opportunity.history.push(event);
+    expect(waitForAnalysis(thread, opportunity, now + 180_000)).toContain("3 mensajes");
+    thread.messages.push(...thread.messages.slice(-3));
+    expect(waitForAnalysis(thread, opportunity, now + 179_000)).toContain("1 s");
+    expect(waitForAnalysis(thread, opportunity, now + 180_000)).toBe("");
+  });
+
+  it("hides stale and paused proposals and attributes a correction to the proposed stage", () => {
+    const { opportunity, thread, event } = fixture();
+    const settings = { enabled: true, version: 1 };
+    opportunity.history.push(event);
+    expect(currentSuggestion(thread, opportunity, settings)).toEqual(event.suggestion);
+    expect(currentSuggestion({ ...thread, version: 3 }, opportunity, settings)).toBeUndefined();
+    expect(currentSuggestion(thread, opportunity, { ...settings, version: 2 })).toBeUndefined();
+    expect(currentSuggestion(thread, { ...opportunity, assistancePaused: true }, settings)).toBeUndefined();
+    expect(assistanceMetrics([thread]).averageSeconds).toBeNull();
+    opportunity.history.push({ ...event, suggestion: undefined, reviewedId: "a", operationId: "b",
+      action: "correctSuggestion", at: new Date(now + 12_000).toISOString(), after: { ...event.after, stage: "offer_sent" } });
+    const result = assistanceMetrics([thread]);
+    expect(result.averageSeconds).toBe(12);
+    expect(result.stages.get("closing")).toEqual({ moved: 0, generated: 1, corrected: 1, dismissed: 0, accepted: 0 });
   });
 });
 

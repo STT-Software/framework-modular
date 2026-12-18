@@ -86,6 +86,7 @@ export interface ConversationContact {
 }
 
 export interface Conversation {
+  automation?: { dueAt: Date; opportunityId: string; settingsVersion: number; threadVersion: number };
   opportunities?: Opportunity[];
   opportunityOrderIds?: string[];
   businessId: string;

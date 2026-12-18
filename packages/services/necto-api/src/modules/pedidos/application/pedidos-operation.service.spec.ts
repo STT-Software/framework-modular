@@ -14,6 +14,7 @@ import {
   ConversationNotFoundError,
   InvalidOrderTransitionError,
   InvalidPedidosDataError,
+  ConcurrentPedidosChangeError,
   PedidosIdempotencyConflictError,
   PedidosBusinessNotFoundError,
   PedidosNotEnabledError,
@@ -647,7 +648,18 @@ describe('PedidosConversationsService', () => {
     const threads = new Map<string, Conversation>();
     const configs = new Map<string, ChannelConfigState>();
     const layouts = new Map<string, PipelineLayout>();
+    const settings = new Map<string, { version: number; enabled: boolean }>();
     const repository: PedidosConversationRepository = {
+      async dueAnalyses() { return []; },
+      async discardAnalysis() {},
+      async commitAnalysis(thread) { await this.save(thread); },
+      async getAssistance(id) { return settings.get(id) ?? { version: 0, enabled: false }; },
+      async saveAssistance(id, change) {
+        if ((await this.getAssistance(id)).version !== change.version) throw new ConcurrentPedidosChangeError();
+        const next = { ...change, version: change.version + 1 };
+        settings.set(id, next);
+        return next;
+      },
       async getLayout(id) { return layouts.get(id) ?? null; },
       async saveLayout(id, input) {
         const result = { ...input, version: input.version + 1 };
@@ -686,8 +698,124 @@ describe('PedidosConversationsService', () => {
       await base.service.createOperator(BOSS, BUSINESS_ID, { name: 'Test Operator', email, stages: [stage] });
       return { ...admin, role: 'operator' as const, email };
     }
-    return { ...base, api, operator };
+    return { ...base, api, operator, repository };
   }
+
+  it('queues only eligible new inbound messages and never applies the legacy movement before analysis', async () => {
+    const { api, clock, operator } = setup();
+    const rules = PIPELINE_STAGES.map(stage => ({ stage, phrase: '', threshold: 'suggest' as const }));
+    const enable = { enabled: true, expectedVersion: 0, rules };
+    await assert.rejects(api.setAssistance(await operator('confirmation'), enable), PedidosOperationForbiddenError);
+    await assert.rejects(api.setAssistance(admin, { ...enable, rules: rules.slice(1) }), InvalidPedidosDataError);
+    await api.setAssistance(admin, enable);
+    let thread = await api.inbound(admin, input);
+    for (let i = 0; i < 3; i++) thread = await api.inbound(admin, input);
+    assert.equal(thread.automation, undefined);
+    thread = await api.inbound(admin, { ...input, text: 'Ya transferí' });
+    assert.equal(thread.automation?.threadVersion, thread.version);
+    assert.equal(thread.opportunities![0].stage, 'initial_contact');
+    const due = clock.now().getTime() + 60_000;
+    assert.equal(thread.automation?.dueAt.getTime(), due);
+    const read = await api.state(admin, thread.id, { action: 'markRead' });
+    assert.equal(read.automation?.threadVersion, read.version);
+    const pinned = await api.opportunity(admin, thread.id, {
+      action: 'move', operationId: randomUUID(), expectedVersion: read.version,
+      opportunityId: read.opportunities![0].id, stage: 'offer_sent',
+    });
+    assert.equal(pinned.automation, undefined);
+  });
+
+  it('keeps assistance opt-in, ignores private notes, and requires an explicit human decision', async () => {
+    const { api, clock, operator, orders } = setup();
+    const op = await operator('confirmation');
+    const enable = { expectedVersion: 0, enabled: true };
+    assert.deepEqual((await api.list(admin)).assistance, { version: 0, enabled: false });
+    await assert.rejects(api.setAssistance(op, enable), PedidosOperationForbiddenError);
+    let thread = await api.inbound(admin, input);
+    const opportunityId = thread.opportunities![0].id;
+    const analyze = () => api.opportunity(op, thread.id, {
+      operationId: randomUUID(), expectedVersion: thread.version, opportunityId, action: 'analyze', assistanceVersion: 1,
+    });
+    await assert.rejects(analyze(), ConcurrentPedidosChangeError);
+    await api.setAssistance(admin, enable);
+    await assert.rejects(api.setAssistance(admin, enable), ConcurrentPedidosChangeError);
+    assert.equal((await api.list(other)).assistance.enabled, false);
+    for (let i = 0; i < 3; i++) thread = await api.inbound(admin, input);
+    clock.advance(61_000);
+    await assert.rejects(analyze(), InvalidPedidosDataError);
+    thread = await api.inbound(admin, { ...input, text: 'Ya transferí' });
+    thread = await api.message(op, thread.id, { text: 'Nota privada: confirmo', isInternalNote: true });
+    clock.advance(59_000);
+    await assert.rejects(analyze(), InvalidPedidosDataError);
+    clock.advance(1_000);
+    const stage = thread.opportunities![0].stage;
+    const messages = thread.messages.length;
+    thread = await analyze();
+    const item = thread.opportunities![0];
+    const event = item.history.at(-1)!;
+    assert.equal(event.suggestion?.stage, 'payment_validation');
+    assert.equal(event.suggestion?.incomingCount, 5);
+    assert.ok(!JSON.stringify(event).includes('Nota privada'));
+    assert.equal(item.stage, stage);
+    await assert.rejects(analyze(), InvalidPedidosDataError);
+    const accept = { operationId: randomUUID(), expectedVersion: thread.version, opportunityId,
+      assistanceVersion: 1, action: 'acceptSuggestion' as const };
+    thread = await api.opportunity(op, thread.id, accept);
+    assert.equal((await api.opportunity(op, thread.id, accept)).version, thread.version);
+    assert.equal(thread.opportunities![0].history.at(-1)?.reviewedId, event.operationId);
+    assert.equal(thread.opportunities![0].stage, 'payment_validation');
+    assert.equal(thread.opportunities![0].manual, true);
+    assert.equal(thread.messages.length, messages);
+    assert.equal(orders.items.size, 0);
+    for (let i = 0; i < 3; i++) thread = await api.inbound(admin, input);
+    clock.advance(179_000);
+    await assert.rejects(analyze(), InvalidPedidosDataError);
+    clock.advance(1_000);
+    thread = await analyze();
+    assert.equal(thread.opportunities![0].history.at(-1)?.suggestion?.confidence, 'low');
+    await assert.rejects(api.opportunity(op, thread.id, { ...accept, operationId: randomUUID(),
+      expectedVersion: thread.version }), InvalidPedidosDataError);
+    const corrected = await api.opportunity(op, thread.id, { ...accept, operationId: randomUUID(),
+      expectedVersion: thread.version, action: 'correctSuggestion', stage: 'offer_sent' });
+    assert.equal(corrected.opportunities![0].stage, 'offer_sent');
+  });
+
+  it('invalidates stale suggestions after a human decision, pause or business setting change', async () => {
+    const { api, clock } = setup();
+    await api.setAssistance(admin, { expectedVersion: 0, enabled: true });
+    let thread = await api.inbound(admin, input);
+    for (let i = 0; i < 4; i++) thread = await api.inbound(admin, { ...input, text: 'Me lo llevo' });
+    const opportunityId = thread.opportunities![0].id;
+    clock.advance(60_000);
+    const review = (action: 'analyze' | 'pauseAssistance' | 'resumeAssistance' | 'acceptSuggestion' | 'dismissSuggestion',
+      version = 1, expectedVersion = thread.version) => api.opportunity(admin, thread.id, {
+      action, assistanceVersion: version, operationId: randomUUID(), expectedVersion, opportunityId,
+    });
+    thread = await review('pauseAssistance');
+    await assert.rejects(review('analyze'), ConcurrentPedidosChangeError);
+    thread = await review('resumeAssistance');
+    thread = await review('analyze');
+    const old = thread.version;
+    thread = await api.opportunity(admin, thread.id, {
+      action: 'move', stage: 'offer_sent', expectedVersion: old, operationId: randomUUID(), opportunityId,
+    });
+    await assert.rejects(review('acceptSuggestion', 1, old), ConcurrentPedidosChangeError);
+    await assert.rejects(review('acceptSuggestion'), ConcurrentPedidosChangeError);
+    for (let i = 0; i < 3; i++) thread = await api.inbound(admin, { ...input, text: 'Confirmo' });
+    clock.advance(180_000);
+    thread = await review('analyze');
+    assert.equal(thread.opportunities![0].stage, 'offer_sent');
+    await api.setAssistance(admin, { expectedVersion: 1, enabled: false });
+    await assert.rejects(review('acceptSuggestion'), ConcurrentPedidosChangeError);
+    await api.setAssistance(admin, { expectedVersion: 2, enabled: true });
+    await assert.rejects(review('acceptSuggestion', 3), ConcurrentPedidosChangeError);
+    for (let i = 0; i < 3; i++) thread = await api.inbound(admin, input);
+    clock.advance(180_000);
+    thread = await review('analyze', 3);
+    thread = await review('dismissSuggestion', 3);
+    assert.equal(thread.opportunities![0].stage, 'offer_sent');
+    await assert.rejects(review('acceptSuggestion', 3), ConcurrentPedidosChangeError);
+  });
 
   it('checks both scopes, matches the full phone and never leaks appointment links into the thread', async () => {
     const { operation, writes, operator } = setup();

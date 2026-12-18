@@ -1,5 +1,6 @@
+import { currentSuggestion } from "../../domain/assistance";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActiveFilters, FiltersPanel, LayoutPanel, Metrics } from "./PipelineManagement";
+import { ActiveFilters, AssistancePanel, FiltersPanel, LayoutPanel, Metrics } from "./PipelineManagement";
 import { appointmentCount, appointmentTime, emptyFilters, openValue, pipelineFilter, pipelineMetrics } from "../../domain/pipeline";
 import { useTick } from "@/hooks/useTick";
 import { OpportunityDialog } from "./OpportunityDialog";
@@ -7,6 +8,7 @@ import { activeSale, displayTime, type Opportunity } from "../../domain/opportun
 import { ChannelIcon } from "./ChannelAvatar";
 import { observer } from "mobx-react-lite";
 import {
+  SparklesIcon,
   ArrowPathIcon,
   ArrowTopRightOnSquareIcon,
   AdjustmentsHorizontalIcon,
@@ -395,7 +397,15 @@ export const PipelineBoardView = observer(
     const current = selected && store.byId(selected.id);
     const [search, setSearch] = useState("");
     const [filters, setFilters] = useState(emptyFilters);
-    const [panel, setPanel] = useState<"filters" | "layout" | null>(null);
+    const [panel, setPanel] = useState<"filters" | "layout" | "assistance" | null>(null);
+    const automated = !!store.assistance.rules?.length;
+    useEffect(() => {
+      if (!automated || panel || selected) return;
+      const timer = setInterval(() => {
+        if (!document.hidden && !store.saving && !store.loading) void store.load();
+      }, 30_000);
+      return () => clearInterval(timer);
+    }, [automated, store, panel, selected]);
     const [dragOverStage, setDragOverStage] = useState<PipelineStageId | null>(null);
     const matches = pipelineFilter(filters, store.timezone, now);
     const stages = store.stages;
@@ -463,6 +473,8 @@ export const PipelineBoardView = observer(
         {conv.status === "closed" && <span>Chat cerrado</span>}
         {sale?.orderId && (!activeOrder || activeOrder.stage === "cancelled") && <span className="op-overdue">Revisar pedido</span>}
         {sale?.manual && <span>Etapa fijada</span>}
+        {store.assistance.enabled && sale?.assistancePaused && <span>Asistencia en pausa</span>}
+        {sale && currentSuggestion(conv, sale, store.assistance) && <strong>Sugerencia por revisar</strong>}
         <button type="button" data-follow-up={conv.id} onClick={() => edit(conv, sale)}>
           {sale ? "Gestionar oportunidad" : "Abrir oportunidad"}
         </button>
@@ -563,10 +575,13 @@ export const PipelineBoardView = observer(
             </button>
             {!filterCount && search && <button type="button" aria-label="Limpiar filtros" title="Limpiar filtros"
               className="pipeline-tool" onClick={clearFilters}><ArrowPathIcon className="size-4" /></button>}
+            {isAdmin && <button type="button" className="pipeline-tool" onClick={() => setPanel("assistance")}>
+              <SparklesIcon className="size-4" />Asistencia</button>}
             {isAdmin && <button type="button" className="pipeline-tool" onClick={() => setPanel("layout")}>
               <AdjustmentsHorizontalIcon className="size-4" />Etapas</button>}
           </div>
         </div>
+        {panel === "assistance" && isAdmin && <AssistancePanel store={store} close={() => setPanel(null)} />}
         {panel === "filters" && <FiltersPanel store={store} filters={filters} close={() => setPanel(null)}
           apply={next => { setFilters(next); setPanel(null); }} />}
         {panel === "layout" && isAdmin && <LayoutPanel store={store} close={() => setPanel(null)}
@@ -596,7 +611,7 @@ export const PipelineBoardView = observer(
             const resolved = action === "won" || action === "lost";
             setResults(resolved);
             if (action === "open" || action === "correct") clearFilters();
-            if (action === "move" || action === "automatic") setFilters({ ...filters, stages: [] });
+            if (["move", "automatic", "acceptSuggestion", "correctSuggestion"].includes(action)) setFilters({ ...filters, stages: [] });
             focusEntry(resolved ? selected.saleId! : current.id);
             setNotice(resolved ? "Resultado guardado" : "Seguimiento actualizado");
           }} />}

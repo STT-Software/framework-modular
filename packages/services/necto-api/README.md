@@ -1139,6 +1139,34 @@ Para cambiar un vínculo, enviar por PUT los UUID v4 `opportunityId` y `appointm
 
 **Canales externos.** El ingreso actual por `/inbound` requiere sesión de negocio y no valida firmas de proveedores. Se mantiene como entrada interna. Para recibir mensajes reales hace falta elegir proveedor y cuenta, verificar la firma y el negocio de destino y deduplicar por canal e identificador del evento antes de procesar el mensaje. No se habilitó un webhook público.
 
+#### Asistencia del pipeline
+
+Bajo la ruta de Conversaciones, `PUT /pipeline/assistance` recibe `enabled` y `expectedVersion`. Solo el administrador puede cambiar el ajuste. El listado devuelve `assistance`, inicialmente desactivada con versión 0, independiente de las etapas y del bot.
+
+En `POST /:conversationId/opportunities/actions`, el administrador o un operador con Confirmación envían `operationId`, `opportunityId`, `expectedVersion`, `assistanceVersion` y una acción. `analyze` exige cinco mensajes del cliente del ciclo actual y 60 segundos desde el último. Para repetir hacen falta tres nuevos y 180 segundos entre análisis. La regla local `local-1` interpreta el último mensaje entrante válido. Descarta notas internas y no envía datos a terceros.
+
+El historial guarda etapa propuesta, motivo, confianza cualitativa, versión de regla y versiones de hilo y configuración. `acceptSuggestion` fija la etapa y `correctSuggestion` exige otra `stage`. `dismissSuggestion` conserva la etapa. La decisión referencia la operación original. Las propuestas de confianza baja no se aceptan directamente. `pauseAssistance` y `resumeAssistance` actúan sobre la oportunidad. Cambiar el hilo o la configuración invalida la propuesta y devuelve 409 al intentar aplicarla. Cada escritura conserva el control de versión y la idempotencia del hilo.
+
+La asistencia no registra pagos, cierra ventas, modifica pedidos ni envía mensajes. El cálculo automático preexistente de etapas sigue separado. Un proveedor externo requiere políticas de privacidad, coste y fallos. El modo a solicitud conserva la revisión humana.
+
+#### Automatización del pipeline
+
+El administrador habilita el modo por mensajes con `PUT /pipeline/assistance`. Envía `enabled: true`, la versión vigente en `expectedVersion` y `rules` con una entrada por cada uno de los cinco identificadores de etapa. La posición y el nombre visual no afectan las reglas. Sin `rules` se conserva el modo a solicitud. Desactivar la asistencia elimina las reglas y cambia la versión. Un cambio de versión invalida los análisis anteriores.
+
+| Campo | Uso |
+| --- | --- |
+| `stage` | Destino abierto, con identificador estable. |
+| `phrase` | Frase opcional de hasta 300 caracteres. Se compara el mensaje completo sin distinguir mayúsculas, tildes ni espacios repetidos. Se rechazan duplicados entre etapas. |
+| `threshold` | `suggest` exige revisión, `high` permite confianza alta y `medium` permite media o alta. La confianza baja nunca mueve la tarjeta. |
+
+La regla `local-2` detecta ambigüedad antes de evaluar la frase personalizada y las señales incorporadas. La confianza es cualitativa. El 85 % de la referencia no equivale a una probabilidad medida. Probar primero en modo de sugerencias y revisar los errores por destino antes de habilitar movimientos.
+
+Una entrada nueva por `/inbound` programa el análisis de la oportunidad abierta en `pedidos_conversations.automation`. La fecha mínima es el máximo entre el último mensaje del cliente más 60 segundos y el análisis anterior más 180 segundos. Se exigen cinco entradas del cliente en el ciclo y tres nuevas tras cada análisis. La marca de lectura mantiene la espera. Otros cambios del hilo invalidan el trabajo pendiente. Con reglas activas, el cálculo anterior de señales del chat deja de mover la tarjeta por su cuenta.
+
+Cada diez segundos `PipelineAutomationWorker` consulta hasta 50 tareas vencidas por índice. Revalida negocio activo, módulo, versión del hilo y de la configuración, oportunidad abierta, pausa y estado del chat. Solo recomienda si la etapa está fijada o existe un pedido vinculado. La transacción en MongoDB comprueba la configuración y actualiza por versión la oportunidad, su historial y la cola en una sola operación. Requiere un conjunto de réplicas. Tras un reinicio se retoma el trabajo persistido. Ante un fallo se vuelve a intentar sin bloquear las operaciones manuales.
+
+El evento `analyze` registra al actor del sistema, fecha, motivo, confianza, versión de regla y configuración, umbral y etapas anterior y posterior. El resultado `suggested` permite revisión humana, `moved` identifica un movimiento y `unchanged` indica que el destino ya coincidía. El análisis no envía mensajes, confirma pagos, cierra oportunidades ni cambia pedidos.
+
 #### Oportunidades de Pedidos
 
 El listado incluye la zona horaria del negocio y los responsables elegibles en `owners` (administrador y operadores con Confirmación). La asignación no concede acceso. El primer mensaje entrante de un hilo nuevo abre una oportunidad. Las lecturas dejan intactos los hilos heredados. Un mensaje posterior al cierre comercial no inicia otra venta.

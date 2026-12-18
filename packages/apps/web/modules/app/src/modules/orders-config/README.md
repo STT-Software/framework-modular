@@ -85,6 +85,25 @@ El indicador aplica los filtros de las tarjetas y cuenta una sola vez una cita v
 
 La web consume el contrato de Pedidos y no importa código del módulo web de Agendamiento.
 
+##### Asistencia del pipeline
+
+En **Conversaciones → Seguimiento → Asistencia**, el administrador puede activar o desactivar la función para el negocio. En **Gestionar oportunidad**, pulsa **Solicitar sugerencia**. Se necesitan cinco mensajes del cliente y un minuto desde el último. Para volver a analizar se requieren tres mensajes nuevos y tres minutos desde el análisis anterior.
+
+Revisa la etapa, el motivo y la confianza. Aceptar o corregir fija la etapa manualmente. Descartar la deja intacta. Puedes pausar por oportunidad. Una señal débil requiere revisión manual. Si cambió el hilo o la configuración, actualiza antes de decidir. «Ya transferí» sugiere revisar el pago en Caja y conserva el estado del cobro.
+
+El panel del administrador agrupa propuestas por etapa sugerida, incluidas las que quedaron sin decisión. Muestra aceptaciones, correcciones explícitas, descartes y tiempo medio de revisión sobre el historial completo. Una corrección sirve como señal de error. Las reglas son locales, sin coste de proveedor ni envío de mensajes a un modelo externo.
+
+##### Automatización del pipeline
+
+1. En **Conversaciones → Seguimiento → Asistencia**, activa la asistencia del negocio. El modo inicial es **A solicitud**.
+2. Elige **Al recibir mensajes**. Deja cada destino en **Solo sugerir** durante la evaluación. Puedes escribir una frase exacta por etapa. Por ejemplo, «Acabo de consignar» para Validación de pago.
+3. Pulsa **Guardar automatización**. El próximo mensaje del cliente que reúna los mínimos de tiempo y contexto programa un análisis. El tablero se actualiza cada 30 segundos cuando está visible y no hay paneles abiertos. También puedes pulsar **Actualizar**.
+4. Revisa el historial de las oportunidades y los totales por etapa. Las correcciones muestran casos donde el equipo prefirió otro destino. Los movimientos automáticos se cuentan aparte de las aceptaciones humanas.
+5. Tras evaluar las reglas, elige por etapa **Mover con confianza alta** o **Mover con confianza media o alta**, confirma la autorización y guarda. Una señal débil, una etapa fijada o un pedido vinculado requieren revisión humana. Las reglas no acreditan pagos.
+6. Para detener la automatización de un caso, pulsa **Pausar en esta oportunidad**. Para todo el negocio, guarda **A solicitud** o pulsa **Desactivar asistencia**. Al desactivar se eliminan las reglas y se invalidan los análisis pendientes. El historial se conserva.
+
+**Prueba de control.** Envía cinco mensajes de ejemplo con la frase configurada al final. Comprueba el análisis después del minuto de espera. Repite con un hilo distinto y fija una etapa antes de vencer el minuto. Debe conservarse la decisión humana.
+
 ##### Gestión del pipeline
 
 Los indicadores se calculan sobre el último listado autorizado. Usa «Actualizar» para recoger cambios de otras sesiones. Los hilos anteriores a la fase 1 que aún no tienen oportunidad se señalan por separado. No cuentan como ventas ni oportunidades abiertas hasta abrir su seguimiento.

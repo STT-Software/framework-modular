@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { StaticRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PricingSections, { PlanCards, PlanComparison } from "./PricingSections";
+import { MotionStudio } from "./MotionStudio";
 import { ProposalSection } from "./ProposalSection";
+import type { LandingModuleId } from "./previewData";
+import { useProposal } from "./useProposal";
 import {
   demoDraft,
   getCommercialEmail,
@@ -13,17 +16,36 @@ import {
   saveProposalModules,
 } from "./commercialData";
 
+function ProposalPreview() {
+  return createElement(ProposalSection, useProposal());
+}
+
 describe("landing plan selection", () => {
-  it("opens on the recommended plan with the same comparison column selected", () => {
-    const page = renderToStaticMarkup(createElement(StaticRouter, { location: "/", children: createElement(PricingSections) }));
-    expect(page).toMatch(/data-selected="true" data-recommended="true"/);
-    expect(page).toMatch(/id="nl-plan-recommended"[^>]+checked=""/);
-    expect(page).toMatch(/<th scope="col" data-selected="true"><button[^>]*>Plan destacado/);
+  it("connects only explicitly chosen modules to the brand", () => {
+    const renderStudio = (selection: LandingModuleId[]) => renderToStaticMarkup(
+      createElement(MotionStudio, { proposal: { selection, setIncluded: vi.fn() }, select: vi.fn() }),
+    );
+    const empty = renderStudio([]);
+    expect(empty.match(/aria-pressed="false"/g)).toHaveLength(6);
+    expect(empty).not.toContain("nx-beam");
+    expect(empty).toContain("Ejemplo · Turnos + Pedidos");
+    const selected = renderStudio(["orders"]);
+    expect(selected.match(/class="nx-beam"/g)).toHaveLength(1);
+    expect(selected).not.toContain("nx-example");
+    expect(selected).toContain("Quitar Pedidos de mi plan");
+    expect(selected).toContain("Añadir Inventario a mi plan");
+  });
+
+  it("starts with no selected plan or highlighted comparison column", () => {
+    const page = renderToStaticMarkup(createElement(StaticRouter, { location: "/", children: createElement(PricingSections, { proposal: { selection: [], setIncluded: vi.fn() } }) }));
+    expect(page).not.toContain('data-selected="true"');
+    expect(page).not.toMatch(/name="nl-plan"[^>]+checked=""/);
+    expect(page).not.toContain("Recomendado");
     expect(page).not.toContain("Nombre oficial del plan");
     expect(page).toContain('href="#propuesta"');
-    expect(page).toContain('href="#comparar-planes"');
-    expect(page.match(/aria-expanded="true"/g)).toHaveLength(1);
-    expect(page.match(/aria-expanded="false"/g)).toHaveLength(5);
+    expect(page).toMatch(/<details[^>]*id="comparar-planes"[^>]*><summary>Comparar opciones de plan/);
+    expect(page).not.toMatch(/<details[^>]* open/);
+    expect(page.match(/aria-expanded="false"/g)).toHaveLength(4);
   });
 
   it("renders a different selected card and column and respects the annual period", () => {
@@ -52,8 +74,9 @@ describe("landing proposal", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("disables requests with no modules selected", () => {
-    const page = renderToStaticMarkup(createElement(StaticRouter, { location: "/", children: createElement(ProposalSection) }));
-    expect(page).toContain("0 de 6");
+    const page = renderToStaticMarkup(createElement(StaticRouter, { location: "/", children: createElement(ProposalPreview) }));
+    expect(page).toContain("0 módulos elegidos");
+    expect(page).not.toContain("nl-proposal-track");
     expect(page.match(/disabled=""/g)).toHaveLength(1);
     expect(page).not.toContain("mailto:");
   });
@@ -68,8 +91,11 @@ describe("landing proposal", () => {
     });
     saveProposalModules(["orders", "referrals", "orders"]);
     expect(readProposalModules()).toEqual(["referrals", "orders"]);
-    const page = renderToStaticMarkup(createElement(StaticRouter, { location: "/", children: createElement(ProposalSection) }));
-    expect(page).toContain("2 de 6");
+    const page = renderToStaticMarkup(createElement(StaticRouter, { location: "/", children: createElement(ProposalPreview) }));
+    expect(page).toContain("2 módulos elegidos");
+    expect(page.match(/aria-label="Quitar /g)).toHaveLength(2);
+    expect(page).toContain('aria-label="Quitar Pedidos"');
+    expect(page).not.toContain('aria-label="Quitar Inventario"');
     expect(page).toMatch(/href="mailto:[^"]*Pedidos/);
     expect(page).not.toContain('disabled=""');
   });

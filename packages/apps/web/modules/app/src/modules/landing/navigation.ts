@@ -1,7 +1,6 @@
 export const landingNavigation = [
-  { label: "Ecosistema", target: "necto" },
   { label: "Módulos", target: "modulos" },
-  { label: "Beneficios", target: "beneficios" },
-  { label: "Cómo funciona", target: "como-funciona" },
-  { label: "Planes", target: "planes" },
+  { label: "Conexiones", target: "necto" },
+  { label: "Plataforma", target: "plataforma" },
+  { label: "Mi plan", target: "planes" },
 ] as const;

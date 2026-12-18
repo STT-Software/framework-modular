@@ -8,6 +8,7 @@ const platformViews = [dashboardView, referrals, scheduling, appointments, queue
 
 export function PlatformSection() {
   const [view, setView] = useState<LandingViewId>("dashboard");
+  const activeModule = landingModules.find(item => item.id === view);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -22,11 +23,9 @@ export function PlatformSection() {
       <div className="landing-container">
         <div className="landing-feature-header landing-platform-heading">
           <div className="landing-section-copy">
-            <p className="landing-eyebrow">La plataforma en acción</p>
-            <h2 className="landing-title" id="landing-platform-title">Explora <em>la plataforma.</em></h2>
-            <p>Cambia de vista para ver las tareas y los datos que consulta tu equipo.</p>
+            <h2 className="landing-title" id="landing-platform-title">Así se ve Necto.</h2>
+            <p aria-live="polite">{activeModule?.description ?? "Vista de ejemplo con Pedidos y Citas."}</p>
           </div>
-          <div className="landing-platform-note"><strong>Vista ilustrativa · Datos de ejemplo</strong><p>Selecciona una herramienta para cambiar la interfaz principal.</p></div>
         </div>
         <div className="landing-platform-tabs" role="tablist" aria-label="Vistas de la plataforma">
           {platformViews.map(({ id, label, artwork }, index) => (
@@ -48,7 +47,7 @@ export function PlatformSection() {
           ))}
         </div>
         <div className="landing-platform-art" role="tabpanel" id="landing-platform-preview" aria-labelledby={`landing-tab-${view}`} tabIndex={0}>
-          <ProductPreview view={view} variant="platform" />
+          <ProductPreview view={view} />
         </div>
       </div>
     </section>

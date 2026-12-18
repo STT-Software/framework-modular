@@ -54,11 +54,11 @@ export function CommercialRequest({ draft, label, disabledLabel = label, session
           Copiar solicitud
         </Button>}
       </div>
-      {sessionNote && <p className="nl-request-help">Se abrirá tu aplicación de correo. Configuración temporal, solo en esta sesión.</p>}
+      {sessionNote && draft && <p className="nl-request-help">Se abrirá tu correo con un borrador.</p>}
       {draft && !commercialEmail && (
         <p className="nl-request-help">
-          El correo comercial está por confirmar. Puedes copiar la solicitud o visitar el{" "}
-          <Link to={HELP_PATH}>Centro de ayuda oficial</Link>.
+          Destinatario por confirmar. También puedes visitar el{" "}
+          <Link to={HELP_PATH}>Centro de ayuda</Link>.
         </p>
       )}
       <p className="nl-commercial-copy-status" role="status">

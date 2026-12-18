@@ -1,18 +1,15 @@
 import { useState } from "react";
-import { ArrowRightIcon, MinusIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { MinusIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { landingFaqEntries } from "./commercialData";
 
 export function LandingFaq() {
-  const [open, setOpen] = useState<number | null>(0);
+  const [open, setOpen] = useState<number | null>(null);
 
   return (
     <section id="preguntas-frecuentes" className="nl-commercial-section nl-landing-faq" tabIndex={-1} aria-labelledby="nl-faq-heading">
       <div className="nl-commercial-container">
         <header className="nl-commercial-heading">
-          <p className="nl-commercial-kicker">Antes de dar el paso</p>
           <h2 id="nl-faq-heading">Preguntas frecuentes</h2>
-          <p>Lo que necesitas revisar para elegir con tranquilidad.</p>
-          <a href="#demo">Hablar con el equipo <ArrowRightIcon aria-hidden="true" /></a>
         </header>
         <div className="nl-faq-list">
           {landingFaqEntries.map(({ question, answer }, index) => {

@@ -10,7 +10,7 @@ import {
 
 const iconDirectory = "/images/landing/platform";
 
-export const dashboardView = { id: "dashboard", label: "Dashboard", icon: ChartBarSquareIcon, artwork: `${iconDirectory}/dashboard.svg` } as const;
+export const dashboardView = { id: "dashboard", label: "Panel", icon: ChartBarSquareIcon, artwork: `${iconDirectory}/dashboard.svg` } as const;
 
 export const landingModules = [
   { id: "referrals", label: "Referidos", icon: UserGroupIcon, artwork: `${iconDirectory}/referidos.svg`, description: "Organiza las recomendaciones de tus clientes." },
@@ -51,20 +51,6 @@ export const dashboardAppointments = [
   { time: "10:30", name: "Sofía López", tone: "coral" },
   { time: "12:00", name: "Andrés Gil", tone: "cyan" },
   { time: "15:30", name: "Laura Díaz", tone: "violet" },
-] as const;
-
-export const platformOrders = [
-  { number: "#2841", status: "En preparación", amount: "$48.000" },
-  { number: "#2842", status: "Listo para entrega", amount: "$72.000" },
-  { number: "#2843", status: "Confirmado", amount: "$36.000" },
-] as const;
-
-export const platformWeek = [
-  { day: "L", date: "12" },
-  { day: "M", date: "13" },
-  { day: "M", date: "14" },
-  { day: "J", date: "15" },
-  { day: "V", date: "16" },
 ] as const;
 
 export const demoModules: Record<LandingModuleId, DemoModule> = {

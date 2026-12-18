@@ -1,8 +1,11 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ProcessSection } from "./StorySections";
 import { stories } from "./scenes";
 import { examples, getModule } from "./moduleExamples";
 import { demoModules, landingModules } from "./previewData";
 import { describe, expect, it } from "vitest";
-import { getTabIndex, initialLandingStep, landingNavigation, landingStepProgress, landingSteps } from "./landingData";
+import { getTabIndex, landingNavigation } from "./landingData";
 
 describe("landing navigation", () => {
   it("links each scene to a different existing product view", () => {
@@ -27,7 +30,7 @@ describe("landing navigation", () => {
   });
 
   it("keeps the main sections in public navigation order", () => {
-    expect(landingNavigation.map(item => item.target)).toEqual(["necto", "modulos", "beneficios", "como-funciona", "planes"]);
+    expect(landingNavigation.map(item => item.target)).toEqual(["modulos", "necto", "plataforma", "planes"]);
   });
 
   it("supports wrapping and endpoints in the platform tab list", () => {
@@ -39,9 +42,11 @@ describe("landing navigation", () => {
   });
 });
 
-describe("operation steps", () => {
-  it("opens on the fourth step and updates progress for each step", () => {
-    expect(landingSteps[initialLandingStep].title).toBe("Mejoras con visibilidad");
-    expect(landingSteps.map((_, index) => landingStepProgress(index))).toEqual([25, 50, 75, 100]);
+describe("getting started guide", () => {
+  it("shows all three steps at once without controls or progress indicators", () => {
+    const guide = renderToStaticMarkup(createElement(ProcessSection));
+    expect(guide.match(/<li>/g)).toHaveLength(3);
+    expect(guide).toMatch(/1\. Elige.*2\. Solicita.*3\. Empieza/);
+    expect(guide).not.toMatch(/<button|<a |<progress|role="progressbar"| hidden/);
   });
 });

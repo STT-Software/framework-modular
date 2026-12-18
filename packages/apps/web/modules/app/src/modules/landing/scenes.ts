@@ -8,7 +8,7 @@ export const stories = [
   },
   {
     id: "scheduling", name: "Agenda", title: "Nueva reserva", customer: "Sofía López", initials: "SL",
-    question: "¿Hay cita el miércoles?", action: "Reservar horario", result: "Cita confirmada",
+    question: "¿Hay cita el miércoles?", action: "Reservar horario", result: "Horario reservado",
     detail: "Miércoles 14 · 10:30", reply: "¡Listo! Tu cita quedó reservada para el miércoles a las",
   },
   {

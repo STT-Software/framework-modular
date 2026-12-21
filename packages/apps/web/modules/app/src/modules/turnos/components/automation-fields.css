@@ -1,0 +1,8 @@
+.nt-auto-fields { margin: 0 0 20px; padding: 15px; background: var(--nd-soft, #f6f5fc); border-radius: 14px; font-size: 13px; }
+.nt-auto-fields summary { cursor: pointer; font-weight: 700; }
+.nt-auto-fields > div { display:grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap:10px; margin:16px 0 8px; }
+.nt-auto-fields label { font-weight: 600; }
+.nt-auto-fields input[type=number] { display:block; width:100%; box-sizing:border-box; margin-top:6px; padding:9px; background: var(--nd-surface, white); color:inherit; border: 1px solid var(--nd-line,#dedbea); border-radius:9px; }
+.nt-auto-fields p { line-height:1.5; margin:10px 0; }
+.nt-auto-fields > label { display:flex; gap:9px; align-items:center; padding:6px 0; cursor:pointer; }
+.nt-auto-fields input[type=checkbox] { width:17px; height:17px; flex:none; accent-color:var(--nd-purple,#663cdf); }

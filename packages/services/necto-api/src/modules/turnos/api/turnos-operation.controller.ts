@@ -5,11 +5,12 @@ import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor'
 import { OperatesModule, type AdminRequest } from '../../business-access/public';
 import type { TurnosScope } from '../application/turnos-access.service';
 import { TurnosInsightsService } from '../application/turnos-insights.service';
+import { TurnosAutomaticService } from '../application/turnos-automatic.service';
 import { TurnosStreamService } from '../application/turnos-stream.service';
 import { TurnosSurveyService } from '../application/turnos-survey.service';
 import { TurnosTicketService } from '../application/turnos-ticket.service';
 import { TURNOS_MODULE_ID } from '../domain/catalog';
-import { ActivityQueryDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
+import { ActivityQueryDto, AutomaticDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
 import {
   queueSummary,
   toActivityResponse,
@@ -42,6 +43,7 @@ export class TurnosOperationController {
     private readonly insights: TurnosInsightsService,
     private readonly surveys: TurnosSurveyService,
     private readonly stream: TurnosStreamService,
+    private readonly automatic: TurnosAutomaticService,
   ) {}
   /** "Inicio": queue metrics, activity and a summary of the operator's active calls. */
   @Get('home')
@@ -111,6 +113,17 @@ export class TurnosOperationController {
   @RequiresView('my-turns')
   async get(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
     return { ticket: toTicketResponse(await this.tickets.get(scope, ticketId), { detail: true }) };
+  }
+  @Get('automatic')
+  @RequiresView('my-turns')
+  async automaticSessions(@Scope() scope: TurnosScope) {
+    return this.automatic.list(scope);
+  }
+  @Post('queues/:queueId/automatic')
+  @HttpCode(200)
+  @RequiresView('my-turns')
+  async automaticControl(@Scope() scope: TurnosScope, @Param('queueId') queueId: string, @Body() dto: AutomaticDto) {
+    return this.automatic.control(scope, queueId, dto.action, dto.ticketId);
   }
   @Post('tickets/:ticketId/move')
   @HttpCode(200)

@@ -864,7 +864,7 @@ Estados: `waiting` → `attending` → `completed`; `cancelled` (desde esperando
   "createdAt": "…", "createdBy": { "id": "…", "name": "Laura Gómez" }, "calledAt": "…", "attendedBy": { "id": "…", "name": "Laura Gómez" },
   "finishedAt": null, "cancelReason": null, "waitMinutes": 4, "serviceMinutes": null }
 ```
-`GET /operation/tickets/:id` y `/insights/tickets/:id` añaden `events: [{ type, at, by, automatic }]` (`created`, `called`, `completed`, `cancelled`, `no-show`, `released`; `automatic: true` en la llamada que hace la fila sola).
+`GET /operation/tickets/:id` y `/insights/tickets/:id` añaden `events: [{ type, at, by, automatic }]` (`created`, `called`, `recalled`, `completed`, `cancelled`, `no-show`, `released`; `automatic: true` en la llamada que hace la fila sola).
 - **Numeración.** Código = prefijo efectivo de la fila (propio, general o su inicial) + `-` + número de al menos 3 dígitos (`C-001`, `001`). El contador es **atómico** (`findOneAndUpdate` con `$inc` sobre `turnos_counters`), por prefijo dentro de un
   ámbito: el día del negocio **en su zona horaria** si `dailyReset` (reinicia a medianoche local) o «todos» si no. Dos filas con el mismo prefijo comparten la cuenta: **nunca hay códigos repetidos en un día** (además lo garantiza
   un índice único `{businessId, dayKey, code}`; si por un cambio de modo un código ya existe, se toma el siguiente número).
@@ -878,13 +878,23 @@ Estados: `waiting` → `attending` → `completed`; `cancelled` (desde esperando
 - **Llamar.** `POST /operation/tickets/:id/call` y `POST /operation/queues/:id/call-next` (vista `my-turns`). En una fila **manual** se elige a quién llamar; en una **automática** solo el siguiente por orden de llegada (`409 not-next-in-line`).
   Cada persona puede atender **un turno por fila** a la vez. Llamar otro en la misma fila mientras atiende devuelve `409 operator-busy`. Puede iniciar otra atención en cualquier otra fila autorizada, manual o automática. Una fila vacía devuelve `409 queue-empty`.
 - **Turno en atención.** `GET /operation/tickets/current?queueId=…` y `GET /insights/tickets/current?queueId=…` devuelven el turno de quien consulta en esa fila o `{ "ticket": null }`. Una fila inexistente o inaccesible devuelve `404`. Sin `queueId` se mantiene la respuesta de un solo turno y se elige el último llamado propio que sigue en atención entre las filas permitidas.
-- **Completar** (`POST /operation/tickets/:id/complete`). Tras guardar el estado completado en una fila **automática**, una segunda escritura atómica intenta llamar
-  al siguiente de la misma fila por orden de llegada. `next` trae ese turno si se pudo llamar, o `null` si no hubo llamada. Cancelar con `{ reason? }` o marcar `no-show` solo cambia el estado del turno actual.
+- **Completar** (`POST /operation/tickets/:id/complete`). En modo automático, la sesión personal indica si corresponde avanzar y cuándo hacerlo. `next` contiene el siguiente turno solo si la llamada fue inmediata. Los clientes anteriores que llaman directamente sin haber creado una sesión mantienen el avance inmediato al completar.
 - **Atómico e idempotente.** Cada cambio de estado es **una escritura condicionada al estado esperado**. Repetir lo que ya está hecho responde `200` con `applied: false` y no cambia nada ni llama a otro turno; que otro operador ya lo tomó, `409 ticket-already-taken`;
   un estado que no admite el cambio, `409 invalid-ticket-state`. Dos operadores llamando al mismo turno a la vez: solo uno lo logra. Seis «completar» simultáneos: uno se aplica.
 - **Pausar una fila** (`POST …/queues/:id/pause` y `…/resume`; administrador, o un operador con la vista `queues` en sus filas): no entran turnos nuevos, los existentes se conservan y se pueden atender. Es un interruptor operativo: **no** invalida «configuración preparada».
 - **Listar y buscar** (`GET /operation/tickets`, `GET /insights/tickets`): `queueId`, `status` (uno o varios separados por coma), `search` (código, nombre, teléfono o correo; sin distinguir mayúsculas y sin interpretar patrones), `range` (`today`, `yesterday`, `7d`, `30d`) o `from`/`to` (`AAAA-MM-DD`, hasta 92 días, en la zona del negocio),
   `mine=true` (los que llamó el operador), `operatorId` (solo administrador), `order` (`newest` por defecto o `arrival`), `page`, `pageSize` (máx. 100). Respuesta `{ items, total, page, pageSize }`. Filtros inválidos: `400 invalid-filter` con `fields`.
+### Sesiones de atención automática
+
+El administrador usa `/turnos/businesses/:businessId/insights` y el operador con `my-turns` usa `/turnos/businesses/:businessId/operation` en sus filas asignadas.
+
+- `GET …/automatic` devuelve `{ serverTime, sessions }` con las sesiones propias. Cada una contiene `queueId`, `state` (`active`, `waiting`, `paused` o `stopped`), `nextAt` (fecha ISO o `null`), `ticketId` y `arrived`. Una fila sin sesión empieza detenida.
+- `POST …/queues/:queueId/automatic` recibe `{ action, ticketId? }` y devuelve el mismo formato. `start` y `resume` toman el primero por llegada o conservan el turno activo. `pause` y `stop` cancelan el próximo llamado y mantienen el turno actual. `now` adelanta la cuenta regresiva. `arrived` y `recall` requieren el UUID del turno en atención de quien opera. La primera acción confirma la llegada y cancela los avisos. La segunda emite un nuevo llamado.
+- Las opciones `automation` de la fila se conservan al omitirlas en la edición. `delaySeconds` admite 0 a 120 (5 inicial). `recallSeconds` admite 0 para desactivar el temporizador o entre 5 y 600 segundos. `maxRecalls` admite 0 a 5 (2 inicial). `advanceOnNoShow`, `callOnArrival` y `playSound` empiezan en `true`. La sala tiene su propio ajuste de sonido.
+- Completar o marcar ausente programa el próximo llamado si hay personas esperando y corresponde avanzar. Con `advanceOnNoShow` desactivado, la ausencia deja la sesión en pausa. Cancelar la atención actual también la pausa. Al vaciarse la fila, `callOnArrival` determina si se espera a la próxima persona o se detiene la sesión.
+- El turno conserva `calledAt` para las métricas y registra `lastCalledAt` y `recallCount`. La sala muestra el último aviso. Los rellamados automáticos y manuales comparten el límite. La ausencia siempre la decide una persona. Una fila manual responde `409 auto-queue-required` y superar el límite devuelve `409 recall-limit-reached`.
+- MongoDB guarda una sesión en `turnos_automatic_sessions` por negocio, operador y fila. Las escrituras con el turno usan transacciones. El servidor usa la conexión SSE de operación para programar los avisos y revalida el acceso antes de ejecutarlos. Cerrar todas las pestañas de trabajo suspende la ejecución. Al reconectar se revisan los plazos vencidos. La pantalla de sala por sí sola no activa llamados. Cambiar a manual o retirar acceso elimina las sesiones afectadas.
+
 ### Migración del índice de atención por fila
 
 En bases nuevas, Mongoose crea el índice único parcial de `turnos_tickets` para `businessId`, `attendedBy.operatorId` y `queueId` con `status: attending`. En bases existentes, el índice anterior sigue bloqueando la atención simultánea entre filas. Al actualizar la API, retira las instancias de la versión anterior para que no vuelvan a crear ese índice. Desde `packages/services/necto-api` usa el `MONGODB_URI` del entorno que vas a actualizar.
@@ -930,7 +940,8 @@ La pantalla de sala usa `GET …/insights/events?view=display` con los mismos pe
 | Evento | Cuándo | Datos |
 |--------|--------|-------|
 | `ready` | al conectar | `{ role, queueIds, views, firstView }` (lo que la persona puede ver) |
-| `ticket.created` · `ticket.called` · `ticket.completed` · `ticket.cancelled` · `ticket.no-show` · `ticket.released` | cambia un turno | `{ type, at, queueId, ticket }` con el turno completo solo para quien atiende (`my-turns`/`create-turn`) o el administrador; para el resto solo `{ id, code, status }` |
+| `ticket.created` · `ticket.called` · `ticket.recalled` · `ticket.completed` · `ticket.cancelled` · `ticket.no-show` · `ticket.released` | cambia un turno | `{ type, at, queueId, ticket }` con el turno completo solo para quien atiende (`my-turns`/`create-turn`) o el administrador; para el resto solo `{ id, code, status }` |
+| `automatic.updated` | cambia la sesión de atención | `{ type, at, queueId }` solo para la persona que la opera |
 | `ticket.moved` | cambia el orden de espera de una fila manual | `{ type, at, queueId }` para volver a consultar la fila |
 | `queue.paused` · `queue.resumed` | se pausa o reanuda una fila | `{ type, at, queueId }` |
 | `config.updated` | cambia la configuración (filas, reglas, operadores, encuesta) | `{ type, at }`: volver a pedir la configuración |

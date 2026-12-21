@@ -84,9 +84,26 @@ Referencia `necto-dashboard-turnos` (sin sus controles de demostración). Es la 
 
 ## Atención independiente por fila
 
-Cada persona puede atender un turno en cada fila al mismo tiempo. Por ejemplo, puedes dejar un turno en **Atendiendo** en Recogida y llamar a alguien en Caja. Al volver a Recogida seguirás viendo tu turno. Completar, cancelar o marcar una ausencia solo afecta a la fila de ese turno. En modo automático, completar llama al siguiente de esa misma fila.
+Cada persona puede atender un turno en cada fila al mismo tiempo. Por ejemplo, puedes dejar un turno en **Atendiendo** en Recogida y llamar a alguien en Caja. Al volver a Recogida seguirás viendo tu turno. Completar, cancelar o marcar una ausencia solo afecta a la fila de ese turno. En modo automático, cada fila tiene su propio control de avance.
 
 El tablero consulta `tickets/current?queueId=…` para la fila abierta. Inicio muestra el total de turnos en atención del negocio para el administrador y el total propio para el operador. La tabla del equipo cuenta todas las atenciones activas de cada persona. Si un operador pierde acceso a una fila, el turno de esa fila vuelve a su posición de espera y los de las demás filas autorizadas siguen en atención.
+
+## Transiciones del tablero
+
+En ambos modos, las tarjetas se desplazan entre **Esperando**, **Atendiendo** y **Listos hoy** cuando cambia su estado. Los cambios en vivo conservan la búsqueda y el tablero abierto. El contador de cada columna y los códigos del panel automático se animan al cambiar. Si activas la reducción de movimiento en el dispositivo, los cambios son inmediatos.
+
+En modo manual, al soltar una tarjeta o usar los controles de la tarjeta ves su nueva posición mientras el servidor confirma la acción. Si la rechaza, el tablero recupera la posición confirmada y muestra el motivo.
+
+## Tablero de una fila automática
+
+Abre **Filas → Gestionar fila** y elige **Automático**. Al pulsar **Iniciar atención automática**, se llama a la primera persona por orden de llegada. El panel muestra a quién atiendes, quién sigue y el tiempo transcurrido desde el primer llamado. El reloj cambia de color al superar el promedio de atención de la fila.
+
+- **Completar** inicia una cuenta regresiva de cinco segundos si quedan personas esperando. Puedes adelantarla con **Llamar ahora** o cancelarla con **Pausar**.
+- **Pausar** conserva el turno actual y permite **Reanudar**. **Detener** requiere volver a iniciar. Ninguna de las dos acciones impide que entren clientes. Si terminas el turno en pausa o con la sesión detenida, se respeta ese estado.
+- **Volver a llamar** repite el aviso en la sala y deja registro en el historial. **Ya llegó** detiene los avisos de ese turno. Solo el operador decide si pulsa **No asistió**.
+- **Esperando clientes** significa que la fila se vació y la siguiente persona será llamada al llegar. La sesión se conserva al cambiar de fila o recargar. Los plazos se comprueban mientras haya una pestaña de operación de Turnos conectada y se revisan al reconectar. Detén la sesión al terminar la jornada.
+
+En **Filas → Opciones → Editar fila → Atención automática**, el administrador configura la pausa entre turnos (0 a 120 segundos), la espera por llamado (0 desactiva el temporizador, 5 a 600 segundos lo activa), el máximo de rellamados (0 a 5), el sonido del tablero, el avance por ausencia y la llamada al llegar a una fila vacía. Los valores iniciales son cinco segundos entre turnos, dos rellamados disponibles y el temporizador de presentación desactivado. La sala tiene sus propios ajustes de audio.
 
 ## Tablero de una fila manual
 

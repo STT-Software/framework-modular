@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { BUSINESS_ID, LAURA, MATEO, SOFIA, operationWorld } from '../fakes.spec';
+import { DEFAULT_AUTOMATION, type QueueAutomation } from '../domain/configuration';
+import { AutoQueueRequiredError, InvalidTicketStateError, QueueNotFoundError, RecallLimitReachedError, ViewNotAllowedError } from '../domain/errors';
+import type { AutomaticAction } from './turnos-automatic.service';
+
+async function setup(settings: Partial<QueueAutomation> = {}) {
+  const world = await operationWorld();
+  const { automatic, caja, service, ticketService } = world;
+  await service.updateQueue(BUSINESS_ID, caja.id, { ...caja, automation: { ...DEFAULT_AUTOMATION, ...settings } });
+  const scope = await world.operator(LAURA);
+  const state = async () => (await automatic.list(scope)).sessions[0];
+  const current = () => ticketService.current(scope, caja.id);
+  const control = (action: AutomaticAction, ticketId?: string) => automatic.control(scope, caja.id, action, ticketId);
+  const tick = () => automatic.schedule(scope, async () => scope);
+  const create = () => world.issue(caja.id);
+  return { ...world, scope, state, current, control, tick, create };
+}
+
+describe('automatic attendance sessions', () => {
+  it('respects the countdown, checks access again and advances only its queue', async () => {
+    const w = await setup();
+    const other = await w.issue(w.recogida.id);
+    await w.ticketService.call(w.scope, other.id);
+    const first = await w.create();
+    const second = await w.create();
+    await w.control('start');
+    await w.control('start');
+    assert.equal((await w.current())?.id, first.id);
+    await w.ticketService.complete(w.scope, first.id);
+    assert.equal(await w.tick(), 5000);
+    w.clock.advance(4999);
+    assert.equal(await w.tick(), 1);
+    w.clock.advance(1);
+    await w.automatic.schedule(w.scope, async () => null);
+    assert.equal(await w.current(), null);
+    await w.tick();
+    assert.equal((await w.current())?.id, second.id);
+    assert.equal((await w.current())?.events.at(-1)?.automatic, true);
+    assert.equal((await w.ticketService.current(w.scope, w.recogida.id))?.id, other.id);
+  });
+  it('can pause the countdown, resume, skip a delay and stop without losing the active turn', async () => {
+    const w = await setup();
+    const first = await w.create();
+    const second = await w.create();
+    const third = await w.create();
+    await w.control('start');
+    await w.ticketService.complete(w.scope, first.id);
+    await w.control('pause');
+    w.clock.advance(6000);
+    await w.tick();
+    assert.equal((await w.state()).state, 'paused');
+    assert.equal(await w.current(), null);
+    await w.control('resume');
+    await w.ticketService.noShow(w.scope, second.id);
+    await w.control('now');
+    await w.control('stop');
+    assert.equal((await w.current())?.id, third.id);
+    await w.create();
+    await w.ticketService.complete(w.scope, third.id);
+    await w.tick();
+    assert.equal((await w.state()).state, 'stopped');
+    assert.equal(await w.current(), null);
+  });
+  it('waits for a new customer without blocking other operators or the reception of turns', async () => {
+    const w = await setup();
+    await w.control('start');
+    assert.equal((await w.state()).state, 'waiting');
+    const a = await w.create();
+    await w.tick();
+    assert.equal((await w.current())?.id, a.id);
+    assert.deepEqual((await w.automatic.list(await w.admin())).sessions, []);
+    await w.control('pause');
+    await w.ticketService.complete(w.scope, a.id);
+    await w.create();
+    await w.tick();
+    assert.equal(await w.current(), null);
+    assert.equal((await w.state()).state, 'paused');
+  });
+  it('supports instant advance, opting out of no-show advance, and stopping when the queue drains', async () => {
+    const w = await setup({ delaySeconds: 0, advanceOnNoShow: false, callOnArrival: false });
+    const a = await w.create();
+    const b = await w.create();
+    const c = await w.create();
+    await w.control('start');
+    assert.equal((await w.ticketService.complete(w.scope, a.id)).next?.id, b.id);
+    await w.ticketService.noShow(w.scope, b.id);
+    assert.equal((await w.state()).state, 'paused');
+    await w.control('resume');
+    await w.ticketService.complete(w.scope, c.id);
+    assert.equal((await w.state()).state, 'stopped');
+  });
+  it('limits manual and scheduled recalls together and preserves the start of service', async () => {
+    const w = await setup({ recallSeconds: 5 });
+    const a = await w.create();
+    await w.control('start');
+    const start = (await w.current())!.calledAt;
+    w.clock.advance(2000);
+    await w.control('recall', a.id);
+    assert.equal(await w.tick(), 5000);
+    w.clock.advance(5000);
+    await w.tick();
+    const ticket = (await w.current())!;
+    assert.equal(ticket.recallCount, 2);
+    assert.deepEqual(ticket.calledAt, start);
+    assert.equal(ticket.events.at(-1)?.automatic, true);
+    await assert.rejects(w.control('recall', a.id), RecallLimitReachedError);
+    w.clock.advance(60000);
+    assert.equal(await w.tick(), null);
+    assert.equal((await w.current())?.id, a.id);
+  });
+  it('cancels recalls on arrival and invalidates old actions and a change to manual mode', async () => {
+    const w = await setup({ recallSeconds: 5 });
+    const a = await w.create();
+    await w.control('start');
+    await assert.rejects(w.control('arrived', 'not-current'), InvalidTicketStateError);
+    await w.control('arrived', a.id);
+    w.clock.advance(10000);
+    await w.tick();
+    assert.equal((await w.current())?.recallCount, 0);
+    await w.service.updateQueue(BUSINESS_ID, w.caja.id, { ...w.caja, mode: 'manual' });
+    assert.equal(await w.state(), undefined);
+  });
+  it('does not enable automatic advance for someone already serving in manual mode', async () => {
+    const w = await setup();
+    const a = await w.issue(w.recogida.id);
+    await w.issue(w.recogida.id);
+    await w.ticketService.call(w.scope, a.id);
+    await w.service.updateQueue(BUSINESS_ID, w.recogida.id, { ...w.recogida, mode: 'auto' });
+    const fresh = await w.operator(LAURA);
+    assert.equal((await w.ticketService.complete(fresh, a.id)).next, null);
+    assert.equal((await w.automatic.list(fresh)).sessions[0].state, 'stopped');
+  });
+  it('rejects manual queues, unassigned queues and missing views', async () => {
+    const w = await setup();
+    await assert.rejects(w.automatic.control(w.scope, w.recogida.id, 'start'), AutoQueueRequiredError);
+    await assert.rejects(w.automatic.control(await w.operator(MATEO), w.caja.id, 'start'), QueueNotFoundError);
+    await assert.rejects(w.automatic.control(await w.operator(SOFIA), w.caja.id, 'start'), ViewNotAllowedError);
+  });
+});

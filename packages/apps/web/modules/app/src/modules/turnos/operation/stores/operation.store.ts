@@ -177,9 +177,16 @@ class OperationStore {
   }
   private async listen(controller: AbortController): Promise<void> {
     let attempt = 0;
+    let connected = false;
     while (!controller.signal.aborted) {
       try {
-        await readLiveEvents(eventsUrl(this.role, this.businessId), controller.signal, this.onEvent);
+        await readLiveEvents(eventsUrl(this.role, this.businessId), controller.signal, (type) => {
+          if (type === "ready") {
+            if (connected) this.bump();
+            connected = true;
+          }
+          this.onEvent(type);
+        });
         attempt = 0;
       } catch (error) {
         if (controller.signal.aborted) return;

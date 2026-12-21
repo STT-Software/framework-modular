@@ -1,7 +1,22 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { loadBoardTickets, operationApi } from "./operationApi";
+import { loadBoardTickets, loadQueueBoard, operationApi } from "./operationApi";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("keeps one copy when a ticket finishes during a board read", async () => {
+  const serving = { id: "1", status: "attending" };
+  const completed = { id: "1", status: "completed" };
+  const waiting = { id: "2", status: "waiting" };
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ items: [serving, waiting], total: 2 }))
+    .mockResolvedValueOnce(Response.json({ items: [completed] }))
+    .mockResolvedValueOnce(Response.json({ ticket: serving }));
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await loadQueueBoard("token", "admin", "shop", "queue", "manual")).toEqual({
+    mode: "manual", waiting: [waiting], attending: [], current: null, completed: [completed], automatic: null,
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+});
 
 it.each([["admin", "insights"], ["operator", "operation"]] as const)("requests only the selected queue's current ticket for %s", async (role, path) => {
   const fetchMock = vi.fn()

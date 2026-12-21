@@ -1,5 +1,6 @@
 import { call, root } from "../../api/turnosApi";
 import type { OperatorViewId, QueueMode } from "../../types";
+import { BOARD_COMPLETED_LIMIT } from "../types";
 import type {
   ActivityItem,
   BoardEntry,
@@ -55,7 +56,23 @@ export function roomQuery(queueId: string | undefined, view?: "preview" | "displ
   return params.size ? `?${params}` : "";
 }
 
+export type AutomaticAction = "start" | "stop" | "pause" | "resume" | "now" | "recall" | "arrived";
+export interface AutomaticSession {
+  queueId: string;
+  state: "active" | "waiting" | "paused" | "stopped";
+  nextAt: string | null;
+  ticketId: string | null;
+  arrived: boolean;
+}
+export interface AutomaticStatus { sessions: AutomaticSession[]; serverTime: string }
+
 export const operationApi = {
+  automatic: (token: string, role: Role, businessId: string) =>
+    call<AutomaticStatus>(`${side(role, businessId)}/automatic`, token),
+  control: (token: string, role: Role, businessId: string, queueId: string, action: AutomaticAction, ticketId?: string) =>
+    call<AutomaticStatus>(`${side(role, businessId)}/queues/${encodeURIComponent(queueId)}/automatic`, token, {
+      method: "POST", json: { action, ticketId },
+    }),
   /** «Inicio»: el operador pide su resumen; el administrador, el tablero del negocio. */
   overview: (token: string, role: Role, businessId: string, range = "today") =>
     call<Overview>(role === "admin" ? `${side(role, businessId)}/overview${query({ range })}` : `${side(role, businessId)}/home${query({ range })}`, token),
@@ -123,6 +140,27 @@ export async function loadBoardTickets(token: string, role: Role, businessId: st
     if (items.length < pageSize) break;
   }
   return [...tickets.values()];
+}
+
+// Publish all columns together so a completed ticket never vanishes between two HTTP responses.
+export async function loadQueueBoard(token: string, role: Role, businessId: string, queueId: string, mode: QueueMode) {
+  const [open, done, current, automatic] = await Promise.all([
+    loadBoardTickets(token, role, businessId, queueId, mode),
+    operationApi.tickets(token, role, businessId, { queueId, status: ["completed"], range: "today", pageSize: BOARD_COMPLETED_LIMIT }),
+    operationApi.current(token, role, businessId, queueId),
+    mode === "auto" ? operationApi.automatic(token, role, businessId) : null,
+  ]);
+  // A completion can race the open-tickets query. Give the terminal state precedence.
+  const completed = new Set(done.items.map(ticket => ticket.id));
+  const active = open.filter(ticket => !completed.has(ticket.id));
+  return {
+    mode,
+    waiting: active.filter(ticket => ticket.status === "waiting"),
+    attending: active.filter(ticket => ticket.status === "attending"),
+    completed: done.items,
+    current: current && !completed.has(current.id) ? current : null,
+    automatic,
+  };
 }
 
 /** La dirección del canal en vivo (Server-Sent Events) de cada lado. */

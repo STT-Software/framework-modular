@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RoomScreen } from "../types";
 import { shouldAnnounce } from "./room";
 
-function chime(context: AudioContext) {
+export function chime(context: AudioContext) {
   [659.25, 880].forEach((frequency, index) => {
     const at = context.currentTime + index * 0.16;
     const tone = context.createOscillator();

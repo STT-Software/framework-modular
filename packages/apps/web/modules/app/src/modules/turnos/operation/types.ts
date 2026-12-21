@@ -4,6 +4,7 @@ export type Role = "admin" | "operator";
 export type TicketStatus = "waiting" | "attending" | "completed" | "cancelled" | "no-show";
 export type TicketEventType = "created" | "called" | "recalled" | "completed" | "cancelled" | "no-show" | "released";
 export const TICKET_STATUSES: readonly TicketStatus[] = ["waiting", "attending", "completed", "cancelled", "no-show"];
+export const BOARD_COMPLETED_LIMIT = 40;
 export interface Ticket {
   id: string;
   code: string;

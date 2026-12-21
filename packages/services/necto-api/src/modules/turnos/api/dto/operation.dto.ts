@@ -1,5 +1,6 @@
+import { AUTOMATIC_ACTIONS, type AutomaticAction } from '../../application/turnos-automatic.service';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 /*
  * Like the configuration DTOs, these only check the SHAPE of what arrives. The rules (lengths, types of each extra field, required
  * answers, ranges of dates...) live in the domain, which reports every problem by field.
@@ -30,6 +31,13 @@ export class CreateTicketDto {
   @IsString({ message: 'clientRequestId must be text' })
   @MaxLength(100)
   clientRequestId?: string | null;
+}
+export class AutomaticDto {
+  @IsIn(AUTOMATIC_ACTIONS)
+  action: AutomaticAction;
+  @ValidateIf((value, id) => id !== undefined || ['arrived', 'recall'].includes(value.action))
+  @IsUUID('4')
+  ticketId?: string;
 }
 export class MoveTicketDto {
   /** Explicit null moves to the end. Omitting the field must never change the line. */

@@ -1,9 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { boardAction, waitingSlot } from "./boardMoves";
+import type { Ticket } from "../types";
+import { boardAction, previewChange, waitingSlot } from "./boardMoves";
 
 const order = ["a", "b", "c"];
 const waiting = { id: "b", status: "waiting" } as const;
 const attending = { id: "b", status: "attending" } as const;
+
+describe("pending board transitions", () => {
+  const waiting = order.map(id => ({ id, status: "waiting" } as Ticket));
+  const board = { waiting, attending: [], completed: [] };
+  it("moves a card immediately without changing the last confirmed order", () => {
+    const move = (beforeTicketId: string | null) => previewChange(board, { type: "move", id: "b", beforeTicketId });
+    expect(move("a").waiting.map(t => t.id)).toEqual(["b", "a", "c"]);
+    expect(move(null).waiting.map(t => t.id)).toEqual(["a", "c", "b"]);
+    expect(move("expired")).toBe(board);
+    expect(board.waiting.map(t => t.id)).toEqual(order);
+  });
+  it("preserves ticket identity and does not replay an already confirmed change", () => {
+    const called = previewChange(board, { type: "call", id: "b" });
+    expect(called.waiting.map(t => t.id)).toEqual(["a", "c"]);
+    expect(called.attending).toEqual([attending]);
+    expect(previewChange(called, { type: "call", id: "b" })).toBe(called);
+    const done = previewChange(called, { type: "complete", id: "b" });
+    expect(done.attending).toEqual([]);
+    expect(done.completed).toEqual([{ id: "b", status: "completed" }]);
+    expect(board.waiting[1].status).toBe("waiting");
+  });
+  it("lands an older ticket below newer completions in one step", () => {
+    const older = { ...waiting[0], status: "attending" as const, createdAt: "2026-12-21T12:00:00Z" };
+    const newer = { ...waiting[1], status: "completed" as const, createdAt: "2026-12-21T12:01:00Z" };
+    const cards = { waiting: [], attending: [older], completed: [newer] };
+    const done = previewChange(cards, { type: "complete", id: older.id });
+    expect(done.completed.map(t => t.id)).toEqual([newer.id, older.id]);
+  });
+});
 
 describe("manual board moves", () => {
   it("can reprioritize while busy with a customer, without calling another one", () => {

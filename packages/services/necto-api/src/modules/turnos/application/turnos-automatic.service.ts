@@ -68,6 +68,7 @@ export class TurnosAutomaticService {
       if (fresh.actor.operatorId !== scope.actor.operatorId || !canUse(fresh, 'my-turns') || !reaches(fresh, queue.id) ||
         !fresh.configuration.queues.some(q => q.id === queue.id && q.mode === 'auto')) continue;
       await this.change(fresh, queue.id, 'tick');
+      wake = 0;
     }
     return wake;
   }

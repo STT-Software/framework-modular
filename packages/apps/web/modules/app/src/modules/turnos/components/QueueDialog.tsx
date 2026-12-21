@@ -1,7 +1,8 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { turnosStore } from "../stores/turnos.store";
-import type { QueueForm, TurnosQueue } from "../types";
+import { AutomationFields } from "./AutomationFields";
+import { DEFAULT_AUTOMATION, type QueueForm, type TurnosQueue } from "../types";
 import { overridesOf, ticketFor } from "../validation";
 import { colorStyle } from "./QueueSymbol";
 import { QUEUE_COLOR_CHOICES } from "./icons";
@@ -23,6 +24,7 @@ function Form({ queue, onClose }: { queue: TurnosQueue | null; onClose: () => vo
   const [error, setError] = useState("");
   const [form, setForm] = useState<QueueForm>(() => ({
     name: queue?.name ?? "",
+    automation: queue?.automation ?? DEFAULT_AUTOMATION,
     mode: queue?.mode ?? "auto",
     averageMinutes: String(queue?.averageMinutes ?? 15),
     color: queue?.color ?? state.catalog.colors[state.queues.length % state.catalog.colors.length],
@@ -87,6 +89,7 @@ function Form({ queue, onClose }: { queue: TurnosQueue | null; onClose: () => vo
             </div>
           </div>
         </div>
+        {form.mode === "auto" && <AutomationFields value={form.automation} onChange={value => set("automation", value)} />}
         <fieldset className="nt-color-fieldset">
           <legend>Color de la fila</legend>
           <div className="nt-color-options">

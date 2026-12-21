@@ -6,11 +6,12 @@ import { RequiresBusinessModule, type AdminRequest } from '../../business-access
 import type { TurnosScope } from '../application/turnos-access.service';
 import { TurnosInsightsService } from '../application/turnos-insights.service';
 import { TurnosSettingsService } from '../application/turnos-settings.service';
+import { TurnosAutomaticService } from '../application/turnos-automatic.service';
 import { TurnosStreamService } from '../application/turnos-stream.service';
 import { TurnosSurveyService } from '../application/turnos-survey.service';
 import { TurnosTicketService } from '../application/turnos-ticket.service';
 import { TURNOS_MODULE_ID } from '../domain/catalog';
-import { ActivityQueryDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, RoomScreenDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
+import { ActivityQueryDto, AutomaticDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, RoomScreenDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
 import {
   queueSummary,
   toActivityResponse,
@@ -46,6 +47,7 @@ export class TurnosInsightsController {
     private readonly surveys: TurnosSurveyService,
     private readonly settings: TurnosSettingsService,
     private readonly stream: TurnosStreamService,
+    private readonly automatic: TurnosAutomaticService,
   ) {}
   @Get('overview')
   async overview(@Scope() scope: TurnosScope, @Query() query: RangeQueryDto) {
@@ -110,6 +112,15 @@ export class TurnosInsightsController {
   async callNext(@Scope() scope: TurnosScope, @Param('queueId') queueId: string) {
     return toOutcomeResponse(await this.tickets.callNext(scope, queueId));
   }
+  @Get('automatic')
+  async automaticSessions(@Scope() scope: TurnosScope) {
+    return this.automatic.list(scope);
+  }
+  @Post('queues/:queueId/automatic')
+  @HttpCode(200)
+  async automaticControl(@Scope() scope: TurnosScope, @Param('queueId') queueId: string, @Body() dto: AutomaticDto) {
+    return this.automatic.control(scope, queueId, dto.action, dto.ticketId);
+  }
   @Post('tickets/:ticketId/move')
   @HttpCode(200)
   async move(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string, @Body() dto: MoveTicketDto) {
@@ -173,7 +184,7 @@ export class TurnosInsightsController {
   /** Live updates of the whole business (Server-Sent Events); see the operator route for the events. */
   @Sse('events')
   events(@Scope() scope: TurnosScope, @Req() request: AdminRequest, @Query('view') view?: string, @Query('queueId') queueId?: string): Observable<MessageEvent> {
-    const stream = this.stream.open({ role: 'admin', businessId: scope.businessId, email: scope.email, sessionId: request.adminSession!.id });
+    const stream = this.stream.open({ role: 'admin', businessId: scope.businessId, email: scope.email, sessionId: request.adminSession!.id }, view !== 'display');
     // The display only needs invalidations. Never stream customer records into the room.
     if (view !== 'display') return stream.pipe(map(toEventItem));
     return stream.pipe(

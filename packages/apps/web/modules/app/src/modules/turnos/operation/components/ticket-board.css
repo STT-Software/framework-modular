@@ -21,6 +21,11 @@
   gap: 8px;
 }
 .nt-board .nd-ticket-card > header { flex-wrap: wrap; gap: 4px; }
+.nt-board .nd-ticket-card {
+  position: relative;
+  animation: none;
+}
+.nt-board[aria-busy=true] .is-movable { cursor: default; }
 .nt-ticket-tools { display: flex; align-items: center; margin-left: auto; }
 .nt-ticket-tools button, .nt-ticket-tools .nd-icon-button {
   border: 0;
@@ -35,7 +40,6 @@
 .nt-ticket-tools button > svg { width: 16px; height: 16px; }
 .nt-ticket-tools button:hover:enabled { color: var(--nd-purple); background: var(--nd-lavender); }
 .nt-board .is-movable {
-  position: relative;
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
@@ -47,16 +51,16 @@
 }
 .nt-board.is-moving, .nt-board.is-moving * { cursor: grabbing; }
 .nt-board .is-lifted {
-  animation: none;
-  opacity: .36;
   border: 1px dashed var(--nd-purple);
 }
+/* Motion writes inline visibility while projecting the destination. Only show the overlay until it lands. */
+.nt-board .nt-landing { visibility: hidden !important; }
+.nt-board[aria-busy=true] .nd-ticket-card .nd-primary:disabled { opacity: 1; }
 .nt-board-overlay { pointer-events: none; }
 .nt-board-overlay .nd-ticket-card {
   animation: none;
   border-color: var(--nd-purple);
   box-shadow: 0 16px 38px #1018282b, 0 4px 10px #10182812;
-  transform: rotate(-2deg);
 }
 .nt-board.is-manual { align-items: stretch; }
 .nt-board .nd-kanban-column.is-target {
@@ -93,6 +97,16 @@
 @media (pointer: coarse) {
   .nt-ticket-tools button, .nt-ticket-tools .nd-icon-button { width: 36px; height: 36px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .nt-board-overlay .nd-ticket-card { transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .nt-board .nd-kanban-column, .nt-board .nd-ticket-card {
+    transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+  }
+  .nt-board .nd-kanban-column > header > span { animation: nt-count-in .24s ease-out; }
+  .nt-board .nd-column-empty, .nt-board .nt-drop-hint { animation: nt-hint-in .18s ease-out; }
+  @keyframes nt-count-in {
+    from { color: var(--nd-purple); transform: translateY(3px) scale(.9); }
+  }
+  @keyframes nt-hint-in {
+    from { opacity: 0; transform: translateY(-4px); }
+  }
 }

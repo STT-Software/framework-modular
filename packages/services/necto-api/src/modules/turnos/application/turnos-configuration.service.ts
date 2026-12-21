@@ -154,6 +154,11 @@ export class TurnosConfigurationService {
     if (before.version === after.version) return;
     const at = this.clock.now();
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    for (const queue of before.queues) {
+      const automatic = after.queues.some(q => q.id === queue.id && q.mode === 'auto');
+      if (queue.mode === 'auto' && !automatic) await this.tickets.clearAutomation(after.businessId, queue.id);
+      if (queue.mode === 'manual' && automatic) await this.tickets.retainManualCalls(after.businessId, queue.id);
+    }
     const touched = new Set<string>();
     for (const operator of before.operators) {
       const current = after.operators.find((candidate) => candidate.id === operator.id);

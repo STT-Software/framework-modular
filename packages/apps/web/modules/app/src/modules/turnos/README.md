@@ -75,6 +75,7 @@ Referencia `necto-dashboard-turnos` (sin sus controles de demostración). Es la 
 | `create` / `created/:id` | `create-turn` · administrador | Elegir fila, datos del cliente y campos adicionales de la fila; `clientRequestId` evita turnos dobles. |
 | `queues` / `board/:id` | `queues` · administrador | Estado de cada fila; tablero esperando / atendiendo / listos con llamar, completar y «no asistió». El administrador crea, edita, pausa y elimina filas. |
 | `surveys` | `surveys` · administrador | Satisfacción real (sin respuestas, «—»); el administrador configura la encuesta. |
+| `workday` (Cierre de jornada) | solo administrador | Resumen por fila, confirmación de cancelaciones, reapertura e historial de los últimos 20 cierres. |
 | `statistics` (Estadísticas) | solo administrador | Indicadores, demanda por hora o día, distribución por estado, desglose por fila y operador, comparación y descarga CSV. |
 | `team` · `display` | solo administrador | Operadores (vistas, filas y estado). Ajustes y vista previa de la pantalla de sala. |
 | `display/room` | solo administrador | Pantalla de sala independiente que se actualiza con cada llamado. |

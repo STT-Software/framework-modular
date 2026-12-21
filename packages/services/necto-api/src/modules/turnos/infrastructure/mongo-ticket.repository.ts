@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, QueryFilter as FilterQuery, Model } from 'mongoose';
 import { OPEN_TICKET_STATUSES, type FieldType, type QueueMode, type TicketStatus } from '../domain/catalog';
+import { WorkdayClosedError } from '../domain/errors';
+import { WorkdayRepository } from '../domain/workday';
 import { moveInLine, type WaitingSlot } from '../domain/waiting-line';
 import type { Ticket, TicketActor, TicketEventType } from '../domain/ticket';
 import {
@@ -79,10 +81,12 @@ export class MongoTicketRepository extends TicketRepository {
   constructor(
     @InjectModel(TicketRecord.name) private readonly model: Model<TicketRecord>,
     @InjectModel(TicketCounterRecord.name) private readonly counters: Model<TicketCounterRecord>,
+    private readonly days: WorkdayRepository,
   ) {
     super();
   }
-  async nextNumber(businessId: string, scope: string, prefix: string): Promise<{ number: number; seq: number }> {
+  async nextNumber(businessId: string, scope: string, prefix: string, day?: string): Promise<{ number: number; seq: number }> {
+    if (day && (await this.days.state(businessId)).closedDay === day) throw new WorkdayClosedError();
     const key = prefix === '' ? '_' : prefix;
     // The first two requests of a scope can both try to create its counter: the loser of the race just increases the one that now exists.
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -99,7 +103,11 @@ export class MongoTicketRepository extends TicketRepository {
   }
   async insert(ticket: Ticket): Promise<InsertResult> {
     try {
-      const record = await this.model.create({ ...ticket, lastEventAt: ticket.createdAt });
+      const record = await this.model.db.transaction(async () => {
+        const state = await this.days.lock(ticket.businessId);
+        if (state.closedDay && state.closedDay >= ticket.dayKey) throw new WorkdayClosedError();
+        return this.model.create({ ...ticket, lastEventAt: ticket.createdAt });
+      });
       return { kind: 'inserted', ticket: toDomain(record.toObject() as Lean) };
     } catch (error) {
       const duplicate = duplicateOf(error);

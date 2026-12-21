@@ -12,6 +12,9 @@ import { TurnosOperatorController } from './api/turnos-operator.controller';
 import { TurnosAdminScopeGuard, TurnosOperatorScopeGuard } from './api/turnos-scope.guards';
 import { TurnosSurveyController } from './api/turnos-survey.controller';
 import { TurnosController } from './api/turnos.controller';
+import { TurnosWorkdayService } from './application/turnos-workday.service';
+import { WorkdayRepository } from './domain/workday';
+import { ClosureRecord, ClosureSchema, MongoWorkdayRepository, WorkdayRecord, WorkdaySchema } from './infrastructure/mongo-workday.repository';
 import { TurnosAutomaticService } from './application/turnos-automatic.service';
 import { AutomaticRepository } from './domain/automatic';
 import { AutomaticRecord, AutomaticSchema, MongoAutomaticRepository } from './infrastructure/mongo-automatic.repository';
@@ -50,8 +53,8 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
 /**
  * The Turnos module of a business: its CONFIGURATION (attention profile, queues with their extra fields, general rules, operators and what
  * each may see) and its OPERATION (creating, calling and completing turns, the dashboards and the report, the room screen settings, the
- * satisfaction surveys and the live updates). Owns the collections `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_automatic_sessions` and
- * `turnos_surveys`, plus temporary `turnos_tracking_links` and `turnos_tracking_simulations`. It learns about businesses only through
+ * satisfaction surveys and the live updates). Owns the collections `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_automatic_sessions`,
+ * `turnos_workdays`, `turnos_closures` and `turnos_surveys`, plus temporary `turnos_tracking_links` and `turnos_tracking_simulations`. It learns about businesses only through
  * the public door of `businesses`, and serves its operators through
  * `business-access` (the same login as the administrators): it registers itself there as the source of operator assignments, and
  * listens to the first sign-in of each operator to activate them.
@@ -66,6 +69,8 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
     BusinessAccessModule,
     MongooseModule.forFeature([
       { name: TurnosConfigurationRecord.name, schema: TurnosConfigurationSchema },
+      { name: ClosureRecord.name, schema: ClosureSchema },
+      { name: WorkdayRecord.name, schema: WorkdaySchema },
       { name: AutomaticRecord.name, schema: AutomaticSchema },
       { name: TicketRecord.name, schema: TicketSchema },
       { name: TicketCounterRecord.name, schema: TicketCounterSchema },
@@ -77,6 +82,8 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
   controllers: [TurnosController, TurnosOperatorController, TurnosOperationController, TurnosInsightsController, TurnosSurveyController, TurnosTrackingController],
   providers: [
     { provide: TurnosConfigurationRepository, useClass: MongoTurnosConfigurationRepository },
+    TurnosWorkdayService,
+    { provide: WorkdayRepository, useClass: MongoWorkdayRepository },
     { provide: AutomaticRepository, useClass: MongoAutomaticRepository },
     { provide: TicketRepository, useClass: MongoTicketRepository },
     { provide: SurveyRepository, useClass: MongoSurveyRepository },

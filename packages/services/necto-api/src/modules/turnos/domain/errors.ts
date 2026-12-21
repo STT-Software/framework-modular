@@ -219,3 +219,24 @@ export class SurveyClosedError extends DomainError {
     super(reason === 'answered' ? 'This survey was already answered' : 'This survey link expired');
   }
 }
+
+export class WorkdayClosedError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'workday-closed';
+  constructor() { super('The business has closed this workday'); }
+}
+export class WorkdayChangedError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'workday-changed';
+  constructor() { super('Review the current workday before confirming'); }
+}
+export class WorkdayAttendingError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'workday-attending';
+  constructor() { super('Finish all calls in progress before closing'); }
+}
+export class WorkdayWaitingError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'workday-waiting';
+  constructor() { super('Explicit confirmation is required to cancel waiting tickets'); }
+}

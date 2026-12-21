@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { WorkdayRepository } from '../domain/workday';
+import { WorkdayClosedError } from '../domain/errors';
+import { localDayKey } from '../domain/local-day';
 import { Clock } from '../../../platform/time/clock';
 import { AutomaticRepository, idle, recallAt, serving, stopped, type AutomaticSession } from '../domain/automatic';
 import { DEFAULT_AUTOMATION } from '../domain/configuration';
@@ -21,6 +24,7 @@ export class TurnosAutomaticService {
     private readonly service: TurnosTicketService,
     private readonly hub: TurnosRealtimeHub,
     private readonly clock: Clock,
+    private readonly days: WorkdayRepository,
   ) {}
 
   private async ownSessions(scope: TurnosScope) {
@@ -86,6 +90,10 @@ export class TurnosAutomaticService {
       if (action === 'tick' && (!active || (old.nextAt && old.nextAt > now))) return null;
       if ((action === 'start' || action === 'resume') && active) return null;
       if (action === 'now' && (!old.nextAt || !active)) return null;
+      if (action === 'start' || action === 'resume') {
+        const day = await this.days.lock(scope.businessId);
+        if (day.closedDay === localDayKey(now, scope.timezone)) throw new WorkdayClosedError();
+      }
       const current = await this.service.current(scope, queueId);
       const commit = async (change: Change) => {
         await this.sessions.save(change.session);

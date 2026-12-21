@@ -4,6 +4,7 @@ import { map, type Observable } from 'rxjs';
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { OperatesModule, type AdminRequest } from '../../business-access/public';
 import type { TurnosScope } from '../application/turnos-access.service';
+import { TurnosWorkdayService } from '../application/turnos-workday.service';
 import { TurnosInsightsService } from '../application/turnos-insights.service';
 import { TurnosAutomaticService } from '../application/turnos-automatic.service';
 import { TurnosStreamService } from '../application/turnos-stream.service';
@@ -46,7 +47,14 @@ export class TurnosOperationController {
     private readonly stream: TurnosStreamService,
     private readonly automatic: TurnosAutomaticService,
     private readonly tracking: TurnosTrackingService,
+    private readonly workdays: TurnosWorkdayService,
   ) {}
+  @Get('workday/status')
+  @RequiresView('home', 'my-turns', 'create-turn', 'queues', 'surveys')
+  workdayStatus(@Scope() scope: TurnosScope) {
+    return this.workdays.status(scope);
+  }
+
   /** "Inicio": queue metrics, activity and a summary of the operator's active calls. */
   @Get('home')
   @RequiresView('home')

@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import mongoose, { type Model } from 'mongoose';
+import { MongoWorkdayRepository, WorkdayRecord, WorkdaySchema, ClosureRecord, ClosureSchema } from './mongo-workday.repository';
+import { TurnosWorkdayService } from '../application/turnos-workday.service';
+import type { TurnosScope } from '../application/turnos-access.service';
+import { AdministratorRequiredError, WorkdayClosedError, WorkdayWaitingError } from '../domain/errors';
 import { FixedClock } from '../../../platform/time/fixed-clock.spec';
 import { TurnosConfigurationStore } from '../application/turnos-configuration.store';
 import { TurnosRealtimeHub } from '../application/turnos-realtime.hub';
@@ -32,6 +36,7 @@ const NOW = new Date('2026-03-04T15:00:00.000Z');
 const operator = (id: string): TicketActor => ({ operatorId: id, name: `Operador ${id}` });
 
 describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TEST_MONGODB_URI to run it' }, () => {
+  let days: MongoWorkdayRepository;
   let sessions: MongoAutomaticRepository;
   let tickets: MongoTicketRepository;
   let surveys: MongoSurveyRepository;
@@ -89,18 +94,47 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
     await Promise.all([ticketModel.init(), counterModel.init(), surveyModel.init(), configModel.init()]);
     const sessionModel = mongoose.model(AutomaticRecord.name, AutomaticSchema) as unknown as Model<AutomaticRecord>;
     await sessionModel.init();
+    const dayModel = mongoose.model(WorkdayRecord.name, WorkdaySchema);
+    const closureModel = mongoose.model(ClosureRecord.name, ClosureSchema);
+    await Promise.all([dayModel.init(), closureModel.init()]);
+    days = new MongoWorkdayRepository(dayModel, closureModel, ticketModel, sessionModel);
     sessions = new MongoAutomaticRepository(sessionModel);
-    tickets = new MongoTicketRepository(ticketModel, counterModel);
+    tickets = new MongoTicketRepository(ticketModel, counterModel, days);
     surveys = new MongoSurveyRepository(surveyModel);
   });
   after(async () => {
     if (used.length > 0) {
+      await mongoose.model(ClosureRecord.name).deleteMany({ businessId: { $in: used } });
+      await mongoose.model(WorkdayRecord.name).deleteMany({ _id: { $in: used } });
       await ticketModel.deleteMany({ businessId: { $in: used } });
       await surveyModel.deleteMany({ businessId: { $in: used } });
       await configModel.deleteMany({ businessId: { $in: used } });
       await counterModel.deleteMany({ _id: { $in: used.flatMap((id) => [new RegExp(`^${id}:`)]) } });
     }
     await mongoose.disconnect();
+  });
+
+  it('preserves prior-day tickets, requires explicit consent and opens the next local day', async () => {
+    const businessId = newBusiness();
+    const clock = new FixedClock(NOW.toISOString());
+    const scope = { role: 'admin', businessId, actor: operator('owner'), timezone: 'America/Bogota', configuration: { queues: [] } } as unknown as TurnosScope;
+    const service = new TurnosWorkdayService(days, sessions, clock, new TurnosRealtimeHub());
+    await assert.rejects(service.preview({ ...scope, role: 'operator' }), AdministratorRequiredError);
+    const yesterday = await put(businessId, { dayKey: '2026-03-03', createdAt: new Date('2026-03-03T23:00:00Z') });
+    await put(businessId);
+    const { review } = await service.preview(scope);
+    await assert.rejects(service.change(scope, { action: 'close', review, cancelWaiting: false }), WorkdayWaitingError);
+    await service.change(scope, { action: 'close', review, cancelWaiting: true });
+    const entry = (await service.preview(scope)).history[0];
+    assert.equal(entry.carried, 1);
+    assert.equal(entry.cancelledWaiting, 2);
+    assert.equal(entry.queues[0].cancelled, 1);
+    assert.equal((await tickets.findById(businessId, yesterday.id))?.cancelReason, 'Cierre de jornada');
+    await assert.rejects(put(businessId), WorkdayClosedError);
+    clock.advance(14 * 3600_000);
+    assert.equal((await service.status(scope)).closed, false);
+    await put(businessId, { dayKey: '2026-03-05', createdAt: clock.now() });
+    assert.equal((await service.preview(scope)).history.length, 1);
   });
 
   describe('the numbering', () => {
@@ -158,7 +192,7 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       const b = await put(business, { createdAt: NOW });
       const c = await put(business);
       assert.equal(await tickets.move(business, 'q1', c.id, a.id), true);
-      const reopened = new MongoTicketRepository(ticketModel, counterModel);
+      const reopened = new MongoTicketRepository(ticketModel, counterModel, days);
       const filter = { queueIds: null, statuses: ['waiting'] } as const;
       const page = { page: 1, pageSize: 10 };
       const list = async () => (await reopened.list(business, filter, 'arrival', page, ['q1'])).items;

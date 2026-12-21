@@ -1,0 +1,8 @@
+.nt-workday { display: grid; gap: 20px; grid-template-columns: minmax(0,1fr); }
+.nt-close-metrics { display: grid; gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.nt-close-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.nt-workday details { padding-block: 12px; border-top: 1px solid var(--nd-border); }
+.nt-workday summary { cursor: pointer; font-size: 14px; }
+.nt-workday details[open] summary { margin-bottom: 12px; }
+.nt-close-check { display: flex; gap: 10px; align-items: baseline; margin-top: 16px; }
+@media(max-width:600px) { .nt-close-metrics { grid-template-columns: 1fr; } }

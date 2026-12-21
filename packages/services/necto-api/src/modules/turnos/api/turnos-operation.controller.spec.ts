@@ -45,6 +45,7 @@ describe('who may reach each route of the operation of Turnos', () => {
     const views = viewsOf(TurnosOperationController);
     assert.deepEqual(Object.keys(views).filter((route) => !views[route]), [], 'a route without a view would let any operator in');
     assert.deepEqual(views, {
+      'GET workday/status': ['home', 'my-turns', 'create-turn', 'queues', 'surveys'],
       'GET automatic': ['my-turns'],
       'POST queues/:queueId/automatic': ['my-turns'],
       'GET home': ['home'],
@@ -93,6 +94,8 @@ describe('who may reach each route of the operation of Turnos', () => {
       'GET tickets/:ticketId',
       'GET tickets/:ticketId/tracking',
       'GET tickets/current',
+      'GET workday',
+      'GET workday/status',
       'POST queues/:queueId/automatic',
       'POST queues/:queueId/call-next',
       'POST queues/:queueId/pause',
@@ -105,6 +108,7 @@ describe('who may reach each route of the operation of Turnos', () => {
       'POST tickets/:ticketId/no-show',
       'POST tickets/:ticketId/tracking/link',
       'POST tickets/:ticketId/tracking/simulate',
+      'POST workday',
       'PUT room-screen',
       'PUT surveys/config',
     ]);
@@ -124,8 +128,8 @@ describe('what the operation API shows', () => {
   it('reports the latest active call and count on home and the requested queue on both current routes', async () => {
     const world = await operationWorld();
     const { ticketService, insights, surveys, settings, clock, caja, recogida, issue } = world;
-    const operation = new TurnosOperationController(ticketService, insights, surveys, null as never, world.automatic, null as never);
-    const admin = new TurnosInsightsController(insights, ticketService, surveys, settings, null as never, world.automatic, null as never);
+    const operation = new TurnosOperationController(ticketService, insights, surveys, null as never, world.automatic, null as never, null as never);
+    const admin = new TurnosInsightsController(insights, ticketService, surveys, settings, null as never, world.automatic, null as never, null as never);
     const laura = await world.operator(LAURA);
     const boss = await world.admin();
     const [a, b, own] = [await issue(caja.id), await issue(recogida.id), await issue(recogida.id)];

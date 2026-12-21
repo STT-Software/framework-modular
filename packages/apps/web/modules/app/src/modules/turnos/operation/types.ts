@@ -191,7 +191,7 @@ export interface Scope {
   firstView: OperatorViewId | null;
 }
 /** Las secciones de Turnos (la parte de la dirección tras `/turnos/`). */
-export type Section = "dashboard" | "tickets" | "create" | "queues" | "board" | "created" | "surveys" | "statistics" | "team" | "display";
+export type Section = "dashboard" | "tickets" | "create" | "queues" | "board" | "created" | "surveys" | "statistics" | "workday" | "team" | "display";
 export const SECTION_VIEW: Record<string, OperatorViewId | "admin"> = {
   dashboard: "home",
   tickets: "my-turns",
@@ -201,6 +201,7 @@ export const SECTION_VIEW: Record<string, OperatorViewId | "admin"> = {
   board: "queues",
   surveys: "surveys",
   statistics: "admin",
+  workday: "admin",
   team: "admin",
   display: "admin",
 };
@@ -218,3 +219,28 @@ export const VIEW_LABEL: Record<OperatorViewId, { label: string; description: st
   queues: { label: "Filas", description: "Ver y atender sus filas asignadas" },
   surveys: { label: "Encuestas", description: "Ver encuestas de sus filas" },
 };
+
+export interface WorkdayQueue {
+  queueId: string;
+  name: string;
+  created: number;
+  waiting: number;
+  attending: number;
+  completed: number;
+  cancelled: number;
+  noShow: number;
+  carried: number;
+}
+export interface Workday {
+  day: string;
+  timezone: string;
+  closed: boolean;
+  review: string;
+  queues: WorkdayQueue[];
+  history: Array<{
+    id: string; day: string; timezone: string; at: string; by: string;
+    cancelledWaiting: number; carried: number; queues: WorkdayQueue[];
+    reopenedAt: string | null; reopenedBy: string | null;
+  }>;
+}
+export interface WorkdayStatus { closed: boolean; nextDayAt: string; serverTime: string; day: string }

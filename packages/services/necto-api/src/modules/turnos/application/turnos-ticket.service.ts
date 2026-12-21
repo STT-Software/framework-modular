@@ -88,9 +88,10 @@ export class TurnosTicketService {
     for (let attempt = 0; attempt < NUMBERING_ATTEMPTS; attempt++) {
       const now = this.clock.now();
       const dayKey = localDayKey(now, scope.timezone);
-      const { number, seq } = await this.tickets.nextNumber(scope.businessId, rules.dailyReset ? dayKey : 'all', prefix);
+      const { number, seq } = await this.tickets.nextNumber(scope.businessId, rules.dailyReset ? dayKey : 'all', prefix, dayKey);
       // The creation time is read after the number is taken, so the order of arrival follows the order of the numbers.
       const createdAt = this.clock.now();
+      if (localDayKey(createdAt, scope.timezone) !== dayKey) continue;
       const code = ticketCode(prefix, number);
       const ticket: Ticket = {
         id: randomUUID(),

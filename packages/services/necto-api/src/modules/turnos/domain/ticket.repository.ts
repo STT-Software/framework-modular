@@ -62,7 +62,7 @@ export abstract class TicketRepository {
    * The next number for a prefix inside a scope (a day, or "all" when numbering does not restart), and the next position of arrival in
    * that scope. Both come from one atomic increase.
    */
-  abstract nextNumber(businessId: string, scope: string, prefix: string): Promise<{ number: number; seq: number }>;
+  abstract nextNumber(businessId: string, scope: string, prefix: string, day?: string): Promise<{ number: number; seq: number }>;
   abstract insert(ticket: Ticket): Promise<InsertResult>;
   abstract findById(businessId: string, ticketId: string): Promise<Ticket | null>;
   abstract findByRequestId(businessId: string, clientRequestId: string): Promise<Ticket | null>;

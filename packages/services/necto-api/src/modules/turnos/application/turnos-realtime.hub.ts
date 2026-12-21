@@ -12,6 +12,7 @@ export type TurnosEventType =
   | 'automatic.updated'
   | 'queue.paused'
   | 'queue.resumed'
+  | 'workday.updated'
   | 'config.updated'
   | 'access.changed'
   | 'survey.answered'

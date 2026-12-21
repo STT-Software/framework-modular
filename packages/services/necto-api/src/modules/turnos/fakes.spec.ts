@@ -174,7 +174,7 @@ export function buildTurnos(directory: FakeBusinessDirectory, clock: Clock, regi
   const surveys = new TurnosSurveyService(surveyRepository, transport, directory, hub, clock, { get: () => 'http://localhost:6020' } as unknown as ConfigService, store);
   const sessions = new MemoryAutomaticRepository();
   const ticketService = new TurnosTicketService(tickets, store, clock, hub, surveys, sessions);
-  const automatic = new TurnosAutomaticService(sessions, tickets, ticketService, hub, clock);
+  const automatic = new TurnosAutomaticService(sessions, tickets, ticketService, hub, clock, { lock: async () => ({ closedDay: null }) } as never);
   const access = new TurnosAccessService(store, directory, clock);
   const service = new TurnosConfigurationService(store, directory, ticketService, hub, clock);
   const operators = new TurnosOperatorService(access);

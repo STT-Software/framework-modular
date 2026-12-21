@@ -425,13 +425,15 @@ o vuelve a clonarla; no inventes su contenido.
 - **Agendamiento.** Una vez publicado el módulo, las ediciones preservan el acceso operativo. La verificación de horarios y las escrituras de citas se coordinan por negocio en el proceso de la API. El índice de MongoDB evita reservas solapadas.
 - **Correo.** Un proveedor puede aceptar un mensaje sin confirmar que llegó al buzón. En desarrollo, Mailpit captura los mensajes en local.
 
+- **Cierre de jornada de Turnos.** El administrador revisa todas las filas, termina las atenciones en curso y confirma la cancelación de la espera con motivo «Cierre de jornada». El servidor guarda el resumen y el responsable, detiene las sesiones automáticas y bloquea la emisión hasta el siguiente día local o la reapertura manual. Cambiar de fecha sin cerrar conserva los turnos abiertos.
+
 - **Estadísticas de Turnos.** El administrador consulta `/business/app/:businessId/turnos/statistics`. `GET /turnos/businesses/:businessId/insights/statistics` compara turnos emitidos en dos períodos consecutivos de igual duración en días locales. Acepta fila y hasta 92 días. Cada período tiene un límite independiente de 20 000 turnos. Si se supera se indica en pantalla y se oculta la comparación. El CSV reutiliza `/insights/tickets.csv` con las fechas y la fila visibles.
 
 - **Seguimiento de Turnos.** El detalle y la confirmación del turno muestran la espera estimada y avisos de WhatsApp simulados. El enlace privado de 24 horas abre `/turnos/seguimiento` con la clave en el fragmento. La vista del cliente consulta la API sin sesión y se actualiza cada 15 segundos. [Contrato y límites de la simulación](../packages/services/necto-api/README.md#seguimiento-y-simulación-de-whatsapp).
 
 ### Preguntas abiertas
 
-- En Turnos, qué hacer con los turnos abiertos al cambiar de día, si las filas automáticas también avanzan al cancelar o marcar ausente, y cómo se repartirá SSE entre varias instancias si se escala el backend.
+- En Turnos, si las filas automáticas también avanzan al cancelar o marcar ausente, y cómo se repartirá SSE entre varias instancias si se escala el backend.
 - En Turnos, si se envía una invitación al asignar operadores y qué proveedor de WhatsApp se usará para encuestas.
 - En configuración base, si el administrador podrá editar moneda o zona horaria y si cambian los límites de descripción y franjas.
 - En diseño, el tema por defecto y la unificación del logotipo que usa `super-admin-auth` con `brand/NectoLogo`.

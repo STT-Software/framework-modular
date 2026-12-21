@@ -3,6 +3,10 @@ import { TurnosError } from "../api/turnosApi";
 import { turnosErrorMessage, translateIssue } from "../messages";
 /** Los códigos estables del servidor para la operación, dichos a la persona en español. */
 const BY_CODE: Record<string, string> = {
+  "workday-closed": "La jornada está cerrada. Un administrador puede reabrirla hoy.",
+  "workday-attending": "Termina las atenciones en curso antes de cerrar la jornada.",
+  "workday-changed": "La jornada cambió. Revisa los datos actualizados y vuelve a confirmar.",
+  "workday-waiting": "Confirma la cancelación de los turnos en espera para cerrar.",
   "queue-paused": "Esta fila está en pausa y no recibe turnos nuevos.",
   "auto-queue-required": "La fila ya no está en modo automático.",
   "recall-limit-reached": "Se alcanzó el límite de rellamados de esta fila.",

@@ -4,6 +4,7 @@ import { filter, map, type Observable } from 'rxjs';
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { RequiresBusinessModule, type AdminRequest } from '../../business-access/public';
 import type { TurnosScope } from '../application/turnos-access.service';
+import { TurnosWorkdayService } from '../application/turnos-workday.service';
 import { TurnosInsightsService } from '../application/turnos-insights.service';
 import { TurnosSettingsService } from '../application/turnos-settings.service';
 import { TurnosAutomaticService } from '../application/turnos-automatic.service';
@@ -12,7 +13,7 @@ import { TurnosSurveyService } from '../application/turnos-survey.service';
 import { TurnosTicketService } from '../application/turnos-ticket.service';
 import { TurnosTrackingService } from '../application/turnos-tracking.service';
 import { TURNOS_MODULE_ID } from '../domain/catalog';
-import { ActivityQueryDto, AutomaticDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, RoomScreenDto, StatisticsQueryDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
+import { WorkdayActionDto, ActivityQueryDto, AutomaticDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, RoomScreenDto, StatisticsQueryDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
 import {
   queueSummary,
   toActivityResponse,
@@ -50,7 +51,22 @@ export class TurnosInsightsController {
     private readonly stream: TurnosStreamService,
     private readonly automatic: TurnosAutomaticService,
     private readonly tracking: TurnosTrackingService,
+    private readonly workdays: TurnosWorkdayService,
   ) {}
+  @Get('workday/status')
+  workdayStatus(@Scope() scope: TurnosScope) {
+    return this.workdays.status(scope);
+  }
+  @Get('workday')
+  workday(@Scope() scope: TurnosScope) {
+    return this.workdays.preview(scope);
+  }
+  @Post('workday')
+  @HttpCode(200)
+  changeWorkday(@Scope() scope: TurnosScope, @Body() body: WorkdayActionDto) {
+    return this.workdays.change(scope, body);
+  }
+
   @Get('overview')
   async overview(@Scope() scope: TurnosScope, @Query() query: RangeQueryDto) {
     return toOverviewResponse(await this.insights.overview(scope, rangeOf(query)));

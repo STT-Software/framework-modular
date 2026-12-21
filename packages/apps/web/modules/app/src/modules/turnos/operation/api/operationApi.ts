@@ -16,6 +16,8 @@ import type {
   Ticket,
   TicketPage,
   TrackingView,
+  Workday,
+  WorkdayStatus,
 } from "../types";
 /**
  * Cliente HTTP de la operación de Turnos. El operador usa `/operation/*` y el administrador `/insights/*`: las rutas de turnos, filas y
@@ -71,6 +73,10 @@ export interface AutomaticSession {
 export interface AutomaticStatus { sessions: AutomaticSession[]; serverTime: string }
 
 export const operationApi = {
+  workday: (token: string, id: string) => call<Workday>(side("admin", id) + "/workday", token),
+  workdayStatus: (token: string, role: Role, id: string) => call<WorkdayStatus>(side(role, id) + "/workday/status", token),
+  changeWorkday: (token: string, id: string, json: { action: "close" | "reopen"; review: string; cancelWaiting: boolean }) =>
+    call<WorkdayStatus>(side("admin", id) + "/workday", token, { method: "POST", json }),
   statistics: (token: string, businessId: string, params: Pick<TicketQuery, "range" | "from" | "to" | "queueId">) =>
     call<Statistics>(`${side("admin", businessId)}/statistics${query({ ...params })}`, token),
   tracking: (token: string, role: Role, businessId: string, ticketId: string) =>

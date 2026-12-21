@@ -137,7 +137,7 @@ export function visibleItem(scope: TurnosScope, event: TurnosEvent): StreamItem 
   const sees = (views: OperatorViewId[]) => admin || canUse(scope, ...views);
   if (event.type === 'automatic.updated' && event.operatorId !== scope.actor.operatorId) return null;
   if (event.type === 'room-screen.updated') return admin ? { name: event.type, event } : null;
-  if (event.type === 'config.updated') return { name: event.type, event };
+  if (event.type === 'config.updated' || event.type === 'workday.updated') return { name: event.type, event };
   if (event.type === 'survey.answered') return event.queueId !== null && reaches(scope, event.queueId) && sees(['surveys']) ? { name: event.type, event } : null;
   if (event.queueId === null || !reaches(scope, event.queueId) || !sees(TICKET_VIEWS)) return null;
   return { name: event.type, event, withTicket: admin || canUse(scope, 'my-turns', 'create-turn') };

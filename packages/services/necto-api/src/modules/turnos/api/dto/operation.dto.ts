@@ -205,3 +205,13 @@ export class SurveyAnswerDto {
   @MaxLength(2000)
   comment?: string | null;
 }
+
+export class WorkdayActionDto {
+  @IsIn(['close', 'reopen'])
+  action: 'close' | 'reopen';
+  @IsString()
+  @MaxLength(64)
+  review: string;
+  @IsBoolean()
+  cancelWaiting: boolean;
+}

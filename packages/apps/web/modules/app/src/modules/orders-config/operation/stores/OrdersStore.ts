@@ -598,6 +598,12 @@ export class OrdersStore {
     writeStorage(this.addressesKey, this.savedAddresses);
   }
 
+  syncIncidentOrder(updated: Order): void {
+    if ((this.byId(updated.id)?.version ?? 0) > updated.version) return;
+    this.replaceOrder(updated);
+    if (this.loading) void this.loadFromServer();
+  }
+
   private replaceOrder(updated: Order): void {
     const idx = this.orders.findIndex((o) => o.id === updated.id);
     if (idx >= 0) {

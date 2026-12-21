@@ -1,3 +1,4 @@
+import { openOrderIncident, projectIncident, requireAttempt, resolveOrderIncident, type ResolveIncidentInput } from '../domain/order-incidents';
 import { Injectable, Optional } from '@nestjs/common';
 import { normalizeEmail } from '../../../platform/text/normalize';
 import { Clock } from '../../../platform/time/clock';
@@ -417,6 +418,55 @@ export class PedidosOperationService {
 
       const next = recordOrderDeliveryFailure(current, command, scope.actor, this.clock.now());
       return this.commitOrder(next, command.expectedVersion);
+    });
+  }
+
+  private async incidentScope(caller: PedidosOperationCaller) {
+    const scope = await this.resolveScope(caller);
+    if (!canActorHandleStage(scope.actor, 'confirmation') && !canActorHandleStage(scope.actor, 'dispatch')) {
+      throw new PedidosOperationForbiddenError('Confirmation or dispatch permission is required for incidents');
+    }
+    return scope;
+  }
+
+  async listIncidents(caller: PedidosOperationCaller) {
+    const { business } = await this.incidentScope(caller);
+    const orders = await this.orders.findWithIncidents(business.id);
+    return orders.flatMap(order => order.deliveryAttempts.map(attempt => projectIncident(order, attempt)))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  private async incidentOrder(businessId: string, id: string) {
+    const order = await this.orders.findByIncidentId(businessId, id);
+    if (!order) throw new PedidosOrderNotFoundError();
+    return order;
+  }
+
+  async getIncident(caller: PedidosOperationCaller, id: string) {
+    const { business } = await this.incidentScope(caller);
+    const order = await this.incidentOrder(business.id, id);
+    return projectIncident(order, requireAttempt(order, id));
+  }
+
+  openIncident(caller: PedidosOperationCaller, id: string, command: { expectedVersion: number }) {
+    return this.changeIncident(caller, id, command.expectedVersion);
+  }
+
+  resolveIncident(caller: PedidosOperationCaller, id: string, command: ResolveIncidentInput & { expectedVersion: number }) {
+    return this.changeIncident(caller, id, command.expectedVersion, command);
+  }
+
+  private changeIncident(caller: PedidosOperationCaller, id: string, expectedVersion: number, input?: ResolveIncidentInput) {
+    return this.writes.run(caller.businessId, async () => {
+      const { business, actor } = await this.incidentScope(caller);
+      const current = await this.incidentOrder(business.id, id);
+      this.assertExpectedVersion(current, expectedVersion);
+      const now = this.clock.now();
+      const next = input
+        ? resolveOrderIncident(current, id, input, actor, now, business.timezone)
+        : openOrderIncident(current, id, now);
+      const order = next === current ? current : await this.commitOrder(next, expectedVersion);
+      return { order, incident: projectIncident(order, requireAttempt(order, id)) };
     });
   }
 

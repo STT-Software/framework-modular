@@ -20,6 +20,8 @@ import {
   CancelPedidosOrderDto,
   CloseOrderDeliveryDto,
   CreatePedidosOrderDto,
+  OpenIncidentDto,
+  ResolveIncidentDto,
   RecordDeliveryFailureDto,
   RecordOrderPaymentDto,
   SchedulePedidosOrderDto,
@@ -58,6 +60,50 @@ export class PedidosOperationController {
     @Param('role', new ParseEnumPipe(ROLES)) role: OperationRole,
   ) {
     return toPedidosWorkspaceResponse(await this.operation.listWorkspace(this.caller(request, businessId, role)));
+  }
+
+  @Get('incidents')
+  async listIncidents(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: OperationRole,
+  ) {
+    return this.operation.listIncidents(this.caller(request, businessId, role));
+  }
+
+  @Get('incidents/:incidentId')
+  async getIncident(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: OperationRole,
+    @Param('incidentId') incidentId: string,
+  ) {
+    return this.operation.getIncident(this.caller(request, businessId, role), incidentId);
+  }
+
+  @Patch('incidents/:incidentId/open')
+  async openIncident(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: OperationRole,
+    @Param('incidentId') incidentId: string,
+    @Body() body: OpenIncidentDto,
+  ) {
+    const { order, incident } = await this.operation.openIncident(this.caller(request, businessId, role), incidentId, body);
+    return { order: toPedidosOrderResponse(order), incident };
+  }
+
+  @Post('incidents/:incidentId/resolve')
+  @HttpCode(200)
+  async resolveIncident(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: OperationRole,
+    @Param('incidentId') incidentId: string,
+    @Body() body: ResolveIncidentDto,
+  ) {
+    const { order, incident } = await this.operation.resolveIncident(this.caller(request, businessId, role), incidentId, body);
+    return { order: toPedidosOrderResponse(order), incident };
   }
 
   @Get('orders')

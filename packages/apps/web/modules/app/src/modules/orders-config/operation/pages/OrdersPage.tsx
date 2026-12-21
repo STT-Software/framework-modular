@@ -1016,6 +1016,13 @@ export const OrdersPage = observer(
               </button>
             )}
 
+            {canAccessPedidosSection("incidents", isAdmin, stages) && incidentsStore.loading && (
+              <span role="status" className="text-xs text-gray-500">Actualizando novedades…</span>
+            )}
+            {canAccessPedidosSection("incidents", isAdmin, stages) && incidentsStore.error && (
+              <Button size="sm" variant="outline" disabled={incidentsStore.loading}
+                onClick={() => void incidentsStore.reload()}>Reintentar carga de novedades</Button>
+            )}
             {canAccessPedidosSection("incidents", isAdmin, stages) && incidentsStore.pendingCount > 0 && (
               <button
                 type="button"

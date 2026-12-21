@@ -1096,6 +1096,10 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 | `PATCH` | `/orders/:orderId/logistics` | Actualiza o limpia `carrier`, `courierName` y `trackingNumber` (`expectedVersion`). |
 | `PATCH` | `/orders/:orderId/schedule` | Programa un pedido a una fecha futura (`scheduledFor` ISO-8601) o lo activa en `new` (`scheduledFor: null`) con `expectedVersion`. |
 | `POST` | `/orders/:orderId/delivery-failures` | Registra un intento fallido de entrega (`expectedVersion`, `motive`, `detail?`, `outcome: "retry" \| "cancel"`, `returnStatus?`, conteo de unidades y evidencia). `retry` devuelve a `ready` y marca urgente; `cancel` en `in_transit` requiere rol `admin`. |
+| `GET` | `/incidents` | Lista las novedades del negocio de más reciente a más antigua. |
+| `GET` | `/incidents/:incidentId` | Consulta una novedad por el identificador del intento. |
+| `PATCH` | `/incidents/:incidentId/open` | Recibe `expectedVersion` y abre una novedad pendiente. |
+| `POST` | `/incidents/:incidentId/resolve` | Guarda la solución y actualiza el pedido en la misma escritura. |
 | `POST` | `/orders/:orderId/close-delivery` | Cierra la entrega (`in_transit → delivered` para domicilio, `ready → delivered` para retiro/en sitio), exige permiso de caja (`admin` o `canCollectCash`) cuando el pedido está pendiente de pago, valida el monto recibido en efectivo/contra entrega, calcula cambio, marca `paid: true`, adjunta `paymentClosing` (con `authorizedBy` y `cashCustodian`) y agrega un asiento en `pedidos_payment_journal`. `Idempotency-Key` es opcional: si se omite o viene vacía se registra el cierre y un único asiento; si se envía, habilita reintentos idempotentes y rechaza reutilizaciones con distinto cuerpo (`409`). |
 | `POST` | `/orders/:orderId/payment` | Registra o revierte el estado de pago (`expectedVersion`, `paid`, `paymentMethod?`, `receivedAmount?`, `cashCustodian?`, `note?`) exigiendo permiso de caja (`admin` o `canCollectCash`), y emite el asiento correspondiente en `pedidos_payment_journal` con `authorizedBy`. `Idempotency-Key` es opcional: si se omite o viene vacía se aplica el movimiento con un único asiento; si se envía, habilita reintentos idempotentes y rechaza reutilizaciones con distinto cuerpo (`409`). |
 | `POST` | `/orders/:orderId/cancel` | Cancela un pedido no terminal (`expectedVersion`, `cause`, `reason?`; `reason` obligatorio cuando `cause === "other"`), aplicando `cancellationLimit` para operadores no administradores. Si el pedido está `in_transit` exige rol `admin`; si estaba pagado marca `refundStatus: "pending"`. |
@@ -1107,6 +1111,23 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 - **Precisión de Caja.** La API y MongoDB conservan importes numéricos en la moneda del negocio. Pedidos redondea cada precio unitario, cargo, flete e importe recibido a dos decimales antes de operar en centavos enteros. El mínimo de compra y el umbral de envío gratis se comparan con productos más cargos, antes del flete. En la creación pagada, el cobro y el cierre, un centavo de menos devuelve `400` sin modificar el pedido ni registrar un asiento. Para un total de `75000.45`, recibir `75000.50` deja `changeAmount: 0.05`. Los cobros y cierres normalizan también los totales antiguos con residuos de coma flotante.
 - **Transacciones de Caja.** El alta pagada, el cierre de entrega, el cobro y la reversión ejecutan las escrituras de pedido, contadores, dirección y asiento en la misma sesión de MongoDB. `MongoPedidosTransactions` utiliza `Connection.transaction` y la propagación automática de sesión de Mongoose. Se necesita un conjunto de réplicas o un clúster compatible. El entorno local utiliza `rs0` con un nodo. [Arranque local](../../../docs/ai-context.md#8-levantar-y-verificar-todo-runbook)
 - **Serialización por negocio:** las escrituras se coordinan por `businessId` (`PedidosWrites`) para mantener consistentes numeración, idempotencia y cierres de entrega.
+
+#### Novedades de entrega
+
+El administrador y los operadores con Confirmación o Despacho pueden consultar, abrir y resolver novedades. Registrar un fallo mediante `delivery-failures` sigue requiriendo Despacho o administración. Las cuatro rutas comprueban la sesión, el negocio activo y el módulo en cada petición. Sin etapa autorizada se responde `403 pedidos-operation-forbidden`. Un intento inexistente o ajeno devuelve `404 pedidos-order-not-found`.
+
+Cada elemento de `pedidos_orders.deliveryAttempts` es una novedad. El listado devuelve un arreglo con `id`, `orderId`, `orderVersion`, `orderNumber`, `trackingNumber`, `carrier`, `customer`, `phone`, `address`, `city`, `motive`, `reason`, `detail`, `outcome`, `status`, `createdAt` y los campos de gestión disponibles. El detalle devuelve un elemento. Los nuevos intentos conservan guía, transportadora y destino del reporte. Los antiguos usan los datos del pedido y, si falta el estado, se proyectan como `pending` para `retry` o `resolved` para `cancel`. Sin guía se usa `SIN-GUIA-<código>`.
+
+Ambas escrituras reciben la versión del pedido en `expectedVersion` y devuelven `{ incident, order }`. Abrir cambia solo `pending` a `open` y registra `openedAt`. Repetir con la versión vigente conserva el estado y la versión. Resolver admite `pending`, `open` y `rejected`. Se rechazan campos desconocidos y datos inválidos (400). Una versión obsoleta da `409 stale-order` incluso si cambió otro intento del pedido.
+
+La solución exige `notes` de 10 a 50 caracteres, `recipientName` de 3 a 120 y `resolution`. El teléfono opcional `recipientPhone` admite de 7 a 15 dígitos. Opciones de resolución
+
+- `tomorrow` o `same_address` conservan el domicilio.
+- `date` requiere `retryDate` en formato `YYYY-MM-DD`, hoy o después en la zona del negocio.
+- `new_address` requiere `newAddress` y conserva la ciudad.
+- `change_city` requiere `newCity` y acepta `newAddress`. Si se omite, conserva la calle.
+
+La API guarda los datos de la solución, las notas en `resolutionNotes`, `resolvedAt` y el correo de la sesión en `resolvedBy`. Actualiza `operatorTrail`, destino cuando corresponda, `updatedAt` y `version` del pedido. El reintento queda documentado sin cambiar la etapa, programar un envío ni contactar a la transportadora.
 
 #### Recogidas de transportadoras
 

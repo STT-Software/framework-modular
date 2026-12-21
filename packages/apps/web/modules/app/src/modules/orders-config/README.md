@@ -31,6 +31,7 @@ Los permisos de acción se derivan del rol y de las etapas vigentes del actor, s
 | Crear, confirmar, programar o activar pedidos | Administrador o Confirmación. |
 | Cancelar pedidos | Administrador o Confirmación, respetando `cancellationLimit`; en camino, solo administrador. |
 | Editar logística y registrar novedades de entrega | Administrador o Despacho; cancelar una entrega en camino sigue reservado al administrador. |
+| Consultar, abrir y solucionar novedades | Administrador, Confirmación o Despacho. |
 | Guardar direcciones | Administrador, Confirmación o Despacho. |
 | Crear un pedido pagado, registrar pagos y consultar el libro de pagos | Administrador o Caja; crear sigue requiriendo además Confirmación. |
 | Abrir conversaciones o el panel de chat | Administrador o Confirmación. |
@@ -45,7 +46,15 @@ Los precios, cargos, flete y efectivo admiten hasta dos decimales. «Paga con» 
 - **Políticas comerciales y 7 transportadoras unificadas:** `OrdersStore` hidrata `policy` y `actorCanCollectCash` desde el servidor, derivando las transportadoras activas y favorita de las 7 transportadoras canónicas (`Servientrega`, `Coordinadora`, `Inter Rapidísimo`, `Envía`, `TCC`, `Deprisa`, `Domina`) más `Envío propio` (`hasOwnCourier`), filtrando medios de pago permitidos, calculando tarifa automática de envío (`fixed`, `free_from`, `to_confirm`), validando pedido mínimo, bloqueando creación no programada fuera de horario cuando `outOfHoursPolicy === "reject"`, avisando cuando `requirePrepaymentBeforePrep` exige pago previo y aplicando `cancellationLimit`.
 - **RBAC por sección y permiso de caja:** [`operation/sections.ts`](operation/sections.ts) (`canAccessPedidosSection`) filtra la navegación lateral y protege las rutas directas con una vista de «Acceso restringido» según rol y etapas (`admin`, `confirmation`, `preparation`, `dispatch`). La gestión de columnas personalizadas del tablero Kanban es exclusiva de administradores, y el registro de pagos o cierre de entrega con cobro pendiente exige permiso de caja (`admin` o `canCollectCash`), mostrando `authorizedBy` y `cashCustodian` en el comprobante.
 - **Integridad operativa y seguridad:** cada mutación envía `expectedVersion` (recargando ante `409 stale-order`), las operaciones críticas (`POST /orders`, `POST /close-delivery`, `POST /payment`) envían `Idempotency-Key`, y nunca se almacenan claves API de modelos de IA en el navegador (`ConversationsStore` depura cualquier `apiKey` heredada de `localStorage`). Se eliminó el archivo sin uso `SettingsPage.tsx`.
-- **Aún local / simulado en navegador:** las preferencias visuales de columnas del tablero, los borradores y la biblioteca de archivos del catálogo y la vista auxiliar de novedades conservan su estado en `localStorage` por negocio. La integración productiva con WhatsApp, Messenger, Instagram, modelos de IA, StockFlow y la pasarela de pagos sigue pendiente.
+- **Aún local / simulado en navegador:** las preferencias visuales de columnas del tablero, los borradores y la biblioteca de archivos del catálogo conservan su estado en `localStorage` por negocio. La integración productiva con WhatsApp, Messenger, Instagram, modelos de IA, StockFlow y la pasarela de pagos sigue pendiente.
+
+### Novedades de entrega
+
+En un pedido a domicilio listo o en camino, pulsa «Reportar novedad» y elige el motivo y el resultado. Un reintento vuelve a Listo y queda pendiente en Novedades. Una cancelación queda solucionada. El detalle del pedido cuenta cada intento una sola vez.
+
+La bandeja consulta `GET /incidents` al entrar y al pulsar «Actualizar novedades». La fila abre el historial por guía y «Gestionar» abre la ficha por identificador. Al gestionar una pendiente, el servidor registra la apertura. Indica la solución, quién recibe y una observación de 10 a 50 caracteres. Para cambiar de ciudad puedes indicar la nueva calle por separado. «Solucionar» actualiza la ficha del pedido y su historial. Las fechas de reintento son instrucciones registradas para el equipo.
+
+[IncidentStore](operation/stores/IncidentStore.ts) usa exclusivamente la API. Las claves antiguas del navegador se ignoran, sin importación ni borrado. Si cambia la versión, se recargan el pedido y la bandeja para revisar la decisión antes de reintentar. [Contrato de Novedades](../../../../../../../services/necto-api/README.md#novedades-de-entrega)
 
 ## Publicación y compra
 

@@ -24,8 +24,10 @@ import {
 
 export interface CatalogImportModalProps {
   open: boolean;
-  onImport: (items: Array<Omit<CatalogProduct, "id" | "createdAt">>) => void;
-  onLoadDemo: () => void;
+  onImport: (items: Array<Omit<CatalogProduct, "id" | "createdAt">>) => Promise<boolean>;
+  onLoadDemo: () => Promise<boolean>;
+  busy: boolean;
+  error?: string;
   onCreateSingle?: () => void;
   onClose: () => void;
 }
@@ -98,6 +100,8 @@ const GUIDE_STEPS = [
 export const CatalogImportModal = ({
   open,
   onImport,
+  busy,
+  error,
   onLoadDemo,
   onCreateSingle,
   onClose,
@@ -212,11 +216,10 @@ export const CatalogImportModal = ({
       return;
     }
 
-    // Binary files (.pdf, .xlsx, .xls, .png, .jpg, .jpeg) cannot be parsed in local mode — never invent fake products from filenames
     setRows([]);
     setFeedback({
       tone: "info",
-      message: `Recibimos «${file.name}», pero en modo local solo procesamos automáticamente archivos .csv y .txt. No se crearon productos de relleno: descarga la plantilla CSV, pega tu listado en «Escribir o pegar texto» o carga el catálogo de ejemplo.`,
+      message: `No pudimos importar «${file.name}». Usa un archivo CSV o TXT, o pega tu listado en «Escribir o pegar texto».`,
     });
   };
 
@@ -254,15 +257,13 @@ export const CatalogImportModal = ({
     setRows((prev) => prev.filter((row) => row.rowId !== rowId));
   };
 
-  const handleConfirmImport = () => {
+  const handleConfirmImport = async () => {
     if (selectedRows.length === 0) return;
-    onImport(selectedRows.map((row) => row.data));
-    onClose();
+    if (await onImport(selectedRows.map(row => row.data))) onClose();
   };
 
-  const handleLoadDemoClick = () => {
-    onLoadDemo();
-    onClose();
+  const handleLoadDemoClick = async () => {
+    if (await onLoadDemo()) onClose();
   };
 
   return createPortal(
@@ -469,10 +470,10 @@ export const CatalogImportModal = ({
                         </button>
                         <button
                           type="button"
-                          onClick={handleLoadDemoClick}
+                          disabled={busy} onClick={handleLoadDemoClick}
                           className="text-[11.5px] font-bold underline underline-offset-2 cursor-pointer"
                         >
-                          Cargar catálogo de ejemplo
+                          Cargar productos de ejemplo
                         </button>
                       </div>
                     )}
@@ -661,11 +662,11 @@ export const CatalogImportModal = ({
 
                   <button
                     type="button"
-                    onClick={handleLoadDemoClick}
+                    disabled={busy} onClick={handleLoadDemoClick}
                     className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 text-theme-xs font-bold text-brand-600 transition-colors hover:bg-brand-100 cursor-pointer dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20"
                   >
                     <SparklesIcon className="size-4" aria-hidden="true" />
-                    Cargar catálogo de ejemplo (6 productos)
+                    Cargar productos de ejemplo (6 productos)
                   </button>
                 </div>
               </div>
@@ -673,6 +674,7 @@ export const CatalogImportModal = ({
           </div>
         </div>
 
+        {error && <p role="alert" className="px-6 py-2 text-sm text-error-600">{error}</p>}
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-6 py-3.5 dark:border-gray-800">
           <p className="text-[11.5px] text-gray-500 dark:text-gray-400">
             {selectedRows.length > 0
@@ -688,7 +690,7 @@ export const CatalogImportModal = ({
             <Button
               variant="primary"
               size="sm"
-              disabled={selectedRows.length === 0}
+              disabled={busy || selectedRows.length === 0}
               onClick={handleConfirmImport}
             >
               {selectedRows.length === 1

@@ -18,7 +18,8 @@ export type Product = CatalogProduct;
 export interface CatalogFileEntry {
   id: string;
   name: string;
-  dataUrl: string;
+  url: string;
+  contentType: string;
   folder: string;
   sizeBytes: number;
   addedAt: string;

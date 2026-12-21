@@ -17,7 +17,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { PageMeta } from "@/shell/meta";
 import { confirmStorefrontOrder, discardPendingOrder, readPendingOrder } from "../pendingStorefrontOrder";
-import { catalogApi, type Storefront, type StorefrontReceipt } from "../../api/pedidosOperationApi";
+import { catalogApi, catalogImageUrl, type Storefront, type StorefrontReceipt } from "../../api/pedidosOperationApi";
 import { assignSmartPhoto, type CatalogProduct } from "../domain/catalogDomain";
 import { formatCOP } from "../domain/order";
 import { storefrontTotals, toCents } from "../domain/money";
@@ -63,7 +63,7 @@ function mapCatalogProductToMenuItem(
     description: item.description || "",
     subtext: item.description ? item.description.slice(0, 36) : undefined,
     price: Number(item.price) || 0,
-    image: item.image || assignSmartPhoto(item.name, item.category),
+    image: item.image ? catalogImageUrl(item.image) : assignSmartPhoto(item.name, item.category),
     variants: item.variants && item.variants.length > 0 ? [...item.variants] : undefined,
   };
 }

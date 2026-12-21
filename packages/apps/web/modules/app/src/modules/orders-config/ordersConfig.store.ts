@@ -51,7 +51,6 @@ import {
   validateStep,
 } from "./validation";
 import { writeActiveBusinessProfile } from "./operation/domain/profilePresets";
-import { CatalogStore } from "./operation/stores/CatalogStore";
 import { applyProfileLabelsToStoredColumns } from "./operation/stores/OrdersStore";
 
 export type OrdersConfigStatus = "idle" | "loading" | "ready" | "blocked" | "unavailable" | "signed-out" | "error";
@@ -601,7 +600,6 @@ export class OrdersConfigStore {
         this.dirtySections.clear();
         this.applyServerResponse(response, { preserveDirty: false });
       });
-      new CatalogStore(id, response.profile.id).applyProfile(response.profile.id);
       applyProfileLabelsToStoredColumns(id, response.profile.id);
       return true;
     } catch (err: unknown) {

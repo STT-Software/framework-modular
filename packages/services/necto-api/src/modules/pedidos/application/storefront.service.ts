@@ -8,7 +8,7 @@ import type { PedidosOrder } from '../domain/order';
 import { fromCents, roundMoney, toCents } from '../domain/money';
 import { createOrder } from '../domain/order-operations';
 import { PedidosOrderRepository } from '../domain/pedidos-order.repository';
-import { PedidosCatalogRepository, type PublishedCatalog, type StorefrontOrder } from '../domain/storefront';
+import { PedidosCatalogRepository, type StorefrontOrder } from '../domain/storefront';
 import { fingerprintOf } from './fingerprint';
 import { creationPolicy, PedidosOperationService } from './pedidos-operation.service';
 import { PedidosWrites } from './pedidos-writes';
@@ -33,17 +33,6 @@ export class StorefrontService {
     private readonly writes: PedidosWrites,
     private readonly clock: Clock,
   ) {}
-
-  async getCatalog(businessId: string) {
-    return (await this.catalogs.get(businessId)) ?? { version: 0, products: [] };
-  }
-
-  publish(businessId: string, catalog: PublishedCatalog) {
-    return this.writes.run(businessId, async () => {
-      await this.operations.publishedPolicy(businessId);
-      return this.catalogs.publish(businessId, catalog);
-    });
-  }
 
   async storefront(businessId: string) {
     const { name, currency, policy } = await this.operations.publishedPolicy(businessId);

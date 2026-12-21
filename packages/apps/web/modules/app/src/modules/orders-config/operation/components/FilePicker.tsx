@@ -10,54 +10,21 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 
-import type { CatalogFileEntry } from "../domain/catalogDomain";
-
-const readDataUrl = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Image read failed"));
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsDataURL(file);
-  });
-
-function createFileId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `file-${crypto.randomUUID()}`;
-  }
-  return `file-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
+import type { CatalogStore } from "../stores/CatalogStore";
+import { CatalogImage } from "./CatalogImage";
 
 export interface FilePickerProps {
   open: boolean;
   singleSelect?: boolean;
-  files?: CatalogFileEntry[];
-  folders?: string[];
-  onAddFile?: (file: CatalogFileEntry) => void;
-  onAddFolder?: (folder: string) => void;
+  store: CatalogStore;
   onClose: () => void;
   onSelect: (images: string[]) => void;
 }
 
 export const FilePicker: React.FC<FilePickerProps> = observer(
-  ({
-    open,
-    singleSelect = false,
-    files: controlledFiles,
-    folders: controlledFolders,
-    onAddFile,
-    onAddFolder,
-    onClose,
-    onSelect,
-  }) => {
-    const [internalFolders, setInternalFolders] = useState<string[]>(["General"]);
-    const [internalFiles, setInternalFiles] = useState<CatalogFileEntry[]>([]);
-
-    const isControlledFolders = controlledFolders !== undefined;
-    const isControlledFiles = controlledFiles !== undefined;
-
-    const folderList = isControlledFolders ? controlledFolders : internalFolders;
-    const fileList = isControlledFiles ? controlledFiles : internalFiles;
-
+  ({ open, singleSelect = false, store, onClose, onSelect }) => {
+    const folderList = store.folders;
+    const fileList = store.fileLibrary;
     const [activeFolder, setActiveFolder] = useState<string | null>(
       folderList[0] ?? null,
     );
@@ -110,65 +77,37 @@ export const FilePicker: React.FC<FilePickerProps> = observer(
     const countInFolder = (folder: string) =>
       fileList.filter((entry) => entry.folder === folder).length;
 
-    const createFolder = () => {
+    const createFolder = async () => {
       const name = folderName.trim();
-      if (!name) {
-        setCreatingFolder(false);
-        return;
-      }
-      const exists = folderList.some(
-        (folder) => folder.trim().toLowerCase() === name.toLowerCase(),
-      );
-      if (!exists) {
-        if (onAddFolder) {
-          onAddFolder(name);
-        }
-        if (!isControlledFolders) {
-          setInternalFolders((prev) => [...prev, name]);
-        }
-      }
-      setActiveFolder(name);
-      setFolderName("");
+      if (!store.canEdit) return;
       setCreatingFolder(false);
+      if (!name) return;
+      setFileError("");
+      const existing = folderList.find(folder => folder.toLowerCase() === name.toLowerCase());
+      if (!existing && !await store.addFolder(name)) return;
+      setActiveFolder(existing ?? name);
+      setSelection([]);
+      setSearch("");
+      setFolderName("");
     };
 
     const loadImages = async (pickedFiles: File[]) => {
-      if (!activeFolder) return;
+      if (!activeFolder || !store.canEdit) return;
       setFileError("");
-      if (
-        pickedFiles.some(
-          (file) => !file.type.startsWith("image/") || file.size > 10 * 1024 * 1024,
-        )
-      ) {
-        setFileError("Elige imágenes de hasta 10 MB cada una.");
+      if (pickedFiles.some(file =>
+        !["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024 || !file.size
+      )) {
+        setFileError("Elige imágenes PNG, JPG o WebP de hasta 2 MB cada una.");
         return;
       }
+      for (const file of pickedFiles) {
+        if (!await store.addFile(file, activeFolder)) break;
+      }
+    };
 
-      let entries: CatalogFileEntry[];
-      try {
-        const urls = await Promise.all(pickedFiles.map(readDataUrl));
-        const now = new Date().toISOString();
-        entries = pickedFiles.map((file, index) => ({
-          id: createFileId(),
-          name: file.name || `imagen-${index + 1}.png`,
-          dataUrl: urls[index],
-          folder: activeFolder,
-          sizeBytes: file.size,
-          addedAt: now,
-        }));
-      } catch {
-        setFileError("No se pudo leer la imagen. Vuelve a seleccionarla.");
-        return;
-      }
-
-      if (onAddFile) {
-        for (const entry of entries) {
-          onAddFile(entry);
-        }
-      }
-      if (!isControlledFiles) {
-        setInternalFiles((prev) => [...entries, ...prev]);
-      }
+    const remove = async (id: string, url: string) => {
+      if (!window.confirm("¿Eliminar esta imagen de la biblioteca?")) return;
+      if (await store.deleteFile(id)) setSelection(prev => prev.filter(value => value !== url));
     };
 
     const toggleSelection = (url: string) => {
@@ -183,12 +122,13 @@ export const FilePicker: React.FC<FilePickerProps> = observer(
     return createPortal(
       <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 font-sans">
         <div className="flex h-[600px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-gray-900">
-          {fileError && (
+          {store.saving && <p role="status" className="px-5 py-2 text-xs">Guardando en la biblioteca…</p>}
+          {(fileError || store.alertBanner?.tone === "error") && (
             <p
               className="border-b border-red-100 bg-red-50 px-5 py-2.5 text-xs font-medium text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300"
               role="alert"
             >
-              {fileError}
+              {fileError || store.alertBanner?.message}
             </p>
           )}
           <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3.5 dark:border-gray-800">
@@ -227,6 +167,7 @@ export const FilePicker: React.FC<FilePickerProps> = observer(
               {creatingFolder && (
                 <input
                   ref={folderInputRef}
+                  maxLength={80}
                   value={folderName}
                   onChange={(e) => setFolderName(e.target.value)}
                   onKeyDown={(e) => {
@@ -310,7 +251,7 @@ export const FilePicker: React.FC<FilePickerProps> = observer(
                       Selecciona las imágenes para subir a tu catálogo
                     </p>
                     <p className="mt-0.5 text-[11px] font-normal text-gray-500 dark:text-gray-400">
-                      El archivo seleccionado debe tener como máximo 10 MB de tamaño.
+                      PNG, JPG o WebP de hasta 2 MB por imagen.
                     </p>
                   </div>
                 </div>
@@ -318,7 +259,7 @@ export const FilePicker: React.FC<FilePickerProps> = observer(
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp"
                   multiple={!singleSelect}
                   className="hidden"
                   onChange={(e) => {
@@ -330,7 +271,7 @@ export const FilePicker: React.FC<FilePickerProps> = observer(
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={!activeFolder}
+                  disabled={!activeFolder || !store.canEdit}
                   className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#212121] px-3.5 text-[12px] font-bold text-white transition-colors hover:bg-black cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-[#212121] dark:hover:bg-gray-200"
                 >
                   <PlusIcon className="h-4 w-4" aria-hidden="true" />
@@ -350,26 +291,33 @@ export const FilePicker: React.FC<FilePickerProps> = observer(
                 ) : (
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {folderFiles.map((entry) => {
-                      const chosen = selection.includes(entry.dataUrl);
+                      const chosen = selection.includes(entry.url);
                       return (
-                        <button
-                          key={entry.id}
-                          type="button"
-                          onClick={() => toggleSelection(entry.dataUrl)}
-                          aria-pressed={chosen}
-                          title={entry.name}
-                          className={
-                            chosen
-                              ? "relative aspect-square overflow-hidden rounded-lg ring-2 ring-[#FF3F1A] ring-offset-1 cursor-pointer"
-                              : "relative aspect-square overflow-hidden rounded-lg ring-1 ring-gray-200 transition-shadow hover:ring-gray-300 cursor-pointer dark:ring-gray-700"
-                          }
-                        >
-                          <img
-                            src={entry.dataUrl}
-                            alt={entry.name}
-                            className="h-full w-full object-cover"
-                          />
-                        </button>
+                        <div key={entry.id} className="relative">
+                          <button
+                            disabled={!store.canEdit}
+                            type="button"
+                            onClick={() => toggleSelection(entry.url)}
+                            aria-pressed={chosen}
+                            title={entry.name}
+                            className={
+                              chosen
+                                ? "relative w-full aspect-square overflow-hidden rounded-lg ring-2 ring-[#FF3F1A] ring-offset-1 cursor-pointer"
+                                : "relative w-full aspect-square overflow-hidden rounded-lg ring-1 ring-gray-200 transition-shadow hover:ring-gray-300 cursor-pointer dark:ring-gray-700"
+                            }
+                          >
+                            <CatalogImage store={store}
+                              src={entry.url}
+                              alt={entry.name}
+                              className="h-full w-full object-cover"
+                            />
+                          </button>
+                          <button type="button" aria-label={"Eliminar " + entry.name} disabled={!store.canEdit}
+                            className="absolute right-1 top-1 rounded bg-white/90 p-1 text-error-600"
+                            onClick={() => void remove(entry.id, entry.url)}>
+                            <XMarkIcon className="size-4" />
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -389,7 +337,7 @@ export const FilePicker: React.FC<FilePickerProps> = observer(
             <button
               type="button"
               onClick={() => onSelect(selection)}
-              disabled={selection.length === 0}
+              disabled={selection.length === 0 || !store.canEdit}
               className="h-9 rounded-lg bg-[#212121] px-4 text-[13px] font-bold text-white transition-colors hover:bg-black cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-[#212121] dark:hover:bg-gray-200"
             >
               Seleccionar

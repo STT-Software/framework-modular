@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { observer } from "mobx-react-lite";
 import {
     AdjustmentsHorizontalIcon,
@@ -26,14 +27,7 @@ import {
     type Pickup,
     type PickupType,
 } from "../domain/pickupDomain";
-import { CARRIERS, carrierByName } from "../domain/carrierDirectory";
-import {
-    DEFAULT_CARRIER_PREFERENCES,
-    getDefaultCarrier,
-    getEnabledCarriers,
-    getFavoriteCarrier,
-    type CarrierPreferences,
-} from "../domain/carrierSelection";
+import { carrierByName } from "../domain/carrierDirectory";
 import { Modal } from "../components/Dialog";
 import { Button } from "@/elements/ui/button";
 import { PlusIcon } from "@/icons";
@@ -42,7 +36,7 @@ import { appointmentsCsv, recurringCsv, pickupFilename } from "../pickupCsv";
 import { downloadCsv } from "../csv";
 import { RecurringPickupCard } from "../components/RecurringPickupCard";
 import { PickupSettings } from "../components/PickupSettings";
-import { CarrierSettingsModal } from "../components/CarrierSettingsModal";
+import type { OrdersStore } from "../stores/OrdersStore";
 
 const TYPES: { key: PickupType; label: string }[] = [
   { key: "occasional", label: "Eventual" },
@@ -161,19 +155,16 @@ const PickupRow = ({ pickup: r }: { pickup: Pickup }) => {
 
 export interface CarriersPageProps {
   store: PickupStore;
-  carrierPreferences?: CarrierPreferences;
-  onUpdateCarrierPreferences?: (prefs: CarrierPreferences) => void;
+  ordersStore: OrdersStore;
+  configurationPath?: string;
 }
 
 export const CarriersPage = observer(({
   store: pickupStore,
-  carrierPreferences,
-  onUpdateCarrierPreferences,
+  ordersStore,
+  configurationPath,
 }: CarriersPageProps) => {
-  const [localPreferences, setLocalPreferences] = useState<CarrierPreferences>(
-    () => carrierPreferences ?? DEFAULT_CARRIER_PREFERENCES,
-  );
-  const [carrierSettingsOpen, setCarrierSettingsOpen] = useState(false);
+  const { enabledCarriers, favoriteCarrier, defaultCarrier } = ordersStore;
   const { loading, saving, loaded } = pickupStore;
   useEffect(() => {
     void pickupStore.load();
@@ -197,29 +188,20 @@ export const CarriersPage = observer(({
   } | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
 
-  const activePreferences = carrierPreferences ?? localPreferences;
-  const enabledCarriers = getEnabledCarriers(activePreferences);
-  const favoriteCarrier = getFavoriteCarrier(activePreferences);
-  const defaultCarrier = getDefaultCarrier(activePreferences);
+  const selectedCarrier = enabledCarriers.find(item => item.name === carrier);
+  const initialCarrier = selectedCarrier?.name ?? defaultCarrier?.name ?? "";
+  useEffect(() => {
+    if (carrier && !selectedCarrier) setCarrier(null);
+  }, [carrier, selectedCarrier]);
 
   const showNotice = (message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice(null), 3200);
   };
 
-  const handleSaveCarrierPreferences = (next: CarrierPreferences) => {
-    setLocalPreferences(next);
-    onUpdateCarrierPreferences?.(next);
-    const nextFavorite = getFavoriteCarrier(next);
-    showNotice(
-      nextFavorite
-        ? `Preferencias guardadas · Favorita: ${nextFavorite.name}`
-        : "Preferencias guardadas · Sin transportadora favorita",
-    );
-  };
-
   const handleReload = async () => {
-    if (await pickupStore.load()) showNotice("Recolecciones actualizadas.");
+    const [updated] = await Promise.all([pickupStore.load(), ordersStore.loadFromServer()]);
+    if (updated) showNotice("Recolecciones actualizadas.");
   };
 
   const isRecurring = kind === "recurring";
@@ -266,12 +248,15 @@ export const CarriersPage = observer(({
 
   const openForm = () => {
     setError(null);
-    const initialCarrier = carrier ?? defaultCarrier.name;
     setFormData(EMPTY_FORM(initialCarrier));
   };
 
   const save = async () => {
     if (!formData) return;
+    if (!enabledCarriers.some(item => item.name === formData.carrier)) {
+      setError("Selecciona una transportadora habilitada.");
+      return;
+    }
     const result = await pickupStore.create(formData);
     if (!result.ok) {
       setError(result.error);
@@ -298,15 +283,16 @@ export const CarriersPage = observer(({
             packages: String(existing.packages),
             notes: existing.notes,
           }
-        : EMPTY_SETTINGS(
-            carrier && enabledCarriers.some((c) => c.name === carrier)
-              ? carrier
-              : defaultCarrier.name,
-          ),
+        : EMPTY_SETTINGS(initialCarrier),
     });
   };
 
   const saveSchedule = async (data: RecurringPickupInput) => {
+    const previousCarrier = editingSettings?.id ? editingSettings.data.carrier : undefined;
+    if (data.carrier !== previousCarrier && !enabledCarriers.some(item => item.name === data.carrier)) {
+      setSettingsError("Selecciona una transportadora habilitada.");
+      return;
+    }
     const result = await pickupStore.saveSchedule(data, editingSettings?.id);
     if (!result.ok) {
       setSettingsError(result.error);
@@ -331,7 +317,6 @@ export const CarriersPage = observer(({
           editing={Boolean(editingSettings.id)}
           error={settingsError}
           availableCarriers={enabledCarriers}
-          defaultCarrierName={defaultCarrier.name}
           favoriteCarrierName={favoriteCarrier?.name ?? null}
           onEdit={() => setSettingsError(null)}
           onCancel={() => {
@@ -363,18 +348,20 @@ export const CarriersPage = observer(({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setCarrierSettingsOpen(true)}
-            className={PILL}
-          >
-            <AdjustmentsHorizontalIcon className="size-4 text-[#212121]/60 dark:text-white/60" aria-hidden="true" />
-            <span>Configurar transportadoras</span>
-          </button>
+          {configurationPath && (
+            <Link
+              to={configurationPath}
+              title="Abre Envíos y tiempos para guardar y publicar las transportadoras del negocio"
+              className={PILL}
+            >
+              <AdjustmentsHorizontalIcon className="size-4 text-[#212121]/60 dark:text-white/60" aria-hidden="true" />
+              <span>Configurar transportadoras</span>
+            </Link>
+          )}
 
           <button
             type="button"
-            disabled={saving || loading || !loaded}
+            disabled={saving || loading || !loaded || !defaultCarrier}
             onClick={() => (isRecurring ? openSettings() : openForm())}
             className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#FF3F1A] px-4 text-theme-sm font-bold text-white transition-colors hover:bg-[#FF3F1A]/90 cursor-pointer"
           >
@@ -383,6 +370,14 @@ export const CarriersPage = observer(({
           </button>
         </div>
       </div>
+
+      {!defaultCarrier && !ordersStore.loading && (
+        <p role="status" className="text-sm text-gray-700 dark:text-gray-300">
+          {ordersStore.error
+            ? "No se pudieron cargar las transportadoras. Pulsa Actualizar para volver a intentarlo."
+            : "No hay transportadoras habilitadas en la configuración publicada de Pedidos."}
+        </p>
+      )}
 
       <div className="necto-view-switcher inline-flex w-fit items-center gap-1 rounded-xl border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
         {TYPES.map((t) => {
@@ -548,6 +543,7 @@ export const CarriersPage = observer(({
         <div className="relative inline-block shrink-0">
           <button
             type="button"
+            disabled={!defaultCarrier}
             onClick={() => setMenuOpen((v) => (v === "carrier" ? null : "carrier"))}
             aria-expanded={menuOpen === "carrier"}
             aria-haspopup="true"
@@ -567,7 +563,7 @@ export const CarriersPage = observer(({
               <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#212121]/40 dark:text-white/40">
                 Filtrar por transportadora
               </div>
-              {CARRIERS.map((t) => {
+              {enabledCarriers.map((t) => {
                 const enabled = carrier === t.name;
                 const isFavorite = favoriteCarrier?.id === t.id;
                 return (
@@ -694,7 +690,7 @@ export const CarriersPage = observer(({
             <p className="text-theme-sm font-normal text-[#212121]/45 dark:text-white/40">
               {hasFilters ? EMPTY_FILTERS : "Aún no tienes recolecciones fijas configuradas"}
             </p>
-            {!hasFilters && (
+            {!hasFilters && defaultCarrier && (
               <button
                 type="button"
                 onClick={() => openSettings()}
@@ -764,21 +760,11 @@ export const CarriersPage = observer(({
                 className={field}
               >
                 <option value="">Elige una…</option>
-                {CARRIERS.map((t) => {
-                  const isFav = favoriteCarrier?.id === t.id;
-                  const isEnabled = activePreferences.enabledIds.includes(t.id);
-                  const suffix = isFav
-                    ? " ★ Favorita"
-                    : !isEnabled
-                      ? " (Desactivada para cotizar)"
-                      : "";
-                  return (
-                    <option key={t.id} value={t.name}>
-                      {t.name}
-                      {suffix}
-                    </option>
-                  );
-                })}
+                {enabledCarriers.map(t => (
+                  <option key={t.id} value={t.name}>
+                    {t.name}{favoriteCarrier?.id === t.id ? " ★ Favorita" : ""}
+                  </option>
+                ))}
               </select>
             </label>
 
@@ -867,13 +853,6 @@ export const CarriersPage = observer(({
           </div>
         </Modal>
       )}
-
-      <CarrierSettingsModal
-        open={carrierSettingsOpen}
-        preferences={activePreferences}
-        onSave={handleSaveCarrierPreferences}
-        onClose={() => setCarrierSettingsOpen(false)}
-      />
 
       {notice && (
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">

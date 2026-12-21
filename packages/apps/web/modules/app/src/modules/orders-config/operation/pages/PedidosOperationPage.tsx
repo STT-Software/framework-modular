@@ -48,14 +48,14 @@ const PedidosOperationPage = observer(() => {
   }, [ordersStore]);
 
   useEffect(() => {
-    if (!ordersStore || section !== "orders") return;
+    if (!ordersStore || (section !== "orders" && section !== "carriers")) return;
     const refresh = () => {
       if (!document.hidden && !ordersStore.loading) void ordersStore.loadFromServer();
     };
     if (ordersStore.loaded) refresh();
     window.addEventListener("focus", refresh);
     window.addEventListener("online", refresh);
-    const timer = window.setInterval(refresh, 15000);
+    const timer = section === "orders" ? window.setInterval(refresh, 15000) : undefined;
     return () => {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("online", refresh);

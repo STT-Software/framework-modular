@@ -38,6 +38,8 @@ import type { PedidosPickupRepository } from '../domain/pedidos-pickup.repositor
 import { PedidosPickupsService } from './pedidos-pickups.service';
 import { aBusiness, pickupInput, scheduleInput, BOSS, BUSINESS_ID, OTHER_BOSS, OTHER_BUSINESS_ID, setupPedidos } from '../fakes.spec';
 import { PedidosOperationService, type CreateOrderCommand } from './pedidos-operation.service';
+import { StorefrontService } from './storefront.service';
+import type { StorefrontOrder } from '../domain/storefront';
 import { PedidosWrites } from './pedidos-writes';
 
 class FakeBusinessAccessChecks extends BusinessAccessChecks {
@@ -209,6 +211,47 @@ function sampleCreateCommand(overrides: Partial<CreateOrderCommand> = {}): Creat
     ...overrides,
   };
 }
+
+describe('StorefrontService', () => {
+  it('recovers the original receipt across item order and version changes without accepting a different purchase', async () => {
+    const { service, operation, orders, writes, clock, scheduleReader } = setupOperation();
+    await service.get(BOSS, BUSINESS_ID);
+    await service.complete(BOSS, BUSINESS_ID);
+    const catalog = {
+      version: 1,
+      products: ['coffee', 'tea'].map(id => ({
+        id, name: id, category: 'Drinks', description: '', price: 10000.25, available: true,
+        createdAt: clock.now().toISOString(),
+      })),
+    };
+    const shop = new StorefrontService({ async get() { return catalog; }, async publish() { return catalog; } },
+      operation, orders, writes, clock);
+    const { policyVersion } = await shop.storefront(BUSINESS_ID);
+    const input: StorefrontOrder = {
+      catalogVersion: 1, policyVersion, customerName: 'Laura', customerPhone: '3101234567',
+      modality: 'delivery', address: 'Calle 10', promotion: false,
+      items: [{ productId: 'coffee', quantity: 2 }, { productId: 'tea', quantity: 1 }],
+    };
+    const key = randomUUID();
+    const saved = await shop.placeOrder(BUSINESS_ID, input, key);
+    assert.equal(saved.total, 36000.75);
+    catalog.version++;
+    catalog.products[0].available = false;
+    scheduleReader.openNow = false;
+    const replay = { ...input, catalogVersion: 2, policyVersion: policyVersion + 1, items: [...input.items].reverse() };
+    assert.deepEqual(await shop.placeOrder(BUSINESS_ID, replay, key), saved);
+    await assert.rejects(shop.placeOrder(BUSINESS_ID, input, randomUUID()), ConcurrentPedidosChangeError);
+    for (const change of [
+      { customerPhone: '3101234568' }, { address: 'Otra' }, { promotion: true },
+      { items: [{ productId: 'coffee', quantity: 3 }] },
+      { items: [{ ...input.items[0], variant: 'large' }, input.items[1]] },
+    ]) {
+      await assert.rejects(shop.placeOrder(BUSINESS_ID, { ...input, ...change }, key), PedidosIdempotencyConflictError);
+    }
+    assert.equal(orders.items.size, 1);
+    assert.equal(orders.counters.get(BUSINESS_ID), 1);
+  });
+});
 
 describe('PedidosOperationService', () => {
   for (const action of ['creation', 'payment', 'delivery'] as const) {

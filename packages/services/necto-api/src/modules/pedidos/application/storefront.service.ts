@@ -13,6 +13,13 @@ import { fingerprintOf } from './fingerprint';
 import { creationPolicy, PedidosOperationService } from './pedidos-operation.service';
 import { PedidosWrites } from './pedidos-writes';
 
+// Versions guard a new purchase. A saved order already has a price and a receipt.
+function orderFingerprint(input: StorefrontOrder) {
+  const { customerName, customerPhone, address, modality, promotion, items } = input;
+  const lines = items.map(({ productId, variant, quantity }) => JSON.stringify([productId, variant, quantity])).sort();
+  return fingerprintOf({ customerName, customerPhone, address, modality, promotion, lines });
+}
+
 function receipt({ id, code, total, currency }: PedidosOrder) {
   return { id, code, total: roundMoney(total), currency };
 }
@@ -63,12 +70,15 @@ export class StorefrontService {
       throw new InvalidPedidosDataError({ 'idempotency-key': ['A valid key is required'] });
     }
     const idempotencyKey = 'store:' + key;
-    const idempotencyFingerprint = fingerprintOf(input);
+    const idempotencyFingerprint = orderFingerprint(input);
     return this.writes.run(businessId, async () => {
       const { currency, policy } = await this.operations.publishedPolicy(businessId);
       const existing = await this.orders.findByIdempotencyKey(businessId, idempotencyKey);
       if (existing) {
-        if (existing.idempotencyFingerprint !== idempotencyFingerprint) throw new PedidosIdempotencyConflictError();
+        // Retain exact replays of orders saved with the previous, versioned fingerprint.
+        if (existing.idempotencyFingerprint !== idempotencyFingerprint && existing.idempotencyFingerprint !== fingerprintOf(input)) {
+          throw new PedidosIdempotencyConflictError();
+        }
         return receipt(existing);
       }
       const catalog = await this.catalogs.get(businessId);

@@ -115,6 +115,7 @@ export class PedidosIdempotencyConflictError extends DomainError {
 export class PedidosOutOfHoursError extends DomainError {
   readonly kind = 'conflict';
   override readonly code = 'out-of-hours';
+  override readonly fields?: Record<string, string[]>;
   constructor(autoReplyMessage?: string) {
     const trimmed = autoReplyMessage?.trim();
     super(
@@ -122,6 +123,7 @@ export class PedidosOutOfHoursError extends DomainError {
         ? `Business is currently closed for unscheduled orders: ${trimmed}`
         : 'Business is currently closed and not accepting unscheduled orders',
     );
+    this.fields = trimmed ? { outOfHoursMessage: [trimmed] } : undefined;
   }
 }
 

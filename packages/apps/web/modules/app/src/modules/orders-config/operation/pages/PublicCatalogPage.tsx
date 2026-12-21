@@ -16,6 +16,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { PageMeta } from "@/shell/meta";
+import { confirmStorefrontOrder, discardPendingOrder, readPendingOrder } from "../pendingStorefrontOrder";
 import { catalogApi, type Storefront, type StorefrontReceipt } from "../../api/pedidosOperationApi";
 import { assignSmartPhoto, type CatalogProduct } from "../domain/catalogDomain";
 import { formatCOP } from "../domain/order";
@@ -66,17 +67,21 @@ function mapCatalogProductToMenuItem(
   };
 }
 
-export const PublicCatalogPage: React.FC = observer(() => {
+export const PublicCatalogPage: React.FC = () => {
   const { businessId } = useParams<{ businessId?: string }>();
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
+  const id = businessId || searchParams.get("org") || "";
+  return <StorefrontPage key={id} resolvedBusinessId={id} />;
+};
 
-  const resolvedBusinessId = businessId || searchParams.get("org") || "";
+const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: string }) => {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [shop, setShop] = useState<Storefront | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [orderError, setOrderError] = useState("");
   const inFlight = useRef(false);
-  const attempt = useRef<{ signature: string; key: string } | null>(null);
+  const [pending, setPending] = useState(() => readPendingOrder(resolvedBusinessId));
   const [receipt, setReceipt] = useState<StorefrontReceipt | null>(null);
   const preset = getProfilePreset(shop?.profile);
   const businessName = shop?.name ?? "Catálogo";
@@ -137,7 +142,6 @@ export const PublicCatalogPage: React.FC = observer(() => {
     if (syncedCartSignature && cartSignature !== syncedCartSignature) {
       setReceipt(null);
       setSyncedCartSignature("");
-      attempt.current = null;
     }
   }, [cartSignature, syncedCartSignature]);
 
@@ -265,16 +269,14 @@ export const PublicCatalogPage: React.FC = observer(() => {
         promotion: promoActive,
         items: Object.entries(cart).map(([key, quantity]) => ({ ...parseCartKey(key), quantity })),
       };
-      const signature = JSON.stringify([resolvedBusinessId, input]);
-      if (attempt.current?.signature !== signature) {
-        attempt.current = { signature, key: crypto.randomUUID() };
+      const result = await confirmStorefrontOrder(resolvedBusinessId, input, pending);
+      setPending(result.pending);
+      setOrderError(result.error);
+      if (result.receipt) {
+        setReceipt(result.receipt);
+        setSyncedCartSignature(cartSignature);
+        setPaymentModalOpen(true);
       }
-      const saved = await catalogApi.order(resolvedBusinessId, input, attempt.current.key);
-      setReceipt(saved);
-      setSyncedCartSignature(cartSignature);
-      setPaymentModalOpen(true);
-    } catch {
-      setOrderError("No pudimos confirmar el pedido. Revisa el horario y el mínimo de compra o actualiza el catálogo.");
     } finally {
       inFlight.current = false;
       setSavingOrder(false);
@@ -297,6 +299,13 @@ export const PublicCatalogPage: React.FC = observer(() => {
         className="min-h-screen bg-[#ECECEC]/30 text-[#212121] p-4 sm:p-6 lg:p-8 antialiased selection:bg-[#190088] selection:text-white"
       >
         <fieldset disabled={savingOrder} className="min-w-0 max-w-[1500px] mx-auto space-y-6">
+          {pending && !orderError && !savingOrder && (
+            <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+              <p className="font-bold">Hay un pedido anterior sin confirmar.</p>
+              <p>El pedido pudo haberse registrado. Arma el mismo carrito con la misma entrega y promoción.
+                Luego pulsa «Verificar pedido» antes de volver a comprar.</p>
+            </div>
+          )}
           {/* ── BANNER Y FOTO DE MARCA DEL NEGOCIO (DISEÑO NECTO / KASIRIN) ── */}
           <div className="relative overflow-hidden rounded-3xl border border-[#ECECEC] bg-white shadow-sm">
             {/* Banner superior de portada */}
@@ -820,14 +829,31 @@ export const PublicCatalogPage: React.FC = observer(() => {
                   </div>
                 </div>
 
-                {orderError && <p role="alert" className="text-sm text-red-700">{orderError}</p>}
+                {orderError && <p role="alert" className={pending ? "text-sm text-amber-900" : "text-sm text-red-700"}>{orderError}</p>}
+                {pending && (
+                  <details className="text-sm text-[#212121]">
+                    <summary className="cursor-pointer font-medium underline">Descartar intento pendiente</summary>
+                    <p className="my-2">Esto no cancela un pedido que ya se haya registrado. Si lo descartas, la próxima confirmación creará otro pedido.</p>
+                    <button
+                      type="button"
+                      className="rounded-full border border-[#190088] px-4 py-2 font-bold text-[#190088]"
+                      onClick={() => {
+                        discardPendingOrder(resolvedBusinessId);
+                        setPending(null);
+                        setOrderError("");
+                      }}
+                    >
+                      Descartar e iniciar una compra nueva
+                    </button>
+                  </details>
+                )}
                 <button
                   type="button"
                   onClick={handleProceedToPayment}
                   disabled={totalUnits === 0 || savingOrder}
                   className="w-full py-4 rounded-full bg-[#FF3F1A] hover:bg-[#FF3F1A]/90 active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[16px] font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span>{preset.storefront.ctaLabel}</span>
+                  <span>{pending ? "Verificar pedido" : preset.storefront.ctaLabel}</span>
                   <ArrowRightIcon className="w-4 h-4 stroke-[2.5]" />
                 </button>
               </div>
@@ -924,7 +950,12 @@ export const PublicCatalogPage: React.FC = observer(() => {
 
                   <button
                     type="button"
-                    onClick={() => setPaymentModalOpen(false)}
+                    onClick={() => {
+                      setPaymentModalOpen(false);
+                      setReceipt(null);
+                      setSyncedCartSignature("");
+                      setCart({});
+                    }}
                     className="w-full py-3 text-[14px] font-normal text-[#212121]/70 hover:text-[#212121] text-center cursor-pointer"
                   >
                     Continuar comprando

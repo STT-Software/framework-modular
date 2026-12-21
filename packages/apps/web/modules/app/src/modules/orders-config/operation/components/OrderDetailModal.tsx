@@ -2,6 +2,7 @@ import { moneyDifference } from "../domain/money";
 import { useEffect, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
+  ArrowPathIcon,
   ArrowRightIcon,
   ArrowTopRightOnSquareIcon,
   ArrowUturnLeftIcon,
@@ -730,7 +731,9 @@ export const OrderDetailModal = observer(
                         title={
                           !effectiveCanCollectCash
                             ? "Requiere permiso de caja otorgado por el administrador."
-                            : undefined
+                            : ordersStore.isVerifyingPayment(liveOrder.id)
+                              ? "Verificando si el cobro ya quedó registrado en Caja. Pulsa para comprobar sin cobrar de nuevo."
+                              : undefined
                         }
                         onClick={() => void handleTogglePaid()}
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors ${
@@ -738,12 +741,18 @@ export const OrderDetailModal = observer(
                             ? "cursor-not-allowed opacity-70"
                             : "cursor-pointer"
                         } ${
-                          liveOrder.paid
-                            ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300"
-                            : "bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-300"
+                          ordersStore.isVerifyingPayment(liveOrder.id)
+                            ? "bg-sky-100 text-sky-700 hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300"
+                            : liveOrder.paid
+                              ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300"
+                              : "bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-300"
                         }`}
                       >
-                        {liveOrder.paid ? "Pagado" : "Pendiente"}
+                        {ordersStore.isVerifyingPayment(liveOrder.id)
+                          ? "Verificando pago"
+                          : liveOrder.paid
+                            ? "Pagado"
+                            : "Pendiente"}
                       </button>
                     </div>
                     <div className="mt-0.5 text-[11px] font-bold tabular-nums text-brand-600 dark:text-brand-400">
@@ -1289,17 +1298,25 @@ export const OrderDetailModal = observer(
                             ? "cursor-not-allowed opacity-70"
                             : "cursor-pointer"
                         } ${
-                          liveOrder.paid
-                            ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300"
-                            : "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
+                          ordersStore.isVerifyingPayment(liveOrder.id)
+                            ? "bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-500/15 dark:text-sky-300"
+                            : liveOrder.paid
+                              ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300"
+                              : "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
                         }`}
                       >
-                        {liveOrder.paid ? (
+                        {ordersStore.isVerifyingPayment(liveOrder.id) ? (
+                          <ArrowPathIcon className="size-3.5 animate-spin" />
+                        ) : liveOrder.paid ? (
                           <CheckCircleIcon className="size-3.5" />
                         ) : (
                           <ClockIcon className="size-3.5" />
                         )}
-                        {liveOrder.paid ? "Pagado" : "Pendiente de pago"}
+                        {ordersStore.isVerifyingPayment(liveOrder.id)
+                          ? "Verificando pago"
+                          : liveOrder.paid
+                            ? "Pagado"
+                            : "Pendiente de pago"}
                       </button>
 
                       <button

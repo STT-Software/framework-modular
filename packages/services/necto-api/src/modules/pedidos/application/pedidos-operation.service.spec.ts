@@ -335,6 +335,37 @@ describe('PedidosOperationService', () => {
     });
   }
 
+  it('replays recordPayment idempotently with the same key even when expectedVersion is now stale', async () => {
+    const { operation, journal } = setupOperation();
+    const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+    const created = await operation.createOrder(
+      admin,
+      sampleCreateCommand({
+        items: [{ name: 'Combo', quantity: 1, unitPrice: 32000 }],
+        shippingFee: 0,
+      }),
+    );
+
+    const first = await operation.recordPayment(
+      admin,
+      created.id,
+      { expectedVersion: created.version, paid: true, paymentMethod: 'cash' },
+      'pay-retry-same-key',
+    );
+    const replay = await operation.recordPayment(
+      admin,
+      created.id,
+      { expectedVersion: created.version, paid: true, paymentMethod: 'cash' },
+      'pay-retry-same-key',
+    );
+
+    assert.equal(first.order.paid, true);
+    assert.equal(replay.order.paid, true);
+    assert.equal(replay.order.version, first.order.version);
+    assert.equal(replay.journalEntry?.id, first.journalEntry?.id);
+    assert.equal(journal.items.length, 1);
+  });
+
   it('runs the full delivery lifecycle, auto-saves customer address, and records payment journal', async () => {
     const { operation } = setupOperation();
     const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };

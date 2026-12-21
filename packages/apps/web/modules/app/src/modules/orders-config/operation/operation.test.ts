@@ -685,6 +685,138 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(forbiddenRes.error).toBe("Solo el administrador puede cancelar un pedido en camino.");
   });
 
+  it("OrdersStore shows temporary payment verification state, reconciles dropped 200s, and reuses the idempotency key on retry", async () => {
+    const unpaidOrder = makeServerOrder({
+      id: "ord-pay-1",
+      code: "P-001",
+      total: 32000,
+      subtotal: 32000,
+      paid: false,
+      version: 1,
+    });
+    const paidOrder = makeServerOrder({
+      ...unpaidOrder,
+      paid: true,
+      version: 2,
+    });
+    const cashEntry = {
+      id: "jr-cash-1",
+      businessId: "biz-pay-1",
+      orderId: "ord-pay-1",
+      orderCode: "P-001",
+      orderVersion: 2,
+      reference: "COB-0001",
+      type: "payment" as const,
+      direction: "in" as const,
+      instrument: "cash" as const,
+      currency: "COP",
+      expectedAmount: 32000,
+      receivedAmount: 32000,
+      changeAmount: 0,
+      netAmount: 32000,
+      balanceAfter: 0,
+      recipientName: "Cliente",
+      cashCustodian: "Admin",
+      actorName: "Admin",
+      actorEmail: "admin@test.co",
+      actorRole: "admin" as const,
+      createdAt: "2026-12-21T12:00:00.000Z",
+    };
+
+    // Case 1: POST 200 dropped, immediate workspace verification confirms paid with 1 journal entry
+    const { api: api1 } = makeMockOperationApi();
+    api1.getWorkspace
+      .mockResolvedValueOnce(makeWorkspace([unpaidOrder], [], []))
+      .mockResolvedValueOnce(makeWorkspace([paidOrder], [], [cashEntry]));
+    api1.recordPayment.mockRejectedValueOnce(
+      new PedidosOperationApiError("network", null, "Could not reach the service"),
+    );
+    const store1 = new OrdersStore("biz-pay-1", "food", {
+      role: "admin",
+      getToken: () => "tok-admin",
+      api: api1,
+    });
+    await store1.loadFromServer();
+    const res1 = await store1.togglePaid("ord-pay-1", "Admin");
+    expect(res1.ok).toBe(true);
+    expect(store1.byId("ord-pay-1")?.paid).toBe(true);
+    expect(store1.isVerifyingPayment("ord-pay-1")).toBe(false);
+    expect(store1.paymentJournal.length).toBe(1);
+
+    // Case 2: POST 200 dropped AND workspace temporarily unreachable -> stays in verifying state,
+    // does not suggest a duplicate charge, and retry reuses the exact same idempotency key
+    const { api: api2 } = makeMockOperationApi();
+    api2.getWorkspace
+      .mockResolvedValueOnce(makeWorkspace([unpaidOrder], [], []))
+      .mockRejectedValueOnce(new PedidosOperationApiError("network", null, "Offline"));
+    api2.recordPayment
+      .mockRejectedValueOnce(new PedidosOperationApiError("network", null, "Connection reset"))
+      .mockResolvedValueOnce({ order: paidOrder, journalEntry: cashEntry });
+    const store2 = new OrdersStore("biz-pay-2", "food", {
+      role: "admin",
+      getToken: () => "tok-admin",
+      api: api2,
+    });
+    await store2.loadFromServer();
+    const uncertainRes = await store2.togglePaid("ord-pay-1", "Admin");
+    expect(uncertainRes.ok).toBe(false);
+    expect(uncertainRes.uncertain).toBe(true);
+    expect(uncertainRes.error).toContain("puede estar ya registrado");
+    expect(store2.isVerifyingPayment("ord-pay-1")).toBe(true);
+    expect(store2.byId("ord-pay-1")?.paid).toBe(false);
+
+    const retryRes = await store2.togglePaid("ord-pay-1", "Admin");
+    expect(retryRes.ok).toBe(true);
+    expect(store2.isVerifyingPayment("ord-pay-1")).toBe(false);
+    expect(store2.byId("ord-pay-1")?.paid).toBe(true);
+    expect(store2.paymentJournal.length).toBe(1);
+    expect(api2.recordPayment).toHaveBeenCalledTimes(2);
+    const firstKey = api2.recordPayment.mock.calls[0][5];
+    const secondKey = api2.recordPayment.mock.calls[1][5];
+    expect(secondKey).toBe(firstKey);
+
+    // Case 3: Waiting without manual retry -> next loadFromServer clears verifying state and shows paid
+    const { api: api3 } = makeMockOperationApi();
+    api3.getWorkspace
+      .mockResolvedValueOnce(makeWorkspace([unpaidOrder], [], []))
+      .mockRejectedValueOnce(new PedidosOperationApiError("network", null, "Offline"))
+      .mockResolvedValueOnce(makeWorkspace([paidOrder], [], [cashEntry]));
+    api3.recordPayment.mockRejectedValueOnce(
+      new PedidosOperationApiError("timeout", null, "Timed out"),
+    );
+    const store3 = new OrdersStore("biz-pay-3", "food", {
+      role: "admin",
+      getToken: () => "tok-admin",
+      api: api3,
+    });
+    await store3.loadFromServer();
+    const pendingRes = await store3.togglePaid("ord-pay-1", "Admin");
+    expect(pendingRes.uncertain).toBe(true);
+    expect(store3.isVerifyingPayment("ord-pay-1")).toBe(true);
+
+    await store3.loadFromServer();
+    expect(store3.isVerifyingPayment("ord-pay-1")).toBe(false);
+    expect(store3.byId("ord-pay-1")?.paid).toBe(true);
+    expect(store3.paymentJournal.length).toBe(1);
+
+    // Case 4: Confirmed 4xx error does not enter verifying state
+    const { api: api4 } = makeMockOperationApi();
+    api4.getWorkspace.mockResolvedValueOnce(makeWorkspace([unpaidOrder], [], []));
+    api4.recordPayment.mockRejectedValueOnce(
+      new PedidosOperationApiError("forbidden", 403, "Requires cash", {}, "pedidos-operation-forbidden"),
+    );
+    const store4 = new OrdersStore("biz-pay-4", "food", {
+      role: "operator",
+      getToken: () => "tok-op",
+      api: api4,
+    });
+    await store4.loadFromServer();
+    const deniedRes = await store4.togglePaid("ord-pay-1", "Operador");
+    expect(deniedRes.ok).toBe(false);
+    expect(deniedRes.uncertain).toBeUndefined();
+    expect(store4.isVerifyingPayment("ord-pay-1")).toBe(false);
+  });
+
   it("carrierSelection supports nullable favoriteId and safe fallback when all carriers are toggled off", () => {
     let prefs = DEFAULT_CARRIER_PREFERENCES;
     expect(getEnabledCarriers(prefs).length).toBeGreaterThan(1);

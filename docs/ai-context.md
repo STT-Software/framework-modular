@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-21** sobre `origin/integration` en `c9e886e` (PR #68). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-21** sobre `origin/integration` en `bc53f9b` (PR #70). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
 
 ## Índice
 
@@ -118,6 +118,8 @@ En Conversaciones, el selector de Bandeja, Seguimiento y Configuración encabeza
 En `fix/qa-pedidos-hallazgos`, una política publicada mantiene el acceso operativo durante la edición de borradores. El directorio avisa si hay cambios sin publicar. Inicio filtra las etapas del operador, Lista exporta su grupo y subfiltro, las columnas aparecen al crearlas y Novedades conserva el estado y la orden en la URL. La tienda `/catalogo-clientes/:businessId` lee solo productos publicados disponibles y crea pedidos idempotentes con la numeración del negocio. El QR lleva al checkout de demostración, que verifica el comprobante en el servidor y exige consentimiento explícito. Una simulación no genera asientos ni marca el pedido como pagado. [Contrato de Pedidos](../packages/services/necto-api/README.md#módulo-pedidos)
 
 En `fix/pedidos-precision-caja-contraentrega`, Pedidos calcula los importes en centavos. Caja acepta el importe exacto en la creación pagada, el cobro y el cierre de contraentrega. Al cobrar o cerrar un pedido antiguo se normaliza su total sin migración masiva. La verificación local en COP con Chromium, `necto-api` y MongoDB cubrió importes exactos, un centavo de menos, cambio, flete, cargos y reintentos idempotentes. [Contrato de Caja](../packages/services/necto-api/README.md#operación-de-pedidos-pedidosbusinessesbusinessidoperationrole)
+
+En `fix/pedidos-verificacion-cobro-conexion`, si se pierde la respuesta al registrar un cobro desde Pedidos, la tarjeta entra en estado temporal «Verificando pago», informa que el cobro pudo haberse registrado sin sugerir un cobro adicional, reconcilia con el servidor al instante o al volver la conexión (`online`) y reutiliza la misma `Idempotency-Key` en reintentos manuales para conservar un único asiento en Caja.
 
 En la rama de persistencia operativa, Pedidos exige Confirmación para crear, programar, activar o cancelar (con política comercial), y Despacho para editar logística o registrar novedades; el administrador conserva acceso a ambas. Cancelar en camino es exclusivo del administrador. Caja es independiente de las etapas: crear con `paid: true` exige ese permiso y registra un asiento idempotente con responsable; un monto recibido informado debe cubrir el total. El libro de pagos se restringe a Caja y se omite (`journal: []`) de las respuestas a otros operadores. La UI aplica las mismas restricciones, limita los chats a Confirmación y reserva Configuración de Conversaciones al administrador. Editar un operador omitiendo etapas conserva su asignación.
 

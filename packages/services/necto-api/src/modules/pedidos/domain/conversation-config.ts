@@ -29,7 +29,7 @@ export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
       id: "faq-pagos",
       question: "¿Qué medios de pago aceptan?",
       answer:
-        "Aceptamos transferencia Bancolombia, Nequi, Daviplata, tarjeta de crédito/débito, link de pago y efectivo contra entrega.",
+        "Aceptamos únicamente los medios de pago habilitados en la configuración del negocio. Consúltanos y te confirmamos las opciones vigentes para tu pedido.",
     },
     {
       id: "faq-garantia",
@@ -58,7 +58,7 @@ export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
   whatsappConnected: true,
   whatsappNumber: "",
   knowledgeNotes:
-    "Domicilios locales en 35-50 min y envíos nacionales con Servientrega, Coordinadora, Envía, TCC e InterRapidísimo. Aceptamos transferencia Bancolombia, Nequi, Daviplata, tarjeta y pago contra entrega.",
+    "Domicilios locales, retiros en tienda y envíos nacionales según las modalidades y medios de pago habilitados en la configuración del negocio.",
   templates: [
     {
       id: "tpl-menu",
@@ -76,7 +76,7 @@ export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
       id: "tpl-payment",
       key: "payment",
       label: "Medios de pago",
-      text: "Puedes pagar por transferencia Bancolombia, Nequi, Daviplata, tarjeta de crédito/débito o efectivo contra entrega. Si ya transferiste, envíanos el comprobante por aquí.",
+      text: "Aceptamos únicamente los medios de pago habilitados en la configuración del negocio. Indícanos cómo deseas pagar y te confirmamos las opciones vigentes.",
     },
     {
       id: "tpl-tracking",

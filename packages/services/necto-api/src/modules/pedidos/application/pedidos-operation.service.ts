@@ -601,6 +601,7 @@ export class PedidosOperationService {
       actor: { id: actor.id ?? 'admin', name: actor.name },
       business,
       profile: policy.profile,
+      paymentMethods: policy.paymentMethods,
       operators: config.operators.filter(operator => operator.stages.includes('confirmation')),
     };
   }

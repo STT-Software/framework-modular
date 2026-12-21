@@ -159,7 +159,7 @@ export class PedidosConversationsService {
 
   inbound(caller: PedidosOperationCaller, input: InboundMessage) {
     const { businessId } = caller;
-    return this.write(caller, async ({ business }, now) => {
+    return this.write(caller, async ({ business, paymentMethods }, now) => {
       const text = messageText(input.text);
       const phone = conversationPhone(input.phone);
       const thread = await this.repository.findContact(businessId, phone, input.channel)
@@ -181,7 +181,7 @@ export class PedidosConversationsService {
           this.orders.findByBusinessId(businessId), this.catalog.get(businessId),
         ]);
         const linked = orders.filter(order => order.customerPhone && conversationPhone(order.customerPhone) === phone);
-        const reply = generateLocalBotReply(text, thread, linked, catalog?.products ?? [], config);
+        const reply = generateLocalBotReply(text, thread, linked, catalog?.products ?? [], config, paymentMethods);
         if (!reply.requestHuman && config.businessHoursEnabled && config.outOfHoursMessage &&
             !withinHours(now, business.timezone, config)) {
           reply.text = config.outOfHoursMessage;

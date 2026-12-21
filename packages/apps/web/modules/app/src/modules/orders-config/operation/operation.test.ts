@@ -21,6 +21,7 @@ import {
   deriveCrmStage,
   derivePipelineStage,
   formatOrderNotificationMessage,
+  generateLocalBotReply,
   phonesMatch,
 } from "./domain/conversationsDomain";
 import {
@@ -1037,6 +1038,82 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const summary = computeConversationAnalytics(convStore.conversations, ordersStore.orders, "month");
     expect(summary.total).toBeGreaterThan(0);
     expect(summary.sentiment.positive + summary.sentiment.neutral + summary.sentiment.negative).toBe(summary.total);
+  });
+
+  it("generateLocalBotReply only offers enabled business payment methods and never leaks disabled banks or links (CV-09)", () => {
+    const conv: Conversation = {
+      id: "conv-cv09",
+      businessId: "biz-cv09",
+      version: 1,
+      channel: "whatsapp",
+      contact: { name: "Laura", phone: "+57 300 000 0000", avatarColor: "#0F766E" },
+      status: "open",
+      attentionMode: "bot",
+      assignedOperatorId: null,
+      assignedOperatorName: null,
+      needsAttention: false,
+      aiActive: true,
+      unreadCount: 0,
+      starred: false,
+      createdAt: "2026-12-21T10:00:00.000Z",
+      updatedAt: "2026-12-21T10:00:00.000Z",
+      lastActivityAt: "2026-12-21T10:00:00.000Z",
+      pipelineOverride: null,
+      crmStageOverride: null,
+      messages: [],
+      events: [],
+    };
+    const forbidden = /(bancolombia|nequi|daviplata|tarjeta|link de pago|enlace de pago)/i;
+
+    const faqReply = generateLocalBotReply(
+      "¿Qué medios de pago aceptan?",
+      conv,
+      [],
+      [],
+      DEFAULT_CHANNEL_CONFIG,
+      ["cash_on_delivery"],
+    );
+    expect(faqReply.text).toMatch(/efectivo contra entrega/i);
+    expect(faqReply.text).not.toMatch(forbidden);
+
+    const intentReply = generateLocalBotReply(
+      "¿Puedo pagar con Nequi o enlace de pago?",
+      conv,
+      [],
+      [],
+      DEFAULT_CHANNEL_CONFIG,
+      ["cash_on_delivery"],
+    );
+    expect(intentReply.text).toMatch(/efectivo contra entrega/i);
+    expect(intentReply.text).not.toMatch(forbidden);
+
+    const noMethodsReply = generateLocalBotReply(
+      "¿Qué medios de pago aceptan?",
+      conv,
+      [],
+      [],
+      DEFAULT_CHANNEL_CONFIG,
+      [],
+    );
+    expect(noMethodsReply.text).toMatch(/configuración de Pagos/i);
+    expect(noMethodsReply.text).not.toMatch(forbidden);
+
+    // Custom admin-edited payment template is preserved
+    const customConfig = {
+      ...DEFAULT_CHANNEL_CONFIG,
+      templates: DEFAULT_CHANNEL_CONFIG.templates.map((t) =>
+        t.key === "payment" ? { ...t, text: "Solo aceptamos pago en efectivo al mensajero." } : t,
+      ),
+    };
+    const customReply = generateLocalBotReply(
+      "¿Cómo puedo pagar?",
+      conv,
+      [],
+      [],
+      customConfig,
+      ["cash_on_delivery"],
+    );
+    expect(customReply.text).toBe("Solo aceptamos pago en efectivo al mensajero.");
   });
 
   it("switches business profile end-to-end across CatalogStore, OrdersStore labels, WhatsApp copy and profile storage without losing orders", async () => {

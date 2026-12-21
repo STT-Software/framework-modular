@@ -14,6 +14,7 @@ import { DashboardSection, base } from "./DashboardSection";
 import { DisplaySection } from "./DisplaySection";
 import { QueuesSection } from "./QueuesSection";
 import { SurveysSection } from "./SurveysSection";
+import { StatisticsSection } from "./StatisticsSection";
 import { TeamSection } from "./TeamSection";
 import { TicketsSection } from "./TicketsSection";
 const VIEW_ICON: Record<OperatorViewId, IconName> = { home: "grid", "my-turns": "tickets", "create-turn": "plus", queues: "queue", surveys: "star" };
@@ -26,6 +27,7 @@ const TITLES: Record<string, string> = {
   queues: "Filas",
   board: "Fila",
   surveys: "Encuestas",
+  statistics: "Estadísticas",
   team: "Operadores",
   display: "Pantalla de sala",
 };
@@ -99,7 +101,10 @@ const OperationPage = observer(() => {
         count: view === "queues" ? store.queues.length : undefined,
       };
     }),
-    ...(admin ? [{ to: base(businessId, "team"), label: "Operadores", icon: "users" as IconName, current: section === "team" }] : []),
+    ...(admin ? [
+      { to: base(businessId, "statistics"), label: "Estadísticas", icon: "activity" as IconName, current: section === "statistics" },
+      { to: base(businessId, "team"), label: "Operadores", icon: "users" as IconName, current: section === "team" },
+    ] : []),
   ];
   const content = !known ? null : !allowed ? <NotAllowed first={firstSection} businessId={businessId} /> : <Section section={section} id={id} />;
   return (
@@ -140,6 +145,8 @@ function Section({ section, id }: { section: string; id: string | undefined }) {
       return <CreatedSection ticketId={id} />;
     case "surveys":
       return <SurveysSection />;
+    case "statistics":
+      return <StatisticsSection />;
     case "team":
       return <TeamSection />;
     case "display":

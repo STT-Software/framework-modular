@@ -12,7 +12,7 @@ import { TurnosSurveyService } from '../application/turnos-survey.service';
 import { TurnosTicketService } from '../application/turnos-ticket.service';
 import { TurnosTrackingService } from '../application/turnos-tracking.service';
 import { TURNOS_MODULE_ID } from '../domain/catalog';
-import { ActivityQueryDto, AutomaticDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, RoomScreenDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
+import { ActivityQueryDto, AutomaticDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, RoomScreenDto, StatisticsQueryDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
 import {
   queueSummary,
   toActivityResponse,
@@ -54,6 +54,10 @@ export class TurnosInsightsController {
   @Get('overview')
   async overview(@Scope() scope: TurnosScope, @Query() query: RangeQueryDto) {
     return toOverviewResponse(await this.insights.overview(scope, rangeOf(query)));
+  }
+  @Get('statistics')
+  statistics(@Scope() scope: TurnosScope, @Query() query: StatisticsQueryDto) {
+    return this.insights.statistics(scope, { ...rangeOf(query), queueId: query.queueId });
   }
   /** What each operator did in the range: turns attended, completed, absent, cancelled and average attention time. */
   @Get('team')

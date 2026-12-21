@@ -83,6 +83,7 @@ describe('who may reach each route of the operation of Turnos', () => {
       'GET overview',
       'GET queues',
       'GET room-screen',
+      'GET statistics',
       'GET surveys/config',
       'GET surveys/responses',
       'GET surveys/summary',

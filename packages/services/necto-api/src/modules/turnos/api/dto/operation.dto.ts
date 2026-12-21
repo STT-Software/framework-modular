@@ -69,11 +69,13 @@ export class RangeQueryDto {
   @MaxLength(10)
   to?: string;
 }
-export class TicketListQueryDto extends RangeQueryDto {
+export class StatisticsQueryDto extends RangeQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
   queueId?: string;
+}
+export class TicketListQueryDto extends StatisticsQueryDto {
   /** One or several (comma separated): waiting, attending, completed, cancelled, no-show. */
   @IsOptional()
   @Transform(toList)

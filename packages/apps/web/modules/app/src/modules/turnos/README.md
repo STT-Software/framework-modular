@@ -75,12 +75,21 @@ Referencia `necto-dashboard-turnos` (sin sus controles de demostración). Es la 
 | `create` / `created/:id` | `create-turn` · administrador | Elegir fila, datos del cliente y campos adicionales de la fila; `clientRequestId` evita turnos dobles. |
 | `queues` / `board/:id` | `queues` · administrador | Estado de cada fila; tablero esperando / atendiendo / listos con llamar, completar y «no asistió». El administrador crea, edita, pausa y elimina filas. |
 | `surveys` | `surveys` · administrador | Satisfacción real (sin respuestas, «—»); el administrador configura la encuesta. |
+| `statistics` (Estadísticas) | solo administrador | Indicadores, demanda por hora o día, distribución por estado, desglose por fila y operador, comparación y descarga CSV. |
 | `team` · `display` | solo administrador | Operadores (vistas, filas y estado). Ajustes y vista previa de la pantalla de sala. |
 | `display/room` | solo administrador | Pantalla de sala independiente que se actualiza con cada llamado. |
 
 - **En vivo:** `operation.store` abre el canal SSE con `fetch` y el token; cada evento vuelve a leer lo que muestra la pantalla. `access.updated` relee vistas y filas; `access.revoked` cierra la pantalla con un aviso.
 - Una sección sin permiso muestra «Un espacio a tu medida» (el servidor además la rechaza). El administrador también atiende, con su propia identidad.
 - [Encuesta pública](#encuesta-pública) · [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#operación-de-turnos-módulo-turnos)
+
+## Estadísticas de turnos
+
+Desde **Estadísticas**, elige una fila o todas y un período de hasta 92 días. Se cuentan los turnos según la fecha de emisión en la zona horaria del negocio. El período anterior abarca el mismo número de días completos justo antes del seleccionado. Si el período incluye hoy, los resultados de hoy siguen cambiando con la operación.
+
+- **Inasistencia** divide los ausentes entre los llamados. El cambio se expresa en puntos porcentuales. La espera va de la emisión al llamado y la atención se mide desde el llamado hasta completar el turno. Un guion indica que faltan datos para calcular el indicador.
+- **Demanda de turnos** permite alternar entre horas locales acumuladas y días. Selecciona una barra para leer ambos valores. **Operadores** atribuye cada turno a quien lo llamó. Los turnos sin llamado solo aparecen en el desglose por fila.
+- **Exportar CSV** descarga el detalle del período seleccionado y respeta la fila elegida. Puede incluir datos de contacto de los clientes. Si cualquiera de los dos períodos supera 20 000 turnos, acorta el intervalo para obtener una comparación completa.
 
 ## Atención independiente por fila
 

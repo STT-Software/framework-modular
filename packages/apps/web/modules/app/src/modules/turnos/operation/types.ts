@@ -105,6 +105,17 @@ export interface ActivityItem {
   ticket: { id: string; code: string };
   queue: { id: string; name: string };
 }
+export interface StatisticsPeriod extends Pick<Overview, "range" | "daily" | "hourly" | "truncated"> {
+  totals: Totals & { waiting: number; attending: number };
+}
+export interface Statistics {
+  timezone: string;
+  generatedAt: string;
+  current: StatisticsPeriod;
+  previous: StatisticsPeriod;
+  queues: Array<Totals & { name: string }>;
+  operators: Array<Totals & { name: string }>;
+}
 export interface TeamMember {
   operatorId: string;
   name: string;
@@ -180,7 +191,7 @@ export interface Scope {
   firstView: OperatorViewId | null;
 }
 /** Las secciones de Turnos (la parte de la dirección tras `/turnos/`). */
-export type Section = "dashboard" | "tickets" | "create" | "queues" | "board" | "created" | "surveys" | "team" | "display";
+export type Section = "dashboard" | "tickets" | "create" | "queues" | "board" | "created" | "surveys" | "statistics" | "team" | "display";
 export const SECTION_VIEW: Record<string, OperatorViewId | "admin"> = {
   dashboard: "home",
   tickets: "my-turns",
@@ -189,6 +200,7 @@ export const SECTION_VIEW: Record<string, OperatorViewId | "admin"> = {
   queues: "queues",
   board: "queues",
   surveys: "surveys",
+  statistics: "admin",
   team: "admin",
   display: "admin",
 };

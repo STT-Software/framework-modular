@@ -78,6 +78,47 @@ describe('the dashboard counts what really happened', () => {
   });
 });
 
+describe('advanced statistics', () => {
+  it('compares consecutive local calendar days, reconciles statuses and keeps private data out', async () => {
+    const w = await operationWorld();
+    await workedDay(w);
+    w.clock.advance(24 * 60 * MIN);
+    const absent = await w.issue(w.recogida.id, { customerName: 'Private client', customerPhone: '+573001234567' });
+    const laura = await w.operator(LAURA);
+    await w.ticketService.call(laura, absent.id);
+    await w.ticketService.noShow(laura, absent.id);
+    await w.issue(w.caja.id);
+    const stats = await w.insights.statistics(await w.admin(), { preset: 'today' });
+    assert.deepEqual(stats.current.range, { from: '2026-03-05', to: '2026-03-05', days: 1 });
+    assert.equal(stats.previous.range.to, '2026-03-04');
+    assert.equal(stats.previous.totals.completed, 3);
+    assert.equal(stats.previous.totals.cancelled, 1);
+    assert.equal(stats.current.totals.waiting, 1);
+    assert.equal(stats.current.totals.noShowRate, 100);
+    assert.equal(stats.current.hourly[10].created, 2);
+    assert.equal(stats.operators.find(op => op.name === 'Laura Gómez')?.noShow, 1);
+    assert.doesNotMatch(JSON.stringify(stats), /Private client|3001234567|@cafecentral/);
+  });
+  it('filters both periods, series and team by queue, including zero days', async () => {
+    const w = await operationWorld();
+    await workedDay(w);
+    const stats = await w.insights.statistics(await w.admin(), { from: '2026-03-03', to: '2026-03-05', queueId: w.caja.id });
+    assert.deepEqual(stats.previous.range, { from: '2026-02-28', to: '2026-03-02', days: 3 });
+    assert.deepEqual(stats.current.daily.map(d => d.created), [0, 2, 0]);
+    assert.equal(stats.queues.length, 1);
+    assert.equal(stats.current.totals.averageServiceMinutes, 6);
+    assert.equal(stats.previous.totals.noShowRate, null);
+    assert.equal(stats.operators.some(op => op.name === 'Mateo Ríos'), false);
+    assert.equal(stats.operators.reduce((sum, op) => sum + op.called, 0), 2);
+  });
+  it('requires an administrator, an existing queue and a valid range', async () => {
+    const w = await operationWorld();
+    await assert.rejects(w.insights.statistics(await w.operator(LAURA), {}), AdministratorRequiredError);
+    await assert.rejects(w.insights.statistics(await w.admin(), { queueId: 'elsewhere' }), TurnosInvalidError);
+    await assert.rejects(w.insights.statistics(await w.admin(), { from: '2026-01-01', to: '2026-12-31' }), TurnosInvalidError);
+  });
+});
+
 describe('the team', () => {
   it('shows what each operator did, with the time of attention and who is attending now', async () => {
     const world = await operationWorld();

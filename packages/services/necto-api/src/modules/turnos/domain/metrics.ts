@@ -1,16 +1,16 @@
-import { localDayKey, localHour } from './local-day';
+import { dayFormatter, hourFormatter, localDayKey, localHour } from './local-day';
 import type { Operator, Queue, TurnosRules } from './configuration';
 import { daysOf, type DayRange } from './range';
 import { effectiveOf } from './rules';
 import type { Ticket } from './ticket';
-import type { OpenCount } from './ticket.repository';
+import type { MetricTicket, OpenCount } from './ticket.repository';
 const minutesBetween = (from: Date, to: Date) => Math.max(0, (to.getTime() - from.getTime()) / 60_000);
 /** Rounded to one decimal; null when there was nothing to average (never an invented zero). */
 function average(values: number[]): number | null {
   return values.length === 0 ? null : Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10;
 }
-export const waitMinutes = (ticket: Ticket): number | null => (ticket.calledAt ? minutesBetween(ticket.createdAt, ticket.calledAt) : null);
-export const serviceMinutes = (ticket: Ticket): number | null => (ticket.status === 'completed' && ticket.calledAt && ticket.finishedAt ? minutesBetween(ticket.calledAt, ticket.finishedAt) : null);
+export const waitMinutes = (ticket: MetricTicket): number | null => (ticket.calledAt ? minutesBetween(ticket.createdAt, ticket.calledAt) : null);
+export const serviceMinutes = (ticket: MetricTicket): number | null => (ticket.status === 'completed' && ticket.calledAt && ticket.finishedAt ? minutesBetween(ticket.calledAt, ticket.finishedAt) : null);
 export type QueueState = 'paused' | 'empty' | 'normal' | 'busy' | 'full';
 /** How loaded a queue is, from the people waiting and its own or inherited limits. A paused queue is paused whatever it holds. */
 export function queueState(queue: Queue, rules: TurnosRules, waiting: number): QueueState {
@@ -64,7 +64,7 @@ export interface Totals {
   /** Share of the turns that were called whose person did not show up, 0 to 100; null when none was called. */
   noShowRate: number | null;
 }
-export function totalsOf(tickets: readonly Ticket[]): Totals {
+export function totalsOf(tickets: readonly MetricTicket[]): Totals {
   const completed = tickets.filter((ticket) => ticket.status === 'completed');
   const noShow = tickets.filter((ticket) => ticket.status === 'no-show');
   const called = tickets.filter((ticket) => ticket.calledAt !== null);
@@ -84,7 +84,7 @@ export function totalsOf(tickets: readonly Ticket[]): Totals {
 export interface QueueMetrics extends Totals {
   queueId: string;
 }
-export function metricsByQueue(tickets: readonly Ticket[], queues: readonly Queue[]): QueueMetrics[] {
+export function metricsByQueue(tickets: readonly MetricTicket[], queues: readonly Queue[]): QueueMetrics[] {
   return queues.map((queue) => ({ queueId: queue.id, ...totalsOf(tickets.filter((ticket) => ticket.queueId === queue.id)) }));
 }
 export interface DayPoint {
@@ -95,10 +95,11 @@ export interface DayPoint {
   noShow: number;
 }
 /** One point per day of the range, including the days with nothing (a chart needs them to be continuous). */
-export function dailySeries(tickets: readonly Ticket[], range: DayRange, timeZone: string): DayPoint[] {
+export function dailySeries(tickets: readonly MetricTicket[], range: DayRange, timeZone: string): DayPoint[] {
+  const formatter = dayFormatter(timeZone);
   const points = new Map<string, DayPoint>(daysOf(range).map((day) => [day, { day, created: 0, completed: 0, cancelled: 0, noShow: 0 }]));
   for (const ticket of tickets) {
-    const point = points.get(localDayKey(ticket.createdAt, timeZone));
+    const point = points.get(localDayKey(ticket.createdAt, timeZone, formatter));
     if (!point) continue;
     point.created += 1;
     if (ticket.status === 'completed') point.completed += 1;
@@ -108,9 +109,10 @@ export function dailySeries(tickets: readonly Ticket[], range: DayRange, timeZon
   return [...points.values()];
 }
 /** Turns created at each hour of the day (0 to 23, local), over the whole range. */
-export function hourlySeries(tickets: readonly Ticket[], timeZone: string): Array<{ hour: number; created: number }> {
+export function hourlySeries(tickets: readonly MetricTicket[], timeZone: string): Array<{ hour: number; created: number }> {
+  const formatter = hourFormatter(timeZone);
   const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, created: 0 }));
-  for (const ticket of tickets) hours[localHour(ticket.createdAt, timeZone)].created += 1;
+  for (const ticket of tickets) hours[localHour(ticket.createdAt, timeZone, formatter)].created += 1;
   return hours;
 }
 export interface TeamMember {
@@ -133,7 +135,7 @@ export interface TeamMember {
  * What each operator did in the range, counted from the turns they called. Operators without activity appear with zeros. A person
  * who was removed but did work keeps appearing (with the name they had), so the history still adds up.
  */
-export function teamPerformance(tickets: readonly Ticket[], operators: readonly Operator[], attendingNow: readonly Ticket[]): TeamMember[] {
+export function teamPerformance(tickets: readonly MetricTicket[], operators: readonly Operator[], attendingNow: readonly Ticket[]): TeamMember[] {
   const byId = new Map<string, TeamMember>();
   const blank = (operatorId: string, name: string, status: Operator['status'] | 'removed', queueIds: string[]): TeamMember => ({
     operatorId,

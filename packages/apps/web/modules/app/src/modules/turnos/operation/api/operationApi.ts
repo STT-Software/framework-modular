@@ -9,6 +9,7 @@ import type {
   QueueSummary,
   Role,
   RoomScreen,
+  Statistics,
   SurveyResponsePage,
   SurveySummary,
   TeamMember,
@@ -70,6 +71,8 @@ export interface AutomaticSession {
 export interface AutomaticStatus { sessions: AutomaticSession[]; serverTime: string }
 
 export const operationApi = {
+  statistics: (token: string, businessId: string, params: Pick<TicketQuery, "range" | "from" | "to" | "queueId">) =>
+    call<Statistics>(`${side("admin", businessId)}/statistics${query({ ...params })}`, token),
   tracking: (token: string, role: Role, businessId: string, ticketId: string) =>
     call<TrackingView>(trackingPath(role, businessId, ticketId), token),
   simulateTracking: (token: string, role: Role, businessId: string, ticketId: string) =>
@@ -122,13 +125,13 @@ export const operationApi = {
     call<RoomScreen>(`${side("admin", businessId)}/room-screen`, token, { method: "PUT", json: body }),
   saveSurvey: (token: string, businessId: string, body: unknown) => call<unknown>(`${side("admin", businessId)}/surveys/config`, token, { method: "PUT", json: body }),
   /** El reporte CSV con los mismos filtros de la lista. */
-  report: async (token: string, businessId: string, params: TicketQuery): Promise<Blob> => {
+  report: async (token: string, businessId: string, params: TicketQuery) => {
     const response = await fetch(`${(import.meta.env.VITE_TURNOS_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api/turnos"}${side("admin", businessId)}/tickets.csv${query({ ...params })}`, {
       credentials: "include",
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!response.ok) throw new Error(`report ${response.status}`);
-    return response.blob();
+    return { blob: await response.blob(), truncated: response.headers.get("X-Report-Truncated") === "true" };
   },
 };
 export type { OperatorViewId };

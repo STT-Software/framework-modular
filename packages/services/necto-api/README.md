@@ -932,6 +932,7 @@ Todo se **cuenta de los turnos reales**; si no hay datos, `0` y `null` (nunca un
 | Ruta | Quién | Respuesta |
 |------|-------|-----------|
 | `GET /operation/home` · `GET /insights/overview` | operador (`home`) · administrador | `{ range, totals, mine, queues[], daily[], hourly[], truncated, generatedAt }`. `totals`: `created`, `completed`, `cancelled`, `noShow`, `called`, `averageWaitMinutes`, `averageServiceMinutes`, `completionRate`, `noShowRate`. `queues[]`: estado actual (`waiting`, `attending`, `longestWaitMinutes`, `urgent`, `state`: `empty`/`normal`/`busy`/`full`/`paused`, con los límites propios o heredados) y sus `metrics`. `daily`: un punto por día del rango (con los días vacíos); `hourly`: 24 horas locales. `mine`: lo que la persona misma atendió (también el administrador). `home` añade `current` (el último llamado propio aún en atención), `currentCount` (total propio en atención) y `activity`. |
+| `GET /insights/statistics` | administrador | Recibe `range` (hoy por defecto, `today`, `yesterday`, `7d`, `30d`) o `from` y `to` inclusivos, hasta 92 días, y `queueId` opcional. Devuelve `timezone`, `generatedAt`, `current`, `previous`, `queues[]` y `operators[]`. Cada período incluye `range`, `totals` con espera y atención activas, `daily`, `hourly` y `truncated` al superar 20 000 turnos. Ambos usan el mismo filtro de fila, la fecha de emisión y la misma duración en días locales consecutivos. Los desgloses corresponden al período seleccionado y solo los turnos llamados se atribuyen a una persona. |
 | `GET /insights/team` | administrador | `members[]`: por operador, `attended`, `completed`, `noShow`, `cancelled`, `averageServiceMinutes`, `current` y `currentCount` (total en atención en todas sus filas, incluso si el turno comenzó antes del rango). Incluye a quien fue retirado pero trabajó en el rango. |
 | `GET /operation/activity` · `GET /insights/activity?limit=` | operador (`home`) · administrador | Lo último que pasó a los turnos, el más reciente primero (máx. 100). |
 | `GET /operation/queues` · `GET /insights/queues` | operador (`queues`) · administrador | Estado de cada fila. |
@@ -986,7 +987,7 @@ En desarrollo el dev server de Vite redirige `/api/turnos` y `/api/dashboard` al
 | Turnos · Crear turno | `GET /turnos/businesses/:id/operator` (filas con sus `fields`), `POST /operation/queues/:id/tickets` |
 | Turnos · Filas | `GET /operation/queues`, `POST /operation/queues/:id/{pause,resume}` |
 | Turnos · Encuestas | `GET /operation/surveys/summary`, `GET /operation/surveys/responses` |
-| Tablero del administrador | `GET /insights/overview`, `/team`, `/activity`, `/queues`, `/tickets`, `/tickets.csv` |
+| Tablero del administrador | `GET /insights/overview`, `/statistics`, `/team`, `/activity`, `/queues`, `/tickets`, `/tickets.csv` |
 | Pantalla de sala (ajustes) / Encuestas (ajustes) | `GET`/`PUT /insights/room-screen`, `GET`/`PUT /insights/surveys/config` |
 | Encuesta pública | `GET`/`POST /turnos/surveys/:token`. El correo apunta a `/turnos/survey/<token>`. La aplicación web aún no registra la pantalla pública para ese enlace. |
 ### Errores de la operación

@@ -18,6 +18,8 @@ import {
 } from '../domain/metrics';
 import { resolveRange, type DayRange, type RangeQuery } from '../domain/range';
 import { buildCsv } from '../domain/report';
+import { addDays } from '../domain/local-day';
+import { breakdown, periodStatistics } from '../domain/statistics';
 import type { Ticket } from '../domain/ticket';
 import { TicketRepository, type ActivityEntry } from '../domain/ticket.repository';
 import { canUse, type TurnosScope } from './turnos-access.service';
@@ -86,6 +88,27 @@ export class TurnosInsightsService {
       hourly: hourlySeries(inRange, scope.timezone),
       truncated: rows.length > MAX_ROWS,
       generatedAt: this.clock.now(),
+    };
+  }
+  async statistics(scope: TurnosScope, query: RangeQuery & { queueId?: string }) {
+    this.requireAdmin(scope);
+    const { timezone, businessId, configuration } = scope;
+    if (query.queueId && !configuration.queues.some(queue => queue.id === query.queueId)) {
+      throw new TurnosInvalidError('invalid-filter', { queueId: ['queueId must be one of your queues'] });
+    }
+    const now = this.clock.now();
+    const current = resolveRange(query, now, timezone);
+    const previous = resolveRange({
+      from: addDays(current.fromDay, -current.days), to: addDays(current.fromDay, -1),
+    }, now, timezone);
+    const ids = query.queueId ? [query.queueId] : null;
+    const read = (period: DayRange) => this.tickets.inRange(businessId, ids, period.from, period.to, MAX_ROWS + 1);
+    const [rows, before] = await Promise.all([read(current), read(previous)]);
+    return {
+      timezone, generatedAt: now.toISOString(),
+      current: periodStatistics(rows, current, timezone, MAX_ROWS),
+      previous: periodStatistics(before, previous, timezone, MAX_ROWS),
+      ...breakdown(rows.slice(0, MAX_ROWS), configuration, query.queueId),
     };
   }
   /** What each operator did in the range (administrator only: it compares people). */

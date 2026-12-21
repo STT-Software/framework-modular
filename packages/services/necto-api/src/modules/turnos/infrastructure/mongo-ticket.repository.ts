@@ -15,6 +15,7 @@ import {
   type TicketOrder,
   type TicketPage,
   type TrackingRow,
+  type MetricTicket,
 } from '../domain/ticket.repository';
 import { TicketCounterRecord, TicketRecord } from './ticket.schema';
 type Lean = TicketRecord & { _id: unknown };
@@ -306,13 +307,13 @@ export class MongoTicketRepository extends TicketRepository {
       .lean<Lean[]>();
     return records.map(toDomain);
   }
-  async inRange(businessId: string, queueIds: readonly string[] | null, from: Date, to: Date, limit: number): Promise<Ticket[]> {
-    const records = await this.model
+  async inRange(businessId: string, queueIds: readonly string[] | null, from: Date, to: Date, limit: number): Promise<MetricTicket[]> {
+    return this.model
       .find({ businessId, ...queueScope(queueIds), createdAt: { $gte: from, $lt: to } })
+      .select({ _id: 0, queueId: 1, queueName: 1, createdAt: 1, calledAt: 1, finishedAt: 1, attendedBy: 1, status: 1 })
       .sort({ createdAt: 1, seq: 1 })
       .limit(limit)
-      .lean<Lean[]>();
-    return records.map(toDomain);
+      .lean<MetricTicket[]>();
   }
   async recentActivity(businessId: string, queueIds: readonly string[] | null, limit: number): Promise<ActivityEntry[]> {
     // The `limit` latest events belong to at most `limit` turns, and those are the ones with the latest `lastEventAt`.

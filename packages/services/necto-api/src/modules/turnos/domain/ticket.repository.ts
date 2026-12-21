@@ -20,6 +20,7 @@ export interface TicketPage {
   total: number;
 }
 export type TrackingRow = Pick<Ticket, 'id' | 'code' | 'status' | 'calledAt'>;
+export type MetricTicket = Pick<Ticket, 'queueId' | 'queueName' | 'createdAt' | 'calledAt' | 'finishedAt' | 'attendedBy' | 'status'>;
 export interface OpenCount {
   waiting: number;
   attending: number;
@@ -105,7 +106,7 @@ export abstract class TicketRepository {
   /** The operator's active turns in the permitted queues, most recent call first. */
   abstract attendingOf(businessId: string, operatorId: string, queueIds: readonly string[] | null): Promise<Ticket[]>;
   /** Turns of the business created in a range, oldest first, at most `limit`. */
-  abstract inRange(businessId: string, queueIds: readonly string[] | null, from: Date, to: Date, limit: number): Promise<Ticket[]>;
+  abstract inRange(businessId: string, queueIds: readonly string[] | null, from: Date, to: Date, limit: number): Promise<MetricTicket[]>;
   /** The latest things that happened to turns, newest first. */
   abstract recentActivity(businessId: string, queueIds: readonly string[] | null, limit: number): Promise<ActivityEntry[]>;
   /** The turns called most recently, newest call first. */

@@ -69,3 +69,17 @@ it.each([
     }),
   );
 });
+
+it("uses the same dates and queue for statistics and the CSV and flags partial reports", async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(new Response("csv", { headers: { "X-Report-Truncated": "true" } }));
+  vi.stubGlobal("fetch", request);
+  const filters = { from: "2026-01-01", to: "2026-01-15", queueId: "a&b" };
+  await operationApi.statistics("token", "shop", filters);
+  const report = await operationApi.report("token", "shop", filters);
+  expect(report.truncated).toBe(true);
+  expect(await report.blob.text()).toBe("csv");
+  expect(request.mock.calls.map(([url]) => url)).toEqual(["statistics", "tickets.csv"].map(path =>
+    expect.stringContaining("/businesses/shop/insights/" + path + "?from=2026-01-01&to=2026-01-15&queueId=a%26b"),
+  ));
+});

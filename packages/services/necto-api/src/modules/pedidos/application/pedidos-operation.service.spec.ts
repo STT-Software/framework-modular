@@ -1199,6 +1199,79 @@ describe('PedidosConversationsService', () => {
     assert.equal(event.messages.at(-1)?.orderId, order.id);
     assert.match(event.messages.at(-1)!.text, /confirmamos/);
   });
+
+  it('offers only enabled business payment methods on WhatsApp and Messenger (CV-09)', async () => {
+    const { api, service } = setup();
+    await service.updatePayments(BOSS, BUSINESS_ID, {
+      methods: ['cash_on_delivery'],
+      requirePrepaymentBeforePrep: false,
+      confirmationExpiryAction: 'alert_only',
+      cancellationLimit: 'before_dispatch',
+    });
+    await service.complete(BOSS, BUSINESS_ID);
+
+    // Also simulate a legacy persisted config containing the old hardcoded payment copy
+    await api.configure(admin, {
+      faqs: [
+        ...DEFAULT_CHANNEL_CONFIG.faqs.filter((f) => f.id !== 'faq-pagos'),
+        {
+          id: 'faq-pagos',
+          question: '¿Qué medios de pago aceptan?',
+          answer: 'Aceptamos transferencia Bancolombia, Nequi, Daviplata, tarjeta de crédito/débito, link de pago y efectivo contra entrega.',
+        },
+      ],
+      templates: [
+        ...DEFAULT_CHANNEL_CONFIG.templates.filter((t) => t.key !== 'payment'),
+        {
+          id: 'tpl-payment',
+          key: 'payment',
+          label: 'Medios de pago',
+          text: 'Puedes pagar por transferencia Bancolombia, Nequi, Daviplata, tarjeta de crédito/débito o efectivo contra entrega. Si ya transferiste, envíanos el comprobante por aquí.',
+        },
+      ],
+    });
+
+    const forbidden = /(bancolombia|nequi|daviplata|tarjeta|link de pago|enlace de pago)/i;
+    for (const channel of ['whatsapp', 'messenger'] as const) {
+      const faqThread = await api.inbound(admin, {
+        ...input,
+        channel,
+        phone: channel === 'whatsapp' ? '3007771111' : '3007772222',
+        text: '¿Qué medios de pago aceptan?',
+      });
+      const faqReply = faqThread.messages.at(-1)!.text;
+      assert.match(faqReply, /efectivo contra entrega/i);
+      assert.doesNotMatch(faqReply, forbidden);
+
+      const intentThread = await api.inbound(admin, {
+        ...input,
+        channel,
+        phone: channel === 'whatsapp' ? '3007773333' : '3007774444',
+        text: '¿Puedo pagar por Nequi o tarjeta?',
+      });
+      const intentReply = intentThread.messages.at(-1)!.text;
+      assert.match(intentReply, /efectivo contra entrega/i);
+      assert.doesNotMatch(intentReply, forbidden);
+    }
+
+    // Enabling bank_transfer adds transferencia bancaria while still omitting tarjeta/enlace
+    await service.updatePayments(BOSS, BUSINESS_ID, {
+      methods: ['cash_on_delivery', 'bank_transfer'],
+      requirePrepaymentBeforePrep: false,
+      confirmationExpiryAction: 'alert_only',
+      cancellationLimit: 'before_dispatch',
+    });
+    await service.complete(BOSS, BUSINESS_ID);
+    const updatedThread = await api.inbound(admin, {
+      ...input,
+      channel: 'whatsapp',
+      phone: '3007775555',
+      text: '¿Cómo puedo pagar?',
+    });
+    const updatedReply = updatedThread.messages.at(-1)!.text;
+    assert.match(updatedReply, /efectivo contra entrega y transferencia bancaria/i);
+    assert.doesNotMatch(updatedReply, /(bancolombia|nequi|daviplata|tarjeta|enlace de pago)/i);
+  });
 });
 
 describe('PedidosPickupsService', () => {

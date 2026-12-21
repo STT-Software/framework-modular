@@ -498,6 +498,7 @@ export const ChannelConfigView = observer(
         linkedOrders,
         catalogProducts,
         draft,
+        ordersStore.policy?.paymentMethods,
       );
 
       setSandboxInput("");

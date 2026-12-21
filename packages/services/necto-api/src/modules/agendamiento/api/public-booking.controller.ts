@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Query, UseInterceptors } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { PublicBookingService } from '../application/public-booking.service';
@@ -22,7 +22,11 @@ export class PublicBookingController {
 
   @Post('appointments')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  create(@Param('businessId') businessId: string, @Body() body: PublicAppointmentDto) {
-    return this.booking.create(businessId, body);
+  create(
+    @Param('businessId') businessId: string,
+    @Body() body: PublicAppointmentDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return this.booking.create(businessId, body, key);
   }
 }

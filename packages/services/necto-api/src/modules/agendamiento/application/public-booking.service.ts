@@ -1,14 +1,23 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../platform/time/clock';
 import { BusinessDirectory } from '../../businesses/public';
 import { AgendaError, localTime, slotAvailability, type AppointmentDraft } from '../domain/appointment';
-import { AppointmentRepository } from '../domain/appointment.repository';
+import { AppointmentRepository, type PublicBookingRecord } from '../domain/appointment.repository';
 import { AGENDAMIENTO_MODULE_ID, type Configuration } from '../domain/configuration';
 import { AgendamientoRepository } from '../domain/configuration.repository';
 import { AgendamientoWrites } from './agendamiento-writes';
 
 type PublicBooking = Omit<AppointmentDraft, 'durationMinutes' | 'modality'> & { modality?: AppointmentDraft['modality'] };
+
+function bookingIdentity(key: string, input: PublicBooking) {
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) {
+    throw new AgendaError('invalid', 'invalid-idempotency-key', 'Invalid Idempotency-Key');
+  }
+  const { professionalId, date, time, clientName, clientPhone, service, modality, notes } = input;
+  const payload = JSON.stringify([professionalId, date, time, clientName, clientPhone, service, modality, notes ?? '']);
+  return { key, fingerprint: createHash('sha256').update(payload).digest('hex') };
+}
 
 @Injectable()
 export class PublicBookingService {
@@ -55,9 +64,23 @@ export class PublicBookingService {
     return slots.filter(slot => slot.available).map(slot => slot.time);
   }
 
-  create(businessId: string, input: PublicBooking) {
+  private async replay(businessId: string, identity: Pick<PublicBookingRecord, 'key' | 'fingerprint'>) {
+    const original = await this.appointments.findPublicBooking(businessId, identity.key);
+    if (!original) return null;
+    if (original.fingerprint !== identity.fingerprint) {
+      throw new AgendaError('conflict', 'idempotency-key-mismatch', 'This key was used for another booking request');
+    }
+    return original.receipt;
+  }
+
+  create(businessId: string, input: PublicBooking, key?: string) {
     return this.writes.run(businessId, async () => {
       const { settings, timezone } = await this.published(businessId);
+      const identity = key === undefined ? undefined : bookingIdentity(key, input);
+      if (identity) {
+        const original = await this.replay(businessId, identity);
+        if (original) return original;
+      }
       const { professionalId, date, time, clientName, clientPhone, service, notes } = input;
       const { durationMinutes, modality: rule } = settings.rules;
       const modality = input.modality ?? rule;
@@ -67,13 +90,26 @@ export class PublicBookingService {
       const { professional, slots } = await this.schedule(businessId, settings, timezone, professionalId, date);
       const slot = slots.find(candidate => candidate.time === time);
       if (!slot || slot.past) throw new AgendaError('invalid', 'agenda-invalid-slot', 'Select a future block within the schedule');
-      if (!slot.available) throw new AgendaError('conflict', 'appointment-overlap', 'This block is no longer available');
 
-      const appointment = await this.appointments.insert({
-        id: randomUUID(), businessId, professionalId, clientName, clientPhone, service, date, time, durationMinutes,
-        modality, ...(notes && { notes }), status: 'pending', createdBy: 'public-booking', revision: 1,
-      });
-      return { id: appointment.id, professionalName: professional.name, service, date, time, durationMinutes, modality, status: appointment.status, timezone };
+      const id = randomUUID();
+      const receipt: PublicBookingRecord['receipt'] = {
+        id, professionalName: professional.name, service, date, time, durationMinutes, modality, status: 'pending', timezone,
+      };
+      try {
+        if (!slot.available) throw new AgendaError('conflict', 'appointment-overlap', 'This block is no longer available');
+        await this.appointments.insert({
+          id, businessId, professionalId, clientName, clientPhone, service, date, time, durationMinutes,
+          modality, ...(notes && { notes }), status: 'pending', createdBy: 'public-booking', revision: 1,
+        }, identity && { ...identity, receipt });
+      } catch (error) {
+        // A different API instance may have committed the same request since our first lookup.
+        if (identity && error instanceof AgendaError && error.code === 'appointment-overlap') {
+          const original = await this.replay(businessId, identity);
+          if (original) return original;
+        }
+        throw error;
+      }
+      return receipt;
     });
   }
 }

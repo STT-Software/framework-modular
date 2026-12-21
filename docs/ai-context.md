@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-18** sobre `origin/integration` en `04f7bb5` (PR #65). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-21** sobre `origin/integration` en `f0316dd` (PR #66). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
 
 ## Índice
 
@@ -289,6 +289,7 @@ Las rutas completas, payloads y códigos de error están en el [README de `necto
 
 - «Copiar enlace de reservas» en la operación comparte `/agendamiento/reservar/:businessId`. El canal público consulta `GET /agendamiento/public/:businessId`, pide horas libres en `GET …/slots` y crea citas pendientes con `POST …/appointments`. Requiere negocio activo, módulo habilitado y configuración publicada con profesionales. La duración se fija en el servidor. Si la modalidad es `both`, el cliente elige presencial o virtual. El comprobante no incluye datos de contacto ni notas.
 
+- En `fix/agendamiento-idempotencia-reserva-publica`, el enlace público reutiliza `Idempotency-Key` si se pierde la respuesta. La cita guarda el comprobante original con una clave única por negocio. La pestaña puede recuperar el intento tras recargar sin guardar datos de contacto. En Chromium a 390 y 1366 px se descartó la primera respuesta 201 y se comprobó que el reintento recuperaba el mismo comprobante con una sola cita en Agenda y MongoDB. Ver [reservas públicas](../packages/services/necto-api/README.md#agendamiento--reservas-públicas).
 - La configuración web abre en `/business/agendamiento/:id/:step?`. Sus cinco pasos guardan perfil, profesionales, reglas, operadores y revisión. El horario efectivo de la base sugiere franjas para los profesionales. Una configuración publicada conserva su estado al editarla.
 - El administrador entra por `/business/app/:id/agendamiento/:section?`. El operador entra por `/business/operator/:id/agendamiento/:section?` y aterriza en su primera vista autorizada. Las vistas disponibles incluyen inicio, agenda, calendario, citas, disponibilidad y analítica. Equipo y configuración son administrativos.
 - `agendamiento_appointments` usa un índice único de minutos reservados para rechazar cruces. Cancelar o marcar ausente libera la franja. Un cambio de horario que afectaría una cita vigente se rechaza. Las fechas y horas se interpretan en la zona del negocio.

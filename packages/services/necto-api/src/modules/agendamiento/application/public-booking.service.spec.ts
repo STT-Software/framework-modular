@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { it } from 'node:test';
 import type { BusinessAccessView, BusinessDirectory } from '../../businesses/public';
 import type { Appointment } from '../domain/appointment';
-import type { AppointmentRepository } from '../domain/appointment.repository';
+import type { AppointmentRepository, PublicBookingRecord } from '../domain/appointment.repository';
 import { initialConfiguration, type Configuration } from '../domain/configuration';
 import type { AgendamientoRepository } from '../domain/configuration.repository';
 import { AgendamientoWrites } from './agendamiento-writes';
@@ -33,9 +33,15 @@ function setup(rows: Appointment[] = []) {
   const configurations: AgendamientoRepository = {
     async find() { return config; }, async save() {}, async businessIdsForOperator() { return []; },
   };
+  const bookings = new Map<string, PublicBookingRecord>();
   const appointments: AppointmentRepository = {
+    async findPublicBooking(id, key) { return bookings.get(id + ':' + key) ?? null; },
     async list(id, from, to, ids) { return rows.filter(row => row.businessId === id && row.date >= from && row.date <= to && ids?.includes(row.professionalId)); },
-    async insert(row) { rows.push(row); return row; },
+    async insert(row, booking) {
+      if (booking) bookings.set(row.businessId + ':' + booking.key, booking);
+      rows.push(row);
+      return row;
+    },
     async find() { return null; }, async listOpenFrom() { return []; }, async replace(row) { return row; },
   };
   // Tuesday in UTC is still Monday 19:10 in Bogotá.
@@ -104,4 +110,44 @@ it('validates published rules, issues a private-data-free receipt and serializes
   config.rules.modality = 'both';
   await assert.rejects(service.create(businessId, { ...input, time: '20:30' }), { code: 'agenda-invalid-modality' });
   assert.equal((await service.create(businessId, { ...input, time: '20:30', modality: 'virtual' })).modality, 'virtual');
+});
+
+it('replays only the original public receipt before checking current rules or availability', async () => {
+  const { service, rows, config, business } = setup();
+  const key = randomUUID();
+  const receipt = await service.create(businessId, input, key);
+  assert.deepEqual(await service.create(businessId, { ...input }, key), receipt);
+  assert.deepEqual(receipt, {
+    id: rows[0].id, professionalName: 'María', date, time: input.time, service: input.service,
+    durationMinutes: 60, modality: 'in_person', timezone: 'America/Bogota', status: 'pending',
+  });
+  for (const otherKey of [undefined, randomUUID()]) {
+    await assert.rejects(service.create(businessId, { ...input, clientName: 'Other' }, otherKey),
+      { kind: 'conflict', code: 'appointment-overlap' });
+  }
+  rows[0].status = 'cancelled';
+  config.professionals[0].name = 'New name';
+  config.rules.modality = 'virtual';
+  assert.deepEqual(await service.create(businessId, input, key), receipt);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, 'cancelled');
+  business.status = 'paused';
+  await assert.rejects(service.create(businessId, input, key), { code: 'booking-unavailable' });
+});
+
+it('rejects malformed keys and changes to any field of an existing public request', async () => {
+  const { service, rows } = setup();
+  for (const invalid of ['', '1234567', 'a'.repeat(65), 'invalid key', 'two, keys']) {
+    await assert.rejects(service.create(businessId, input, invalid), { kind: 'invalid', code: 'invalid-idempotency-key' });
+  }
+  const key = 'a_B-1234';
+  await service.create(businessId, input, key);
+  for (const changes of [
+    { professionalId: randomUUID() }, { date: '2026-12-14' }, { time: '20:30' }, { clientName: 'New' },
+    { clientPhone: '3001234568' }, { service: 'Other' }, { modality: 'virtual' as const }, { notes: undefined },
+  ]) {
+    await assert.rejects(service.create(businessId, { ...input, ...changes }, key),
+      { kind: 'conflict', code: 'idempotency-key-mismatch' });
+  }
+  assert.equal(rows.length, 1);
 });

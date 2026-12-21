@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { it } from 'node:test';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import type { PublicBookingService } from '../application/public-booking.service';
+import { PublicBookingController } from './public-booking.controller';
 import { PublicAppointmentDto, PublicSlotsDto } from './public-booking.dto';
 
 const query = { professionalId: randomUUID(), date: '2026-12-21' };
@@ -21,4 +23,15 @@ it('validates public slot queries and rejects overrides of server-owned fields',
     assert.ok((await check(plainToInstance(PublicAppointmentDto, { ...appointment, ...data }))).length, JSON.stringify(data));
   }
   assert.ok((await check(plainToInstance(PublicSlotsDto, { ...query, appointmentId: randomUUID() }))).length);
+});
+
+it('forwards the optional idempotency key separately from the public appointment body', async () => {
+  const calls: unknown[][] = [];
+  const controller = new PublicBookingController({
+    async create(...args: unknown[]) { calls.push(args); },
+  } as unknown as PublicBookingService);
+  const dto = plainToInstance(PublicAppointmentDto, appointment);
+  await controller.create('business', dto, 'booking-key');
+  await controller.create('business', dto);
+  assert.deepEqual(calls, [['business', dto, 'booking-key'], ['business', dto, undefined]]);
 });

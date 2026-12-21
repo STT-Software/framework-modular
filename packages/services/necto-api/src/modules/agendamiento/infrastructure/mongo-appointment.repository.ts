@@ -2,7 +2,7 @@ import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Model, SchemaTypes } from 'mongoose';
 import { AgendaError, OPEN_STATUSES, RELEASED_STATUSES, minute, type Appointment } from '../domain/appointment';
-import { AppointmentRepository } from '../domain/appointment.repository';
+import { AppointmentRepository, type PublicBookingRecord } from '../domain/appointment.repository';
 
 type AppointmentDetails = Omit<Appointment, 'id' | 'businessId' | 'professionalId' | 'date' | 'revision'>;
 
@@ -22,9 +22,15 @@ export class AppointmentRecord {
   details: AppointmentDetails;
   @Prop({ type: [Number], default: [] })
   reservedMinutes: number[];
+  @Prop({ type: SchemaTypes.Mixed, immutable: true })
+  publicBooking?: PublicBookingRecord;
 }
 
 export const AppointmentSchema = SchemaFactory.createForClass(AppointmentRecord);
+AppointmentSchema.index(
+  { businessId: 1, 'publicBooking.key': 1 },
+  { unique: true, partialFilterExpression: { 'publicBooking.key': { $type: 'string' } } },
+);
 AppointmentSchema.index({ businessId: 1, date: 1, professionalId: 1 });
 AppointmentSchema.index(
   { businessId: 1, professionalId: 1, date: 1, reservedMinutes: 1 },
@@ -79,9 +85,14 @@ export class MongoAppointmentRepository implements AppointmentRepository, OnModu
     return row ? toAppointment(row) : null;
   }
 
-  async insert(appointment: Appointment): Promise<Appointment> {
+  async findPublicBooking(businessId: string, key: string): Promise<PublicBookingRecord | null> {
+    const row = await this.model.findOne({ businessId, 'publicBooking.key': key }).select('publicBooking').lean().exec();
+    return row?.publicBooking ?? null;
+  }
+
+  async insert(appointment: Appointment, publicBooking?: PublicBookingRecord): Promise<Appointment> {
     try {
-      await this.model.create(toRecord(appointment));
+      await this.model.create({ ...toRecord(appointment), publicBooking });
       return appointment;
     } catch (error) {
       if (!isDuplicate(error)) throw error;

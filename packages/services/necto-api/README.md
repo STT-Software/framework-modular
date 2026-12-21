@@ -1403,6 +1403,12 @@ El enlace web `/agendamiento/reservar/:businessId` funciona sin sesión. Las rut
 | `GET` | `/slots?professionalId=…&date=YYYY-MM-DD` | Devuelve únicamente horas libres `HH:mm` en la zona del negocio para ese profesional y la duración publicada. |
 | `POST` | `/appointments` | Recibe `professionalId` (UUID v4), `clientName`, `clientPhone`, `service`, `date`, `time`, `notes` opcional y `modality` obligatoria si se permiten ambas. Devuelve `201` con `id`, `professionalName`, `service`, `date`, `time`, `durationMinutes`, `modality`, `status` y `timezone`. |
 
+El `POST` acepta la cabecera opcional `Idempotency-Key` de 8 a 64 letras ASCII, dígitos, guiones o guiones bajos. Una clave inválida devuelve `400 invalid-idempotency-key`. Sin clave se mantiene el control de cruces habitual. Con clave se comprueba primero que el negocio y la agenda sigan publicados. Antes de consultar la disponibilidad se busca la solicitud previa de ese negocio.
+
+- Repetir la clave con el mismo profesional, fecha, hora, nombre, teléfono, servicio, modalidad y notas normalizados devuelve `201` con el comprobante original. El comprobante refleja los datos y el estado al recibir la solicitud. Los cambios posteriores de horario, profesional, configuración o estado no lo modifican. Un reintento nunca reactiva una cita ni revela nombre del cliente, teléfono o notas.
+- Reutilizar la clave con datos distintos devuelve `409 idempotency-key-mismatch`. Una clave diferente para una franja ya ocupada devuelve `409 appointment-overlap`.
+- El documento de la cita guarda la clave, la huella y el comprobante en `publicBooking`. Un índice único parcial por `businessId` y `publicBooking.key` protege los reintentos entre instancias. Las citas sin clave quedan fuera de ese índice.
+
 Cada reserva usa la configuración vigente dentro de `AgendamientoWrites`. La API fija duración, identificador, estado `pending` y origen `public-booking`. Las citas solo admiten `in_person` o `virtual`. Una modalidad no permitida, un inicio pasado o una cita fuera del horario válido devuelven `400`. Un cruce devuelve `409 appointment-overlap`. El cálculo de franjas es compartido con la operación y el índice de minutos reservados de MongoDB protege las escrituras concurrentes. Cancelar o marcar una inasistencia libera los minutos. Ninguna ruta pública devuelve el directorio interno, teléfonos, notas ni citas ajenas.
 
 ## Agendamiento · operación

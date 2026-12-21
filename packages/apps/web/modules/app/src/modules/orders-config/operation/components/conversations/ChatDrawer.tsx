@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
-  Cog6ToothIcon,
-  ExclamationTriangleIcon,
 } from "@heroicons/react/24/outline";
 import type { CatalogProduct } from "../../domain/catalogDomain";
-import { STATUS_META } from "../../domain/conversationsDomain";
+import { LOCAL_MESSAGE_NOTICE, STATUS_META } from "../../domain/conversationsDomain";
 import { formatCOP, type Order } from "../../domain/order";
 import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
@@ -350,24 +348,7 @@ export const ChatDrawer = observer(
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-              {!store.channelConfig.whatsappConnected && (
-                <div className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/90 bg-amber-50 px-3 py-2 text-left text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
-                  <div className="flex items-center gap-2 font-semibold">
-                    <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span>WhatsApp desconectado · Modo solo lectura</span>
-                  </div>
-                  {onOpenConfig && (
-                    <button
-                      type="button"
-                      onClick={onOpenConfig}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400/70 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-900/50 dark:text-amber-100"
-                    >
-                      <Cog6ToothIcon className="h-3.5 w-3.5" />
-                      <span>Configurar</span>
-                    </button>
-                  )}
-                </div>
-              )}
+              <p className="max-w-sm text-xs text-zinc-600 dark:text-zinc-300">{LOCAL_MESSAGE_NOTICE}</p>
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
                 <WhatsAppIcon className="h-7 w-7" />
               </div>
@@ -382,12 +363,12 @@ export const ChatDrawer = observer(
               {order && (
                 <button
                   type="button"
-                  disabled={store.sending || !store.channelConfig.whatsappConnected}
+                  disabled={store.sending}
                   onClick={handleStartWhatsAppConversation}
                   className="mt-1 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#25D366] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#1ebe5b] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <WhatsAppIcon className="h-4 w-4" />
-                  <span>Iniciar conversación por WhatsApp</span>
+                  <span>Iniciar chat local</span>
                 </button>
               )}
             </div>

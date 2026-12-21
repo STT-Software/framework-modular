@@ -15,6 +15,8 @@ import {
   CancelPedidosOrderDto,
   CloseOrderDeliveryDto,
   CreatePedidosOrderDto,
+  OpenIncidentDto,
+  ResolveIncidentDto,
   RecordDeliveryFailureDto,
   RecordOrderPaymentDto,
   SchedulePedidosOrderDto,
@@ -63,12 +65,16 @@ describe('PedidosOperationController routes and guards', () => {
     assert.deepEqual(routesOf(PedidosOperationController), [
       'GET /',
       'GET addresses',
+      'GET incidents',
+      'GET incidents/:incidentId',
       'GET journal',
       'GET orders',
       'GET orders/:orderId',
+      'PATCH incidents/:incidentId/open',
       'PATCH orders/:orderId/logistics',
       'PATCH orders/:orderId/schedule',
       'PATCH orders/:orderId/stage',
+      'POST incidents/:incidentId/resolve',
       'POST orders',
       'POST orders/:orderId/cancel',
       'POST orders/:orderId/close-delivery',
@@ -80,6 +86,18 @@ describe('PedidosOperationController routes and guards', () => {
 });
 
 describe('Pedidos operation DTO validation', () => {
+  it('requires a version, validates resolution fields and rejects client-supplied audit data', async () => {
+    const valid = { expectedVersion: 1, resolution: 'date', retryDate: '2030-04-12', recipientName: 'Ana', notes: 'Call at noon' };
+    assert.equal((await checkDto(ResolveIncidentDto, valid)).errors.length, 0);
+    assert.ok((await checkDto(OpenIncidentDto, {})).fields.expectedVersion);
+    assert.ok((await checkDto(OpenIncidentDto, { expectedVersion: 1, status: 'open' })).errors.length);
+    for (const change of [
+      { expectedVersion: 0 }, { resolution: 'unknown' }, { notes: 'short' }, { notes: 'x'.repeat(51) },
+      { recipientName: 'Jo' }, { resolvedBy: 'external' }, { retryDate: '2030-02-30' },
+      { resolution: 'new_address' }, { resolution: 'change_city' }, { recipientPhone: null },
+    ]) assert.ok((await checkDto(ResolveIncidentDto, { ...valid, ...change })).errors.length);
+  });
+
   it('validates CreatePedidosOrderDto and rejects non-whitelisted fields', async () => {
     const valid = {
       customerName: 'Laura',

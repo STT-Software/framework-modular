@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
+  ArrowPathIcon,
   ArrowRightIcon,
   CalendarDaysIcon,
   ChatBubbleLeftRightIcon,
@@ -36,6 +37,7 @@ export interface OrderCardProps {
   canDrag: boolean;
   isDragging?: boolean;
   isJustDropped?: boolean;
+  verifyingPayment?: boolean;
   canCancel?: boolean;
   canSchedule?: boolean;
   canReportIncident?: boolean;
@@ -78,6 +80,7 @@ export const OrderCard = observer(
     canDrag,
     isDragging = false,
     isJustDropped = false,
+    verifyingPayment = false,
     canCancel: canCancelProp,
     canSchedule: canScheduleProp,
     canReportIncident: canReportIncidentProp,
@@ -207,22 +210,28 @@ export const OrderCard = observer(
                 onTogglePaid(order);
               }}
               title={
-                order.paid
-                  ? "Marcar como pendiente de pago"
-                  : "Marcar como pagado"
+                verifyingPayment
+                  ? "Verificando si el cobro ya quedó registrado en Caja. Pulsa para comprobar sin cobrar de nuevo."
+                  : order.paid
+                    ? "Marcar como pendiente de pago"
+                    : "Marcar como pagado"
               }
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                order.paid
-                  ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
-                  : "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
+                verifyingPayment
+                  ? "bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
+                  : order.paid
+                    ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+                    : "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
               }`}
             >
-              {order.paid ? (
+              {verifyingPayment ? (
+                <ArrowPathIcon className="size-3 shrink-0 animate-spin" />
+              ) : order.paid ? (
                 <CheckCircleIcon className="size-3 shrink-0" />
               ) : (
                 <ClockIcon className="size-3 shrink-0" />
               )}
-              {order.paid ? "Pagado" : "Pendiente"}
+              {verifyingPayment ? "Verificando pago" : order.paid ? "Pagado" : "Pendiente"}
             </button>
 
             {order.urgent && !isClosed && (

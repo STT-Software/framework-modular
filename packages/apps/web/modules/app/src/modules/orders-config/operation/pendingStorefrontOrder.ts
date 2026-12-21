@@ -1,10 +1,11 @@
 import {
   catalogApi, makeIdempotencyKey, PedidosOperationApiError, type StorefrontOrder, type StorefrontReceipt,
 } from "../api/pedidosOperationApi";
+import { customerMessages, normalizeCustomer, type CustomerErrors } from "./storefrontCustomer";
 
 type Versions = Pick<StorefrontOrder, "catalogVersion" | "policyVersion">;
 type PendingOrder = Versions & { key: string; fingerprint: string };
-type Confirmation = { receipt: StorefrontReceipt | null; pending: PendingOrder | null; error: string };
+type Confirmation = { receipt: StorefrontReceipt | null; pending: PendingOrder | null; error: string; fieldErrors?: CustomerErrors };
 
 const storageKey = (businessId: string) => "pedidos:pending-order:" + businessId;
 const isDigest = (value: string) => /^[a-f0-9]{64}$/.test(value);
@@ -58,7 +59,7 @@ async function orderFingerprint(input: StorefrontOrder) {
   }
 }
 
-export function confirmationError(error: unknown) {
+export function confirmationError(error: unknown): { uncertain: boolean; message: string; fieldErrors?: CustomerErrors } {
   if (!(error instanceof PedidosOperationApiError) || error.kind === "network" || error.kind === "timeout" ||
       error.status === null || error.status === 408 || error.status >= 500 || error.status < 400) {
     return {
@@ -68,6 +69,15 @@ export function confirmationError(error: unknown) {
   }
 
   const { fields, code, status } = error;
+  if (status === 400) {
+    const fieldErrors: CustomerErrors = {};
+    for (const field of Object.keys(customerMessages) as (keyof CustomerErrors)[]) {
+      if (fields[field]?.length) fieldErrors[field] = customerMessages[field];
+    }
+    if (Object.keys(fieldErrors).length) {
+      return { uncertain: false, message: Object.values(fieldErrors).join(" "), fieldErrors };
+    }
+  }
   let message = "No pudimos confirmar el pedido. Revisa los datos ingresados e inténtalo de nuevo.";
   if (code === "out-of-hours" || code === "pedidos-out-of-hours") {
     message = ["El negocio está fuera de horario.", fields.outOfHoursMessage?.[0]].filter(Boolean).join(" ");
@@ -87,15 +97,16 @@ export function confirmationError(error: unknown) {
 
 export async function confirmStorefrontOrder(
   businessId: string,
-  input: StorefrontOrder,
+  order: StorefrontOrder,
   current: PendingOrder | null,
   send = catalogApi.order,
 ): Promise<Confirmation> {
+  const input = { ...order, ...normalizeCustomer(order, order.modality) };
   const fingerprint = await orderFingerprint(input);
   if (current && current.fingerprint !== fingerprint) {
     return {
       pending: current, receipt: null,
-      error: "Los datos no coinciden con el pedido pendiente. Revisa los productos, cantidades, variantes, entrega y promoción. No enviamos otro pedido.",
+      error: "Los datos no coinciden con el pedido pendiente. Revisa el nombre, teléfono, entrega, productos, cantidades, variantes y promoción. No enviamos otro pedido.",
     };
   }
   const pending = current ?? {
@@ -110,9 +121,9 @@ export async function confirmStorefrontOrder(
     discardPendingOrder(businessId);
     return { receipt, pending: null, error: "" };
   } catch (error) {
-    const { message, uncertain } = confirmationError(error);
+    const { message, uncertain, fieldErrors } = confirmationError(error);
     if (!uncertain) discardPendingOrder(businessId);
     const warning = uncertain && !persisted ? " No recargues esta página. Este navegador solo permite verificar aquí." : "";
-    return { receipt: null, pending: uncertain ? pending : null, error: message + warning };
+    return { receipt: null, pending: uncertain ? pending : null, error: message + warning, fieldErrors };
   }
 }

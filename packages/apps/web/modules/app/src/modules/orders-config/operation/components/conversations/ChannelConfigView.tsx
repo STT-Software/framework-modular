@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
   ArrowLeftIcon,
@@ -17,7 +17,7 @@ import {
   PencilSquareIcon,
   PlusIcon,
   SparklesIcon,
-  QrCodeIcon,
+  ChatBubbleLeftRightIcon,
   MagnifyingGlassIcon,
   XMarkIcon,
   CheckIcon,
@@ -32,14 +32,15 @@ import type { CatalogProduct } from "../../domain/catalogDomain";
 import {
   DEFAULT_CHANNEL_CONFIG,
   generateLocalBotReply,
-  OPENROUTER_MODELS,
+  LOCAL_CHANNEL,
+  LOCAL_CHANNEL_STATUS,
+  LOCAL_MODEL_LABEL,
   type ChannelConfigState,
   type ChannelFaqItem,
   type Conversation,
   type MessageTraceability,
   type QuickTemplate,
 } from "../../domain/conversationsDomain";
-import { generateQrSvgDataUrl } from "../../domain/orderBilling";
 import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
 
@@ -73,26 +74,29 @@ interface SectionMeta {
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
 }
 
+const CHANNEL_DESCRIPTION =
+  "Demostración sin conexión a WhatsApp Cloud API ni a otros servicios de Meta. Los mensajes solo se guardan en esta consola.";
+
 const CONFIG_SECTIONS: SectionMeta[] = [
   {
     id: "interruptor",
     label: "Interruptor maestro",
     shortDescription: "Activa o pausa el bot globalmente",
-    description: "Control global de respuestas automáticas del asistente IA.",
+    description: "Control global de respuestas automáticas del asistente local.",
     icon: PowerIcon,
   },
   {
     id: "qr",
-    label: "Conexión WhatsApp",
-    shortDescription: "Sesión activa, número y código QR",
-    description: "Estado de sesión, número vinculado y escaneo de código QR.",
-    icon: QrCodeIcon,
+    label: "Canal de WhatsApp",
+    shortDescription: "Número comercial de referencia",
+    description: "El número identifica al negocio y no vincula una cuenta de WhatsApp.",
+    icon: ChatBubbleLeftRightIcon,
   },
   {
     id: "modelo",
-    label: "Modelo IA",
-    shortDescription: "OpenRouter, temperatura y tokens",
-    description: "Selecciona el modelo de lenguaje y parámetros de generación.",
+    label: "Modelo",
+    shortDescription: "Reglas de respuesta del asistente",
+    description: "El asistente responde con las reglas configuradas en esta consola.",
     icon: CpuChipIcon,
   },
   {
@@ -257,15 +261,12 @@ export const ChannelConfigView = observer(
     const [activeView, setActiveView] = useState<ActiveConfigView>("hub");
     const [sectionSearch, setSectionSearch] = useState("");
     const searchRef = useRef<HTMLDivElement>(null);
-    // Initialize draft ONCE on mount — NEVER overwrite unsaved form edits when masterAutoReply / whatsappConnected toggle!
+    // Keep unsaved edits when the master switch changes.
     const [draft, setDraft] = useState<ChannelConfigState>(() =>
       cloneConfig(store.channelConfig),
     );
     const [toastMessage, setToastMessage] = useState<string | null>(null);
     const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    // QR refresh nonce so "Actualizar código QR" produces a new scannable SVG
-    const [qrNonce, setQrNonce] = useState(1);
 
     // FAQ CRUD local editor state
     const [newFaqQuestion, setNewFaqQuestion] = useState("");
@@ -314,11 +315,10 @@ export const ChannelConfigView = observer(
     };
 
     const handleSaveDraft = async () => {
-      // Preserve live connection/master flags from store while persisting all edited draft fields
+      // Preserve live master switch from store while persisting all edited draft fields
       const result = await store.updateChannelConfig({
         ...draft,
         masterAutoReply: store.channelConfig.masterAutoReply,
-        whatsappConnected: store.channelConfig.whatsappConnected,
       });
       if (!result.ok) return;
       showSavedToast("Configuración guardada correctamente");
@@ -330,44 +330,14 @@ export const ChannelConfigView = observer(
       showSavedToast("Cambios descartados");
     };
 
-    // Toggling masterAutoReply or whatsappConnected does NOT overwrite unsaved draft fields
+    // Toggling masterAutoReply does NOT overwrite unsaved draft fields
     const handleToggleMaster = async () => {
       if (store.saving || !(await store.toggleMasterAutoReply()).ok) return;
       showSavedToast(
         store.channelConfig.masterAutoReply
-          ? "Asistente IA activado globalmente"
-          : "Asistente IA pausado globalmente",
+          ? "Asistente local activado globalmente"
+          : "Asistente local pausado globalmente",
       );
-    };
-
-    const handleToggleWhatsappConnection = async (connected: boolean) => {
-      const result = await store.updateChannelConfig({
-        whatsappConnected: connected,
-        whatsappNumber:
-          draft.whatsappNumber.trim() || DEFAULT_CHANNEL_CONFIG.whatsappNumber,
-      });
-      if (!result.ok) return;
-      showSavedToast(
-        connected
-          ? "WhatsApp conectado correctamente"
-          : "Sesión de WhatsApp desconectada",
-      );
-    };
-
-    const handleReconnectWhatsapp = async () => {
-      setQrNonce((n) => n + 1);
-      const result = await store.updateChannelConfig({
-        whatsappConnected: true,
-        whatsappNumber:
-          draft.whatsappNumber.trim() || DEFAULT_CHANNEL_CONFIG.whatsappNumber,
-      });
-      if (!result.ok) return;
-      showSavedToast("Sesión de WhatsApp reconectada");
-    };
-
-    const handleRefreshQr = () => {
-      setQrNonce((n) => n + 1);
-      showSavedToast("Código QR actualizado");
     };
 
     const toggleWorkDay = (dayFull: string) => {
@@ -451,14 +421,6 @@ export const ChannelConfigView = observer(
       if (editingFaqId === id) setEditingFaqId(null);
     };
 
-    const qrDataUrl = useMemo(
-      () =>
-        generateQrSvgDataUrl(
-          `necto-wa-session:${draft.whatsappNumber.trim() || DEFAULT_CHANNEL_CONFIG.whatsappNumber}:v${qrNonce}`,
-        ),
-      [draft.whatsappNumber, qrNonce],
-    );
-
     const handleSendSandbox = (overrideText?: string) => {
       const clean = (overrideText ?? sandboxInput).trim();
       if (!clean) return;
@@ -498,6 +460,7 @@ export const ChannelConfigView = observer(
         linkedOrders,
         catalogProducts,
         draft,
+        ordersStore.policy?.paymentMethods,
       );
 
       setSandboxInput("");
@@ -529,9 +492,6 @@ export const ChannelConfigView = observer(
       return draft.useEmojis ? replaced : replaced.replace(/[\u{1F300}-\u{1FAFF}]/gu, "").trim();
     })();
 
-    const selectedModelMeta = OPENROUTER_MODELS.find(
-      (m) => m.id === draft.modelName,
-    );
     const availableCatalogCount = catalogProducts.filter(
       (p) => p.available,
     ).length;
@@ -556,7 +516,6 @@ export const ChannelConfigView = observer(
     };
 
     const sectionCanSave =
-      activeView === "modelo" ||
       activeView === "personalidad" ||
       activeView === "instrucciones" ||
       activeView === "servicios" ||
@@ -567,8 +526,8 @@ export const ChannelConfigView = observer(
     const getSectionStatus = (id: ConfigSectionId): string => {
       switch (id) {
         case "interruptor": return store.channelConfig.masterAutoReply ? "Activo" : "Pausado";
-        case "qr": return store.channelConfig.whatsappConnected ? "Conectado" : "Desconectado";
-        case "modelo": return selectedModelMeta?.label ?? draft.modelName;
+        case "qr": return LOCAL_CHANNEL_STATUS;
+        case "modelo": return LOCAL_MODEL_LABEL;
         case "personalidad": return draft.assistantName || "Asistente";
         case "instrucciones": return `${draft.instructions.length} caracteres`;
         case "servicios": return draft.autoQuoteServices ? `Automático · ${availableCatalogCount} productos` : "Manual";
@@ -624,31 +583,12 @@ export const ChannelConfigView = observer(
                       Centro de configuración del asistente
                     </h2>
                     <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-                      Administra la conexión de WhatsApp, el modelo de IA, la personalidad y las reglas del asistente.
+                      {CHANNEL_DESCRIPTION}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
-                        store.channelConfig.whatsappConnected
-                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                          : "bg-amber-50 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "h-2 w-2 rounded-full",
-                          store.channelConfig.whatsappConnected
-                            ? "bg-emerald-500"
-                            : "bg-amber-500",
-                        )}
-                      />
-                      {store.channelConfig.whatsappConnected
-                        ? "WhatsApp conectado"
-                        : "WhatsApp desconectado"}
-                    </span>
-                  </div>
+                  <span className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                    {LOCAL_CHANNEL_STATUS}
+                  </span>
                 </div>
 
                 <p role="status" aria-live="polite"
@@ -746,7 +686,7 @@ export const ChannelConfigView = observer(
                             )}
                           />
                           <h3 className="text-sm font-bold text-gray-900 dark:text-white">
-                            Respuestas automáticas del asistente IA
+                            Respuestas automáticas del asistente local
                           </h3>
                           <span
                             className={cn(
@@ -772,336 +712,66 @@ export const ChannelConfigView = observer(
                         checked={store.channelConfig.masterAutoReply}
                         disabled={store.saving}
                         onChange={handleToggleMaster}
-                        label="Respuestas automáticas del asistente IA"
+                        label="Respuestas automáticas del asistente local"
                       />
                     </div>
 
                     <Alert
                       variant="info"
                       title="Pausa inteligente al intervenir un asesor"
-                      message="Cuando un operador toma una conversación o responde manualmente desde el chat, el asistente IA se pausa solo para ese hilo hasta que lo devuelvas al bot."
+                      message="Cuando un operador toma una conversación o responde manualmente desde el chat, el asistente local se pausa solo para ese hilo hasta que lo devuelvas al bot."
                     />
                   </div>
                 )}
 
-                {/* 2. CONEXIÓN WHATSAPP (QR) */}
                 {activeView === "qr" && (
                   <div className="space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-800 dark:bg-white/[0.02]">
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={cn(
-                            "h-3 w-3 rounded-full",
-                            store.channelConfig.whatsappConnected
-                              ? "bg-emerald-500"
-                              : "bg-amber-500",
-                          )}
-                        />
-                        <div>
-                          <p className="text-sm font-bold text-gray-900 dark:text-white">
-                            Estado de la línea WhatsApp
-                          </p>
-                          <p className="text-xs text-gray-500 dark:text-gray-400">
-                            {store.channelConfig.whatsappConnected
-                              ? "Sesión sincronizada y lista para recibir pedidos."
-                              : "Escanea el código QR desde tu teléfono para vincular la sesión."}
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={cn(
-                          "rounded-full px-3 py-1 text-xs font-bold",
-                          store.channelConfig.whatsappConnected
-                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
-                            : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
-                        )}
-                      >
-                        {store.channelConfig.whatsappConnected
-                          ? "Conectado"
-                          : "Desconectado"}
-                      </span>
+                    <div className="space-y-1">
+                      <h3 className="font-semibold">{LOCAL_CHANNEL_STATUS}</h3>
+                      <p className="text-sm text-zinc-600 dark:text-zinc-400">{CHANNEL_DESCRIPTION}</p>
                     </div>
-
-                    {/* Phone number input */}
                     <div className="max-w-md space-y-1.5">
-                      <label
-                        htmlFor="wa-phone-input"
-                        className="block text-xs font-semibold text-gray-700 dark:text-gray-300"
-                      >
-                        Número de WhatsApp comercial
+                      <label htmlFor="wa-phone-input" className="block text-sm font-medium">
+                        Número comercial de referencia
                       </label>
                       <div className="flex items-center gap-2">
-                        <input
+                        <Input
                           id="wa-phone-input"
-                          type="text"
+                          type="tel"
+                          disabled={store.saving}
                           value={draft.whatsappNumber}
-                          onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              whatsappNumber: e.target.value,
-                            }))
-                          }
+                          onChange={(event) => {
+                            const whatsappNumber = event.target.value;
+                            setDraft((prev) => ({ ...prev, whatsappNumber }));
+                          }}
                           placeholder="+57 300 410 8820"
-                          className="h-10 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-900 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
                         />
                         <Button
                           size="sm"
-                          variant="outline"
                           disabled={store.saving}
                           onClick={async () => {
-                            const result = await store.updateChannelConfig({
-                              whatsappNumber: draft.whatsappNumber.trim(),
-                            });
-                            if (result.ok) showSavedToast("Número guardado correctamente");
+                            const whatsappNumber = draft.whatsappNumber.trim();
+                            const result = await store.updateChannelConfig({ whatsappNumber });
+                            if (result.ok) {
+                              setDraft((prev) => ({ ...prev, whatsappNumber }));
+                              showSavedToast("Número guardado correctamente");
+                            }
                           }}
                         >
                           Guardar
                         </Button>
                       </div>
                     </div>
-
-                    {store.channelConfig.whatsappConnected ? (
-                      <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 sm:flex-row sm:items-center dark:border-emerald-500/30 dark:bg-emerald-950/20">
-                        <div className="flex items-center gap-3.5">
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-white">
-                            <CheckCircleIcon className="h-7 w-7" />
-                          </div>
-                          <div>
-                            <p className="text-sm font-bold text-gray-900 dark:text-white">
-                              WhatsApp conectado ({store.channelConfig.whatsappNumber})
-                            </p>
-                            <p className="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
-                              Los mensajes entrantes y notificaciones de pedido se envían por esta línea.
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            startIcon={<ArrowPathIcon className="h-3.5 w-3.5" />}
-                            disabled={store.saving} onClick={handleReconnectWhatsapp}
-                          >
-                            Reconectar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            disabled={store.saving} onClick={() => handleToggleWhatsappConnection(false)}
-                          >
-                            Desconectar sesión
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 items-center gap-6 rounded-2xl border border-gray-200 bg-gray-50/50 p-5 md:grid-cols-12 dark:border-gray-800 dark:bg-white/[0.02]">
-                        <div className="flex flex-col items-center md:col-span-5">
-                          <div className="rounded-2xl border border-gray-200 bg-white p-3 shadow-xs dark:border-gray-700">
-                            <img
-                              src={qrDataUrl}
-                              alt="Código QR de vinculación WhatsApp"
-                              className="h-48 w-48 object-contain"
-                            />
-                          </div>
-                          <span className="mt-2 text-xs font-medium text-gray-500 dark:text-gray-400">
-                            Sesión: {draft.whatsappNumber || "Sin número"}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleRefreshQr}
-                            className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-                          >
-                            <ArrowPathIcon className="h-3.5 w-3.5" />
-                            <span>Actualizar código QR</span>
-                          </button>
-                        </div>
-
-                        <div className="space-y-4 md:col-span-7">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                            Pasos para vincular
-                          </h4>
-                          <ol className="space-y-2.5 text-xs text-gray-700 dark:text-gray-300">
-                            <li className="flex items-start gap-2.5">
-                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-xs font-bold text-brand-600 dark:text-brand-400">
-                                1
-                              </span>
-                              <span>
-                                Abre <strong>WhatsApp</strong> en el celular de tu negocio.
-                              </span>
-                            </li>
-                            <li className="flex items-start gap-2.5">
-                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-xs font-bold text-brand-600 dark:text-brand-400">
-                                2
-                              </span>
-                              <span>
-                                Entra a <strong>Dispositivos vinculados</strong> y toca{" "}
-                                <strong>Vincular un dispositivo</strong>.
-                              </span>
-                            </li>
-                            <li className="flex items-start gap-2.5">
-                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-xs font-bold text-brand-600 dark:text-brand-400">
-                                3
-                              </span>
-                              <span>
-                                Escanea este código QR o reconecta la sesión de demostración.
-                              </span>
-                            </li>
-                          </ol>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                              size="sm"
-                              disabled={store.saving} onClick={handleReconnectWhatsapp}
-                            >
-                              Reconectar
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              startIcon={<ArrowPathIcon className="h-3.5 w-3.5" />}
-                              onClick={handleRefreshQr}
-                            >
-                              Actualizar código QR
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )}
 
-                {/* 3. MODELO IA (OPENROUTER + API KEY + TEMPERATURE + MAX TOKENS) */}
                 {activeView === "modelo" && (
-                  <div className="space-y-6">
-                    {/* OpenRouter Models */}
-                    <div className="space-y-2.5">
-                      <span className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                        Modelo de lenguaje (OpenRouter)
-                      </span>
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        {OPENROUTER_MODELS.map((model) => {
-                          const selected = draft.modelName === model.id;
-                          return (
-                            <button
-                              key={model.id}
-                              type="button"
-                              onClick={() =>
-                                setDraft((prev) => ({
-                                  ...prev,
-                                  modelName: model.id,
-                                }))
-                              }
-                              className={cn(
-                                "flex cursor-pointer items-start justify-between gap-2 rounded-2xl border p-3.5 text-left transition-all",
-                                selected
-                                  ? "border-brand-500 bg-brand-50/50 ring-2 ring-brand-500/20 dark:border-brand-400 dark:bg-brand-950/25"
-                                  : "border-gray-200 bg-white hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700",
-                              )}
-                            >
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="text-sm font-bold text-gray-900 dark:text-white">
-                                    {model.label}
-                                  </span>
-                                  {model.recommended && (
-                                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
-                                      Recomendado
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                                  {model.provider} ·{" "}
-                                  <span className="font-mono text-xs">
-                                    {model.id}
-                                  </span>
-                                </p>
-                              </div>
-                              {selected && (
-                                <CheckCircleIcon className="h-5 w-5 shrink-0 text-brand-500" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Security notice: API keys are never stored in the browser */}
-                    <Alert
-                      variant="info"
-                      title="Credenciales gestionadas en el servidor"
-                      message="Las respuestas se simulan con reglas locales. Elegir un modelo guarda la preferencia y no conecta servicios externos."
-                    />
-
-                    {/* Temperature slider (0.00 - 1.00) & Max tokens (100 - 8192) */}
-                    <div className="grid grid-cols-1 gap-5 rounded-2xl border border-gray-200 bg-gray-50/60 p-4 sm:grid-cols-2 dark:border-gray-800 dark:bg-white/[0.02]">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label
-                            htmlFor="temperature-slider"
-                            className="text-xs font-semibold text-gray-700 dark:text-gray-300"
-                          >
-                            Temperatura
-                          </label>
-                          <span className="rounded-md bg-white px-2 py-0.5 font-mono text-xs font-bold text-brand-600 shadow-2xs dark:bg-gray-800 dark:text-brand-400">
-                            {draft.temperature.toFixed(2)}
-                          </span>
-                        </div>
-                        <input
-                          id="temperature-slider"
-                          type="range"
-                          min={0}
-                          max={1}
-                          step={0.05}
-                          value={draft.temperature}
-                          onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              temperature: Number(e.target.value),
-                            }))
-                          }
-                          className="h-2 w-full cursor-pointer accent-brand-500"
-                        />
-                        <div className="flex justify-between text-xs text-zinc-600 dark:text-zinc-400">
-                          <span>0.00 · Preciso</span>
-                          <span>0.50 · Equilibrado</span>
-                          <span>1.00 · Creativo</span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label
-                            htmlFor="max-tokens-input"
-                            className="text-xs font-semibold text-gray-700 dark:text-gray-300"
-                          >
-                            Máximo de tokens
-                          </label>
-                          <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                            100 – 8192
-                          </span>
-                        </div>
-                        <input
-                          id="max-tokens-input"
-                          type="number"
-                          min={100}
-                          max={8192}
-                          step={64}
-                          value={draft.maxTokens}
-                          onChange={(e) => {
-                            const raw = Number(e.target.value);
-                            if (Number.isNaN(raw)) return;
-                            setDraft((prev) => ({
-                              ...prev,
-                              maxTokens: Math.min(8192, Math.max(100, Math.round(raw))),
-                            }));
-                          }}
-                          className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold tabular-nums text-gray-900 focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                        />
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                          Controla la longitud máxima de cada respuesta generada.
-                        </p>
-                      </div>
-                    </div>
+                  <div className="space-y-2">
+                    <h3 className="font-semibold">{LOCAL_MODEL_LABEL}</h3>
+                    <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                      El motor <code>{LOCAL_CHANNEL.modelName}</code> utiliza reglas y preguntas frecuentes del negocio.
+                      No se conecta a proveedores externos de IA ni utiliza claves API.
+                    </p>
                   </div>
                 )}
 
@@ -1823,7 +1493,7 @@ export const ChannelConfigView = observer(
                               <div>
                                 <p className="text-xs font-bold text-gray-900 dark:text-white">
                                   {draft.assistantName || "Asistente Necto"} ·{" "}
-                                  {selectedModelMeta?.label ?? draft.modelName}
+                                  {LOCAL_MODEL_LABEL}
                                 </p>
                                 <p className="text-xs text-emerald-600 dark:text-emerald-400">
                                   Sandbox en vivo · Sin envío a clientes reales
@@ -1874,10 +1544,7 @@ export const ChannelConfigView = observer(
                                         </span>
                                         <span>·</span>
                                         <span>
-                                          {Math.round(
-                                            msg.traceability.confidence * 100,
-                                          )}
-                                          %
+                                          Puntuación de la regla · {Math.round(msg.traceability.confidence * 100)}%
                                         </span>
                                       </span>
                                       {msg.requestHuman && (

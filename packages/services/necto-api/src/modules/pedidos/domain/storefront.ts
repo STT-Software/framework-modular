@@ -16,6 +16,33 @@ export interface PublishedCatalog {
   products: CatalogProduct[];
 }
 
+export const DEFAULT_FOLDERS = ['General', 'Productos', 'Promociones'];
+
+export interface CatalogDraft {
+  draftVersion: number;
+  products: CatalogProduct[];
+  folders: string[];
+}
+
+export interface CatalogFile {
+  id: string;
+  name: string;
+  folder: string;
+  contentType: string;
+  sizeBytes: number;
+  url: string;
+  addedAt: Date;
+}
+
+export interface CatalogState extends PublishedCatalog {
+  draftVersion: number;
+  draftProducts: CatalogProduct[];
+  folders: string[];
+  files: CatalogFile[];
+}
+
+export type CatalogPublication = PublishedCatalog & { draftVersion?: number };
+
 export interface StorefrontOrder {
   catalogVersion: number;
   policyVersion: number;
@@ -29,5 +56,13 @@ export interface StorefrontOrder {
 
 export abstract class PedidosCatalogRepository {
   abstract get(businessId: string): Promise<PublishedCatalog | null>;
-  abstract publish(businessId: string, catalog: PublishedCatalog): Promise<PublishedCatalog>;
+}
+
+export abstract class CatalogAdminRepository extends PedidosCatalogRepository {
+  abstract workspace(businessId: string): Promise<CatalogState>;
+  abstract saveDraft(businessId: string, draft: CatalogDraft): Promise<CatalogState>;
+  abstract publish(businessId: string, catalog: CatalogPublication): Promise<CatalogState>;
+  abstract addFile(businessId: string, file: CatalogFile, data: Buffer): Promise<void>;
+  abstract file(businessId: string, id: string): Promise<{ contentType: string; data: Buffer } | null>;
+  abstract deleteFile(businessId: string, id: string): Promise<boolean>;
 }

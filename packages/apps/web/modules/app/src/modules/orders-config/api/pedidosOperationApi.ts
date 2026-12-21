@@ -4,8 +4,9 @@ import type { OpportunityCommand, Owner } from "../operation/domain/opportunity"
 import type {
   ChannelConfigState, Conversation, ConversationChannel, CrmStageId, OrderNotificationEventType, PipelineOverrideEntry,
 } from "../operation/domain/conversationsDomain";
-import type { CatalogProduct } from "../operation/domain/catalogDomain";
+import type { CatalogFileEntry, CatalogProduct } from "../operation/domain/catalogDomain";
 import type { Pickup, PickupInput, RecurringPickup, RecurringPickupInput } from "../operation/domain/pickupDomain";
+import { DELIVERY_FAILURE_MOTIVES, type Incident, type ResolutionInput } from "../operation/domain/incidentDomain";
 import { AccessError, type AccessErrorKind } from "@/modules/business-access/public";
 import type {
   CancellationStage,
@@ -499,7 +500,7 @@ function serializeCreateOrder(payload: CreateOperationOrderPayload) {
 async function call<T>(
   path: string,
   token: string | null,
-  init: { method?: string; json?: unknown; idempotencyKey?: string } = {},
+  init: { method?: string; json?: unknown; idempotencyKey?: string; form?: FormData; blob?: boolean } = {},
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -513,7 +514,7 @@ async function call<T>(
         ...(init.json !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(init.idempotencyKey ? { "Idempotency-Key": init.idempotencyKey } : {}),
       },
-      body: init.json === undefined ? undefined : JSON.stringify(init.json),
+      body: init.form ?? (init.json === undefined ? undefined : JSON.stringify(init.json)),
       signal: controller.signal,
     });
   } catch (error) {
@@ -541,6 +542,8 @@ async function call<T>(
     );
   }
 
+  if (response.status === 204) return undefined as T;
+  if (init.blob) return (await response.blob()) as T;
   return (await response.json()) as T;
 }
 
@@ -762,6 +765,46 @@ export interface PedidosOperationSession {
   withToken: <T>(call: (token: string) => Promise<T>) => Promise<T>;
 }
 
+function mapIncident(raw: Incident): Incident {
+  const motive = DELIVERY_FAILURE_MOTIVES.find(item => item.id === raw.motive)?.label ?? raw.reason;
+  return {
+    ...raw,
+    reason: [motive, raw.detail].filter(Boolean).join(" — "),
+    carrier: raw.carrier || "Envío propio",
+    city: raw.city || "Sin ciudad",
+    address: raw.address || "Sin dirección registrada",
+  };
+}
+
+export function incidentsApi(businessId: string, session: PedidosOperationSession) {
+  const base = root(businessId, session.role) + "/incidents";
+  const request = <T>(path: string, method = "GET", json?: unknown) =>
+    session.withToken(token => call<T>(base + path, token, { method, json }));
+  const change = async (id: string, action: "open" | "resolve", payload: object) => {
+    const result = await request<{ incident: Incident; order: ApiOrderResponse }>(
+      "/" + encodeURIComponent(id) + "/" + action, action === "open" ? "PATCH" : "POST", payload,
+    );
+    return { incident: mapIncident(result.incident), order: mapOrder(result.order) };
+  };
+  return {
+    list: async () => (await request<Incident[]>("")).map(mapIncident),
+    get: async (id: string) => mapIncident(await request<Incident>("/" + encodeURIComponent(id))),
+    open: (id: string, expectedVersion: number) => change(id, "open", { expectedVersion }),
+    resolve: (id: string, expectedVersion: number, data: ResolutionInput) =>
+      change(id, "resolve", {
+        expectedVersion,
+        resolution: data.resolution,
+        notes: data.notes.trim(),
+        recipientName: data.recipientName?.trim(),
+        recipientPhone: data.recipientPhone?.trim() || undefined,
+        retryDate: data.resolution === "date" ? data.retryDate : undefined,
+        newAddress: data.resolution === "new_address" || data.resolution === "change_city"
+          ? data.newAddress?.trim() || undefined : undefined,
+        newCity: data.resolution === "change_city" ? data.newCity?.trim() : undefined,
+      }),
+  };
+}
+
 export function makeIdempotencyKey(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -808,6 +851,17 @@ export interface CatalogSnapshot {
   products: CatalogProduct[];
 }
 
+export interface CatalogWorkspace extends CatalogSnapshot {
+  draftVersion: number;
+  draftProducts: CatalogProduct[];
+  folders: string[];
+  files: CatalogFileEntry[];
+}
+
+export function catalogImageUrl(url: string): string {
+  return url.startsWith("/pedidos/storefront/") ? BASE_URL + url : url;
+}
+
 export interface Storefront extends CatalogSnapshot {
   name: string;
   currency: string;
@@ -841,9 +895,21 @@ const catalogPath = (id: string) => `/pedidos/businesses/${encodeURIComponent(id
 const shopPath = (id: string) => `/pedidos/storefront/${encodeURIComponent(id)}`;
 
 export const catalogApi = {
-  get: (id: string, token: string) => call<CatalogSnapshot>(catalogPath(id), token),
-  publish: (id: string, token: string, json: CatalogSnapshot) =>
-    call<CatalogSnapshot>(catalogPath(id), token, { method: "PUT", json }),
+  get: (id: string, token: string) => call<CatalogWorkspace>(catalogPath(id), token),
+  saveDraft: (id: string, token: string, json: { draftVersion: number; products: CatalogProduct[]; folders: string[] }) =>
+    call<CatalogWorkspace>(catalogPath(id) + "/draft", token, { method: "PUT", json }),
+  publish: (id: string, token: string, json: CatalogSnapshot & { draftVersion: number }) =>
+    call<CatalogWorkspace>(catalogPath(id), token, { method: "PUT", json }),
+  upload: (id: string, token: string, file: File, folder: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("folder", folder);
+    return call<CatalogFileEntry>(catalogPath(id) + "/files", token, { method: "POST", form });
+  },
+  file: (id: string, token: string, fileId: string) =>
+    call<Blob>(catalogPath(id) + "/files/" + encodeURIComponent(fileId), token, { blob: true }),
+  deleteFile: (id: string, token: string, fileId: string) =>
+    call<void>(catalogPath(id) + "/files/" + encodeURIComponent(fileId), token, { method: "DELETE" }),
   storefront: (id: string) => call<Storefront>(shopPath(id), null),
   order: (id: string, json: StorefrontOrder, idempotencyKey: string) =>
     call<StorefrontReceipt>(shopPath(id) + "/orders", null, { method: "POST", json, idempotencyKey }),

@@ -77,6 +77,15 @@ class InMemoryPedidosOrderRepository extends PedidosOrderRepository {
       .map((order) => structuredClone(order));
   }
 
+  async findWithIncidents(businessId: string) {
+    return (await this.findByBusinessId(businessId)).filter(order => order.deliveryAttempts.length);
+  }
+
+  async findByIncidentId(businessId: string, incidentId: string) {
+    return (await this.findWithIncidents(businessId)).find(order =>
+      order.deliveryAttempts.some(attempt => attempt.id === incidentId)) ?? null;
+  }
+
   async findById(businessId: string, orderId: string): Promise<PedidosOrder | null> {
     const found = this.items.get(`${businessId}:${orderId}`);
     return found ? structuredClone(found) : null;
@@ -224,7 +233,7 @@ describe('StorefrontService', () => {
         createdAt: clock.now().toISOString(),
       })),
     };
-    const shop = new StorefrontService({ async get() { return catalog; }, async publish() { return catalog; } },
+    const shop = new StorefrontService({ async get() { return catalog; } },
       operation, orders, writes, clock);
     const { policyVersion } = await shop.storefront(BUSINESS_ID);
     const input: StorefrontOrder = {
@@ -233,7 +242,22 @@ describe('StorefrontService', () => {
       items: [{ productId: 'coffee', quantity: 2 }, { productId: 'tea', quantity: 1 }],
     };
     const key = randomUUID();
-    const saved = await shop.placeOrder(BUSINESS_ID, input, key);
+    for (const [field, value] of [
+      ['customerName', '  '], ['customerName', ' X '], ['customerPhone', 'tel:3101234567'],
+      ['customerPhone', '123456'], ['customerPhone', '1234567890123456'],
+      ['address', undefined], ['address', '  '], ['address', '1 2 3 4'],
+    ] as const) {
+      await assert.rejects(shop.placeOrder(BUSINESS_ID, { ...input, [field]: value }, key),
+        error => error instanceof InvalidPedidosDataError && !!error.fields[field]);
+    }
+    assert.equal(orders.items.size, 0);
+    const saved = await shop.placeOrder(BUSINESS_ID, {
+      ...input, customerName: ' Laura  ', customerPhone: ' 3101234567 ', address: ' Calle 10  ',
+    }, key);
+    const stored = await orders.findById(BUSINESS_ID, saved.id);
+    assert.equal(stored?.customerName, input.customerName);
+    assert.equal(stored?.customerPhone, input.customerPhone);
+    assert.equal(stored?.address?.street, input.address);
     assert.equal(saved.total, 36000.75);
     catalog.version++;
     catalog.products[0].available = false;
@@ -242,7 +266,7 @@ describe('StorefrontService', () => {
     assert.deepEqual(await shop.placeOrder(BUSINESS_ID, replay, key), saved);
     await assert.rejects(shop.placeOrder(BUSINESS_ID, input, randomUUID()), ConcurrentPedidosChangeError);
     for (const change of [
-      { customerPhone: '3101234568' }, { address: 'Otra' }, { promotion: true },
+      { customerName: 'Luisa' }, { customerPhone: '3101234568' }, { address: 'Otra calle' }, { promotion: true },
       { items: [{ productId: 'coffee', quantity: 3 }] },
       { items: [{ ...input.items[0], variant: 'large' }, input.items[1]] },
     ]) {
@@ -250,10 +274,52 @@ describe('StorefrontService', () => {
     }
     assert.equal(orders.items.size, 1);
     assert.equal(orders.counters.get(BUSINESS_ID), 1);
+    scheduleReader.openNow = true;
+    catalog.products[0].available = true;
+    const pickup = { ...input, catalogVersion: 2, modality: 'pickup' as const, address: undefined };
+    const pickupKey = randomUUID();
+    const collected = await shop.placeOrder(BUSINESS_ID, pickup, pickupKey);
+    const order = await orders.findById(BUSINESS_ID, collected.id);
+    assert.equal(order?.modality, 'pickup');
+    assert.equal(order?.address, undefined);
+    assert.deepEqual(await shop.placeOrder(BUSINESS_ID, { ...pickup, address: 'Ignored' }, pickupKey), collected);
+    assert.equal(orders.items.size, 2);
   });
 });
 
 describe('PedidosOperationService', () => {
+  it('isolates incidents by business and checks current stages on each read and write', async () => {
+    const { operation, service, access } = setupOperation();
+    const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+    const other = { ...admin, email: OTHER_BOSS, businessId: OTHER_BUSINESS_ID };
+    const operator = (stage: string) => ({ ...admin, email: stage + '@example.test', role: 'operator' as const });
+    for (const stage of ['preparation', 'dispatch', 'confirmation'] as const) {
+      await service.createOperator(BOSS, BUSINESS_ID, { name: 'Test ' + stage, email: operator(stage).email, stages: [stage] });
+    }
+    const created = await operation.createOrder(admin, sampleCreateCommand({ confirmOnCreate: true }));
+    await operation.transitionOrder(admin, created.id, { toStage: 'preparing', expectedVersion: 1 });
+    await operation.transitionOrder(admin, created.id, { toStage: 'ready', expectedVersion: 2 });
+    const failed = await operation.recordDeliveryFailure(operator('dispatch'), created.id,
+      { motive: 'no_answer', outcome: 'retry', expectedVersion: 3 });
+    const id = failed.deliveryAttempts[0].id;
+    const input = { expectedVersion: 4, resolution: 'tomorrow' as const, notes: 'Call on arrival', recipientName: 'Ana' };
+    assert.deepEqual(await operation.listIncidents(other), []);
+    await assert.rejects(operation.getIncident(other, id), PedidosOrderNotFoundError);
+    await assert.rejects(operation.resolveIncident(other, id, input), PedidosOrderNotFoundError);
+    const prep = operator('preparation');
+    await assert.rejects(operation.listIncidents(prep), PedidosOperationForbiddenError);
+    await assert.rejects(operation.getIncident(prep, id), PedidosOperationForbiddenError);
+    await assert.rejects(operation.openIncident(prep, id, input), PedidosOperationForbiddenError);
+    await assert.rejects(operation.resolveIncident(prep, id, input), PedidosOperationForbiddenError);
+    const confirm = operator('confirmation');
+    assert.equal((await operation.listIncidents(confirm))[0].id, id);
+    const { incident } = await operation.resolveIncident(confirm, id, input);
+    assert.equal(incident.resolvedBy, confirm.email);
+    access.revokedOperators.add(BUSINESS_ID + ':' + confirm.email);
+    await assert.rejects(operation.getIncident(confirm, id), PedidosOperationForbiddenError);
+  });
+
+
   for (const action of ['creation', 'payment', 'delivery'] as const) {
     for (const [unitPrice, shippingFee, extra, total, received, change] of [
       [25000.15, 0, 0, 75000.45, 75000.45, 0],
@@ -334,6 +400,37 @@ describe('PedidosOperationService', () => {
       assert.equal(journal.items.length, action === 'creation' ? 0 : 1);
     });
   }
+
+  it('replays recordPayment idempotently with the same key even when expectedVersion is now stale', async () => {
+    const { operation, journal } = setupOperation();
+    const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+    const created = await operation.createOrder(
+      admin,
+      sampleCreateCommand({
+        items: [{ name: 'Combo', quantity: 1, unitPrice: 32000 }],
+        shippingFee: 0,
+      }),
+    );
+
+    const first = await operation.recordPayment(
+      admin,
+      created.id,
+      { expectedVersion: created.version, paid: true, paymentMethod: 'cash' },
+      'pay-retry-same-key',
+    );
+    const replay = await operation.recordPayment(
+      admin,
+      created.id,
+      { expectedVersion: created.version, paid: true, paymentMethod: 'cash' },
+      'pay-retry-same-key',
+    );
+
+    assert.equal(first.order.paid, true);
+    assert.equal(replay.order.paid, true);
+    assert.equal(replay.order.version, first.order.version);
+    assert.equal(replay.journalEntry?.id, first.journalEntry?.id);
+    assert.equal(journal.items.length, 1);
+  });
 
   it('runs the full delivery lifecycle, auto-saves customer address, and records payment journal', async () => {
     const { operation } = setupOperation();
@@ -816,7 +913,6 @@ describe('PedidosConversationsService', () => {
     };
     const api = new PedidosConversationsService(base.operation, repository, base.orders, {
       async get() { return null; },
-      async publish(_id, catalog) { return catalog; },
     }, base.writes, base.clock);
     async function operator(stage: 'confirmation' | 'preparation' | 'dispatch') {
       const email = stage + '@example.test';
@@ -825,6 +921,31 @@ describe('PedidosConversationsService', () => {
     }
     return { ...base, api, operator, repository };
   }
+
+  it('keeps demo channels local across legacy reads and config edits without disabling inbound replies', async () => {
+    const { api, repository } = setup();
+    assert.equal(DEFAULT_CHANNEL_CONFIG.whatsappConnected, false);
+    assert.equal(DEFAULT_CHANNEL_CONFIG.modelName, 'local-rules');
+    const legacy = { whatsappConnected: true, modelName: 'legacy-provider' };
+    const settings = {
+      assistantName: 'Test assistant', whatsappNumber: '+573001234567', businessHoursEnabled: false,
+      welcomeMessage: 'Hello', faqs: [{ id: 'item', question: 'Hours?', answer: 'Daily' }],
+    };
+    await repository.updateConfig(BUSINESS_ID, { ...legacy, ...settings });
+    const expected = { ...DEFAULT_CHANNEL_CONFIG, ...settings };
+    assert.deepEqual((await api.list(admin)).channelConfig, expected);
+    assert.deepEqual(await api.configure(admin, legacy), expected);
+    assert.deepEqual(await repository.getConfig(BUSINESS_ID), expected);
+    for (const channel of ['whatsapp', 'messenger', 'instagram'] as const) {
+      const thread = await api.inbound(admin, { ...input, channel, text: 'Saludos desde la prueba' });
+      assert.deepEqual(thread.messages.map(message => message.author), ['customer', 'bot']);
+      assert.equal(thread.messages[1].authorName, settings.assistantName);
+      assert.equal(thread.messages[1].traceability?.moduleTag, 'Asistente local');
+    }
+    await api.configure(admin, { masterAutoReply: false });
+    const manual = await api.inbound(admin, { ...input, text: 'Hello again' });
+    assert.equal(manual.messages.at(-1)?.author, 'customer');
+  });
 
   it('queues only eligible new inbound messages and never applies the legacy movement before analysis', async () => {
     const { api, clock, operator } = setup();
@@ -1198,6 +1319,79 @@ describe('PedidosConversationsService', () => {
     assert.equal(event.id, receipt.id);
     assert.equal(event.messages.at(-1)?.orderId, order.id);
     assert.match(event.messages.at(-1)!.text, /confirmamos/);
+  });
+
+  it('offers only enabled business payment methods on WhatsApp and Messenger (CV-09)', async () => {
+    const { api, service } = setup();
+    await service.updatePayments(BOSS, BUSINESS_ID, {
+      methods: ['cash_on_delivery'],
+      requirePrepaymentBeforePrep: false,
+      confirmationExpiryAction: 'alert_only',
+      cancellationLimit: 'before_dispatch',
+    });
+    await service.complete(BOSS, BUSINESS_ID);
+
+    // Also simulate a legacy persisted config containing the old hardcoded payment copy
+    await api.configure(admin, {
+      faqs: [
+        ...DEFAULT_CHANNEL_CONFIG.faqs.filter((f) => f.id !== 'faq-pagos'),
+        {
+          id: 'faq-pagos',
+          question: '¿Qué medios de pago aceptan?',
+          answer: 'Aceptamos transferencia Bancolombia, Nequi, Daviplata, tarjeta de crédito/débito, link de pago y efectivo contra entrega.',
+        },
+      ],
+      templates: [
+        ...DEFAULT_CHANNEL_CONFIG.templates.filter((t) => t.key !== 'payment'),
+        {
+          id: 'tpl-payment',
+          key: 'payment',
+          label: 'Medios de pago',
+          text: 'Puedes pagar por transferencia Bancolombia, Nequi, Daviplata, tarjeta de crédito/débito o efectivo contra entrega. Si ya transferiste, envíanos el comprobante por aquí.',
+        },
+      ],
+    });
+
+    const forbidden = /(bancolombia|nequi|daviplata|tarjeta|link de pago|enlace de pago)/i;
+    for (const channel of ['whatsapp', 'messenger'] as const) {
+      const faqThread = await api.inbound(admin, {
+        ...input,
+        channel,
+        phone: channel === 'whatsapp' ? '3007771111' : '3007772222',
+        text: '¿Qué medios de pago aceptan?',
+      });
+      const faqReply = faqThread.messages.at(-1)!.text;
+      assert.match(faqReply, /efectivo contra entrega/i);
+      assert.doesNotMatch(faqReply, forbidden);
+
+      const intentThread = await api.inbound(admin, {
+        ...input,
+        channel,
+        phone: channel === 'whatsapp' ? '3007773333' : '3007774444',
+        text: '¿Puedo pagar por Nequi o tarjeta?',
+      });
+      const intentReply = intentThread.messages.at(-1)!.text;
+      assert.match(intentReply, /efectivo contra entrega/i);
+      assert.doesNotMatch(intentReply, forbidden);
+    }
+
+    // Enabling bank_transfer adds transferencia bancaria while still omitting tarjeta/enlace
+    await service.updatePayments(BOSS, BUSINESS_ID, {
+      methods: ['cash_on_delivery', 'bank_transfer'],
+      requirePrepaymentBeforePrep: false,
+      confirmationExpiryAction: 'alert_only',
+      cancellationLimit: 'before_dispatch',
+    });
+    await service.complete(BOSS, BUSINESS_ID);
+    const updatedThread = await api.inbound(admin, {
+      ...input,
+      channel: 'whatsapp',
+      phone: '3007775555',
+      text: '¿Cómo puedo pagar?',
+    });
+    const updatedReply = updatedThread.messages.at(-1)!.text;
+    assert.match(updatedReply, /efectivo contra entrega y transferencia bancaria/i);
+    assert.doesNotMatch(updatedReply, /(bancolombia|nequi|daviplata|tarjeta|enlace de pago)/i);
   });
 });
 

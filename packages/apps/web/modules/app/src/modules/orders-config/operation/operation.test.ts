@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  incidentsApi,
   PedidosOperationApiError,
   type ConversationsApi,
   type PedidosOperationApi,
@@ -21,6 +22,7 @@ import {
   deriveCrmStage,
   derivePipelineStage,
   formatOrderNotificationMessage,
+  generateLocalBotReply,
   phonesMatch,
 } from "./domain/conversationsDomain";
 import {
@@ -388,7 +390,9 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(store.paymentJournal).toEqual([]);
     expect(store.columns.length).toBe(5);
 
-    const incidents = new IncidentStore(`test-empty-inc-${suffix}`);
+    const incidents = new IncidentStore(incidentsApi("empty", {
+      role: "admin", withToken: call => call("token"),
+    }), store, "America/Bogota");
     expect(incidents.incidents).toEqual([]);
 
     const conversations = conversationFixture(`test-empty-conv-${suffix}`).store;
@@ -685,6 +689,138 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(forbiddenRes.error).toBe("Solo el administrador puede cancelar un pedido en camino.");
   });
 
+  it("OrdersStore shows temporary payment verification state, reconciles dropped 200s, and reuses the idempotency key on retry", async () => {
+    const unpaidOrder = makeServerOrder({
+      id: "ord-pay-1",
+      code: "P-001",
+      total: 32000,
+      subtotal: 32000,
+      paid: false,
+      version: 1,
+    });
+    const paidOrder = makeServerOrder({
+      ...unpaidOrder,
+      paid: true,
+      version: 2,
+    });
+    const cashEntry = {
+      id: "jr-cash-1",
+      businessId: "biz-pay-1",
+      orderId: "ord-pay-1",
+      orderCode: "P-001",
+      orderVersion: 2,
+      reference: "COB-0001",
+      type: "payment" as const,
+      direction: "in" as const,
+      instrument: "cash" as const,
+      currency: "COP",
+      expectedAmount: 32000,
+      receivedAmount: 32000,
+      changeAmount: 0,
+      netAmount: 32000,
+      balanceAfter: 0,
+      recipientName: "Cliente",
+      cashCustodian: "Admin",
+      actorName: "Admin",
+      actorEmail: "admin@test.co",
+      actorRole: "admin" as const,
+      createdAt: "2026-12-21T12:00:00.000Z",
+    };
+
+    // Case 1: POST 200 dropped, immediate workspace verification confirms paid with 1 journal entry
+    const { api: api1 } = makeMockOperationApi();
+    api1.getWorkspace
+      .mockResolvedValueOnce(makeWorkspace([unpaidOrder], [], []))
+      .mockResolvedValueOnce(makeWorkspace([paidOrder], [], [cashEntry]));
+    api1.recordPayment.mockRejectedValueOnce(
+      new PedidosOperationApiError("network", null, "Could not reach the service"),
+    );
+    const store1 = new OrdersStore("biz-pay-1", "food", {
+      role: "admin",
+      getToken: () => "tok-admin",
+      api: api1,
+    });
+    await store1.loadFromServer();
+    const res1 = await store1.togglePaid("ord-pay-1", "Admin");
+    expect(res1.ok).toBe(true);
+    expect(store1.byId("ord-pay-1")?.paid).toBe(true);
+    expect(store1.isVerifyingPayment("ord-pay-1")).toBe(false);
+    expect(store1.paymentJournal.length).toBe(1);
+
+    // Case 2: POST 200 dropped AND workspace temporarily unreachable -> stays in verifying state,
+    // does not suggest a duplicate charge, and retry reuses the exact same idempotency key
+    const { api: api2 } = makeMockOperationApi();
+    api2.getWorkspace
+      .mockResolvedValueOnce(makeWorkspace([unpaidOrder], [], []))
+      .mockRejectedValueOnce(new PedidosOperationApiError("network", null, "Offline"));
+    api2.recordPayment
+      .mockRejectedValueOnce(new PedidosOperationApiError("network", null, "Connection reset"))
+      .mockResolvedValueOnce({ order: paidOrder, journalEntry: cashEntry });
+    const store2 = new OrdersStore("biz-pay-2", "food", {
+      role: "admin",
+      getToken: () => "tok-admin",
+      api: api2,
+    });
+    await store2.loadFromServer();
+    const uncertainRes = await store2.togglePaid("ord-pay-1", "Admin");
+    expect(uncertainRes.ok).toBe(false);
+    expect(uncertainRes.uncertain).toBe(true);
+    expect(uncertainRes.error).toContain("puede estar ya registrado");
+    expect(store2.isVerifyingPayment("ord-pay-1")).toBe(true);
+    expect(store2.byId("ord-pay-1")?.paid).toBe(false);
+
+    const retryRes = await store2.togglePaid("ord-pay-1", "Admin");
+    expect(retryRes.ok).toBe(true);
+    expect(store2.isVerifyingPayment("ord-pay-1")).toBe(false);
+    expect(store2.byId("ord-pay-1")?.paid).toBe(true);
+    expect(store2.paymentJournal.length).toBe(1);
+    expect(api2.recordPayment).toHaveBeenCalledTimes(2);
+    const firstKey = api2.recordPayment.mock.calls[0][5];
+    const secondKey = api2.recordPayment.mock.calls[1][5];
+    expect(secondKey).toBe(firstKey);
+
+    // Case 3: Waiting without manual retry -> next loadFromServer clears verifying state and shows paid
+    const { api: api3 } = makeMockOperationApi();
+    api3.getWorkspace
+      .mockResolvedValueOnce(makeWorkspace([unpaidOrder], [], []))
+      .mockRejectedValueOnce(new PedidosOperationApiError("network", null, "Offline"))
+      .mockResolvedValueOnce(makeWorkspace([paidOrder], [], [cashEntry]));
+    api3.recordPayment.mockRejectedValueOnce(
+      new PedidosOperationApiError("timeout", null, "Timed out"),
+    );
+    const store3 = new OrdersStore("biz-pay-3", "food", {
+      role: "admin",
+      getToken: () => "tok-admin",
+      api: api3,
+    });
+    await store3.loadFromServer();
+    const pendingRes = await store3.togglePaid("ord-pay-1", "Admin");
+    expect(pendingRes.uncertain).toBe(true);
+    expect(store3.isVerifyingPayment("ord-pay-1")).toBe(true);
+
+    await store3.loadFromServer();
+    expect(store3.isVerifyingPayment("ord-pay-1")).toBe(false);
+    expect(store3.byId("ord-pay-1")?.paid).toBe(true);
+    expect(store3.paymentJournal.length).toBe(1);
+
+    // Case 4: Confirmed 4xx error does not enter verifying state
+    const { api: api4 } = makeMockOperationApi();
+    api4.getWorkspace.mockResolvedValueOnce(makeWorkspace([unpaidOrder], [], []));
+    api4.recordPayment.mockRejectedValueOnce(
+      new PedidosOperationApiError("forbidden", 403, "Requires cash", {}, "pedidos-operation-forbidden"),
+    );
+    const store4 = new OrdersStore("biz-pay-4", "food", {
+      role: "operator",
+      getToken: () => "tok-op",
+      api: api4,
+    });
+    await store4.loadFromServer();
+    const deniedRes = await store4.togglePaid("ord-pay-1", "Operador");
+    expect(deniedRes.ok).toBe(false);
+    expect(deniedRes.uncertain).toBeUndefined();
+    expect(store4.isVerifyingPayment("ord-pay-1")).toBe(false);
+  });
+
   it("carrierSelection supports nullable favoriteId and safe fallback when all carriers are toggled off", () => {
     let prefs = DEFAULT_CARRIER_PREFERENCES;
     expect(getEnabledCarriers(prefs).length).toBeGreaterThan(1);
@@ -712,43 +848,81 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     }
   });
 
-  it("IncidentStore records and groups by tracking number without demo seeding", () => {
-    const incidents = new IncidentStore(`test-inc-${Date.now()}`);
-    expect(incidents.incidents.length).toBe(0);
-    incidents.record({
-      orderNumber: "P-001",
-      customer: "Alejandro Vélez",
-      carrier: "Envía",
-      trackingNumber: "50000112926",
-      reason: "Destinatario no contesta",
-      address: "Calle 45 #12-30",
-      phone: "+57 302 333 4455",
-      city: "Bogotá",
-    });
-    incidents.record({
-      orderNumber: "P-001",
-      customer: "Alejandro Vélez",
-      carrier: "Envía",
-      trackingNumber: "50000112926",
-      reason: "Segundo intento fallido",
-      address: "Calle 45 #12-30",
-      phone: "+57 302 333 4455",
-      city: "Bogotá",
-    });
-    const grouped = incidents.byTracking("50000112926");
-    expect(grouped.length).toBe(2);
+  it("loads, opens and resolves incidents through the API without touching local storage", async () => {
+    const session = { role: "operator" as const, withToken: <T,>(call: (token: string) => Promise<T>) => call("token") };
+    const api = incidentsApi("biz", session);
+    const orders = new OrdersStore("biz", undefined, session);
+    const store = new IncidentStore(api, orders, "America/Bogota");
+    const order = makeServerOrder();
+    const pending = {
+      id: "attempt", orderId: order.id, orderNumber: order.code, orderVersion: 1, status: "pending",
+      trackingNumber: "50000112926", createdAt: order.createdAt, motive: "wrong_address", outcome: "retry",
+    };
+    const sibling = { ...pending, id: "previous", status: "resolved" };
+    const open = { ...pending, status: "open", orderVersion: 2 };
+    const data = { resolution: "new_address" as const, newAddress: "Calle 12", recipientName: "Ana", notes: "Llamar al llegar" };
+    const resolved = { ...open, status: "resolved", orderVersion: 3, resolution: data.resolution, resolutionNotes: data.notes };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json([pending, sibling]))
+      .mockResolvedValueOnce(Response.json({ incident: open, order: { ...order, version: 2 } }))
+      .mockResolvedValueOnce(Response.json({ incident: resolved, order: { ...order, version: 3, address: { street: data.newAddress } } }))
+      .mockResolvedValueOnce(Response.json([resolved, { ...sibling, orderVersion: 3 }]));
+    const localStorage = { getItem: vi.fn(), setItem: vi.fn() };
+    vi.stubGlobal("window", { localStorage, setTimeout, clearTimeout });
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const loading = store.reload();
+      expect(store.loading).toBe(true);
+      expect(await loading).toBe(true);
+      expect(store.byTracking(pending.trackingNumber)).toHaveLength(2);
+      expect(store.byOrder(order.code)).toHaveLength(2);
+      expect(store.pendingCount).toBe(1);
+      expect((await store.openIncident(pending.id)).ok).toBe(true);
+      expect(store.byId(sibling.id)?.orderVersion).toBe(2);
+      expect(orders.byId(order.id)?.version).toBe(2);
+      expect((await store.resolveIncident(pending.id, data)).ok).toBe(true);
+      expect(orders.byId(order.id)?.address?.street).toBe(data.newAddress);
+      expect(store.pendingCount).toBe(0);
+      await store.reload();
+      expect(store.byId(pending.id)?.resolutionNotes).toBe(data.notes);
+      expect(fetch.mock.calls[1][0]).toContain("/operation/operator/incidents/attempt/open");
+      expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ expectedVersion: 1 });
+      expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({ expectedVersion: 2, ...data });
+      expect(localStorage.getItem).not.toHaveBeenCalled();
+      expect(localStorage.setItem).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
-  it("CatalogStore uses StockFlow 11 universal categories, tracks dirty state, parses bulk import and publishes cleanly", async () => {
+  it("reports network errors and reloads orders and incidents on a conflicting resolution", async () => {
+    const orders = new OrdersStore("conflict");
+    const refresh = vi.spyOn(orders, "loadFromServer").mockResolvedValue();
+    const incident = { id: "a", status: "open", orderVersion: 2 };
+    const api = {
+      list: vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([incident])
+        .mockResolvedValueOnce([{ ...incident, status: "resolved", orderVersion: 3 }]),
+      resolve: vi.fn().mockRejectedValue(new PedidosOperationApiError("validation", 409, "Conflict", {}, "stale-order")),
+      open: vi.fn(), get: vi.fn(),
+    };
+    const store = new IncidentStore(api, orders, "America/Bogota");
+    expect(await store.reload()).toBe(false);
+    expect(store.error).toContain("conexión");
+    await store.reload();
+    expect(store.error).toBeNull();
+    const result = await store.resolveIncident("a", { resolution: "tomorrow", recipientName: "Ana", notes: "Call on arrival" });
+    expect(result.ok).toBe(false);
+    expect(store.error).toContain("cambió");
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(store.byId("a")?.status).toBe("resolved");
+    expect(store.saving).toBe(false);
+    expect(api.resolve).toHaveBeenCalledOnce();
+  });
+
+  it("CatalogStore starts empty, parses imports and cannot publish without a session", async () => {
     expect(CATALOG_CATEGORIES).toContain("Salud, belleza y cuidado personal");
     expect(CATALOG_CATEGORIES).toContain("Tecnología y electrodomésticos");
     expect(CATALOG_CATEGORIES.length).toBe(11);
-
-    const priced = new CatalogStore(`decimal-catalog-${Date.now()}`);
-    const product = priced.addProduct({ ...priced.products[0], price: 25000.15 });
-    expect(product.price).toBe(25000.15);
-    priced.updateProduct(product.id, { price: 25000.45 });
-    expect(priced.products[0].price).toBe(25000.45);
 
     const template = generateCatalogCsvTemplate();
     const parsedCsv = parseCatalogBulkText(template);
@@ -760,21 +934,11 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(parsedText.length).toBe(1);
     expect(parsedText[0].price).toBe(120000);
 
-    const catalog = new CatalogStore(`test-cat-${Date.now()}`);
-    expect(catalog.products.length).toBe(6);
-    expect(catalog.loadDemoProducts()).toBe(0);
+    const catalog = new CatalogStore("new-business", "food");
+    expect(catalog.products).toEqual([]);
     expect(catalog.hasPendingChanges).toBe(false);
-
-    const imported = catalog.bulkImport(
-      "Audífonos Inalámbricos Pro - $120.000 - Tecnología y electrodomésticos - Cancelación activa",
-    );
-    expect(imported.ok).toBe(true);
-    expect(catalog.products.length).toBe(7);
-    expect(catalog.hasPendingChanges).toBe(true);
-
-    await catalog.saveAndPublish();
-    expect(catalog.hasPendingChanges).toBe(false);
-    expect(catalog.publishedSuccess).toBe(true);
+    expect(await catalog.bulkImport("")).toBe(false);
+    expect(await catalog.saveAndPublish()).toBe(false);
   });
 
   it("analyticsUtils computes KPIs, 100%-sum breakdowns, payment stats and 8-column CSV", async () => {
@@ -907,6 +1071,82 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(summary.sentiment.positive + summary.sentiment.neutral + summary.sentiment.negative).toBe(summary.total);
   });
 
+  it("generateLocalBotReply only offers enabled business payment methods and never leaks disabled banks or links (CV-09)", () => {
+    const conv: Conversation = {
+      id: "conv-cv09",
+      businessId: "biz-cv09",
+      version: 1,
+      channel: "whatsapp",
+      contact: { name: "Laura", phone: "+57 300 000 0000", avatarColor: "#0F766E" },
+      status: "open",
+      attentionMode: "bot",
+      assignedOperatorId: null,
+      assignedOperatorName: null,
+      needsAttention: false,
+      aiActive: true,
+      unreadCount: 0,
+      starred: false,
+      createdAt: "2026-12-21T10:00:00.000Z",
+      updatedAt: "2026-12-21T10:00:00.000Z",
+      lastActivityAt: "2026-12-21T10:00:00.000Z",
+      pipelineOverride: null,
+      crmStageOverride: null,
+      messages: [],
+      events: [],
+    };
+    const forbidden = /(bancolombia|nequi|daviplata|tarjeta|link de pago|enlace de pago)/i;
+
+    const faqReply = generateLocalBotReply(
+      "¿Qué medios de pago aceptan?",
+      conv,
+      [],
+      [],
+      DEFAULT_CHANNEL_CONFIG,
+      ["cash_on_delivery"],
+    );
+    expect(faqReply.text).toMatch(/efectivo contra entrega/i);
+    expect(faqReply.text).not.toMatch(forbidden);
+
+    const intentReply = generateLocalBotReply(
+      "¿Puedo pagar con Nequi o enlace de pago?",
+      conv,
+      [],
+      [],
+      DEFAULT_CHANNEL_CONFIG,
+      ["cash_on_delivery"],
+    );
+    expect(intentReply.text).toMatch(/efectivo contra entrega/i);
+    expect(intentReply.text).not.toMatch(forbidden);
+
+    const noMethodsReply = generateLocalBotReply(
+      "¿Qué medios de pago aceptan?",
+      conv,
+      [],
+      [],
+      DEFAULT_CHANNEL_CONFIG,
+      [],
+    );
+    expect(noMethodsReply.text).toMatch(/configuración de Pagos/i);
+    expect(noMethodsReply.text).not.toMatch(forbidden);
+
+    // Custom admin-edited payment template is preserved
+    const customConfig = {
+      ...DEFAULT_CHANNEL_CONFIG,
+      templates: DEFAULT_CHANNEL_CONFIG.templates.map((t) =>
+        t.key === "payment" ? { ...t, text: "Solo aceptamos pago en efectivo al mensajero." } : t,
+      ),
+    };
+    const customReply = generateLocalBotReply(
+      "¿Cómo puedo pagar?",
+      conv,
+      [],
+      [],
+      customConfig,
+      ["cash_on_delivery"],
+    );
+    expect(customReply.text).toBe("Solo aceptamos pago en efectivo al mensajero.");
+  });
+
   it("switches business profile end-to-end across CatalogStore, OrdersStore labels, WhatsApp copy and profile storage without losing orders", async () => {
     const bizId = `test-profile-switch-${Date.now()}`;
 
@@ -917,8 +1157,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const catalog = new CatalogStore(bizId, "food");
     const orders = new OrdersStore(bizId, "food");
     expect(catalog.profile).toBe("food");
-    expect(catalog.products.length).toBe(6);
-    expect(catalog.products.some((p) => p.category === "Pizzas")).toBe(true);
+    expect(catalog.products).toEqual([]);
     expect(orders.columns.find((c) => c.id === "preparing")?.label).toBe("En cocina");
 
     // Create a custom order and custom column before switching profiles
@@ -939,13 +1178,13 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const createdOrder = createdRes.order;
     const totalOrdersBeforeSwitch = orders.orders.length;
 
-    // 2. Switch to fashion profile -> variants on catalog + fashion stage labels + historical orders preserved
+    // 2. Switch to fashion profile -> empty catalog + fashion stage labels + historical orders preserved
+    writeActiveBusinessProfile(bizId, "fashion");
     catalog.applyProfile("fashion");
     orders.applyProfileLabels("fashion");
     expect(readActiveBusinessProfile(bizId)).toBe("fashion");
     expect(catalog.profile).toBe("fashion");
-    expect(catalog.products.length).toBe(6);
-    expect(catalog.products.some((p) => Array.isArray(p.variants) && p.variants.includes("M"))).toBe(true);
+    expect(catalog.products).toEqual([]);
     expect(orders.columns.find((c) => c.id === "preparing")?.label).toBe("Empacando pedido");
     expect(orders.columns.find((c) => c.id === "ready")?.label).toBe("Listo para despacho");
     expect(orders.columns.find((c) => c.id === "in_transit")?.label).toBe("Despachado");
@@ -961,12 +1200,13 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       formatOrderNotificationMessage("preparing", createdOrder, "Bistro Oliva", "food"),
     ).toContain("cocina");
 
-    // 3. Switch to services profile -> services catalog + services stage labels + orders still intact
+    // 3. Switch to services profile -> empty catalog + services stage labels + orders still intact
+    writeActiveBusinessProfile(bizId, "services");
     catalog.applyProfile("services");
     orders.applyProfileLabels("services");
     expect(readActiveBusinessProfile(bizId)).toBe("services");
     expect(catalog.profile).toBe("services");
-    expect(catalog.products.some((p) => p.category === "Estilismo")).toBe(true);
+    expect(catalog.products).toEqual([]);
     expect(orders.columns.find((c) => c.id === "preparing")?.label).toBe("En atención");
     expect(orders.columns.find((c) => c.id === "ready")?.label).toBe("Por finalizar");
     expect(orders.columns.find((c) => c.id === "in_transit")?.label).toBe("En curso");

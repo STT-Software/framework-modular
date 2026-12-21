@@ -94,10 +94,85 @@ describe("public survey page", () => {
     expect(store.canSubmit).toBe(false);
   });
 
+  it.each(["answered", "expired"] as const)("checks a lost or failed POST and closes as %s without showing the answer", async closed => {
+    for (const failure of ["network", "server"]) {
+      const store = await open();
+      store.select(3);
+      store.setComment("Private feedback");
+      if (failure === "network") fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+      else fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      fetchMock.mockResolvedValueOnce(Response.json({ ...survey, closed }));
+      await store.submit();
+      expect(fetchMock.mock.calls.at(-1)?.[1]?.method).toBe("GET");
+      expect(store).toMatchObject({ phase: closed, rating: null, comment: "", error: "", sending: false, canSubmit: false });
+    }
+  });
+
+  it.each(["answered", "expired"] as const)("uses the structured 409 reason %s without another GET", async reason => {
+    const store = await open();
+    store.select(3);
+    fetchMock.mockResolvedValueOnce(Response.json({ code: "survey-closed", fields: { reason: [reason] } }, { status: 409 }));
+    await store.submit();
+    expect(store.phase).toBe(reason);
+    expect(store.rating).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["answered", "expired"] as const)("checks an older 409 to distinguish %s", async closed => {
+    const store = await open();
+    store.select(3);
+    fetchMock.mockResolvedValueOnce(Response.json({ code: "survey-closed" }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ ...survey, closed }));
+    await store.submit();
+    expect(store.phase).toBe(closed);
+    expect(store.rating).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["manual", "online"])("keeps the draft offline and verifies without another POST on %s recovery", async mode => {
+    const store = await open();
+    store.select(3);
+    store.setComment("Private");
+    fetchMock.mockRejectedValueOnce(new TypeError("offline")).mockRejectedValueOnce(new TypeError("offline"));
+    await store.submit();
+    expect(store).toMatchObject({ phase: "active", rating: 3, comment: "Private", canSubmit: true });
+    expect(store.error).toContain("pudo haberse guardado");
+    expect(store.error).not.toMatch(/venció|no se guardó/i);
+    fetchMock.mockResolvedValueOnce(Response.json({ ...survey, closed: "answered" }));
+    const verification = mode === "manual" ? store.submit() : store.verifyWhenOnline();
+    expect(store.verifying).toBe(true);
+    expect(store.canSubmit).toBe(false);
+    await Promise.all([verification, store.submit(), store.verifyWhenOnline()]);
+    expect(store).toMatchObject({ phase: "answered", rating: null, comment: "", sending: false });
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "POST", "GET", "GET"]);
+  });
+
+  it("only resubmits on an explicit retry when the verification finds the survey open", async () => {
+    const store = await open();
+    store.select(3);
+    fetchMock.mockRejectedValueOnce(new TypeError("offline")).mockRejectedValueOnce(new TypeError("offline"));
+    await store.submit();
+    fetchMock.mockResolvedValueOnce(Response.json(survey)).mockResolvedValueOnce(Response.json(confirmation));
+    await store.submit();
+    expect(store).toMatchObject({ phase: "success", rating: 3, error: "" });
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "POST", "GET", "GET", "POST"]);
+  });
+
+  it("does not automatically send a second answer if the survey is still open", async () => {
+    const store = await open();
+    store.select(3);
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 502 })).mockResolvedValueOnce(Response.json(survey));
+    await store.submit();
+    expect(store.phase).toBe("active");
+    expect(store.error).toContain("sigue abierta");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("closes the form on a concurrent 409 survey-closed", async () => {
     const store = await open();
     store.select(5);
-    fetchMock.mockResolvedValueOnce(Response.json({ code: "survey-closed" }, { status: 409 }));
+    fetchMock.mockResolvedValueOnce(Response.json({ code: "survey-closed" }, { status: 409 }))
+      .mockRejectedValueOnce(new TypeError("offline"));
     await store.submit();
     expect(store.phase).toBe("closed");
     expect(store.canSubmit).toBe(false);
@@ -113,7 +188,7 @@ describe("public survey page", () => {
     await store.load();
     store.select(3);
     store.setComment("Texto");
-    for (const status of [400, 429, 503]) {
+    for (const status of [400, 429]) {
       fetchMock.mockResolvedValueOnce(new Response(null, { status }));
       await store.submit();
       expect(store.phase).toBe("active");

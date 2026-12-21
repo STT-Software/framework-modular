@@ -8,7 +8,7 @@ import type {
 } from '../domain/conversation';
 import { scheduleAnalysis, activeOpportunity, applyOpportunity, fingerprint, startOpportunity, syncOpportunity } from '../domain/opportunity';
 import type { AutomationRule, OpportunityCommand } from '../domain/opportunity-types';
-import { DEFAULT_CHANNEL_CONFIG } from '../domain/conversation-config';
+import { DEFAULT_CHANNEL_CONFIG, LOCAL_CHANNEL } from '../domain/conversation-config';
 import {
   addEvent, appendMessage, applyAction, assignHuman, conversationPhone, messageText, newConversation,
 } from '../domain/conversation-operations';
@@ -43,7 +43,7 @@ export class PedidosConversationsService {
       this.repository.getLayout(caller.businessId), this.repository.getAssistance(caller.businessId),
     ]);
     return {
-      conversations, channelConfig, layout, assistance, timezone: business.timezone,
+      conversations, channelConfig: { ...channelConfig, ...LOCAL_CHANNEL }, layout, assistance, timezone: business.timezone,
       owners: [{ id: 'admin', name: 'Administrador' }, ...operators.map(({ id, name }) => ({ id, name }))],
     };
   }
@@ -74,7 +74,10 @@ export class PedidosConversationsService {
       if (!entries.length || entries.some(([key]) => !Object.hasOwn(DEFAULT_CHANNEL_CONFIG, key))) {
         throw new InvalidPedidosDataError({ config: ['Expected supported settings'] });
       }
-      return this.repository.updateConfig(caller.businessId, Object.fromEntries(entries));
+      const saved = await this.repository.updateConfig(caller.businessId, {
+        ...Object.fromEntries(entries), ...LOCAL_CHANNEL,
+      });
+      return { ...saved, ...LOCAL_CHANNEL };
     });
   }
 
@@ -159,7 +162,7 @@ export class PedidosConversationsService {
 
   inbound(caller: PedidosOperationCaller, input: InboundMessage) {
     const { businessId } = caller;
-    return this.write(caller, async ({ business }, now) => {
+    return this.write(caller, async ({ business, paymentMethods }, now) => {
       const text = messageText(input.text);
       const phone = conversationPhone(input.phone);
       const thread = await this.repository.findContact(businessId, phone, input.channel)
@@ -181,7 +184,7 @@ export class PedidosConversationsService {
           this.orders.findByBusinessId(businessId), this.catalog.get(businessId),
         ]);
         const linked = orders.filter(order => order.customerPhone && conversationPhone(order.customerPhone) === phone);
-        const reply = generateLocalBotReply(text, thread, linked, catalog?.products ?? [], config);
+        const reply = generateLocalBotReply(text, thread, linked, catalog?.products ?? [], config, paymentMethods);
         if (!reply.requestHuman && config.businessHoursEnabled && config.outOfHoursMessage &&
             !withinHours(now, business.timezone, config)) {
           reply.text = config.outOfHoursMessage;
@@ -190,7 +193,7 @@ export class PedidosConversationsService {
           };
         }
         appendMessage(thread, now, {
-          author: 'bot', authorName: config.assistantName || config.modelName, text: reply.text,
+          author: 'bot', authorName: config.assistantName || DEFAULT_CHANNEL_CONFIG.assistantName, text: reply.text,
           traceability: reply.traceability, orderId: reply.traceability.orderId,
         });
         if (reply.requestHuman) {
@@ -227,7 +230,7 @@ export class PedidosConversationsService {
       if (thread.status === 'closed') thread.status = 'attended';
       thread.needsAttention = false;
       appendMessage(thread, now, { author: 'agent', authorName: actor.name, orderId: order.id, text });
-      addEvent(thread, 'order_linked', `Resumen del pedido ${order.code} enviado al chat.`, now);
+      addEvent(thread, 'order_linked', `Resumen del pedido ${order.code} registrado en el chat local.`, now);
       return thread;
     });
   }
@@ -243,7 +246,7 @@ export class PedidosConversationsService {
       if (!valid) throw new InvalidPedidosDataError({ eventType: ['Event does not match the order'] });
       const config = await this.repository.getConfig(caller.businessId);
       appendMessage(thread, now, {
-        author: 'bot', authorName: config.assistantName || config.modelName, orderId: order.id,
+        author: 'bot', authorName: config.assistantName || DEFAULT_CHANNEL_CONFIG.assistantName, orderId: order.id,
         text: formatOrderNotificationMessage(eventType, order, business.name, profile),
         traceability: {
           flow: 'Notificación automática de pedido', moduleTag: incident ? 'Incidencias' : 'Pedidos',

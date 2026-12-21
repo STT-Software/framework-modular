@@ -1,4 +1,5 @@
-import type { PedidosProfileId } from './catalog';
+import type { PaymentMethodId, PedidosProfileId } from './catalog';
+import { DEFAULT_CHANNEL_CONFIG } from './conversation-config';
 import type { BotReplyResult, ChannelConfigState, Conversation, OrderNotificationEventType } from './conversation';
 import { roundMoney } from './money';
 import type { PedidosOrder } from './order';
@@ -23,6 +24,49 @@ function normalizeText(value: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase();
+}
+
+const PAYMENT_METHOD_LABELS: Record<PaymentMethodId, string> = {
+  cash_on_delivery: 'efectivo contra entrega',
+  bank_transfer: 'transferencia bancaria',
+  payment_link: 'enlace de pago',
+  in_store: 'pago en tienda',
+};
+
+const LEGACY_DEFAULT_PAYMENT_ANSWERS = new Set([
+  normalizeText('Aceptamos transferencia Bancolombia, Nequi, Daviplata, tarjeta de crédito/débito, link de pago y efectivo contra entrega.'),
+  normalizeText('Puedes pagar por transferencia Bancolombia, Nequi, Daviplata, tarjeta de crédito/débito o efectivo contra entrega. Si ya transferiste, envíanos el comprobante por aquí.'),
+  normalizeText('Aceptamos transferencia Bancolombia, Nequi, Daviplata, tarjeta y contra entrega.'),
+  normalizeText(DEFAULT_CHANNEL_CONFIG.faqs.find((item) => item.id === 'faq-pagos')?.answer ?? ''),
+  normalizeText(DEFAULT_CHANNEL_CONFIG.templates.find((item) => item.key === 'payment')?.text ?? ''),
+]);
+
+function joinSpanishList(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  if (items.length === 2) return `${items[0]} y ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
+}
+
+export function formatEnabledPaymentMethods(methods?: readonly PaymentMethodId[]): string | null {
+  if (!methods || methods.length === 0) return null;
+  const unique = [...new Set(methods)].filter((id): id is PaymentMethodId => id in PAYMENT_METHOD_LABELS);
+  if (unique.length === 0) return null;
+  return joinSpanishList(unique.map((id) => PAYMENT_METHOD_LABELS[id]));
+}
+
+export function buildPaymentMethodsReply(methods?: readonly PaymentMethodId[]): string {
+  const formatted = formatEnabledPaymentMethods(methods);
+  if (!formatted) {
+    return 'Por ahora no tenemos medios de pago configurados en este canal. Puedes verificar los medios habilitados en la configuración de Pagos del negocio o con un asesor.';
+  }
+  const hasTransfer = methods?.includes('bank_transfer') ?? false;
+  const transferHint = hasTransfer ? ' Si pagas por transferencia, envíanos el comprobante por aquí.' : '';
+  return `Actualmente aceptamos únicamente: ${formatted}.${transferHint}`;
+}
+
+function isDefaultPaymentCopy(text?: string): boolean {
+  if (!text || !text.trim()) return true;
+  return LEGACY_DEFAULT_PAYMENT_ANSWERS.has(normalizeText(text));
 }
 
 export function formatOrderNotificationMessage(
@@ -89,6 +133,7 @@ export function generateLocalBotReply(
   linkedOrders: PedidosOrder[],
   catalogProducts: CatalogProduct[],
   config: ChannelConfigState,
+  enabledPaymentMethods?: readonly PaymentMethodId[],
 ): BotReplyResult {
   const normalized = normalizeText(customerText);
   const firstName = conv.contact.name.trim().split(/\s+/)[0] || "hola";
@@ -125,8 +170,13 @@ export function generateLocalBotReply(
 
   const faq = config.faqs.find(item => normalizeText(item.question) === normalized);
   if (faq) {
+    const isPaymentFaq =
+      faq.id === 'faq-pagos' || /(medios de pago|formas de pago|metodos de pago|como pagar|como puedo pagar)/.test(normalizeText(faq.question));
+    const answerText = isPaymentFaq && isDefaultPaymentCopy(faq.answer)
+      ? buildPaymentMethodsReply(enabledPaymentMethods)
+      : faq.answer;
     return {
-      text: faq.answer,
+      text: answerText,
       traceability: { flow: "Preguntas frecuentes", moduleTag: "Atención", suggestedAction: "Verificar respuesta", confidence: 1 },
     };
   }
@@ -174,7 +224,7 @@ export function generateLocalBotReply(
 
   // 3. Payment & verification
   if (
-    /(pago|pagar|nequi|daviplata|transferencia|bancolombia|tarjeta|contra entrega|efectivo|comprobante|cuenta|pse)/.test(
+    /(pago|pagar|nequi|daviplata|transferencia|bancolombia|tarjeta|contra entrega|efectivo|comprobante|cuenta|pse|link|enlace)/.test(
       normalized,
     )
   ) {
@@ -182,11 +232,20 @@ export function generateLocalBotReply(
     const unpaidOrder = sortedOrders.find(
       (order) => !order.paid && order.stage !== "cancelled",
     );
+    const acceptsRemoteProof =
+      enabledPaymentMethods === undefined
+        ? false
+        : enabledPaymentMethods.includes('bank_transfer') || enabledPaymentMethods.includes('payment_link');
     const extra = unpaidOrder
-      ? ` Veo pendiente tu pedido ${unpaidOrder.code} por ${formatCOP(unpaidOrder.total)}; apenas envíes el comprobante lo marcamos como pagado.`
+      ? acceptsRemoteProof
+        ? ` Veo pendiente tu pedido ${unpaidOrder.code} por ${formatCOP(unpaidOrder.total)}; apenas envíes el comprobante lo marcamos como pagado.`
+        : ` Veo pendiente tu pedido ${unpaidOrder.code} por ${formatCOP(unpaidOrder.total)}.`
       : "";
+    const baseText = isDefaultPaymentCopy(paymentTpl?.text)
+      ? buildPaymentMethodsReply(enabledPaymentMethods)
+      : paymentTpl!.text;
     return {
-      text: `${paymentTpl?.text ?? "Aceptamos transferencia Bancolombia, Nequi, Daviplata, tarjeta y contra entrega."}${extra}`,
+      text: `${baseText}${extra}`,
       traceability: {
         flow: "Validación de pago",
         moduleTag: "Pagos",
@@ -288,7 +347,7 @@ export function generateLocalBotReply(
     text: `${tonePrefix}recibí tu mensaje. Puedo ayudarte con nuestro catálogo y precios, tomar un pedido nuevo, revisar el seguimiento de una entrega o validar un pago. ¿Qué necesitas hoy?`,
     traceability: {
       flow: "Asistente general",
-      moduleTag: "Bot IA",
+      moduleTag: "Asistente local",
       suggestedAction: "Clasificar necesidad del cliente",
       confidence: 0.82,
     },

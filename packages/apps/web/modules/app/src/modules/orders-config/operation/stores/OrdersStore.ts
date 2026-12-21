@@ -16,7 +16,7 @@ import {
   type PedidosOperationPolicy,
   type PedidosOperationRole,
 } from "../../api/pedidosOperationApi";
-import { CARRIERS, type Carrier } from "../domain/carrierDirectory";
+import type { Carrier } from "../domain/carrierDirectory";
 import {
   getProfilePreset,
   readActiveBusinessProfile,
@@ -25,8 +25,7 @@ import {
   getDefaultCarrier,
   getEnabledCarriers,
   getFavoriteCarrier,
-  loadCarrierPreferences,
-  saveCarrierPreferences,
+  carrierPreferencesFromPolicy,
   type CarrierPreferences,
 } from "../domain/carrierSelection";
 import {
@@ -124,7 +123,34 @@ export type OrderMutationResult = {
   error?: string;
   order?: Order;
   journalEntry?: PaymentJournalEntry;
+  uncertain?: boolean;
 };
+
+interface PendingPaymentVerification {
+  orderId: string;
+  idempotencyKey: string;
+  expectedVersion: number;
+  targetPaid: boolean;
+  options?: TogglePaidOptions;
+}
+
+const UNCERTAIN_PAYMENT_MESSAGE =
+  "No recibimos confirmación del servidor. El pago puede estar ya registrado; estamos verificando su estado antes de cobrar de nuevo.";
+
+function isUncertainPaymentError(error: unknown): boolean {
+  if (error instanceof PedidosOperationApiError) {
+    return (
+      error.kind === "network" ||
+      error.kind === "timeout" ||
+      error.kind === "server" ||
+      (error.status !== null && error.status >= 500)
+    );
+  }
+  if (error instanceof AccessError) {
+    return error.kind === "network" || error.kind === "timeout";
+  }
+  return true;
+}
 
 export type BulkCancelResult = {
   ok: boolean;
@@ -345,16 +371,17 @@ export class OrdersStore {
   policy: PedidosOperationPolicy | null = null;
   actorCanCollectCash = false;
   actorStages: OrderOperatorStage[] = [];
-  carrierPreferences: CarrierPreferences;
   loading = false;
   saving = false;
   error: string | null = null;
   loaded = false;
+  pendingPaymentVerifications = new Map<string, PendingPaymentVerification>();
 
   private readonly businessId: string;
   private readonly serverContext?: OrdersStoreServerContext;
   private loadRequestId = 0;
   private readonly activatingOrderIds = new Set<string>();
+  private readonly inFlightPaymentOrderIds = new Set<string>();
 
   constructor(
     businessId: string,
@@ -364,16 +391,20 @@ export class OrdersStore {
     this.businessId = businessId || "default";
     this.serverContext = serverContext;
     this.actorCanCollectCash = !serverContext || serverContext.role === "admin";
-    this.carrierPreferences = loadCarrierPreferences(this.businessId);
 
     makeAutoObservable<
       OrdersStore,
-      "businessId" | "serverContext" | "loadRequestId" | "activatingOrderIds"
+      | "businessId"
+      | "serverContext"
+      | "loadRequestId"
+      | "activatingOrderIds"
+      | "inFlightPaymentOrderIds"
     >(this, {
       businessId: false,
       serverContext: false,
       loadRequestId: false,
       activatingOrderIds: false,
+      inFlightPaymentOrderIds: false,
     });
 
     this.load();
@@ -410,9 +441,15 @@ export class OrdersStore {
     }
   }
 
+  isVerifyingPayment(orderId: string): boolean {
+    return this.pendingPaymentVerifications.has(orderId);
+  }
+
   clear(): void {
     this.loadRequestId += 1;
     this.activatingOrderIds.clear();
+    this.inFlightPaymentOrderIds.clear();
+    this.pendingPaymentVerifications.clear();
     this.orders = [];
     this.savedAddresses = [];
     this.paymentJournal = [];
@@ -526,6 +563,7 @@ export class OrdersStore {
         this.actorCanCollectCash =
           workspace.actor.role === "admin" || Boolean(workspace.actor.canCollectCash);
         this.actorStages = [...workspace.actor.stages];
+        this.pendingPaymentVerifications.clear();
         this.loaded = true;
         this.error = null;
       });
@@ -555,6 +593,12 @@ export class OrdersStore {
   private persistAddresses(): void {
     if (this.serverContext) return;
     writeStorage(this.addressesKey, this.savedAddresses);
+  }
+
+  syncIncidentOrder(updated: Order): void {
+    if ((this.byId(updated.id)?.version ?? 0) > updated.version) return;
+    this.replaceOrder(updated);
+    if (this.loading) void this.loadFromServer();
   }
 
   private replaceOrder(updated: Order): void {
@@ -680,58 +724,20 @@ export class OrdersStore {
     );
   }
 
-  private get policyCarrierPreferences(): CarrierPreferences | null {
-    if (!this.policy) return null;
-    const enabledSet = new Set<string>();
-    if (this.policy.hasOwnCourier) {
-      enabledSet.add("propio");
-    }
-    let favoriteId: string | null = null;
-    for (const carrier of this.policy.carriers) {
-      if (carrier.enabled) {
-        enabledSet.add(carrier.id);
-        if (carrier.isDefault && favoriteId === null) {
-          favoriteId = carrier.id;
-        }
-      }
-    }
-    const enabledIds = CARRIERS.filter((carrier) => enabledSet.has(carrier.id)).map(
-      (carrier) => carrier.id,
-    );
-    return {
-      enabledIds,
-      favoriteId: favoriteId && enabledSet.has(favoriteId) ? favoriteId : null,
-    };
-  }
-
   get effectiveCarrierPreferences(): CarrierPreferences {
-    return this.policyCarrierPreferences ?? this.carrierPreferences;
+    return carrierPreferencesFromPolicy(this.policy);
   }
 
   get enabledCarriers(): Carrier[] {
-    const policyPrefs = this.policyCarrierPreferences;
-    if (policyPrefs) {
-      const enabledSet = new Set(policyPrefs.enabledIds);
-      const filtered = CARRIERS.filter((carrier) => enabledSet.has(carrier.id));
-      return filtered.length > 0 ? filtered : [...CARRIERS];
-    }
-    return getEnabledCarriers(this.carrierPreferences);
+    return getEnabledCarriers(this.effectiveCarrierPreferences);
   }
 
   get favoriteCarrier(): Carrier | null {
-    const policyPrefs = this.policyCarrierPreferences;
-    if (policyPrefs) {
-      return getFavoriteCarrier(policyPrefs);
-    }
-    return getFavoriteCarrier(this.carrierPreferences);
+    return getFavoriteCarrier(this.effectiveCarrierPreferences);
   }
 
-  get defaultCarrier(): Carrier {
-    const policyPrefs = this.policyCarrierPreferences;
-    if (policyPrefs) {
-      return getDefaultCarrier(policyPrefs);
-    }
-    return getDefaultCarrier(this.carrierPreferences);
+  get defaultCarrier(): Carrier | null {
+    return getDefaultCarrier(this.effectiveCarrierPreferences);
   }
 
   get allowedPaymentMethods(): OrderPaymentMethod[] {
@@ -1186,6 +1192,42 @@ export class OrdersStore {
     return this.moveOrder(orderId, next, operatorName, allowedStages);
   }
 
+  private async reconcilePendingPayment(
+    orderId: string,
+    pending: PendingPaymentVerification,
+  ): Promise<
+    | { status: "confirmed"; order: Order }
+    | { status: "unchanged"; order?: Order }
+    | { status: "unreachable" }
+  > {
+    if (!this.serverContext) return { status: "unreachable" };
+    const role = this.serverContext.role;
+    try {
+      const workspace = await this.runWithToken((token) =>
+        this.api.getWorkspace(token, this.businessId, role),
+      );
+      runInAction(() => {
+        this.orders = workspace.orders;
+        this.savedAddresses = workspace.addresses;
+        this.paymentJournal = workspace.journal;
+        this.policy = workspace.policy ?? null;
+        this.actorCanCollectCash =
+          workspace.actor.role === "admin" || Boolean(workspace.actor.canCollectCash);
+        this.actorStages = [...workspace.actor.stages];
+        this.pendingPaymentVerifications.clear();
+        this.loaded = true;
+        this.error = null;
+      });
+      const refreshed = workspace.orders.find((candidate) => candidate.id === orderId);
+      if (refreshed && refreshed.paid === pending.targetPaid) {
+        return { status: "confirmed", order: refreshed };
+      }
+      return { status: "unchanged", order: refreshed };
+    } catch {
+      return { status: "unreachable" };
+    }
+  }
+
   async togglePaid(
     orderId: string,
     operatorName: string,
@@ -1197,8 +1239,27 @@ export class OrdersStore {
     }
 
     if (this.serverContext) {
+      if (this.inFlightPaymentOrderIds.has(orderId)) {
+        return { ok: false, uncertain: true, error: UNCERTAIN_PAYMENT_MESSAGE };
+      }
       const role = this.serverContext.role;
-      const nextPaid = !order.paid;
+      const existingPending = this.pendingPaymentVerifications.get(orderId);
+      const isRetry = Boolean(
+        existingPending && existingPending.expectedVersion === order.version,
+      );
+      const nextPaid = isRetry ? existingPending!.targetPaid : !order.paid;
+      const effectiveOptions = isRetry ? existingPending!.options : options;
+      const idempotencyKey = isRetry
+        ? existingPending!.idempotencyKey
+        : makeIdempotencyKey("pay");
+      const pendingRecord: PendingPaymentVerification = {
+        orderId,
+        idempotencyKey,
+        expectedVersion: order.version,
+        targetPaid: nextPaid,
+        options: effectiveOptions,
+      };
+      this.inFlightPaymentOrderIds.add(orderId);
       runInAction(() => {
         this.saving = true;
       });
@@ -1212,24 +1273,55 @@ export class OrdersStore {
             {
               expectedVersion: order.version,
               paid: nextPaid,
-              ...(options?.paymentMethod ? { paymentMethod: options.paymentMethod } : {}),
-              ...(options?.receivedAmount !== undefined
-                ? { receivedAmount: roundMoney(options.receivedAmount) }
+              ...(effectiveOptions?.paymentMethod
+                ? { paymentMethod: effectiveOptions.paymentMethod }
                 : {}),
-              ...(options?.cashCustodian ? { cashCustodian: options.cashCustodian } : {}),
-              ...(options?.note ? { note: options.note } : {}),
+              ...(effectiveOptions?.receivedAmount !== undefined
+                ? { receivedAmount: roundMoney(effectiveOptions.receivedAmount) }
+                : {}),
+              ...(effectiveOptions?.cashCustodian
+                ? { cashCustodian: effectiveOptions.cashCustodian }
+                : {}),
+              ...(effectiveOptions?.note ? { note: effectiveOptions.note } : {}),
             },
-            makeIdempotencyKey("pay"),
+            idempotencyKey,
           ),
         );
         runInAction(() => {
+          this.pendingPaymentVerifications.delete(orderId);
           this.replaceOrder(result.order);
           this.prependJournalEntry(result.journalEntry);
         });
         return { ok: true, order: result.order, journalEntry: result.journalEntry };
       } catch (error) {
+        if (isUncertainPaymentError(error)) {
+          runInAction(() => {
+            this.pendingPaymentVerifications.set(orderId, pendingRecord);
+          });
+          const reconciled = await this.reconcilePendingPayment(orderId, pendingRecord);
+          if (reconciled.status === "confirmed") {
+            return { ok: true, order: reconciled.order };
+          }
+          if (reconciled.status === "unchanged") {
+            return {
+              ok: false,
+              error: nextPaid
+                ? "No pudimos registrar el cobro en el servidor. El pedido sigue pendiente."
+                : "No pudimos revertir el cobro en el servidor. El pago sigue registrado.",
+            };
+          }
+          return {
+            ok: false,
+            uncertain: true,
+            error: UNCERTAIN_PAYMENT_MESSAGE,
+          };
+        }
+        runInAction(() => {
+          this.pendingPaymentVerifications.delete(orderId);
+        });
         return this.handleServerMutationError(error);
       } finally {
+        this.inFlightPaymentOrderIds.delete(orderId);
         runInAction(() => {
           this.saving = false;
         });
@@ -2025,14 +2117,6 @@ export class OrdersStore {
         (normalized.length >= 7 && entryDigits.endsWith(normalized.slice(-10)))
       );
     });
-  }
-
-  updateCarrierPreferences(prefs: CarrierPreferences): void {
-    this.carrierPreferences = {
-      enabledIds: [...prefs.enabledIds],
-      favoriteId: prefs.favoriteId,
-    };
-    saveCarrierPreferences(this.businessId, this.carrierPreferences);
   }
 
   // -------------------------------------------------------------------------

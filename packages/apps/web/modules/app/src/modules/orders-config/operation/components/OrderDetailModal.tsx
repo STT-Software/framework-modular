@@ -2,6 +2,7 @@ import { moneyDifference } from "../domain/money";
 import { useEffect, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
+  ArrowPathIcon,
   ArrowRightIcon,
   ArrowTopRightOnSquareIcon,
   ArrowUturnLeftIcon,
@@ -26,12 +27,12 @@ import {
 } from "@heroicons/react/24/outline";
 import { Button } from "@/elements/ui/button";
 import type { OrderOperatorStage } from "../../types";
-import { CARRIERS, carrierByName } from "../domain/carrierDirectory";
+import { canAccessPedidosSection } from "../sections";
+import { carrierByName } from "../domain/carrierDirectory";
 import {
   INCIDENT_STATUS_LABELS,
   incidentStatusClass,
   resolutionLabel,
-  shortDate,
 } from "../domain/incidentDomain";
 import {
   CANCELLATION_CAUSE_LABELS,
@@ -225,9 +226,12 @@ export const OrderDetailModal = observer(
 
     const effectiveCanCollectCash =
       canCollectCashProp ?? (isAdmin || ordersStore.actorCanCollectCash);
-    const incidents = incidentsStore.byOrder(liveOrder.code);
+    const canViewIncidents = canAccessPedidosSection("incidents", isAdmin, allowedStages);
+    const incidents = canViewIncidents ? incidentsStore.byOrder(liveOrder.code) : [];
+    const canReport = !readOnly && liveOrder.modality === "delivery" &&
+      (liveOrder.stage === "ready" || liveOrder.stage === "in_transit");
     const deliveryAttempts = liveOrder.deliveryAttempts ?? [];
-    const totalIncidentCount = deliveryAttempts.length + incidents.length;
+    const totalIncidentCount = canViewIncidents && incidentsStore.loaded ? incidents.length : deliveryAttempts.length;
     const { canEditLogistics, canSchedule } = getOrderPermissions(isAdmin, allowedStages);
     const cancelBlockReason = ordersStore.cancellationBlockReason(liveOrder, isAdmin, allowedStages);
     const canCancelCurrent = Boolean(onOpenCancel) && cancelBlockReason === null;
@@ -508,13 +512,7 @@ export const OrderDetailModal = observer(
         return { ...item, state: "hecho" };
       });
 
-    const availableCarrierOptions = Array.from(
-      new Set([
-        ...ordersStore.enabledCarriers.map((c) => c.name),
-        ...CARRIERS.map((c) => c.name),
-        ...(liveOrder.carrier ? [liveOrder.carrier] : []),
-      ]),
-    );
+    const availableCarrierOptions = ordersStore.enabledCarriers.map(carrier => carrier.name);
 
     const logisticsDirty =
       carrierDraft.trim() !== (liveOrder.carrier ?? "") ||
@@ -605,7 +603,7 @@ export const OrderDetailModal = observer(
               aria-label="Secciones del pedido"
               className="-mb-px mt-4 flex gap-1 overflow-x-auto"
             >
-              {TABS.map((tab) => {
+              {TABS.filter(tab => tab.id !== "incidents" || canViewIncidents).map((tab) => {
                 const active = activeTab === tab.id;
                 const badgeCount =
                   tab.id === "automations"
@@ -730,7 +728,9 @@ export const OrderDetailModal = observer(
                         title={
                           !effectiveCanCollectCash
                             ? "Requiere permiso de caja otorgado por el administrador."
-                            : undefined
+                            : ordersStore.isVerifyingPayment(liveOrder.id)
+                              ? "Verificando si el cobro ya quedó registrado en Caja. Pulsa para comprobar sin cobrar de nuevo."
+                              : undefined
                         }
                         onClick={() => void handleTogglePaid()}
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors ${
@@ -738,12 +738,18 @@ export const OrderDetailModal = observer(
                             ? "cursor-not-allowed opacity-70"
                             : "cursor-pointer"
                         } ${
-                          liveOrder.paid
-                            ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300"
-                            : "bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-300"
+                          ordersStore.isVerifyingPayment(liveOrder.id)
+                            ? "bg-sky-100 text-sky-700 hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300"
+                            : liveOrder.paid
+                              ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300"
+                              : "bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-300"
                         }`}
                       >
-                        {liveOrder.paid ? "Pagado" : "Pendiente"}
+                        {ordersStore.isVerifyingPayment(liveOrder.id)
+                          ? "Verificando pago"
+                          : liveOrder.paid
+                            ? "Pagado"
+                            : "Pendiente"}
                       </button>
                     </div>
                     <div className="mt-0.5 text-[11px] font-bold tabular-nums text-brand-600 dark:text-brand-400">
@@ -1001,7 +1007,7 @@ export const OrderDetailModal = observer(
                               (e.target as HTMLInputElement).blur();
                             }
                           }}
-                          placeholder="Ej. Coordinadora, Envía o Javier Moto 04"
+                          placeholder="Elige una transportadora o escribe el mensajero"
                           className="mt-1 h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-xs text-ink-body outline-none placeholder:text-gray-400 focus:border-brand-300 focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
                         />
                         <datalist id={datalistId}>
@@ -1289,17 +1295,25 @@ export const OrderDetailModal = observer(
                             ? "cursor-not-allowed opacity-70"
                             : "cursor-pointer"
                         } ${
-                          liveOrder.paid
-                            ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300"
-                            : "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
+                          ordersStore.isVerifyingPayment(liveOrder.id)
+                            ? "bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-500/15 dark:text-sky-300"
+                            : liveOrder.paid
+                              ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300"
+                              : "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
                         }`}
                       >
-                        {liveOrder.paid ? (
+                        {ordersStore.isVerifyingPayment(liveOrder.id) ? (
+                          <ArrowPathIcon className="size-3.5 animate-spin" />
+                        ) : liveOrder.paid ? (
                           <CheckCircleIcon className="size-3.5" />
                         ) : (
                           <ClockIcon className="size-3.5" />
                         )}
-                        {liveOrder.paid ? "Pagado" : "Pendiente de pago"}
+                        {ordersStore.isVerifyingPayment(liveOrder.id)
+                          ? "Verificando pago"
+                          : liveOrder.paid
+                            ? "Pagado"
+                            : "Pendiente de pago"}
                       </button>
 
                       <button
@@ -1451,7 +1465,9 @@ export const OrderDetailModal = observer(
                           </span>
                           <div>
                             <div className="font-semibold text-ink-body dark:text-white">
-                              {entry.action}
+                              {entry.action.startsWith("Resolved delivery incident")
+                                ? "Novedad de entrega solucionada " + entry.action.split(" ")[3]
+                                : entry.action}
                             </div>
                             <div className="text-[11px] text-gray-500 dark:text-gray-400">
                               Por {entry.operator}
@@ -1832,9 +1848,9 @@ export const OrderDetailModal = observer(
             )}
 
             {/* TAB 5: NOVEDADES */}
-            {activeTab === "incidents" && (
+            {activeTab === "incidents" && canViewIncidents && (
               <div className="space-y-4">
-                {!readOnly && !isClosed && onOpenDeliveryIncident && (
+                {canReport && onOpenDeliveryIncident && (
                   <div className="flex justify-end">
                     <Button
                       size="sm"
@@ -1849,62 +1865,14 @@ export const OrderDetailModal = observer(
                   </div>
                 )}
 
-                {deliveryAttempts.length > 0 && (
-                  <div className="space-y-2.5">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                      Intentos de entrega registrados ({deliveryAttempts.length})
-                    </h3>
-                    {deliveryAttempts.map((attempt) => (
-                      <div
-                        key={attempt.id}
-                        className="rounded-2xl border border-amber-200/90 bg-amber-50/50 p-4 text-xs dark:border-amber-500/30 dark:bg-amber-500/10"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
-                              Intento #{attempt.attemptNumber}
-                            </span>
-                            <span className="font-bold text-ink-body dark:text-white">
-                              {attempt.motiveLabel}
-                            </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                attempt.outcome === "cancel"
-                                  ? "bg-error-100 text-error-700 dark:bg-error-500/20 dark:text-error-300"
-                                  : "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
-                              }`}
-                            >
-                              {attempt.outcome === "cancel" ? "Cancelado" : "Reintento"}
-                            </span>
-                          </div>
-                          <span className="text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
-                            {formatDateTime(attempt.at)}
-                          </span>
-                        </div>
-                        {attempt.detail && (
-                          <p className="mt-2 text-ink-body dark:text-gray-200">
-                            {attempt.detail}
-                          </p>
-                        )}
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500 dark:text-gray-400">
-                          <span>Registrado por {attempt.actor}</span>
-                          <span>·</span>
-                          <span>Retorno: {RETURN_STATUS_LABELS[attempt.returnStatus]}</span>
-                          {attempt.unitsSent !== undefined && (
-                            <>
-                              <span>·</span>
-                              <span>
-                                Unidades: {attempt.unitsRecovered ?? 0}/{attempt.unitsSent} recuperadas
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                {incidentsStore.loading && <p role="status">Actualizando novedades…</p>}
+                {incidentsStore.error && (
+                  <div role="alert" className="flex items-center justify-between gap-2 text-sm text-error-600">
+                    {incidentsStore.error}
+                    <Button size="sm" variant="outline" onClick={() => void incidentsStore.reload()}>Reintentar</Button>
                   </div>
                 )}
-
-                {totalIncidentCount === 0 ? (
+                {!incidentsStore.loading && !incidentsStore.error && totalIncidentCount === 0 ? (
                   <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 py-12 text-center dark:border-gray-800">
                     <ExclamationTriangleIcon className="size-10 text-gray-300 dark:text-gray-600" />
                     <p className="mt-3 text-sm font-semibold text-gray-700 dark:text-gray-300">
@@ -1916,53 +1884,63 @@ export const OrderDetailModal = observer(
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {incidents.map((inc) => (
-                      <div
-                        key={inc.id}
-                        className="rounded-2xl border border-gray-200/90 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <CarrierLogo
-                              carrier={carrierByName(inc.carrier)}
-                              name={inc.carrier}
-                              size="sm"
-                            />
-                            <div>
-                              <div className="text-xs font-bold text-ink-body dark:text-white">
-                                {inc.carrier}
+                    {incidents.map((inc) => {
+                      const attempt = deliveryAttempts.find(item => item.id === inc.id);
+                      return (
+                        <div
+                          key={inc.id}
+                          className="rounded-2xl border border-gray-200/90 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <CarrierLogo
+                                carrier={carrierByName(inc.carrier)}
+                                name={inc.carrier}
+                                size="sm"
+                              />
+                              <div>
+                                <div className="text-xs font-bold text-ink-body dark:text-white">
+                                  {inc.carrier}
+                                </div>
+                                <div className="font-mono text-[11px] text-gray-400">
+                                  Guía {inc.trackingNumber}
+                                </div>
                               </div>
-                              <div className="font-mono text-[11px] text-gray-400">
-                                Guía {inc.trackingNumber}
-                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${incidentStatusClass(inc.status)}`}
+                              >
+                                {INCIDENT_STATUS_LABELS[inc.status]}
+                              </span>
+                              <span className="text-[11px] text-gray-400">
+                                {formatDateTime(inc.createdAt)}
+                              </span>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${incidentStatusClass(inc.status)}`}
-                            >
-                              {INCIDENT_STATUS_LABELS[inc.status]}
-                            </span>
-                            <span className="text-[11px] text-gray-400">
-                              {shortDate(inc.createdAt)}
-                            </span>
-                          </div>
+                          <p className="mt-3 text-xs font-medium text-ink-body dark:text-gray-200">
+                            {inc.reason}
+                          </p>
+
+                          {attempt && (
+                            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                              Intento #{attempt.attemptNumber} · {attempt.actor} · {attempt.outcome === "cancel" ? "Cancelado" : "Reintento"}
+                              {" · "}{RETURN_STATUS_LABELS[attempt.returnStatus]}
+                              {attempt.unitsSent !== undefined && " · Unidades recuperadas " + (attempt.unitsRecovered ?? 0) + "/" + attempt.unitsSent}
+                            </p>
+                          )}
+                          {inc.resolution && (
+                            <div className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-[11.5px] text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+                              <strong>Solución aplicada:</strong>{" "}
+                              {resolutionLabel(inc.resolution)}
+                              {inc.resolutionNotes && " — " + inc.resolutionNotes}
+                            </div>
+                          )}
                         </div>
-
-                        <p className="mt-3 text-xs font-medium text-ink-body dark:text-gray-200">
-                          {inc.reason}
-                        </p>
-
-                        {inc.resolution && (
-                          <div className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-[11.5px] text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
-                            <strong>Solución aplicada:</strong>{" "}
-                            {resolutionLabel(inc.resolution)}
-                            {inc.notes ? ` — ${inc.notes}` : ""}
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
@@ -2109,10 +2087,7 @@ export const OrderDetailModal = observer(
                 </span>
               )}
 
-              {!readOnly &&
-                !isClosed &&
-                liveOrder.modality === "delivery" &&
-                onOpenDeliveryIncident && (
+              {canReport && onOpenDeliveryIncident && (
                   <Button
                     size="sm"
                     variant="outline"

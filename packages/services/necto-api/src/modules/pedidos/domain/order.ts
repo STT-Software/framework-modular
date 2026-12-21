@@ -117,7 +117,26 @@ export interface OrderCancellation {
   refundStatus: RefundStatus;
 }
 
+export const INCIDENT_STATUSES = ['pending', 'open', 'waiting', 'rejected', 'resolved'] as const;
+export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
+export const INCIDENT_RESOLUTIONS = ['tomorrow', 'date', 'same_address', 'new_address', 'change_city'] as const;
+export type IncidentResolution = (typeof INCIDENT_RESOLUTIONS)[number];
+
 export interface OrderDeliveryAttempt {
+  status: IncidentStatus;
+  openedAt?: Date;
+  resolution?: IncidentResolution;
+  resolutionNotes?: string;
+  recipientName?: string;
+  recipientPhone?: string;
+  retryDate?: string;
+  newAddress?: string;
+  newCity?: string;
+  resolvedAt?: Date;
+  resolvedBy?: string;
+  trackingNumber?: string;
+  carrier?: string;
+  destination?: OrderAddress;
   id: string;
   attemptNumber: number;
   motive: DeliveryFailureMotive;

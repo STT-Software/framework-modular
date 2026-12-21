@@ -4,7 +4,7 @@ import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { ChannelConfigState, Conversation, ConversationChannel } from '../domain/conversation';
-import { DEFAULT_CHANNEL_CONFIG } from '../domain/conversation-config';
+import { DEFAULT_CHANNEL_CONFIG, LOCAL_CHANNEL } from '../domain/conversation-config';
 import { ConcurrentPedidosChangeError } from '../domain/errors';
 import { PedidosConversationRepository } from '../domain/pedidos-conversation.repository';
 import { CONFIG_MODEL, CONVERSATION_MODEL, type ConfigRecord } from './pedidos-conversation.schema';
@@ -118,12 +118,12 @@ export class MongoPedidosConversationRepository extends PedidosConversationRepos
 
   async getConfig(businessId: string) {
     const stored = await this.configs.findOne({ businessId }).lean<ConfigRecord | null>();
-    return { ...structuredClone(DEFAULT_CHANNEL_CONFIG), ...stored?.config };
+    return { ...structuredClone(DEFAULT_CHANNEL_CONFIG), ...stored?.config, ...LOCAL_CHANNEL };
   }
 
   async updateConfig(businessId: string, patch: Partial<ChannelConfigState>) {
-    // Patch only the submitted fields so a master switch cannot overwrite a concurrent template edit.
-    const changes = Object.fromEntries(Object.entries(patch).map(([field, value]) => [`config.${field}`, value]));
+    // Keep partial edits atomic while correcting legacy provider flags on every configuration write.
+    const changes = Object.fromEntries(Object.entries({ ...patch, ...LOCAL_CHANNEL }).map(([field, value]) => [`config.${field}`, value]));
     await this.configs.updateOne({ businessId }, { $set: changes }, {
       upsert: true, runValidators: true, setDefaultsOnInsert: false,
     });

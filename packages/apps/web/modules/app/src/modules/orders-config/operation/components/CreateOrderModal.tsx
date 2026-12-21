@@ -146,8 +146,7 @@ export const CreateOrderModal = observer(
       ? "transfer"
       : (allowedPaymentMethods[0] ?? "transfer");
     const enabledCarriers = ordersStore.enabledCarriers;
-    const defaultCarrierName =
-      ordersStore.favoriteCarrier?.name ?? enabledCarriers[0]?.name ?? "Envío propio";
+    const defaultCarrierName = ordersStore.defaultCarrier?.name ?? "";
 
     const computePolicyShippingFee = (
       currentModality: OrderModality,
@@ -178,7 +177,8 @@ export const CreateOrderModal = observer(
     const [department, setDepartment] = useState("");
     const [city, setCity] = useState("");
     const [addressNotes, setAddressNotes] = useState("");
-    const [carrier, setCarrier] = useState(defaultCarrierName);
+    const [selectedCarrier, setCarrier] = useState("");
+    const carrier = enabledCarriers.some(item => item.name === selectedCarrier) ? selectedCarrier : defaultCarrierName;
     const [courierName, setCourierName] = useState("");
     const [shippingFee, setShippingFee] = useState(() => {
       const initialFee = computePolicyShippingFee(enabledModalities[0], 0);
@@ -232,7 +232,7 @@ export const CreateOrderModal = observer(
       setDepartment("");
       setCity("");
       setAddressNotes("");
-      setCarrier(defaultCarrierName);
+      setCarrier("");
       setCourierName("");
       const initialFee = computePolicyShippingFee(enabledModalities[0], 0);
       setShippingFee(String(initialFee ?? 0));
@@ -497,6 +497,10 @@ export const CreateOrderModal = observer(
         }
       }
 
+      if (modality === "delivery" && !carrier) {
+        setError("No hay transportadoras disponibles para este domicilio.");
+        return;
+      }
       const ownCarrier = isOwnDeliveryCarrier(carrier);
 
       setSubmitting(true);
@@ -1227,6 +1231,7 @@ export const CreateOrderModal = observer(
                                 key={c.id}
                                 type="button"
                                 onClick={() => setCarrier(c.name)}
+                                aria-pressed={active}
                                 className={`flex items-center gap-2 rounded-xl border p-2 text-left transition-colors cursor-pointer ${
                                   active
                                     ? "border-brand-500 bg-brand-25 ring-1 ring-brand-500/20 dark:bg-brand-500/10"

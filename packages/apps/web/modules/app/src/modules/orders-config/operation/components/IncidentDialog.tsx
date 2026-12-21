@@ -80,13 +80,17 @@ export interface IncidentDialogProps {
   incident: Incident | null;
   onClose: () => void;
 
-  onResolve: (id: string, data: ResolutionInput) => string | null;
+  timezone: string;
+  busy: boolean;
+  onResolve: (id: string, data: ResolutionInput) => Promise<string | null>;
 }
 
 export const IncidentDialog = ({
   incident,
   onClose,
   onResolve,
+  timezone,
+  busy,
 }: IncidentDialogProps) => {
   const [step, setStep] = useState<1 | 2>(1);
   const [data, setData] = useState<ResolutionInput>(EMPTY);
@@ -104,7 +108,11 @@ export const IncidentDialog = ({
   const reading = describeIncident(incident);
 
   const updateField = <K extends keyof ResolutionInput>(field: K, value: ResolutionInput[K]) => {
-    setData((prev) => ({ ...prev, [field]: value }));
+    setData(prev => ({
+      ...prev,
+      ...(field === "resolution" && prev.resolution !== value ? { newAddress: "", newCity: "", retryDate: "" } : {}),
+      [field]: value,
+    }));
 
     if (error) setError(null);
   };
@@ -119,13 +127,13 @@ export const IncidentDialog = ({
     setStep(2);
   };
 
-  const resolveIssue = () => {
-    const failure = onResolve(incident.id, data);
+  const resolveIssue = async () => {
+    const failure = await onResolve(incident.id, data);
     if (failure) setError(failure);
   };
 
   return (
-    <Modal isOpen onClose={onClose} className="max-w-2xl">
+    <Modal isOpen onClose={() => { if (!busy) onClose(); }} className="max-w-2xl">
       <div className="flex max-h-[88vh] flex-col">
 
         <header className="flex items-start gap-3 border-b border-gray-100 px-6 py-4 dark:border-gray-800">
@@ -142,6 +150,7 @@ export const IncidentDialog = ({
           </div>
           <button
             type="button"
+            disabled={busy}
             onClick={onClose}
             aria-label="Cerrar"
             className="flex size-8 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 cursor-pointer dark:hover:bg-gray-800 dark:hover:text-white"
@@ -273,7 +282,7 @@ export const IncidentDialog = ({
                     <input
                       id="fecha-reintento"
                       type="date"
-                      min={todayISO()}
+                      min={todayISO(new Date(), timezone)}
                       value={data.retryDate ?? ""}
                       onChange={(e) => updateField("retryDate", e.target.value)}
                       className={INPUT_CLASS}
@@ -292,6 +301,7 @@ export const IncidentDialog = ({
                       <MapPinIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
                       <input
                         id="direccion-nueva"
+                        maxLength={option.requires === "city" ? 100 : 200}
                         type="text"
                         value={
                           option.requires === "city"
@@ -305,7 +315,7 @@ export const IncidentDialog = ({
                         }
                         placeholder={
                           option.requires === "city"
-                            ? "Ej. Envigado · Carrera 43A #18-95"
+                            ? "Ej. Envigado"
                             : "Ej. Carrera 76 #33-10, barrio Laureles"
                         }
                         className={`${INPUT_CLASS} pl-9`}
@@ -314,9 +324,17 @@ export const IncidentDialog = ({
                   </Field>
                 )}
 
+                {option?.requires === "city" && (
+                  <Field id="incident-address" label="Dirección nueva (opcional)" className="sm:col-span-2">
+                    <input id="incident-address" maxLength={200} value={data.newAddress ?? ""}
+                      onChange={e => updateField("newAddress", e.target.value)} className={INPUT_CLASS} />
+                  </Field>
+                )}
+
                 <Field id="recibe-nombre" label="Nombre de quién recibe">
                   <input
                     id="recibe-nombre"
+                    maxLength={120}
                     type="text"
                     value={data.recipientName ?? ""}
                     onChange={(e) => updateField("recipientName", e.target.value)}
@@ -376,7 +394,7 @@ export const IncidentDialog = ({
 
         <footer className="border-t border-gray-100 px-6 py-3.5 dark:border-gray-800">
           {error && (
-            <p className="mb-3 flex items-start gap-1.5 rounded-lg bg-error-500/10 px-3 py-2 text-[11.5px] text-error-500">
+            <p role="alert" className="mb-3 flex items-start gap-1.5 rounded-lg bg-error-500/10 px-3 py-2 text-[11.5px] text-error-500">
               <ExclamationTriangleIcon className="mt-px size-3.5 shrink-0" />
               {error}
             </p>
@@ -404,8 +422,8 @@ export const IncidentDialog = ({
                   Continuar
                 </Button>
               ) : (
-                <Button variant="primary" size="sm" onClick={resolveIssue}>
-                  Solucionar
+                <Button variant="primary" size="sm" disabled={busy} onClick={resolveIssue}>
+                  {busy ? "Guardando…" : "Solucionar"}
                 </Button>
               )}
             </div>

@@ -98,8 +98,8 @@ export const RESOLUTION_OPTIONS: ResolutionOption[] = [
     label: "Cambiar dirección de destino",
     hint: "Otra ciudad del mismo área metropolitana. Fuera de ella, se cancela y se crea un pedido nuevo.",
     requires: "city",
-    fieldLabel: "Ciudad y dirección nuevas",
-    fieldHint: "Ciudad de destino y dirección completa, en el mismo campo.",
+    fieldLabel: "Ciudad nueva",
+    fieldHint: "Si la calle también cambia, escribe la dirección nueva abajo.",
   },
 ];
 
@@ -112,16 +112,14 @@ export function resolutionLabel(id: Resolution | undefined): string {
   return resolutionById(id)?.label ?? "—";
 }
 
-export const INCIDENT_REASONS = [
-  "Destinatario no contesta",
-  "Reprogramado",
-  "Dirección incorrecta",
-  "Destinatario indica que ya no desea el producto",
-  "Mercancía no entregada al destinatario - información incompleta",
-  "Zona no cubierta por la transportadora",
-] as const;
-
 export interface Incident {
+  orderId: string;
+  orderVersion: number;
+  motive: DeliveryFailureMotiveId;
+  outcome: DeliveryFailureOutcome;
+  detail?: string;
+  openedAt?: string;
+  resolvedBy?: string;
   id: string;
 
   trackingNumber: string;
@@ -139,7 +137,7 @@ export interface Incident {
 
   resolution?: Resolution;
 
-  notes?: string;
+  resolutionNotes?: string;
 
   recipientName?: string;
   recipientPhone?: string;
@@ -166,7 +164,7 @@ export const MAX_NOTE_LENGTH = 50;
 
 export const MIN_RECIPIENT_LENGTH = 3;
 
-export function validateResolution(data: ResolutionInput, now: Date = new Date()): string[] {
+export function validateResolution(data: ResolutionInput, now: Date = new Date(), timezone?: string): string[] {
   const errors: string[] = [];
   const option = data.resolution ? resolutionById(data.resolution) : undefined;
 
@@ -179,7 +177,7 @@ export function validateResolution(data: ResolutionInput, now: Date = new Date()
     const date = data.retryDate?.trim();
     if (!date) {
       errors.push("Indica la fecha en que el cliente puede recibir.");
-    } else if (date < todayISO(now)) {
+    } else if (date < todayISO(now, timezone)) {
 
       errors.push("La fecha de reintento no puede estar en el pasado.");
     }
@@ -190,7 +188,7 @@ export function validateResolution(data: ResolutionInput, now: Date = new Date()
   }
 
   if (option.requires === "city" && !data.newCity?.trim()) {
-    errors.push("Escribe la ciudad y la dirección nuevas.");
+    errors.push("Escribe la ciudad nueva.");
   }
 
   const name = data.recipientName?.trim() ?? "";
@@ -199,8 +197,8 @@ export function validateResolution(data: ResolutionInput, now: Date = new Date()
   }
 
   const phone = (data.recipientPhone ?? "").replace(/\D/g, "");
-  if (phone.length > 0 && phone.length < 7) {
-    errors.push("El teléfono de quien recibe no tiene suficientes dígitos.");
+  if (data.recipientPhone?.trim() && (phone.length < 7 || phone.length > 15 || /[^+\d ()-]/.test(data.recipientPhone))) {
+    errors.push("El teléfono debe tener entre 7 y 15 dígitos.");
   }
 
   const note = data.notes.trim();
@@ -218,7 +216,8 @@ export function validateResolution(data: ResolutionInput, now: Date = new Date()
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
-export function todayISO(now: Date = new Date()): string {
+export function todayISO(now: Date = new Date(), timezone?: string): string {
+  if (timezone) return new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(now);
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
@@ -345,145 +344,4 @@ export function formatDeliveryIncidentNote(
 
   const motivePart = cleanDetail ? `${cleanMotive} — ${cleanDetail}` : cleanMotive;
   return `[Novedad Logística ${hh}:${mm}] Motivo: ${motivePart} | Acción: ${actionLabel}`;
-}
-
-export function createSeedIncidents(now: Date = new Date()): Incident[] {
-  const hoursAgo = (hours: number) =>
-    new Date(now.getTime() - hours * 3600_000).toISOString();
-
-  return [
-    {
-      id: "15050058",
-      trackingNumber: "50000112926",
-      carrier: "Envía",
-      orderNumber: "P-010",
-      customer: "Alejandro Vélez",
-      phone: "+57 302 333 4455",
-      address: "Calle 45 #12-30, Apto 502",
-      city: "Bogotá",
-      reason: INCIDENT_REASONS[0],
-      status: "pending",
-      createdAt: hoursAgo(0.5),
-    },
-    {
-      id: "15048102",
-      trackingNumber: "50000112926",
-      carrier: "Envía",
-      orderNumber: "P-010",
-      customer: "Alejandro Vélez",
-      phone: "+57 302 333 4455",
-      address: "Calle 45 #12-30, Apto 502",
-      city: "Bogotá",
-      reason: INCIDENT_REASONS[1],
-      status: "resolved",
-      createdAt: hoursAgo(18),
-      resolution: "same_address",
-      notes: "Cliente confirmó entrega después de las 2 p.m. en portería.",
-      recipientName: "Alejandro Vélez",
-      recipientPhone: "+57 302 333 4455",
-      resolvedAt: hoursAgo(16.5),
-    },
-    {
-      id: "14990137",
-      trackingNumber: "50000113753",
-      carrier: "Coordinadora",
-      orderNumber: "P-009",
-      customer: "David Restrepo",
-      phone: "+57 302 111 2233",
-      address: "Carrera 68 #24-15",
-      city: "Medellín",
-      reason: INCIDENT_REASONS[1],
-      status: "open",
-      createdAt: hoursAgo(1.5),
-    },
-    {
-      id: "15050061",
-      trackingNumber: "50000112918",
-      carrier: "Servientrega",
-      orderNumber: "P-008",
-      customer: "Carolina Herrera",
-      phone: "+57 301 999 8877",
-      address: "Calle 100 #15-20, Torre B",
-      city: "Bogotá",
-      reason: INCIDENT_REASONS[2],
-      status: "pending",
-      createdAt: hoursAgo(2.4),
-    },
-    {
-      id: "14988240",
-      trackingNumber: "50000112113",
-      carrier: "TCC",
-      orderNumber: "P-007",
-      customer: "Valentina Ríos",
-      phone: "+57 301 888 9900",
-      address: "Avenida 6N #23-45",
-      city: "Cali",
-      reason: INCIDENT_REASONS[0],
-      status: "waiting",
-      createdAt: hoursAgo(9),
-    },
-    {
-      id: "15034412",
-      trackingNumber: "50000112924",
-      carrier: "Envía",
-      orderNumber: "P-006",
-      customer: "Sofía Díaz",
-      phone: "+57 301 777 3344",
-      address: "Calle 19 #4-60",
-      city: "Bogotá",
-      reason: INCIDENT_REASONS[3],
-      status: "rejected",
-      createdAt: hoursAgo(28),
-    },
-    {
-      id: "14977503",
-      trackingNumber: "50000112877",
-      carrier: "InterRapidísimo",
-      orderNumber: "P-005",
-      customer: "Andrés Gil",
-      phone: "+57 300 555 6677",
-      address: "Transversal 29 #48-12",
-      city: "Bucaramanga",
-      reason: INCIDENT_REASONS[4],
-      status: "pending",
-      createdAt: hoursAgo(31),
-    },
-    {
-      id: "14950881",
-      trackingNumber: "50000112640",
-      carrier: "Coordinadora",
-      orderNumber: "P-004",
-      customer: "Lucía Torres",
-      phone: "+57 300 444 5566",
-      address: "Carrera 43A #18-95",
-      city: "Medellín",
-      reason: INCIDENT_REASONS[1],
-      status: "resolved",
-      createdAt: hoursAgo(52),
-      resolution: "new_address",
-      notes: "Entregar en Carrera 76 #33-10, portería, preguntar por Lucía.",
-      recipientName: "Lucía Torres",
-      recipientPhone: "+57 300 444 5566",
-      newAddress: "Carrera 76 #33-10, barrio Laureles",
-      resolvedAt: hoursAgo(50),
-    },
-    {
-      id: "14899012",
-      trackingNumber: "50000112455",
-      carrier: "Servientrega",
-      orderNumber: "P-003",
-      customer: "Pedro Ramírez",
-      phone: "+57 300 333 4455",
-      address: "Calle 72 #10-34",
-      city: "Bogotá",
-      reason: INCIDENT_REASONS[5],
-      status: "resolved",
-      createdAt: hoursAgo(75),
-      resolution: "tomorrow",
-      notes: "Reintentar mañana en oficina antes de las 6 p.m.",
-      recipientName: "Pedro Ramírez",
-      recipientPhone: "+57 300 333 4455",
-      resolvedAt: hoursAgo(73),
-    },
-  ];
 }

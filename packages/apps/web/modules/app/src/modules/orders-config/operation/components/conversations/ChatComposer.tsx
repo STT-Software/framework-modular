@@ -9,7 +9,6 @@ import { observer } from "mobx-react-lite";
 import {
   Cog6ToothIcon,
   DocumentIcon,
-  ExclamationTriangleIcon,
   PaperClipIcon,
   PlusIcon,
   XMarkIcon,
@@ -18,6 +17,7 @@ import { AiIcon } from "@/icons";
 import type { CatalogProduct } from "../../domain/catalogDomain";
 import {
   generateAgentSuggestion,
+  LOCAL_MESSAGE_NOTICE,
   phonesMatch,
   type Conversation,
   type QuickTemplate,
@@ -160,13 +160,11 @@ export const ChatComposer = observer(
       );
     }
 
-    const isChannelDisconnected = !store.isChannelAvailable(conversation.channel);
-    const isReadOnlyClientMode = isChannelDisconnected && mode === "client";
     const isBotMode = conversation.attentionMode === "bot";
     const isExceeded = text.length > MAX_LENGTH;
     const isEmpty = text.trim().length === 0 && !attachment;
     const canSend =
-      !isEmpty && !isExceeded && !store.sending && !isReadOnlyClientMode;
+      !isEmpty && !isExceeded && !store.sending;
 
     const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
@@ -222,7 +220,6 @@ export const ChatComposer = observer(
     };
 
     const handleSuggestAi = () => {
-      if (isReadOnlyClientMode) return;
       setSuggestingAi(true);
       window.setTimeout(() => {
         const suggestion = generateAgentSuggestion(conversation, linkedOrders);
@@ -233,14 +230,12 @@ export const ChatComposer = observer(
     };
 
     const handleInsertTemplate = (tpl: QuickTemplate) => {
-      if (isReadOnlyClientMode) return;
       setText(tpl.text);
       setTemplatesOpen(false);
       textareaRef.current?.focus();
     };
 
     const handleSendTemplateNow = async (tpl: QuickTemplate) => {
-      if (isReadOnlyClientMode) return;
       setTemplatesOpen(false);
       const result = await store.sendAgentMessage(conversation.id, tpl.text);
       if (!result.ok) {
@@ -266,39 +261,25 @@ export const ChatComposer = observer(
       <div
         className={`conv-composer shrink-0 border-t ${containerTone}`}
       >
-        {/* Disconnected channels read-only banner (StockFlow parity) */}
-        {isChannelDisconnected && (
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/90 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
-            <div className="flex items-center gap-2 font-semibold">
-              <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>WhatsApp desconectado · Modo solo lectura</span>
-              <span className="hidden font-normal text-amber-800/80 dark:text-amber-300/80 sm:inline">
-                (aún puedes dejar notas internas)
-              </span>
-            </div>
-            {onOpenConfig && (
-              <button
-                type="button"
-                onClick={onOpenConfig}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400/70 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-900/50 dark:text-amber-100 dark:hover:bg-amber-900"
-              >
-                <Cog6ToothIcon className="h-3.5 w-3.5" />
-                <span>Configurar</span>
-              </button>
-            )}
-          </div>
-        )}
+        <div className="mb-2 flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
+          <p>{LOCAL_MESSAGE_NOTICE}</p>
+          {onOpenConfig && (
+            <button type="button" onClick={onOpenConfig} aria-label="Configurar canal" className="shrink-0 p-1">
+              <Cog6ToothIcon className="size-4" />
+            </button>
+          )}
+        </div>
 
         {mode === "simulate" && (
           <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-300">
             {isBotMode && store.channelConfig.masterAutoReply
-              ? "Modo prueba · La IA responderá automáticamente"
+              ? "Modo prueba · El asistente local responderá automáticamente"
               : "Modo prueba · Llegará como mensaje entrante"}
           </p>
         )}
-        {isBotMode && mode === "client" && !isReadOnlyClientMode && (text.trim() || attachment) && (
+        {isBotMode && mode === "client" && (text.trim() || attachment) && (
           <p id="conversation-reply-hint" className="mb-2 text-xs text-zinc-600 dark:text-zinc-300">
-            Al enviar, tomarás la conversación y se pausará la IA en este chat.
+            Al responder, tomarás la conversación y se pausará el asistente local en este chat.
           </p>
         )}
 
@@ -381,24 +362,22 @@ export const ChatComposer = observer(
             ref={textareaRef}
             rows={2}
             value={text}
-            disabled={store.sending || isReadOnlyClientMode}
-            aria-label={mode === "note" ? "Nota interna" : mode === "simulate" ? "Mensaje de prueba" : "Mensaje al cliente"}
-            aria-describedby={isBotMode && mode === "client" && !isReadOnlyClientMode && (text.trim() || attachment) ? "conversation-reply-hint" : undefined}
+            disabled={store.sending}
+            aria-label={mode === "note" ? "Nota interna" : mode === "simulate" ? "Mensaje de prueba" : "Mensaje local"}
+            aria-describedby={isBotMode && mode === "client" && (text.trim() || attachment) ? "conversation-reply-hint" : undefined}
             onChange={(e) => {
               setText(e.target.value);
               if (errorMessage) setErrorMessage(null);
             }}
             onKeyDown={handleKeyDown}
             placeholder={
-              isReadOnlyClientMode
-                ? "Conecta WhatsApp en Configuración para enviar mensajes al cliente..."
-                : mode === "note"
-                  ? "Escribe una nota para el equipo…"
-                  : mode === "simulate"
-                    ? "Escribe un mensaje como si fueras el cliente..."
-                    : attachment
-                      ? "Agrega un comentario opcional para el adjunto..."
-                      : "Escribe un mensaje…"
+              mode === "note"
+                ? "Escribe una nota para el equipo…"
+                : mode === "simulate"
+                  ? "Escribe un mensaje como si fueras el cliente..."
+                  : attachment
+                    ? "Agrega un comentario opcional para el adjunto..."
+                    : "Escribe un mensaje…"
             }
             className="conv-composer-input"
           />
@@ -426,7 +405,7 @@ export const ChatComposer = observer(
                       {/* Attachment button */}
                       <button
                         type="button"
-                        disabled={store.sending || isReadOnlyClientMode}
+                        disabled={store.sending}
                         onClick={() => { fileInputRef.current?.click(); setToolsOpen(false); }}
                         title="Adjuntar imagen o archivo"
                         aria-label="Adjuntar imagen o archivo"
@@ -442,7 +421,7 @@ export const ChatComposer = observer(
                           <div className="static" ref={templatesRef}>
                             <button
                               type="button"
-                              disabled={store.sending || isReadOnlyClientMode}
+                              disabled={store.sending}
                               onClick={() => setTemplatesOpen((prev) => !prev)}
                               title="Plantillas rápidas"
                               aria-label="Plantillas rápidas"
@@ -467,7 +446,7 @@ export const ChatComposer = observer(
                               <span>Plantillas rápidas</span>
                             </button>
 
-                            {templatesOpen && !isReadOnlyClientMode && (
+                            {templatesOpen && (
                               <div className="absolute bottom-0 left-0 z-50 w-full rounded-lg border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-800 dark:bg-gray-900">
                                 <div className="border-b border-gray-100 px-2.5 pb-2 pt-1 dark:border-gray-800">
                                   <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
@@ -492,10 +471,10 @@ export const ChatComposer = observer(
                                           type="button"
                                           disabled={store.sending}
                                           onClick={() => { handleSendTemplateNow(tpl); setToolsOpen(false); }}
-                                          title="Enviar plantilla inmediatamente"
+                                          title="Registrar plantilla en la consola"
                                           className="cursor-pointer rounded-md px-2 py-1 text-xs font-semibold text-[#190088] hover:bg-zinc-100 dark:text-white dark:hover:bg-gray-700"
                                         >
-                                          Enviar
+                                          Registrar
                                         </button>
                                       </div>
                                       <button
@@ -516,9 +495,9 @@ export const ChatComposer = observer(
                 <button
                   type="button"
                   onClick={() => { handleSuggestAi(); setToolsOpen(false); }}
-                  disabled={suggestingAi || isReadOnlyClientMode}
-                  title="Sugerir respuesta con IA"
-                  aria-label="Sugerir respuesta con IA"
+                  disabled={suggestingAi}
+                  title="Sugerir respuesta con reglas locales"
+                  aria-label="Sugerir respuesta con reglas locales"
                   className={`cursor-pointer rounded-lg p-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                     suggestingAi
                       ? "animate-pulse bg-[#190088]/15 text-[#190088] dark:bg-[#97D6DF]/20 dark:text-[#97D6DF]"
@@ -545,16 +524,14 @@ export const ChatComposer = observer(
                     ? "Guardar nota interna"
                     : mode === "simulate"
                       ? "Enviar como cliente"
-                      : isReadOnlyClientMode
-                        ? "Conecta WhatsApp para enviar mensajes"
-                        : "Enviar mensaje"
+                      : "Registrar mensaje local"
                 }
                 aria-label={
                   mode === "note"
                     ? "Guardar nota interna"
                     : mode === "simulate"
                       ? "Enviar como cliente"
-                      : "Enviar mensaje"
+                      : "Registrar mensaje local"
                 }
                 aria-busy={store.sending}
                 className={`conv-send-button flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${sendButtonTone}`}

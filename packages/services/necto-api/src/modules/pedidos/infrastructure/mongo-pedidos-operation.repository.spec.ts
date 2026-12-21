@@ -7,7 +7,11 @@ import { PedidosOperationService } from '../application/pedidos-operation.servic
 import { PedidosWrites } from '../application/pedidos-writes';
 import { BOSS, aBusiness, setupPedidos } from '../fakes.spec';
 import { MongoPedidosTransactions } from './mongo-pedidos-transactions';
-import { PedidosIdempotencyConflictError } from '../domain/errors';
+import {
+  InvalidPedidosDataError,
+  PedidosIdempotencyConflictError,
+  StalePedidosOrderError,
+} from '../domain/errors';
 import type { OrderActor } from '../domain/order';
 import {
   buildCustomerAddress,
@@ -76,7 +80,7 @@ describe(
     after(async () => {
       try {
         if (connection?.readyState === 1) {
-          const filter = { businessId: { $in: [businessA, businessB, atomicBusiness] } };
+          const filter = { businessId: { $in: [businessA, businessB, atomicBusiness, optionalKeyBusiness, incidentBusiness] } };
           await Promise.all([
             orderModel.deleteMany(filter),
             counterModel.deleteMany(filter),
@@ -90,6 +94,201 @@ describe(
     });
 
     const atomicBusiness = `atomic-${randomUUID()}`;
+    const optionalKeyBusiness = `optional-key-${randomUUID()}`;
+
+    const incidentBusiness = 'incident-' + randomUUID();
+
+    it('persists delivery failures, opens once and resolves atomically against the order version', async () => {
+      const base = setupPedidos();
+      const businessId = incidentBusiness;
+      base.directory.set(aBusiness({ id: businessId }));
+      const access: BusinessAccessChecks = {
+        async requireSession() {},
+        async requireAdministrator() {},
+        async requireOperator() {},
+      };
+      const service = new PedidosOperationService(
+        access,
+        base.directory,
+        base.store,
+        orders,
+        addresses,
+        journal,
+        base.clock,
+        new PedidosWrites(),
+        new MongoPedidosTransactions(connection),
+        base.profiles,
+        base.scheduleReader,
+      );
+      const caller = { email: BOSS, businessId, role: 'admin' as const };
+      const order = await service.createOrder(caller, {
+        customerName: 'Ana Perez', customerPhone: '3101234567', modality: 'delivery', confirmOnCreate: true,
+        address: { street: 'Street 1', city: 'Cali' }, paymentMethod: 'cod',
+        items: [{ name: 'Coffee', quantity: 2, unitPrice: 12000 }],
+      });
+      await service.transitionOrder(caller, order.id, { toStage: 'preparing', expectedVersion: 1 });
+      await service.transitionOrder(caller, order.id, { toStage: 'ready', expectedVersion: 2 });
+      const failed = await service.recordDeliveryFailure(caller, order.id, {
+        expectedVersion: 3, motive: 'wrong_address', outcome: 'retry',
+      });
+      const id = failed.deliveryAttempts[0].id;
+      const filter = { businessId, id: order.id };
+      assert.equal((await orderModel.findOne(filter).lean())?.deliveryAttempts[0].status, 'pending');
+      await orderModel.updateOne(filter, { $unset: { 'deliveryAttempts.0.status': 1 } });
+      const [pending] = await service.listIncidents(caller);
+      assert.equal(pending.status, 'pending');
+      assert.equal(pending.orderVersion, 4);
+      const opened = await service.openIncident(caller, id, { expectedVersion: 4 });
+      assert.equal(opened.incident.status, 'open');
+      assert.ok(opened.incident.openedAt);
+      assert.equal((await service.openIncident(caller, id, { expectedVersion: 5 })).order.version, 5);
+      const input = { resolution: 'new_address' as const, recipientName: 'Ana', notes: 'Check the door', newAddress: 'Street 2' };
+      await assert.rejects(service.resolveIncident(caller, id, { ...input, expectedVersion: 4 }), StalePedidosOrderError);
+      await service.resolveIncident(caller, id, { ...input, expectedVersion: 5 });
+      assert.equal(await orders.replace(failed, 5), null);
+      const saved = await orderModel.findOne(filter).lean();
+      assert.equal(saved?.address?.street, input.newAddress);
+      assert.equal(saved?.version, 6);
+      assert.match(saved!.operatorTrail.at(-1)!.action, /Resolved delivery incident/);
+      const resolved = await service.getIncident(caller, id);
+      assert.equal(resolved.address, 'Street 1');
+      assert.equal(resolved.resolutionNotes, input.notes);
+      assert.equal(resolved.resolvedBy, BOSS);
+      assert.equal(resolved.status, 'resolved');
+      assert.ok(resolved.resolvedAt);
+      await service.recordDeliveryFailure(caller, order.id, { expectedVersion: 6, motive: 'rejected', outcome: 'cancel' });
+      await orderModel.updateOne(filter, { $unset: { 'deliveryAttempts.1.status': 1 } });
+      assert.ok((await service.listIncidents(caller)).every(item => item.status === 'resolved'));
+    });
+
+    it('records payment, reversal, and delivery closing without Idempotency-Key and keeps validation/replay intact', async () => {
+      const base = setupPedidos();
+      const businessId = optionalKeyBusiness;
+      base.directory.set(aBusiness({ id: businessId }));
+      const access: BusinessAccessChecks = {
+        async requireSession() {},
+        async requireAdministrator() {},
+        async requireOperator() {},
+      };
+      const service = new PedidosOperationService(
+        access,
+        base.directory,
+        base.store,
+        orders,
+        addresses,
+        journal,
+        base.clock,
+        new PedidosWrites(),
+        new MongoPedidosTransactions(connection),
+        base.profiles,
+        base.scheduleReader,
+      );
+      const caller = { email: BOSS, businessId, role: 'admin' as const };
+      const input = {
+        customerName: 'Camila Rojas',
+        customerPhone: '+573112223344',
+        modality: 'pickup' as const,
+        items: [{ name: 'Capuccino', quantity: 1, unitPrice: 12000 }],
+        paymentMethod: 'cod' as const,
+      };
+
+      // Paid creation without Idempotency-Key creates order + 1 journal entry
+      const paidOnCreate = await service.createOrder(caller, { ...input, paid: true, paidWith: 15000 });
+      assert.equal(paidOnCreate.paid, true);
+      assert.equal((await journal.findByOrderId(businessId, paidOnCreate.id)).length, 1);
+
+      // Charge & reversal without Idempotency-Key (and with blank whitespace header)
+      const order = await service.createOrder(caller, { ...input, paid: false });
+      const charged = await service.recordPayment(caller, order.id, {
+        expectedVersion: order.version,
+        paid: true,
+        receivedAmount: 12000,
+      });
+      assert.equal(charged.order.paid, true);
+      assert.ok(charged.journalEntry);
+      assert.equal(charged.journalEntry.idempotencyFingerprint, '');
+      assert.equal((await journal.findByOrderId(businessId, order.id)).length, 1);
+
+      // Stale version still fails cleanly without creating duplicate journal entries
+      await assert.rejects(
+        service.recordPayment(caller, order.id, {
+          expectedVersion: order.version,
+          paid: true,
+          receivedAmount: 12000,
+        }),
+        StalePedidosOrderError,
+      );
+      assert.equal((await journal.findByOrderId(businessId, order.id)).length, 1);
+
+      const reversed = await service.recordPayment(
+        caller,
+        order.id,
+        { expectedVersion: charged.order.version, paid: false },
+        '   ',
+      );
+      assert.equal(reversed.order.paid, false);
+      assert.ok(reversed.journalEntry);
+      assert.equal(reversed.journalEntry.direction, 'out');
+      assert.equal(reversed.journalEntry.idempotencyFingerprint, '');
+      assert.equal((await journal.findByOrderId(businessId, order.id)).length, 2);
+
+      // Close delivery without Idempotency-Key transitions to delivered + 1 journal entry
+      let readyOrder = reversed.order;
+      for (const toStage of ['confirmed', 'preparing', 'ready'] as const) {
+        readyOrder = await service.transitionOrder(caller, readyOrder.id, {
+          expectedVersion: readyOrder.version,
+          toStage,
+        });
+      }
+
+      // Malformed Idempotency-Key still returns validation error (HTTP 400)
+      await assert.rejects(
+        service.closeDelivery(caller, readyOrder.id, { expectedVersion: readyOrder.version, receivedAmount: 12000 }, 'bad'),
+        InvalidPedidosDataError,
+      );
+
+      const closed = await service.closeDelivery(caller, readyOrder.id, {
+        expectedVersion: readyOrder.version,
+        receivedAmount: 15000,
+      });
+      assert.equal(closed.order.stage, 'delivered');
+      assert.equal(closed.order.paid, true);
+      assert.equal(closed.order.paymentClosing?.changeAmount, 3000);
+      assert.equal(closed.order.paymentClosing?.idempotencyKey, undefined);
+      assert.equal(closed.journalEntry.idempotencyFingerprint, '');
+      assert.equal((await journal.findByOrderId(businessId, order.id)).length, 3);
+
+      // Close delivery WITH Idempotency-Key still replays idempotently and detects payload conflicts
+      let second = await service.createOrder(caller, { ...input, paid: false });
+      for (const toStage of ['confirmed', 'preparing', 'ready'] as const) {
+        second = await service.transitionOrder(caller, second.id, { expectedVersion: second.version, toStage });
+      }
+      const key = 'mongo-close-optional-01';
+      const firstClose = await service.closeDelivery(
+        caller,
+        second.id,
+        { expectedVersion: second.version, receivedAmount: 12000 },
+        key,
+      );
+      const replayedClose = await service.closeDelivery(
+        caller,
+        second.id,
+        { expectedVersion: second.version, receivedAmount: 12000 },
+        key,
+      );
+      assert.deepEqual(replayedClose, firstClose);
+      assert.equal((await journal.findByOrderId(businessId, second.id)).length, 1);
+
+      await assert.rejects(
+        service.closeDelivery(
+          caller,
+          second.id,
+          { expectedVersion: second.version, receivedAmount: 20000 },
+          key,
+        ),
+        PedidosIdempotencyConflictError,
+      );
+    });
     for (const action of ['paid-create', 'charge', 'reverse', 'deliver'] as const) {
       it(`aborts both MongoDB writes for ${action}, even after journal insertion`, async () => {
         const base = setupPedidos();

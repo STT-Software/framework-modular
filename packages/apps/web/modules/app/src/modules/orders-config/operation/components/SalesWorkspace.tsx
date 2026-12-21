@@ -8,7 +8,7 @@ import type { OrderOperator, PedidosOperatorView } from "../../types";
 import { STAGE_LABELS, type Order } from "../domain/order";
 import type { Conversation } from "../domain/conversationsDomain";
 import { OrdersStore } from "../stores/OrdersStore";
-import type { PedidosOperationSession } from "../../api/pedidosOperationApi";
+import { incidentsApi, type PedidosOperationSession } from "../../api/pedidosOperationApi";
 import { PickupStore } from "../stores/PickupStore";
 import { IncidentStore } from "../stores/IncidentStore";
 import { CatalogStore } from "../stores/CatalogStore";
@@ -24,6 +24,7 @@ import { OrderDetailModal } from "./OrderDetailModal";
 import { CreateOrderModal } from "./CreateOrderModal";
 import { ChatDrawer } from "./conversations/ChatDrawer";
 import { canAccessPedidosSection, type SalesSection } from "../sections";
+import { canResolve } from "../domain/incidentDomain";
 import { getOrderPermissions } from "../domain/permissions";
 import "../styles/sales.css";
 
@@ -62,7 +63,25 @@ export const SalesWorkspace = observer(({
     new CatalogStore(businessId, view.profile, isAdmin ? serverContext.withToken : undefined),
   );
   const pickupStore = useMemo(() => new PickupStore(businessId, serverContext), [businessId, serverContext]);
-  const [incidentStore] = useState(() => new IncidentStore(businessId));
+  const incidentStore = useMemo(() => new IncidentStore(
+    incidentsApi(businessId, serverContext), ordersStore, view.schedule.timezone,
+  ), [businessId, serverContext, ordersStore, view.schedule.timezone]);
+  const canViewIncidents = canAccessPedidosSection("incidents", isAdmin, view.operator.stages);
+  useEffect(() => {
+    if (!canViewIncidents || !section || section === "carriers" || section === "catalog") return;
+    const refresh = () => {
+      if (!document.hidden && !incidentStore.saving) void incidentStore.reload();
+    };
+    void incidentStore.reload();
+    if (section !== "orders") return;
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [canViewIncidents, incidentStore, section]);
+
   const [conversationsStore] = useState(
     () => new ConversationsStore(businessId, serverContext),
   );
@@ -76,13 +95,15 @@ export const SalesWorkspace = observer(({
   }, [providedOrdersStore, ordersStore]);
 
   useEffect(() => {
-    if (!view.profile) return;
-    if (catalogStore.profile !== view.profile) {
+    if (view.profile) {
       catalogStore.applyProfile(view.profile);
+      ordersStore.applyProfileLabels(view.profile);
     }
-    void catalogStore.loadPublished();
-    ordersStore.applyProfileLabels(view.profile);
   }, [view.profile, catalogStore, ordersStore]);
+
+  useEffect(() => {
+    void catalogStore.load();
+  }, [catalogStore]);
 
   const [previewOrderId, setPreviewOrderId] = useState<string | null>(null);
   const [chatDrawerState, setChatDrawerState] = useState<{
@@ -173,16 +194,11 @@ export const SalesWorkspace = observer(({
     navigate(`/business/app/${businessId}/pedidos/conversations?vista=config`);
   };
 
-  const isIncidentById = Boolean(detailId && incidentStore.byId(detailId));
-  const showIncidentDetail = section === "incidents" && Boolean(detailId) && !isIncidentById;
-  const linkedOrderForTracking =
-    showIncidentDetail && detailId
-      ? (() => {
-          const list = incidentStore.byTracking(detailId);
-          const code = list[0]?.orderNumber;
-          return code ? ordersStore.byCode(code) : undefined;
-        })()
-      : undefined;
+  const selectedIncident = section === "incidents" && detailId ? incidentStore.byId(detailId) : undefined;
+  const activeId = selectedIncident && canResolve(selectedIncident) ? selectedIncident.id : undefined;
+  const tracking = section === "incidents" && !activeId ? selectedIncident?.trackingNumber ?? detailId : undefined;
+  const linkedId = tracking ? incidentStore.byTracking(tracking)[0]?.orderId : undefined;
+  const linkedOrderForTracking = linkedId ? ordersStore.byId(linkedId) : undefined;
   const linkedOrderStatusLabel = linkedOrderForTracking
     ? (ordersStore.columns.find((c) => c.id === linkedOrderForTracking.stage)?.label ??
       STAGE_LABELS[linkedOrderForTracking.stage] ??
@@ -190,7 +206,9 @@ export const SalesWorkspace = observer(({
     : undefined;
 
   const needsOrdersData = section === "orders" || section === "analytics";
-  const showInitialLoading = needsOrdersData && ordersStore.loading && !ordersStore.loaded;
+  const waitingForIncidents = section === "incidents" && !incidentStore.loaded;
+  const showInitialLoading = (needsOrdersData && ordersStore.loading && !ordersStore.loaded)
+    || (waitingForIncidents && !incidentStore.error);
 
   return (
     <section className="sales-workspace">
@@ -198,6 +216,19 @@ export const SalesWorkspace = observer(({
         <p role="alert" className="rounded-xl bg-error-50 p-3 text-sm text-error-700">
           Conversaciones · {conversationsStore.error}
         </p>
+      )}
+      {section === "incidents" && incidentStore.error && (
+        <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-error-50 p-3 text-sm text-error-700">
+          {incidentStore.error}
+          <Button size="sm" variant="outline" disabled={incidentStore.loading || incidentStore.saving}
+            onClick={() => void incidentStore.reload()}>Actualizar novedades</Button>
+        </div>
+      )}
+      {section === "incidents" && incidentStore.loaded && incidentStore.loading && (
+        <p role="status" className="text-sm text-gray-500">Actualizando bandeja…</p>
+      )}
+      {section === "incidents" && incidentStore.saving && (
+        <p role="status" className="text-sm text-gray-500">Actualizando novedad…</p>
       )}
       {ordersStore.error && (
         <div
@@ -254,7 +285,7 @@ export const SalesWorkspace = observer(({
               ordersStore={ordersStore}
               incidentsStore={incidentStore}
               conversationsStore={canOpenChat ? conversationsStore : undefined}
-              catalogProducts={catalogStore.products}
+              catalogProducts={catalogStore.salesProducts}
               stages={view.operator.stages}
               modalities={view.modalities}
               openCatalog={() => openSection("catalog")}
@@ -263,10 +294,10 @@ export const SalesWorkspace = observer(({
             />
           )}
 
-      {section === "incidents" &&
-        (showIncidentDetail && detailId ? (
+      {section === "incidents" && !waitingForIncidents &&
+        (tracking ? (
           <IncidentDetailPage
-            trackingNumber={detailId}
+            trackingNumber={tracking}
             store={incidentStore}
             hasLinkedOrder={Boolean(linkedOrderForTracking)}
             linkedOrderStatusLabel={linkedOrderStatusLabel}
@@ -277,7 +308,7 @@ export const SalesWorkspace = observer(({
         ) : (
           <IncidentsPage
             store={incidentStore}
-            activeIncidentId={isIncidentById ? detailId : undefined}
+            activeIncidentId={activeId}
             setActiveIncidentId={(id) => openSection("incidents", id ?? undefined)}
             onOpenTracking={(tracking) => openSection("incidents", tracking)}
           />
@@ -286,8 +317,8 @@ export const SalesWorkspace = observer(({
       {section === "carriers" && (
         <CarriersPage
           store={pickupStore}
-          carrierPreferences={ordersStore.effectiveCarrierPreferences}
-          onUpdateCarrierPreferences={(prefs) => ordersStore.updateCarrierPreferences(prefs)}
+          ordersStore={ordersStore}
+          configurationPath={isAdmin ? `/business/pedidos/${businessId}/fulfillment` : undefined}
         />
       )}
 
@@ -305,7 +336,7 @@ export const SalesWorkspace = observer(({
           isAdmin={isAdmin}
           store={conversationsStore}
           ordersStore={ordersStore}
-          catalogProducts={catalogStore.products}
+          catalogProducts={catalogStore.salesProducts}
           businessName={view.business.name}
           currentOperatorId={view.operator.id}
           currentOperatorName={view.operator.name}
@@ -354,7 +385,7 @@ export const SalesWorkspace = observer(({
         order={chatDrawerState?.order ?? null}
         store={conversationsStore}
         ordersStore={ordersStore}
-        catalogProducts={catalogStore.products}
+        catalogProducts={catalogStore.salesProducts}
         businessName={view.business.name}
         currentOperatorId={view.operator.id}
         currentOperatorName={view.operator.name}
@@ -375,7 +406,7 @@ export const SalesWorkspace = observer(({
         businessName={view.business.name}
         operatorName={view.operator.name}
         ordersStore={ordersStore}
-        catalogProducts={catalogStore.products}
+        catalogProducts={catalogStore.salesProducts}
         modalities={view.modalities}
         initialCustomerName={createFromConv?.contact.name}
         initialCustomerPhone={createFromConv?.contact.phone}

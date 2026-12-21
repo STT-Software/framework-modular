@@ -953,7 +953,7 @@ La sala filtra las filas vigentes y seleccionadas antes de limitar resultados. `
 - **Sin éxitos ficticios.** `delivery.email.status`: `accepted` (el proveedor aceptó el mensaje; **no** significa que llegó), `failed` (con `failureCode`), `not-configured` (no hay proveedor de correo: no se envió nada), `no-contact` (el cliente no dejó correo), `not-requested`, `pending`.
   `delivery.whatsapp`: **no existe proveedor de WhatsApp** en este backend: pedirlo queda en `not-configured` (o `no-contact`), nunca `accepted`.
 - **El cliente responde sin iniciar sesión**, solo con el enlace: `GET /turnos/surveys/:token` (`{ businessName, queueName, question, allowComment, thanksMessage, expiresAt, closed: false|"answered"|"expired" }`) y
-  `POST /turnos/surveys/:token` `{ rating 1..5, comment? }`. La primera respuesta válida gana (dos a la vez: se guarda una), una segunda o fuera de plazo responde `409 survey-closed`, un enlace desconocido `404`. Con límite de peticiones.
+  `POST /turnos/surveys/:token` `{ rating 1..5, comment? }`. La primera respuesta válida se guarda de forma atómica. Un segundo envío recibe `409 survey-closed` con `fields.reason: ["answered"]`. Si el enlace venció sin respuesta, el mismo error incluye `fields.reason: ["expired"]`. El GET público y los errores nunca incluyen la calificación ni el comentario. Un enlace desconocido devuelve `404`. Ambas rutas tienen límite de peticiones.
 - **Cálculos** (`GET /insights/surveys/summary` y `GET /operation/surveys/summary`, `range`/`from`/`to`, `queueId`, `operatorId` solo administrador): `overall` (`invited`, `responses`, `responseRate`, `average`, `satisfied` = % de 4 y 5, `distribution` 1 a 5), `trend` (un punto por día, `average: null` sin respuestas),
   `byQueue[]` y `byOperator[]`. Sin respuestas todo es `null`, no `0`. Listado de respuestas: `GET …/surveys/responses` (`rating`, `queueId`, `page`, `pageSize`), la más reciente primero, con `delivery` solo para el administrador.
 - **Mismos permisos**: el operador necesita la vista `surveys`, ve **solo sus filas** y de los operadores **solo su propia fila**; pedir otra fila es `400 invalid-filter`.
@@ -991,7 +991,7 @@ En desarrollo el dev server de Vite redirige `/api/turnos` y `/api/dashboard` al
 | Turnos · Encuestas | `GET /operation/surveys/summary`, `GET /operation/surveys/responses` |
 | Tablero del administrador | `GET /insights/overview`, `/statistics`, `/team`, `/activity`, `/queues`, `/tickets`, `/tickets.csv` |
 | Pantalla de sala (ajustes) / Encuestas (ajustes) | `GET`/`PUT /insights/room-screen`, `GET`/`PUT /insights/surveys/config` |
-| Encuesta pública | `GET`/`POST /turnos/surveys/:token`. El correo apunta a `/turnos/survey/<token>`. La aplicación web aún no registra la pantalla pública para ese enlace. |
+| Encuesta pública | `GET`/`POST /turnos/surveys/:token`. El correo apunta a `/turnos/survey/<token>`. La pantalla pública permite verificar el estado del envío sin iniciar sesión. |
 ### Errores de la operación
 `400` `invalid-ticket`, `invalid-filter`, `invalid-answer`, `invalid-room-screen`, `invalid-survey` (con `fields`) · `403` `view-not-allowed`, `operator-not-operable`, `administrator-required` ·
 `404` fila, turno o encuesta que no es tuyo o no existe · `409` `queue-paused`, `operator-busy`, `queue-empty`, `not-next-in-line`, `ticket-already-taken`, `invalid-ticket-state`, `queue-has-open-turns`, `survey-closed`, `numbering-busy`.
@@ -1114,13 +1114,30 @@ Los importes de la API se expresan en pesos. El dominio calcula productos, recar
 
 | Método y ruta | Contrato |
 | --- | --- |
-| `GET /pedidos/businesses/:businessId/catalog` | Solo administrador. Devuelve `version` y `products` de la publicación, incluida la disponibilidad. La primera versión para editar es 0. |
-| `PUT /pedidos/businesses/:businessId/catalog` | Solo administrador. Reemplaza la publicación en `pedidos_catalogs` con control de versión por negocio. Acepta hasta 1000 productos y 6 MB de JSON, incluidas imágenes. |
+| `GET /pedidos/businesses/:businessId/catalog` | Solo administrador. Devuelve `version`, `products`, `draftVersion`, `draftProducts`, `folders` y `files`. Los archivos incluyen solo metadatos. |
+| `PUT /pedidos/businesses/:businessId/catalog/draft` | Guarda `{ draftVersion, products, folders }` e incrementa solo la versión del borrador. |
+| `PUT /pedidos/businesses/:businessId/catalog` | Publica `{ version, products, draftVersion }`. Sincroniza ambas listas e incrementa las dos versiones. |
+| `POST /pedidos/businesses/:businessId/catalog/files` | Recibe `multipart/form-data` con una imagen en `file` y una carpeta existente opcional en `folder`. Devuelve 201 con `id`, `name`, `folder`, `contentType`, `sizeBytes`, `url` y `addedAt`. |
+| `GET /pedidos/businesses/:businessId/catalog/files/:fileId` | Descarga administrativa con sesión, tipo y tamaño del archivo. |
+| `DELETE /pedidos/businesses/:businessId/catalog/files/:fileId` | Elimina un archivo libre (204). Mientras lo use el borrador o la publicación devuelve `409 catalog-file-in-use`. |
+| `GET /pedidos/storefront/:businessId/files/:fileId` | Descarga pública solo si el archivo pertenece al negocio y figura en la portada o galería de un producto publicado disponible. |
 | `GET /pedidos/storefront/:businessId` | Público. Devuelve información comercial, versiones, modalidades, tarifas y productos publicados disponibles del negocio activo con Pedidos publicado. |
 | `POST /pedidos/storefront/:businessId/orders` | Público, con `Idempotency-Key` obligatoria. Recibe `catalogVersion`, `policyVersion`, `customerName`, `customerPhone`, `modality`, `address` para domicilio, `promotion` (descuento del 10 % de la tienda) e `items` con `productId`, `quantity` y `variant` cuando corresponda. Valida precios y políticas en el servidor. Devuelve solo `id`, `code`, `currency` y `total`. La clave repetida con otro contenido o una versión obsoleta devuelve 409. |
 | `GET /pedidos/storefront/:businessId/orders/:id` | Consulta por UUID del comprobante de tienda para el checkout de demostración. Omite datos personales, historial y libro. |
 
+#### Borrador y fotos del catálogo
+
+Las rutas administrativas requieren ser administrador vigente del negocio activo con Pedidos habilitado. El catálogo inicial tiene versiones 0, listas vacías y carpetas General, Productos y Promociones. Un borrador sin publicación mantiene la tienda sin catálogo (404). En documentos anteriores de `pedidos_catalogs` el primer borrador se lee desde la publicación y empieza en versión 0. La lectura administrativa separa las fotos antiguas incrustadas PNG, JPEG o WebP válidas por contenido y evita duplicarlas. Las portadas generadas en SVG se recrean en la web. La publicación anterior se conserva hasta volver a publicar.
+
+Los dos PUT devuelven el estado administrativo completo. `PedidosWrites` serializa por negocio y MongoDB compara las versiones en la escritura. Una versión obsoleta devuelve `409 concurrent-change`. Los clientes anteriores pueden publicar sin `draftVersion` si no sobrescriben un borrador diferente. Se aceptan hasta 1000 productos, 100 carpetas y 6 MB de JSON. La portada y la galería admiten HTTPS, rutas locales bajo `/images/` o la URL devuelta para un archivo del propio negocio. No se aceptan imágenes `data:` en los PUT.
+
+La colección `pedidos_catalog_files` separa los bytes de la publicación. Se comprueban la firma PNG, JPEG o WebP y el MIME declarado. Una imagen inválida devuelve 400 y el límite del formulario es 2 MB por archivo (413). Una consulta ajena o inexistente devuelve 404. La descarga pública exige además la política publicada del negocio. Las respuestas llevan `Cache-Control: no-store`.
+
 #### Recuperación de una compra en tienda
+
+El comprador debe enviar `customerName` (al menos 2 caracteres sin contar espacios, hasta 120 en total) y `customerPhone` (7 a 15 dígitos, hasta 60 caracteres con espacios, guiones, paréntesis y un `+` inicial opcional). Para `delivery`, `address` es un texto obligatorio de hasta 200 caracteres con al menos 5 sin contar espacios. Se guarda en `address.street`. Para `pickup` se ignora la dirección y el nombre público del negocio identifica el lugar de retiro.
+
+Se recortan los espacios exteriores antes de calcular la huella y guardar el pedido. Se conserva el formato interior del teléfono. Si hay datos inválidos, la API devuelve 400 con los errores en `fields.customerName`, `fields.customerPhone` o `fields.address`. El rechazo no crea un pedido. Una confirmación y su reintento idéntico devuelven 201 con el mismo comprobante.
 
 En `POST /pedidos/storefront/:businessId/orders`, una clave ya registrada para el negocio recupera el comprobante original si coinciden cliente, teléfono, dirección, modalidad, promoción, productos, variantes y cantidades. El orden de los productos y las versiones del catálogo y de la política no cambian la identidad de una compra guardada. Para pedidos anteriores a este cambio se admite la repetición exacta del cuerpo original. Usar la clave con otra compra devuelve 409 (`idempotency-key-reused`).
 
@@ -1148,8 +1165,12 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 | `PATCH` | `/orders/:orderId/logistics` | Actualiza o limpia `carrier`, `courierName` y `trackingNumber` (`expectedVersion`). |
 | `PATCH` | `/orders/:orderId/schedule` | Programa un pedido a una fecha futura (`scheduledFor` ISO-8601) o lo activa en `new` (`scheduledFor: null`) con `expectedVersion`. |
 | `POST` | `/orders/:orderId/delivery-failures` | Registra un intento fallido de entrega (`expectedVersion`, `motive`, `detail?`, `outcome: "retry" \| "cancel"`, `returnStatus?`, conteo de unidades y evidencia). `retry` devuelve a `ready` y marca urgente; `cancel` en `in_transit` requiere rol `admin`. |
-| `POST` | `/orders/:orderId/close-delivery` | Cierra la entrega (`in_transit → delivered` para domicilio, `ready → delivered` para retiro/en sitio), exige permiso de caja (`admin` o `canCollectCash`) cuando el pedido está pendiente de pago, valida el monto recibido en efectivo/contra entrega, calcula cambio, marca `paid: true`, adjunta `paymentClosing` (con `authorizedBy` y `cashCustodian`) y agrega un asiento en `pedidos_payment_journal`. Admite `Idempotency-Key`. |
-| `POST` | `/orders/:orderId/payment` | Registra o revierte el estado de pago (`expectedVersion`, `paid`, `paymentMethod?`, `receivedAmount?`, `cashCustodian?`, `note?`) exigiendo permiso de caja (`admin` o `canCollectCash`), y emite el asiento correspondiente en `pedidos_payment_journal` con `authorizedBy`. Admite `Idempotency-Key`. |
+| `GET` | `/incidents` | Lista las novedades del negocio de más reciente a más antigua. |
+| `GET` | `/incidents/:incidentId` | Consulta una novedad por el identificador del intento. |
+| `PATCH` | `/incidents/:incidentId/open` | Recibe `expectedVersion` y abre una novedad pendiente. |
+| `POST` | `/incidents/:incidentId/resolve` | Guarda la solución y actualiza el pedido en la misma escritura. |
+| `POST` | `/orders/:orderId/close-delivery` | Cierra la entrega (`in_transit → delivered` para domicilio, `ready → delivered` para retiro/en sitio), exige permiso de caja (`admin` o `canCollectCash`) cuando el pedido está pendiente de pago, valida el monto recibido en efectivo/contra entrega, calcula cambio, marca `paid: true`, adjunta `paymentClosing` (con `authorizedBy` y `cashCustodian`) y agrega un asiento en `pedidos_payment_journal`. `Idempotency-Key` es opcional: si se omite o viene vacía se registra el cierre y un único asiento; si se envía, habilita reintentos idempotentes y rechaza reutilizaciones con distinto cuerpo (`409`). |
+| `POST` | `/orders/:orderId/payment` | Registra o revierte el estado de pago (`expectedVersion`, `paid`, `paymentMethod?`, `receivedAmount?`, `cashCustodian?`, `note?`) exigiendo permiso de caja (`admin` o `canCollectCash`), y emite el asiento correspondiente en `pedidos_payment_journal` con `authorizedBy`. `Idempotency-Key` es opcional: si se omite o viene vacía se aplica el movimiento con un único asiento; si se envía, habilita reintentos idempotentes y rechaza reutilizaciones con distinto cuerpo (`409`). |
 | `POST` | `/orders/:orderId/cancel` | Cancela un pedido no terminal (`expectedVersion`, `cause`, `reason?`; `reason` obligatorio cuando `cause === "other"`), aplicando `cancellationLimit` para operadores no administradores. Si el pedido está `in_transit` exige rol `admin`; si estaba pagado marca `refundStatus: "pending"`. |
 | `GET` | `/addresses` | Lista las direcciones guardadas del negocio (filtro opcional `?phone=`). |
 | `PUT` | `/addresses` | Crea o actualiza una dirección reutilizable de cliente (`phone`, `customerName`, `address`). |
@@ -1159,6 +1180,23 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 - **Precisión de Caja.** La API y MongoDB conservan importes numéricos en la moneda del negocio. Pedidos redondea cada precio unitario, cargo, flete e importe recibido a dos decimales antes de operar en centavos enteros. El mínimo de compra y el umbral de envío gratis se comparan con productos más cargos, antes del flete. En la creación pagada, el cobro y el cierre, un centavo de menos devuelve `400` sin modificar el pedido ni registrar un asiento. Para un total de `75000.45`, recibir `75000.50` deja `changeAmount: 0.05`. Los cobros y cierres normalizan también los totales antiguos con residuos de coma flotante.
 - **Transacciones de Caja.** El alta pagada, el cierre de entrega, el cobro y la reversión ejecutan las escrituras de pedido, contadores, dirección y asiento en la misma sesión de MongoDB. `MongoPedidosTransactions` utiliza `Connection.transaction` y la propagación automática de sesión de Mongoose. Se necesita un conjunto de réplicas o un clúster compatible. El entorno local utiliza `rs0` con un nodo. [Arranque local](../../../docs/ai-context.md#8-levantar-y-verificar-todo-runbook)
 - **Serialización por negocio:** las escrituras se coordinan por `businessId` (`PedidosWrites`) para mantener consistentes numeración, idempotencia y cierres de entrega.
+
+#### Novedades de entrega
+
+El administrador y los operadores con Confirmación o Despacho pueden consultar, abrir y resolver novedades. Registrar un fallo mediante `delivery-failures` sigue requiriendo Despacho o administración. Las cuatro rutas comprueban la sesión, el negocio activo y el módulo en cada petición. Sin etapa autorizada se responde `403 pedidos-operation-forbidden`. Un intento inexistente o ajeno devuelve `404 pedidos-order-not-found`.
+
+Cada elemento de `pedidos_orders.deliveryAttempts` es una novedad. El listado devuelve un arreglo con `id`, `orderId`, `orderVersion`, `orderNumber`, `trackingNumber`, `carrier`, `customer`, `phone`, `address`, `city`, `motive`, `reason`, `detail`, `outcome`, `status`, `createdAt` y los campos de gestión disponibles. El detalle devuelve un elemento. Los nuevos intentos conservan guía, transportadora y destino del reporte. Los antiguos usan los datos del pedido y, si falta el estado, se proyectan como `pending` para `retry` o `resolved` para `cancel`. Sin guía se usa `SIN-GUIA-<código>`.
+
+Ambas escrituras reciben la versión del pedido en `expectedVersion` y devuelven `{ incident, order }`. Abrir cambia solo `pending` a `open` y registra `openedAt`. Repetir con la versión vigente conserva el estado y la versión. Resolver admite `pending`, `open` y `rejected`. Se rechazan campos desconocidos y datos inválidos (400). Una versión obsoleta da `409 stale-order` incluso si cambió otro intento del pedido.
+
+La solución exige `notes` de 10 a 50 caracteres, `recipientName` de 3 a 120 y `resolution`. El teléfono opcional `recipientPhone` admite de 7 a 15 dígitos. Opciones de resolución
+
+- `tomorrow` o `same_address` conservan el domicilio.
+- `date` requiere `retryDate` en formato `YYYY-MM-DD`, hoy o después en la zona del negocio.
+- `new_address` requiere `newAddress` y conserva la ciudad.
+- `change_city` requiere `newCity` y acepta `newAddress`. Si se omite, conserva la calle.
+
+La API guarda los datos de la solución, las notas en `resolutionNotes`, `resolvedAt` y el correo de la sesión en `resolvedBy`. Actualiza `operatorTrail`, destino cuando corresponda, `updatedAt` y `version` del pedido. El reintento queda documentado sin cambiar la etapa, programar un envío ni contactar a la transportadora.
 
 #### Recogidas de transportadoras
 
@@ -1188,7 +1226,9 @@ Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/
 
 Las mutaciones de hilos devuelven la conversación actualizada. `PedidosWrites` serializa las escrituras por negocio y MongoDB compara la versión para evitar sobrescrituras entre procesos. El ajuste `pipelineOverride` incluye `stage` y `autoSnapshot`. El ajuste `crmStageOverride` contiene la etapa comercial. Ambos admiten `null` para volver al cálculo automático.
 
-Los mensajes y las notas admiten hasta 4096 caracteres. Los DTO rechazan campos ajenos al contrato, incluidos `apiKey` y credenciales en objetos anidados. El simulador usa `whatsapp`, `messenger` o `instagram`. El asistente aplica reglas locales al recibir mensajes según el modo de atención y la configuración del negocio. No hay conexión con Meta, WhatsApp Cloud API ni servicios externos de IA. Las pruebas del repositorio requieren `NECTO_TEST_MONGODB_URI`.
+Los mensajes y las notas admiten hasta 4096 caracteres. Los DTO rechazan campos ajenos al contrato, incluidos `apiKey` y credenciales en objetos anidados. El simulador usa `whatsapp`, `messenger` o `instagram`. El asistente aplica reglas locales al recibir mensajes según el modo de atención y la configuración del negocio. Los mensajes se registran en MongoDB sin entrega a Meta ni a WhatsApp Cloud API. Las pruebas del repositorio requieren `NECTO_TEST_MONGODB_URI`.
+
+El motor de demostración no utiliza proveedores externos de IA. La API devuelve siempre `whatsappConnected: false` y `modelName: "local-rules"`, incluso al leer configuraciones antiguas. Cada `PUT /config` guarda esos dos valores aunque se reciban otros y conserva los ajustes omitidos. El número comercial `whatsappNumber` es una referencia del negocio.
 
 #### Citas del pipeline de Pedidos
 

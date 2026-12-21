@@ -1,7 +1,10 @@
 import type { ChannelConfigState } from './conversation';
 
+// Legacy clients can submit these fields, but only the server determines provider availability.
+export const LOCAL_CHANNEL = { whatsappConnected: false, modelName: 'local-rules' } as const;
+
 export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
-  modelName: "google/gemini-2.0-flash-001",
+  ...LOCAL_CHANNEL,
   temperature: 0.4,
   maxTokens: 1024,
   assistantName: "Asistente Necto",
@@ -29,7 +32,7 @@ export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
       id: "faq-pagos",
       question: "¿Qué medios de pago aceptan?",
       answer:
-        "Aceptamos transferencia Bancolombia, Nequi, Daviplata, tarjeta de crédito/débito, link de pago y efectivo contra entrega.",
+        "Aceptamos únicamente los medios de pago habilitados en la configuración del negocio. Consúltanos y te confirmamos las opciones vigentes para tu pedido.",
     },
     {
       id: "faq-garantia",
@@ -55,10 +58,9 @@ export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
   outOfHoursMessage:
     "Hola, en este momento estamos fuera de nuestro horario de atención (8:00 a 20:00). Déjanos tu consulta o pedido y nuestro equipo te responderá a primera hora.",
   masterAutoReply: true,
-  whatsappConnected: true,
   whatsappNumber: "",
   knowledgeNotes:
-    "Domicilios locales en 35-50 min y envíos nacionales con Servientrega, Coordinadora, Envía, TCC e InterRapidísimo. Aceptamos transferencia Bancolombia, Nequi, Daviplata, tarjeta y pago contra entrega.",
+    "Domicilios locales, retiros en tienda y envíos nacionales según las modalidades y medios de pago habilitados en la configuración del negocio.",
   templates: [
     {
       id: "tpl-menu",
@@ -76,7 +78,7 @@ export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
       id: "tpl-payment",
       key: "payment",
       label: "Medios de pago",
-      text: "Puedes pagar por transferencia Bancolombia, Nequi, Daviplata, tarjeta de crédito/débito o efectivo contra entrega. Si ya transferiste, envíanos el comprobante por aquí.",
+      text: "Aceptamos únicamente los medios de pago habilitados en la configuración del negocio. Indícanos cómo deseas pagar y te confirmamos las opciones vigentes.",
     },
     {
       id: "tpl-tracking",

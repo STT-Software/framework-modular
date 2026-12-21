@@ -142,3 +142,19 @@ export class PickupScheduleNotFoundError extends DomainError {
     super('Pickup schedule not found');
   }
 }
+
+export class CatalogFileNotFoundError extends DomainError {
+  readonly kind = 'not-found';
+  override readonly code = 'catalog-file-not-found';
+  constructor() {
+    super('Catalog file not found');
+  }
+}
+
+export class CatalogFileInUseError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'catalog-file-in-use';
+  constructor() {
+    super('Remove references to this file before deleting it');
+  }
+}

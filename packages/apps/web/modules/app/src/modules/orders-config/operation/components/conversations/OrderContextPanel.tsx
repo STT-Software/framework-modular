@@ -539,10 +539,8 @@ export const OrderContextPanel = observer(
                             onClick={() => handleQuickTemplate(tpl)}
                             title={
                               conversation.status === "closed"
-                                ? "Reabre la conversación para enviar plantillas"
-                                : !store.isChannelAvailable(conversation.channel)
-                                  ? "Conecta WhatsApp para enviar plantillas"
-                                  : tpl.text
+                                ? "Reabre la conversación para registrar plantillas"
+                                : tpl.text
                             }
                             className={`rounded-xl border px-2 py-2 text-center text-[11px] font-semibold transition-all ${
                               templatesDisabled
@@ -552,7 +550,7 @@ export const OrderContextPanel = observer(
                                   : "cursor-pointer border-gray-200 bg-gray-50 text-gray-700 hover:border-[#190088]/40 hover:bg-[#190088]/5 hover:text-[#190088] dark:border-gray-700 dark:bg-gray-800/80 dark:text-gray-200 dark:hover:border-[#97D6DF]/40 dark:hover:text-[#97D6DF]"
                             }`}
                           >
-                            {justSent ? "Enviada ✓" : shortLabel}
+                            {justSent ? "Registrada" : shortLabel}
                           </button>
                         );
                       })}
@@ -565,15 +563,15 @@ export const OrderContextPanel = observer(
           <details className="border-b border-zinc-200 dark:border-gray-700">
             <summary className="cursor-pointer py-3 text-sm font-medium">Asignación y etiquetas</summary>
             <div className="space-y-3 pb-3">
-              <p className="text-xs">Responsable · {conversation.assignedOperatorName || (conversation.attentionMode === "bot" ? "Asistente IA" : "Sin asignar")}</p>
+              <p className="text-xs">Responsable · {conversation.assignedOperatorName || (conversation.attentionMode === "bot" ? "Asistente local" : "Sin asignar")}</p>
               <p className="text-xs">Intención · {{ inquire: "Consulta", buy: "Venta", track_order: "Seguimiento", claim: "Reclamo" }[classifyIntention(conversation, linkedOrders)]}</p>
             </div>
           </details>
           <details className="border-b border-zinc-200 dark:border-gray-700">
-            <summary className="cursor-pointer py-3 text-sm font-medium">Actividad y trazabilidad IA</summary>
+            <summary className="cursor-pointer py-3 text-sm font-medium">Actividad y trazabilidad del asistente</summary>
             <div className="space-y-3 pb-3">
               {conversation.events.slice().reverse().map((event) => <p key={event.id} className="text-xs">{event.text}</p>)}
-              <p className="text-xs text-zinc-500">Selecciona Necto IA en una respuesta para consultar su trazabilidad.</p>
+              <p className="text-xs text-zinc-500">Selecciona Reglas en una respuesta para consultar su trazabilidad.</p>
             </div>
           </details>
         </div>

@@ -75,7 +75,21 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
     assert.equal(writes.filter(write => write.status === 'fulfilled').length, 1);
     await assert.rejects(repo.saveLayout(businessId, draft), ConcurrentPedidosChangeError);
     assert.equal(await repo.getLayout(other), null);
-    await repo.updateConfig(other, { assistantName: 'Existing' });
+    await configs.updateOne({ businessId: other }, { $set: {
+      'config.assistantName': 'Existing', 'config.whatsappConnected': true, 'config.modelName': 'legacy-provider',
+    } }, { upsert: true });
+    const legacy = await repo.getConfig(other);
+    assert.equal(legacy.whatsappConnected, false);
+    assert.equal(legacy.modelName, 'local-rules');
+    await repo.updateConfig(other, { whatsappNumber: '+573001234567' });
+    const stored = await configs.findOne({ businessId: other }).lean();
+    assert.equal(stored?.config?.whatsappConnected, false);
+    assert.equal(stored?.config?.modelName, 'local-rules');
+    assert.equal(stored?.config?.whatsappNumber, '+573001234567');
+    const attempted = await repo.updateConfig(other, { whatsappConnected: true, modelName: 'external' });
+    assert.equal(attempted.modelName, 'local-rules');
+    assert.equal(attempted.whatsappConnected, false);
+    assert.equal((await configs.findOne({ businessId: other }).lean())?.config?.whatsappConnected, false);
     await repo.saveLayout(other, draft);
     assert.equal((await repo.getConfig(other)).assistantName, 'Existing');
     await repo.updateConfig(businessId, { assistantName: 'Custom' });

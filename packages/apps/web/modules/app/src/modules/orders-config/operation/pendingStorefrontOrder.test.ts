@@ -48,6 +48,35 @@ describe("storefront retries", () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); });
 
+  it.each([
+    ["customerName", "nombre completo"], ["customerPhone", "teléfono"], ["address", "dirección"],
+  ] as const)("clears pending storage and reports a definitive 400 for %s", async (field, label) => {
+    const first = await confirmStorefrontOrder("shop", order, null, async () => { throw network; });
+    const response = await confirmStorefrontOrder("shop", order, first.pending, async () => {
+      throw new PedidosOperationApiError("validation", 400, "bad request", { [field]: ["invalid"] });
+    });
+    expect(response.fieldErrors?.[field]).toContain(label);
+    expect(response.error).toContain(label);
+    expect(response.error).not.toContain("conexión");
+    expect(response.pending).toBeNull();
+    expect(values.size).toBe(0);
+  });
+
+  it("trims before hashing and sending and ignores a pickup address across reloads", async () => {
+    for (const modality of ["pickup", "delivery"] as const) {
+      const expected = { ...order, modality, address: modality === "pickup" ? undefined : order.address };
+      const request = { ...order, modality, customerName: " Laura Pérez  ", customerPhone: " 3101234567 ", address: " Calle 10 " };
+      const failed = vi.fn(async () => { throw network; });
+      const first = await confirmStorefrontOrder("shop", request, null, failed);
+      expect(failed).toHaveBeenCalledWith("shop", expected, first.pending?.key);
+      const restored = readPendingOrder("shop");
+      expect(restored?.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+      const send = vi.fn(async () => receipt);
+      expect((await confirmStorefrontOrder("shop", expected, restored, send)).receipt).toEqual(receipt);
+      expect(send).toHaveBeenCalledWith("shop", expected, first.pending?.key);
+    }
+  });
+
   it("persists before sending and replays the original key and versions after reload in another item order", async () => {
     const send = vi.fn(async (_business: string, _input: StorefrontOrder, key: string) => {
       expect(readPendingOrder("shop")?.key).toBe(key);
@@ -74,7 +103,10 @@ describe("storefront retries", () => {
   it("protects a pending order until explicitly discarded and clears definitive rejections", async () => {
     const first = await confirmStorefrontOrder("shop", order, null, async () => { throw network; });
     const reject = vi.fn(async () => { throw minimum; });
-    for (const change of [{ promotion: true }, { customerPhone: "3110000000" }, { items: order.items.slice(1) }]) {
+    for (const change of [
+      { promotion: true }, { customerPhone: "3110000000" }, { customerName: "Maria" },
+      { address: "Otra calle" }, { items: order.items.slice(1) },
+    ]) {
       const result = await confirmStorefrontOrder("shop", { ...order, ...change }, first.pending, reject);
       expect(result.pending).toEqual(first.pending);
       expect(result.error).toContain("no coinciden");

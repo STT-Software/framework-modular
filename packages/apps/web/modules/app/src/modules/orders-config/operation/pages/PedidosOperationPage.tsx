@@ -1,7 +1,7 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useMemo } from "react";
 import { BuildingOfficeIcon, Squares2X2Icon } from "@heroicons/react/24/outline";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { adminAccessStore } from "@/modules/business-access/public";
 import { BusinessAppShell, Empty, type NavItem } from "@/modules/business-dashboard/public";
 import "../../styles/orders-config.css";
@@ -16,6 +16,7 @@ import { pedidosOperationStore as store } from "../stores/operation.store";
 const PedidosOperationPage = observer(() => {
   const { businessId = "", section, id } = useParams();
   const navigate = useNavigate();
+  const { search } = useLocation();
   useEffect(() => {
     void store.load(businessId);
     return () => store.reset();
@@ -47,15 +48,17 @@ const PedidosOperationPage = observer(() => {
   }, [ordersStore]);
 
   useEffect(() => {
-    if (!ordersStore || section !== "orders") return;
+    if (!ordersStore || (section !== "orders" && section !== "carriers")) return;
     const refresh = () => {
       if (!document.hidden && !ordersStore.loading) void ordersStore.loadFromServer();
     };
     if (ordersStore.loaded) refresh();
     window.addEventListener("focus", refresh);
-    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("online", refresh);
+    const timer = section === "orders" ? window.setInterval(refresh, 15000) : undefined;
     return () => {
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
       window.clearInterval(timer);
     };
   }, [section, ordersStore]);
@@ -142,7 +145,10 @@ const PedidosOperationPage = observer(() => {
       ) : (
         <div className="oc-root is-workspace-shell">
           <SalesWorkspace key={businessId + ":" + view.operator.id} view={operationView} isAdmin={store.isAdmin} operators={store.operators} ordersStore={ordersStore} serverContext={serverContext} section={selected.id} detailId={id}
-            openSection={(target, detail) => navigate(base + "/" + target + (detail ? "/" + encodeURIComponent(detail) : ""))}>
+            openSection={(target, detail) => {
+              const path = base + "/" + target + (detail ? "/" + encodeURIComponent(detail) : "");
+              navigate(target === "incidents" && section === target ? path + search : path);
+            }}>
             {null}
           </SalesWorkspace>
         </div>

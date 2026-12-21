@@ -11,7 +11,9 @@ El cliente `api/publicSurveyApi.ts` usa `VITE_TURNOS_API_URL` o el proxy `/api/t
 
 - `GET /turnos/surveys/:token` devuelve el negocio, la fila, la pregunta y la vigencia. Con `closed` igual a `answered` o `expired` se explica el cierre y se oculta el formulario.
 - `POST /turnos/surveys/:token` recibe una calificación entera de 1 a 5 y un comentario opcional de hasta 400 caracteres solo si `allowComment` está activo. Al confirmar, la página muestra la calificación y el agradecimiento. El panel de Encuestas se actualiza por SSE con `survey.answered`.
-- Un `404` indica un enlace inválido. Un `409 survey-closed` cierra el formulario si el enlace venció o se usó mientras estaba abierto. Ante un error de validación, de red o de límite de intentos, la página conserva la respuesta para corregirla o reintentar.
+- Si se pierde la confirmación o el servicio devuelve un error 5xx, la página consulta el estado del enlace. Si sigue sin conexión, conserva la selección y el comentario en memoria y avisa que la respuesta pudo haberse guardado. Al recuperar la conexión, verifica el estado sin enviar la respuesta. Si el cliente pulsa «Enviar respuesta» mientras el resultado sigue incierto, la página verifica primero y solo envía si el servidor confirma que el enlace sigue abierto.
+- Un `409 survey-closed` incluye el motivo en `fields.reason[0]`. Con `answered`, la página muestra «Esta encuesta ya recibió una respuesta» sin revelar la calificación ni el comentario. Con `expired`, muestra «Este enlace venció». Si un servidor anterior omite el motivo, la página consulta el enlace y solo muestra «Encuesta cerrada» si no logra distinguir la causa.
+- Un `404` indica un enlace inválido. Los errores de validación y de límite de intentos conservan los datos para corregirlos o reintentar.
 
 ## Rutas del negocio
 | Ruta | Pantalla |

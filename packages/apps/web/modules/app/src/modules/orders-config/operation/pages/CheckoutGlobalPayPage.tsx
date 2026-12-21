@@ -8,9 +8,9 @@ import {
   CreditCardIcon,
   ExclamationTriangleIcon,
   LockClosedIcon,
-  ShieldCheckIcon,
 } from "@heroicons/react/24/outline";
 import { PageMeta } from "@/shell/meta";
+import { CHECKOUT_DEMO_COPY } from "../checkoutDemoCopy";
 import { catalogApi } from "../../api/pedidosOperationApi";
 
 const privacyLink = (
@@ -166,36 +166,44 @@ export const CheckoutGlobalPayPage: React.FC = () => {
   return (
     <>
       <PageMeta
-        title={`GlobalPay Redeban · Orden #${reference}`}
-        description="Pasarela de pago segura GlobalPay de Redeban"
+        title={`Pago de demostración · Orden #${reference}`}
+        description="Simulador de checkout sin cobro real"
       />
       <div className="min-h-screen bg-[#f4f5f8] flex flex-col font-sans text-gray-800 antialiased selection:bg-[#ea7a24] selection:text-white">
         <header className="w-full bg-white border-b border-gray-200/80 px-6 sm:px-14 py-4 flex items-center justify-between shadow-xs">
           <GlobalPayLogo />
-          <div className="flex items-center gap-2 text-xs text-gray-500 font-medium">
-            <ShieldCheckIcon className="w-4 h-4 text-emerald-600" />
-            <span className="hidden sm:inline">
-              Transacción segura cifrada a 256 bits
-            </span>
+          <div className="flex items-center gap-2 text-xs text-amber-800 font-semibold bg-amber-50 border border-amber-200 rounded-full px-3 py-1">
+            <ExclamationTriangleIcon className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{CHECKOUT_DEMO_COPY.checkoutHeaderBadge}</span>
           </div>
         </header>
 
         <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-          <div className="w-full max-w-4xl bg-white rounded-lg border border-gray-200 shadow-sm p-6 sm:p-10">
+          <div className="w-full max-w-4xl bg-white rounded-lg border border-gray-200 shadow-sm p-6 sm:p-10 space-y-6">
+            <div
+              role="note"
+              className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-xs sm:text-sm text-amber-950 flex items-start gap-3"
+            >
+              <ExclamationTriangleIcon className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">{CHECKOUT_DEMO_COPY.checkoutBannerTitle}</p>
+                <p className="mt-0.5 leading-relaxed">{CHECKOUT_DEMO_COPY.checkoutBannerBody}</p>
+              </div>
+            </div>
             {approved ? (
               <div className="py-8 text-center max-w-md mx-auto space-y-6">
-                <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
+                <div className="w-16 h-16 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto shadow-inner">
                   <CheckCircleIcon className="w-10 h-10" />
                 </div>
                 <div>
-                  <span className="inline-block bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
-                    Transacción Aprobada (simulación)
+                  <span className="inline-block bg-amber-100 text-amber-900 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
+                    {CHECKOUT_DEMO_COPY.approvedBadge}
                   </span>
                   <h2 className="text-2xl font-bold text-gray-900">
-                    ¡Pago Exitoso!
+                    {CHECKOUT_DEMO_COPY.approvedTitle}
                   </h2>
                   <p className="text-sm text-gray-600 mt-1">
-                    Tu orden ha sido confirmada y recibida por el comercio.
+                    {CHECKOUT_DEMO_COPY.approvedBody}
                   </p>
                 </div>
 
@@ -225,7 +233,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="flex justify-between border-t border-gray-200 pt-2 font-bold">
-                    <span className="text-gray-900">Monto pagado:</span>
+                    <span className="text-gray-900">Monto simulado:</span>
                     <span className="text-[#ea7a24] text-base">
                       {formatCOP(total)} {currency}
                     </span>
@@ -389,9 +397,12 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <h3 className="text-lg font-medium text-[#ea7a24] mb-4">
-                    Métodos de pago
+                  <h3 className="text-lg font-medium text-[#ea7a24] mb-1">
+                    Métodos de pago (demostración)
                   </h3>
+                  <p className="text-xs text-gray-500 mb-4 max-w-xs">
+                    Ninguna de estas opciones realiza un cobro real ni actualiza Caja.
+                  </p>
 
                   <div className="w-full max-w-xs space-y-3">
                     <button
@@ -400,7 +411,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                       className="w-full py-3 px-4 bg-[#ea933e] hover:bg-[#df832a] active:bg-[#c96f18] text-white text-xs font-bold uppercase tracking-wider rounded transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <CreditCardIcon className="w-4 h-4" />
-                      PAGAR CON TARJETA
+                      {CHECKOUT_DEMO_COPY.cardButtonLabel}
                     </button>
 
                     <button
@@ -409,13 +420,13 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                       className="w-full py-3 px-4 bg-[#ea933e] hover:bg-[#df832a] active:bg-[#c96f18] text-white text-xs font-bold uppercase tracking-wider rounded transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <BuildingOffice2Icon className="w-4 h-4" />
-                      PAGAR CON PSE
+                      {CHECKOUT_DEMO_COPY.pseButtonLabel}
                     </button>
                   </div>
 
-                  <div className="mt-6 flex items-center gap-1.5 text-[11px] text-gray-400">
+                  <div className="mt-6 flex items-center gap-1.5 text-[11px] text-gray-500">
                     <LockClosedIcon className="w-3.5 h-3.5 text-gray-400" />
-                    <span>Procesado por Redeban Multicolor S.A.</span>
+                    <span>Simulación visual · Sin conexión a pasarela real</span>
                   </div>
                 </div>
               </div>
@@ -435,8 +446,8 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                   )}
                   <span>
                     {paymentModal === "card"
-                      ? "Pagar con Tarjeta de Crédito / Débito"
-                      : "Pagar con PSE (Débito Bancario)"}
+                      ? "Simular pago con Tarjeta (demostración)"
+                      : "Simular pago con PSE (demostración)"}
                   </span>
                 </div>
                 <button
@@ -560,9 +571,8 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                         />
                       </div>
                     </div>
-                    <p className="text-[11px] text-gray-500 leading-tight">
-                      Serás redirigido de forma segura a la pasarela de tu entidad
-                      bancaria registrada en PSE.
+                    <p className="text-[11px] text-amber-800 leading-tight">
+                      {CHECKOUT_DEMO_COPY.modalNotice}
                     </p>
                   </div>
                 )}
@@ -591,7 +601,12 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                   </div>
                 )}
 
-                <div className="pt-2">
+                <div className="pt-2 space-y-2">
+                  {paymentModal === "card" && (
+                    <p className="text-[11px] text-amber-800 leading-tight">
+                      {CHECKOUT_DEMO_COPY.modalNotice}
+                    </p>
+                  )}
                   <button
                     type="button"
                     disabled={processing}
@@ -601,11 +616,11 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                     {processing ? (
                       <>
                         <ArrowPathIcon className="w-4 h-4 animate-spin" />
-                        <span>Procesando pago con Redeban...</span>
+                        <span>Simulando pago…</span>
                       </>
                     ) : (
                       <span>
-                        Confirmar Pago de {formatCOP(total)} {currency}
+                        Simular pago de {formatCOP(total)} {currency}
                       </span>
                     )}
                   </button>

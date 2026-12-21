@@ -53,7 +53,7 @@ Los precios, cargos, flete y efectivo admiten hasta dos decimales. «Paga con» 
 
 ### Confirmación de la compra
 
-«Confirmar pedido» envía el carrito una sola vez mientras se espera la respuesta. El comprobante y el QR aparecen cuando la tienda recibe la referencia del servidor. «Continuar comprando» inicia un carrito vacío.
+«Confirmar pedido» envía el carrito una sola vez mientras se espera la respuesta. El comprobante y el QR aparecen cuando la tienda recibe la referencia del servidor, advirtiendo expresamente que el pago en línea (tarjeta o PSE) es una demostración sin cobro real ni registro en Caja antes de abrir el checkout y antes de pulsar los botones de simulación. «Continuar comprando» inicia un carrito vacío.
 
 Si se corta la conexión, vence la espera o el servicio responde con un error 5xx, el pedido pudo haberse registrado. Pulsa «Verificar pedido» antes de volver a comprar. Si recargaste la misma pestaña, reconstruye el carrito con los mismos productos, variantes, cantidades, modalidad, promoción y datos de contacto y entrega. Puedes agregar los productos en otro orden. Si la tienda ya registró el pedido, devuelve su comprobante original. Si el envío nunca llegó, se procesa con las versiones originales del catálogo y las condiciones de compra.
 

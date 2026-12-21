@@ -23,6 +23,7 @@ import { formatCOP } from "../domain/order";
 import { storefrontTotals, toCents } from "../domain/money";
 import { generateQrSvgDataUrl } from "../domain/orderBilling";
 import { getProfilePreset } from "../domain/profilePresets";
+import { CHECKOUT_DEMO_COPY } from "../checkoutDemoCopy";
 
 interface MenuItem {
   id: string;
@@ -933,18 +934,26 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
                       />
                     </div>
                     <p className="text-[12px] font-light text-[#212121]/70">
-                      Escanea para pagar en caja o abrir el checkout directo
+                      {CHECKOUT_DEMO_COPY.storefrontQrCaption}
                     </p>
                   </div>
                 )}
 
-                <div className="space-y-3 pt-2">
+                <div
+                  role="note"
+                  className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-[12.5px] leading-snug text-amber-950"
+                >
+                  <p className="font-bold">Pago en línea de demostración</p>
+                  <p className="mt-0.5">{CHECKOUT_DEMO_COPY.storefrontNotice}</p>
+                </div>
+
+                <div className="space-y-3 pt-1">
                   <button
                     type="button"
                     onClick={() => navigate(checkoutPath)}
                     className="w-full py-4 rounded-full bg-[#FF3F1A] hover:bg-[#FF3F1A]/90 text-white text-[16px] font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <span>Pagar con Tarjeta / PSE en Línea</span>
+                    <span>{CHECKOUT_DEMO_COPY.storefrontCta}</span>
                     <ArrowRightIcon className="w-4 h-4 stroke-[2.5]" />
                   </button>
 

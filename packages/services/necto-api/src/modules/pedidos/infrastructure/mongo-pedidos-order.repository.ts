@@ -51,6 +51,16 @@ function mapAddress(record: OrderAddress): OrderAddress {
   };
 }
 
+function mapAttempts(record: Pick<LeanOrder, 'deliveryAttempts'>) {
+  return (record.deliveryAttempts ?? []).map((attempt) => ({
+    ...attempt,
+    status: attempt.status ?? (attempt.outcome === 'cancel' ? 'resolved' : 'pending'),
+    motive: attempt.motive as DeliveryFailureMotive,
+    outcome: attempt.outcome as DeliveryFailureOutcome,
+    returnStatus: attempt.returnStatus as ReturnStatus,
+  }));
+}
+
 function toDomain(record: LeanOrder): PedidosOrder {
   return {
     id: record.id,
@@ -128,21 +138,7 @@ function toDomain(record: LeanOrder): PedidosOrder {
           },
         }
       : {}),
-    deliveryAttempts: (record.deliveryAttempts ?? []).map((attempt) => ({
-      id: attempt.id,
-      attemptNumber: attempt.attemptNumber,
-      motive: attempt.motive as DeliveryFailureMotive,
-      motiveLabel: attempt.motiveLabel,
-      ...(attempt.detail !== undefined ? { detail: attempt.detail } : {}),
-      outcome: attempt.outcome as DeliveryFailureOutcome,
-      returnStatus: attempt.returnStatus as ReturnStatus,
-      ...(attempt.unitsSent !== undefined ? { unitsSent: attempt.unitsSent } : {}),
-      ...(attempt.unitsRecovered !== undefined ? { unitsRecovered: attempt.unitsRecovered } : {}),
-      ...(attempt.unitsMissing !== undefined ? { unitsMissing: attempt.unitsMissing } : {}),
-      ...(attempt.evidence !== undefined ? { evidence: attempt.evidence } : {}),
-      actor: attempt.actor,
-      at: attempt.at,
-    })),
+    deliveryAttempts: mapAttempts(record),
     statusHistory: (record.statusHistory ?? []).map((entry) => ({
       id: entry.id,
       ...(entry.fromStage !== undefined ? { fromStage: entry.fromStage as OrderStage } : {}),
@@ -201,6 +197,18 @@ export class MongoPedidosOrderRepository extends PedidosOrderRepository implemen
   async findByBusinessId(businessId: string): Promise<PedidosOrder[]> {
     const records = await this.model.find({ businessId }).sort({ createdAt: -1, id: -1 }).lean<LeanOrder[]>();
     return records.map(toDomain);
+  }
+
+  async findWithIncidents(businessId: string) {
+    const fields = 'id version code trackingNumber carrier customerName customerPhone address deliveryAttempts';
+    const records = await this.model.find({ businessId, 'deliveryAttempts.0': { $exists: true } })
+      .select(fields).lean<LeanOrder[]>();
+    return records.map(record => ({ ...record, deliveryAttempts: mapAttempts(record) }));
+  }
+
+  async findByIncidentId(businessId: string, incidentId: string): Promise<PedidosOrder | null> {
+    const record = await this.model.findOne({ businessId, 'deliveryAttempts.id': incidentId }).lean<LeanOrder>();
+    return record ? toDomain(record) : null;
   }
 
   async findById(businessId: string, orderId: string): Promise<PedidosOrder | null> {

@@ -11,6 +11,8 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  MinLength,
+  ValidateIf,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -18,6 +20,8 @@ import {
   CANCELLATION_CAUSES,
   DELIVERY_FAILURE_MOTIVES,
   DELIVERY_FAILURE_OUTCOMES,
+  INCIDENT_RESOLUTIONS,
+  type IncidentResolution,
   ORDER_CHANNELS,
   ORDER_MODALITIES,
   ORDER_PAYMENT_METHODS,
@@ -368,4 +372,47 @@ export class UpsertCustomerAddressDto {
   @ValidateNested()
   @Type(() => OrderAddressDto)
   address: OrderAddressDto;
+}
+
+export class OpenIncidentDto {
+  @IsInt()
+  @Min(1)
+  expectedVersion: number;
+}
+
+export class ResolveIncidentDto extends OpenIncidentDto {
+  @IsIn(INCIDENT_RESOLUTIONS)
+  resolution: IncidentResolution;
+
+  @IsString()
+  @MinLength(10)
+  @MaxLength(50)
+  notes: string;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(120)
+  recipientName: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(32)
+  recipientPhone?: string;
+
+  @ValidateIf((body, value) => body.resolution === 'date' || value !== undefined)
+  @IsISO8601({ strict: true })
+  @MaxLength(10)
+  retryDate?: string;
+
+  @ValidateIf((body, value) => body.resolution === 'new_address' || value !== undefined)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  newAddress?: string;
+
+  @ValidateIf((body, value) => body.resolution === 'change_city' || value !== undefined)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  newCity?: string;
 }

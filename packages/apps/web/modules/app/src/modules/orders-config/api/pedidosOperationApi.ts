@@ -6,6 +6,7 @@ import type {
 } from "../operation/domain/conversationsDomain";
 import type { CatalogFileEntry, CatalogProduct } from "../operation/domain/catalogDomain";
 import type { Pickup, PickupInput, RecurringPickup, RecurringPickupInput } from "../operation/domain/pickupDomain";
+import { DELIVERY_FAILURE_MOTIVES, type Incident, type ResolutionInput } from "../operation/domain/incidentDomain";
 import { AccessError, type AccessErrorKind } from "@/modules/business-access/public";
 import type {
   CancellationStage,
@@ -762,6 +763,46 @@ export const pedidosOperationApi: PedidosOperationApi = {
 export interface PedidosOperationSession {
   role: PedidosOperationRole;
   withToken: <T>(call: (token: string) => Promise<T>) => Promise<T>;
+}
+
+function mapIncident(raw: Incident): Incident {
+  const motive = DELIVERY_FAILURE_MOTIVES.find(item => item.id === raw.motive)?.label ?? raw.reason;
+  return {
+    ...raw,
+    reason: [motive, raw.detail].filter(Boolean).join(" — "),
+    carrier: raw.carrier || "Envío propio",
+    city: raw.city || "Sin ciudad",
+    address: raw.address || "Sin dirección registrada",
+  };
+}
+
+export function incidentsApi(businessId: string, session: PedidosOperationSession) {
+  const base = root(businessId, session.role) + "/incidents";
+  const request = <T>(path: string, method = "GET", json?: unknown) =>
+    session.withToken(token => call<T>(base + path, token, { method, json }));
+  const change = async (id: string, action: "open" | "resolve", payload: object) => {
+    const result = await request<{ incident: Incident; order: ApiOrderResponse }>(
+      "/" + encodeURIComponent(id) + "/" + action, action === "open" ? "PATCH" : "POST", payload,
+    );
+    return { incident: mapIncident(result.incident), order: mapOrder(result.order) };
+  };
+  return {
+    list: async () => (await request<Incident[]>("")).map(mapIncident),
+    get: async (id: string) => mapIncident(await request<Incident>("/" + encodeURIComponent(id))),
+    open: (id: string, expectedVersion: number) => change(id, "open", { expectedVersion }),
+    resolve: (id: string, expectedVersion: number, data: ResolutionInput) =>
+      change(id, "resolve", {
+        expectedVersion,
+        resolution: data.resolution,
+        notes: data.notes.trim(),
+        recipientName: data.recipientName?.trim(),
+        recipientPhone: data.recipientPhone?.trim() || undefined,
+        retryDate: data.resolution === "date" ? data.retryDate : undefined,
+        newAddress: data.resolution === "new_address" || data.resolution === "change_city"
+          ? data.newAddress?.trim() || undefined : undefined,
+        newCity: data.resolution === "change_city" ? data.newCity?.trim() : undefined,
+      }),
+  };
 }
 
 export function makeIdempotencyKey(prefix: string): string {

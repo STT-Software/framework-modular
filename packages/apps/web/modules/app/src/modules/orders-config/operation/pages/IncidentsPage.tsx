@@ -60,7 +60,7 @@ export const IncidentsPage = observer(({
     setParams(next, { replace: true });
   };
   const [notice, setNotice] = useState<string | null>(null);
-  const [reloading, setReloading] = useState(false);
+  const reloading = incidentStore.loading;
 
   const resolvedActiveId = activeIncidentId ?? internalActiveId;
   const updateActiveId = (id: string | null) => {
@@ -73,6 +73,12 @@ export const IncidentsPage = observer(({
 
   const incidents = filterIncidents(incidentStore.incidents, { statuses, search });
   const currentIncident = resolvedActiveId ? (incidentStore.byId(resolvedActiveId) ?? null) : null;
+
+  const activeStatus = currentIncident?.status;
+  useEffect(() => {
+    if (!resolvedActiveId || reloading || activeStatus !== "pending" || incidentStore.error) return;
+    void incidentStore.openIncident(resolvedActiveId);
+  }, [incidentStore, resolvedActiveId, activeStatus, reloading]);
 
   const hasFilters = statuses.length > 0 || search.trim().length > 0;
 
@@ -89,17 +95,14 @@ export const IncidentsPage = observer(({
     setMenuOpen(false);
   };
 
-  const handleReload = () => {
-    setReloading(true);
-    incidentStore.reload();
+  const handleReload = async () => {
+    if (!await incidentStore.reload()) return;
     setNotice("Listado de novedades actualizado.");
-    window.setTimeout(() => setReloading(false), 450);
     window.setTimeout(() => setNotice(null), 2600);
   };
 
-  const openIncident = (n: Incident) => {
-    incidentStore.openIncident(n.id);
-    updateActiveId(n.id);
+  const openIncident = async (n: Incident) => {
+    if ((await incidentStore.openIncident(n.id)).ok) updateActiveId(n.id);
   };
 
   const handleRowClick = (n: Incident) => {
@@ -108,12 +111,12 @@ export const IncidentsPage = observer(({
       return;
     }
     if (canResolve(n)) {
-      openIncident(n);
+      void openIncident(n);
     }
   };
 
-  const resolveIssue = (id: string, data: Parameters<typeof incidentStore.resolveIncident>[1]) => {
-    const res = incidentStore.resolveIncident(id, data);
+  const resolveIssue = async (id: string, data: Parameters<typeof incidentStore.resolveIncident>[1]) => {
+    const res = await incidentStore.resolveIncident(id, data);
     if (!res.ok) return res.error;
 
     updateActiveId(null);
@@ -272,6 +275,7 @@ export const IncidentsPage = observer(({
             </button>
             <button
               type="button"
+              disabled={reloading || incidentStore.saving}
               onClick={handleReload}
               aria-label="Actualizar novedades"
               title="Actualizar novedades"
@@ -388,9 +392,10 @@ export const IncidentsPage = observer(({
                     {canResolve(n) ? (
                       <button
                         type="button"
+                        disabled={incidentStore.saving || reloading}
                         onClick={(e) => {
                           e.stopPropagation();
-                          openIncident(n);
+                          void openIncident(n);
                         }}
                         className="inline-flex h-8 items-center rounded-lg border border-brand-500 px-3 text-[11.5px] font-bold text-brand-500 transition-colors hover:bg-brand-500 hover:text-white cursor-pointer"
                       >
@@ -409,12 +414,12 @@ export const IncidentsPage = observer(({
             <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
               <ExclamationTriangleIcon className="size-6 text-gray-300 dark:text-gray-600" />
               <p className="text-theme-sm font-bold text-ink-title dark:text-white">
-                No hay novedades con estos filtros
+                {hasFilters ? "No hay novedades con estos filtros" : "Sin novedades registradas"}
               </p>
               <p className="max-w-sm text-theme-xs text-gray-500 dark:text-gray-400">
                 {search
                   ? `Ninguna novedad coincide con «${search}». Revisa el número de la orden.`
-                  : "Ninguna novedad está en los estados seleccionados."}
+                  : hasFilters ? "Ninguna novedad está en los estados seleccionados." : "Los intentos fallidos de entrega aparecerán aquí."}
               </p>
               {hasFilters && (
                 <button
@@ -436,7 +441,9 @@ export const IncidentsPage = observer(({
       </div>
 
       <IncidentDialog
-        incident={currentIncident}
+        timezone={incidentStore.timezone}
+        busy={incidentStore.saving || reloading}
+        incident={currentIncident && currentIncident.status !== "pending" && canResolve(currentIncident) ? currentIncident : null}
         onClose={() => updateActiveId(null)}
         onResolve={resolveIssue}
       />

@@ -1,3 +1,4 @@
+import { openOrderIncident, resolveOrderIncident } from './order-incidents';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
@@ -280,6 +281,29 @@ describe('Pedidos order domain operations', () => {
     assert.equal(activated.scheduledFor, null);
 
     assert.throws(() => scheduleOrActivateOrder(activated, PAST, CONFIRMER, NOW), InvalidPedidosDataError);
+  });
+
+  it('opens only pending incidents and validates destination, recipient and local calendar dates', () => {
+    const order = createOrder(makeContext(), makeOrderInput(), NOW);
+    const failed = recordOrderDeliveryFailure({ ...order, stage: 'ready' }, { motive: 'other', detail: 'Locked', outcome: 'retry' }, ADMIN, NOW);
+    const [attempt] = failed.deliveryAttempts;
+    const opened = openOrderIncident(failed, attempt.id, NOW);
+    assert.equal(attempt.status, 'pending');
+    assert.equal(opened.deliveryAttempts[0].status, 'open');
+    assert.equal(openOrderIncident(opened, attempt.id, FUTURE), opened);
+    const input = { notes: 'Call on arrival', recipientName: 'Ana', resolution: 'date' as const, retryDate: '2026-06-10' };
+    const resolve = (changes: Partial<Parameters<typeof resolveOrderIncident>[2]>) =>
+      resolveOrderIncident(opened, attempt.id, { ...input, ...changes }, ADMIN, new Date('2026-06-11T01:00Z'), 'America/Bogota');
+    assert.equal(resolve({}).deliveryAttempts[0].retryDate, input.retryDate);
+    for (const change of [
+      { retryDate: '2026-06-09' }, { retryDate: '2026-02-30' }, { notes: '   short   ' }, { notes: 'x'.repeat(51) },
+      { recipientName: ' X ' }, { recipientPhone: 'test' }, { resolution: 'new_address', retryDate: undefined },
+      { resolution: 'change_city', retryDate: undefined },
+    ] as const) assert.throws(() => resolve(change), InvalidPedidosDataError);
+    const resolved = resolve({ resolution: 'change_city', retryDate: undefined, newCity: 'Cali', newAddress: 'Street 1' });
+    assert.deepEqual(resolved.address, { city: 'Cali', street: 'Street 1' });
+    assert.equal(openOrderIncident(resolved, attempt.id, FUTURE), resolved);
+    assert.throws(() => resolveOrderIncident(resolved, attempt.id, input, ADMIN, NOW, 'UTC'), InvalidPedidosDataError);
   });
 
   it('handles delivery failure retry and admin-only post-dispatch cancellation with unit reconciliation', () => {

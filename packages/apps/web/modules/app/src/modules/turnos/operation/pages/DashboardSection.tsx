@@ -26,6 +26,7 @@ export const DashboardSection = observer(() => {
   const entries = data?.queues ?? [];
   const waiting = entries.reduce((sum, entry) => sum + entry.waiting, 0);
   const current = admin ? (attending.data?.items[0] ?? null) : (data?.current ?? null);
+  const currentCount = (admin ? attending.data?.total : data?.currentCount) ?? (current ? 1 : 0);
   const volume = useMemo(() => {
     const hourly = data?.hourly ?? [];
     const first = hourly.findIndex((item) => item.created > 0);
@@ -101,16 +102,18 @@ export const DashboardSection = observer(() => {
           <section className="nd-now-card">
             <div className="nd-now-copy">
               <span className="nd-eyebrow">ATENDIENDO AHORA</span>
-              <h2>{current ? current.code : "Todo en orden"}</h2>
-              <p>{current ? `${current.queue.name} · ${current.customer.name ?? "Sin nombre"}` : "No hay turnos en atención en este momento."}</p>
+              <h2>{currentCount > 1 ? `${currentCount} turnos` : current?.code ?? "Todo en orden"}</h2>
+              <p>{currentCount > 1
+                ? admin ? "Consulta el detalle de cada atención en Filas." : "Estás atendiendo en varias filas a la vez."
+                : current ? `${current.queue.name} · ${current.customer.name ?? "Sin nombre"}` : "No hay turnos en atención en este momento."}</p>
               <div style={{ marginTop: 15 }}>
                 <Badge color="purple">{`${store.queues.length} filas disponibles`}</Badge>
               </div>
             </div>
             <div className="nd-now-ticket" aria-hidden="true">
               <Icon name="tickets" />
-              <strong>{current ? current.code : "Necto"}</strong>
-              <small>Una conexión a la vez.</small>
+              <strong>{currentCount > 1 ? currentCount : current?.code ?? "Necto"}</strong>
+              <small>{currentCount > 1 ? "En atención" : "Turnos"}</small>
             </div>
           </section>
           <div className="nd-control-stats">
@@ -250,7 +253,7 @@ export function TeamTable({ members }: { members: TeamMember[] }) {
                 </div>
               </td>
               <td>
-                <Badge color="purple">{member.current ? "1" : "0"}</Badge>
+                <Badge color="purple">{String(member.currentCount)}</Badge>
               </td>
               <td>
                 <Badge color="green">{String(member.completed)}</Badge>

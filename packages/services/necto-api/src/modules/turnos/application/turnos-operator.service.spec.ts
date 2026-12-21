@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { DEFAULT_AUTOMATION } from '../domain/configuration';
 import { OperatorNotFoundError, TurnosBusinessNotFoundError } from '../domain/errors';
 import { aBusiness, BOSS, BUSINESS_ID, operatorInput, OTHER_BUSINESS_ID, queueInput, setupTurnos } from '../fakes.spec';
 
@@ -22,9 +23,18 @@ describe('what an operator sees', () => {
     assert.deepEqual(view.business, { id: BUSINESS_ID, name: 'Café Central' });
     assert.deepEqual(view.operator.email, LAURA);
     assert.deepEqual(view.queues.map((queue) => queue.id), [recogida]);
-    assert.deepEqual(Object.keys(view.queues[0]).sort(), ['averageMinutes', 'color', 'effective', 'fields', 'id', 'mode', 'name', 'status', 'ticketExample']);
+    assert.deepEqual(Object.keys(view.queues[0]).sort(), ['automation', 'averageMinutes', 'color', 'effective', 'fields', 'id', 'mode', 'name', 'status', 'ticketExample']);
+    assert.deepEqual(view.queues[0].automation, DEFAULT_AUTOMATION);
     assert.ok(!('rules' in view) && !('operators' in view), 'no rules, no other operators');
     assert.ok(!('phone' in view.operator), 'not even their own phone: the view is about the work');
+  });
+
+  it('projects the settings of each queue independently for the operator', async () => {
+    const { operators, service, recogida } = await withTeam();
+    const automation = { ...DEFAULT_AUTOMATION, recallSeconds: 45, playSound: false };
+    await service.updateQueue(BUSINESS_ID, recogida, { ...queueInput('Recogida'), automation });
+    const view = await operators.view('mateo@x.co', BUSINESS_ID);
+    assert.deepEqual(view.queues.map((queue) => queue.automation), [DEFAULT_AUTOMATION, automation]);
   });
 
   it('a person with several queues sees all of theirs and no one else\'s', async () => {

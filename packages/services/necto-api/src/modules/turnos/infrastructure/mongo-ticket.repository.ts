@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { QueryFilter as FilterQuery, Model } from 'mongoose';
-import { OPEN_TICKET_STATUSES, type TicketStatus } from '../domain/catalog';
-import type { FieldType } from '../domain/catalog';
+import type { ClientSession, QueryFilter as FilterQuery, Model } from 'mongoose';
+import { OPEN_TICKET_STATUSES, type FieldType, type QueueMode, type TicketStatus } from '../domain/catalog';
+import { moveInLine, type WaitingSlot } from '../domain/waiting-line';
 import type { Ticket, TicketActor, TicketEventType } from '../domain/ticket';
 import {
   TicketRepository,
@@ -41,6 +41,8 @@ function toDomain(record: Lean): Ticket {
     createdBy: actor(record.createdBy),
     attendedBy: record.attendedBy ? actor(record.attendedBy) : null,
     calledAt: record.calledAt ?? null,
+    lastCalledAt: record.lastCalledAt ?? record.calledAt ?? null,
+    recallCount: record.recallCount ?? 0,
     finishedAt: record.finishedAt ?? null,
     cancelReason: record.cancelReason ?? null,
     events: (record.events ?? []).map((event) => ({
@@ -115,11 +117,29 @@ export class MongoTicketRepository extends TicketRepository {
     const record = await this.model.findOne({ businessId, clientRequestId }).lean<Lean>();
     return record ? toDomain(record) : null;
   }
-  async list(businessId: string, filter: TicketFilter, order: TicketOrder, page: { page: number; pageSize: number }): Promise<TicketPage> {
+  /** A single manual line or a combined view. Compute positions before pagination, including for older tickets. */
+  private inLineOrder(query: FilterQuery<TicketRecord>, manualQueueIds?: readonly string[]) {
+    const arrival = { createdAt: '$createdAt', seq: '$seq', id: '$id' };
+    const manual = { $ifNull: ['$waitingPosition', arrival] };
+    const position = manualQueueIds
+      ? { $cond: [{ $and: [{ $eq: ['$status', 'waiting'] }, { $in: ['$queueId', manualQueueIds] }] }, manual, arrival] }
+      : manual;
+    return this.model.aggregate<Lean & WaitingSlot>([
+      { $match: query },
+      { $set: { position } },
+      { $sort: { 'position.createdAt': 1, 'position.seq': 1, 'position.id': 1, id: 1 } },
+    ]);
+  }
+  async list(businessId: string, filter: TicketFilter, order: TicketOrder, page: { page: number; pageSize: number }, manualQueueIds: readonly string[] = []): Promise<TicketPage> {
     const query = filterOf(businessId, filter);
     const sort: Record<string, 1 | -1> = order === 'arrival' ? { createdAt: 1, seq: 1 } : { createdAt: -1, seq: -1 };
+    const useLineOrder = order === 'arrival' && (!filter.statuses?.length || filter.statuses.includes('waiting')) &&
+      (filter.queueId ? manualQueueIds.includes(filter.queueId) : manualQueueIds.length > 0);
+    const skip = (page.page - 1) * page.pageSize;
     const [records, total] = await Promise.all([
-      this.model.find(query).sort(sort).skip((page.page - 1) * page.pageSize).limit(page.pageSize).lean<Lean[]>(),
+      useLineOrder
+        ? this.inLineOrder(query, manualQueueIds).skip(skip).limit(page.pageSize)
+        : this.model.find(query).sort(sort).skip(skip).limit(page.pageSize).lean<Lean[]>(),
       this.model.countDocuments(query),
     ]);
     return { items: records.map(toDomain), total };
@@ -128,6 +148,19 @@ export class MongoTicketRepository extends TicketRepository {
     const records = await this.model.find(filterOf(businessId, filter)).sort({ createdAt: 1, seq: 1 }).limit(limit).lean<Lean[]>();
     return records.map(toDomain);
   }
+  async move(businessId: string, queueId: string, ticketId: string, beforeTicketId: string | null): Promise<boolean> {
+    const waiting = { businessId, queueId, status: 'waiting' };
+    // A call, cancellation or overlapping move conflicts on the same documents. Mongo retries from a fresh line.
+    return this.model.db.transaction(async (session) => {
+      const line = await this.inLineOrder(waiting).project({ id: 1, position: 1, _id: 0 }).session(session);
+      const changes = moveInLine(line, ticketId, beforeTicketId);
+      if (!changes.length) return false;
+      await this.model.bulkWrite(changes.map(({ id, position }) => ({
+        updateOne: { filter: { ...waiting, id }, update: { $set: { waitingPosition: position } } },
+      })), { session });
+      return true;
+    });
+  }
   async head(businessId: string, queueId: string): Promise<Ticket | null> {
     const record = await this.model.findOne({ businessId, queueId, status: 'waiting' }).sort({ createdAt: 1, seq: 1 }).lean<Lean>();
     return record ? toDomain(record) : null;
@@ -135,34 +168,67 @@ export class MongoTicketRepository extends TicketRepository {
   async call(businessId: string, ticketId: string, operator: TicketActor, queueIds: readonly string[] | null, at: Date, automatic: boolean): Promise<CallResult> {
     return this.callWhere({ businessId, id: ticketId, status: 'waiting', ...queueScope(queueIds) }, undefined, operator, at, automatic, 'not-waiting');
   }
-  async callNext(businessId: string, queueId: string, operator: TicketActor, at: Date, automatic: boolean): Promise<CallResult> {
-    return this.callWhere({ businessId, queueId, status: 'waiting' }, { createdAt: 1, seq: 1 }, operator, at, automatic, 'empty');
+  async callNext(businessId: string, queueId: string, operator: TicketActor, at: Date, automatic: boolean, mode: QueueMode = 'auto'): Promise<CallResult> {
+    return this.callWhere({ businessId, queueId, status: 'waiting' }, mode, operator, at, automatic, 'empty');
   }
   private async callWhere(
     where: FilterQuery<TicketRecord>,
-    sort: Record<string, 1> | undefined,
+    mode: QueueMode | undefined,
     operator: TicketActor,
     at: Date,
     automatic: boolean,
     missing: 'not-waiting' | 'empty',
   ): Promise<CallResult> {
     try {
-      const record = await this.model
+      const take = (query: FilterQuery<TicketRecord>, session?: ClientSession) => this.model
         .findOneAndUpdate(
-          where,
+          query,
           {
-            $set: { status: 'attending', attendedBy: operator, calledAt: at, lastEventAt: at },
+            $set: { status: 'attending', attendedBy: operator, calledAt: at, lastCalledAt: at, recallCount: 0, lastEventAt: at },
             $push: { events: { type: 'called', at, by: operator, automatic } },
           },
-          { returnDocument: 'after', ...(sort ? { sort } : {}) },
+          { returnDocument: 'after', ...(session ? { session } : {}), ...(mode === 'auto' ? { sort: { createdAt: 1, seq: 1 } } : {}) },
         )
         .lean<Lean>();
+      // Selecting a computed position and calling it must see the same line, including across API instances.
+      const record = mode === 'manual'
+        ? await this.model.db.transaction(async (session) => {
+            const [head] = await this.inLineOrder(where).project({ id: 1 }).limit(1).session(session);
+            return head ? take({ ...where, id: head.id }, session) : null;
+          })
+        : await take(where);
       return record ? { kind: 'called', ticket: toDomain(record) } : { kind: missing };
     } catch (error) {
-      // The unique index of "one turn in attention per operator" refused the write.
+      // The unique index permits one active turn per operator in each queue.
       if (duplicateOf(error)) return { kind: 'operator-busy' };
       throw error;
     }
+  }
+  async recall(expected: Ticket, operator: TicketActor, at: Date, automatic: boolean): Promise<Ticket | null> {
+    const record = await this.model
+      .findOneAndUpdate(
+        {
+          businessId: expected.businessId,
+          queueId: expected.queueId,
+          id: expected.id,
+          status: 'attending',
+          'attendedBy.operatorId': operator.operatorId,
+          calledAt: expected.calledAt,
+          // Compare the state used to check both the interval and the limit, including calls from before recalls existed.
+          $expr: { $and: [
+            { $eq: [{ $ifNull: ['$recallCount', 0] }, expected.recallCount] },
+            { $eq: [{ $ifNull: ['$lastCalledAt', '$calledAt'] }, expected.lastCalledAt] },
+          ] },
+        },
+        {
+          $inc: { recallCount: 1 },
+          $set: { lastCalledAt: at, lastEventAt: at },
+          $push: { events: { type: 'recalled', at, by: operator, automatic } },
+        },
+        { returnDocument: 'after' },
+      )
+      .lean<Lean>();
+    return record ? toDomain(record) : null;
   }
   async finish(businessId: string, ticketId: string, kind: FinishKind, by: TicketActor, queueIds: readonly string[] | null, at: Date, reason: string | null): Promise<Ticket | null> {
     const mine = { status: 'attending', 'attendedBy.operatorId': by.operatorId } as const;
@@ -184,12 +250,12 @@ export class MongoTicketRepository extends TicketRepository {
       .lean<Lean>();
     return record ? toDomain(record) : null;
   }
-  async releaseOf(businessId: string, operatorId: string, at: Date): Promise<Ticket | null> {
+  async releaseOf(businessId: string, operatorId: string, ticketId: string, at: Date): Promise<Ticket | null> {
     const record = await this.model
       .findOneAndUpdate(
-        { businessId, status: 'attending', 'attendedBy.operatorId': operatorId },
+        { businessId, id: ticketId, status: 'attending', 'attendedBy.operatorId': operatorId },
         {
-          $set: { status: 'waiting', attendedBy: null, calledAt: null, lastEventAt: at },
+          $set: { status: 'waiting', attendedBy: null, calledAt: null, lastCalledAt: null, recallCount: 0, lastEventAt: at },
           $push: { events: { type: 'released', at, by: { operatorId, name: '' }, automatic: true } },
         },
         { returnDocument: 'after' },
@@ -223,12 +289,15 @@ export class MongoTicketRepository extends TicketRepository {
     return records.map((record) => ({ queueId: record.queueId, createdAt: record.createdAt }));
   }
   async attendingNow(businessId: string, queueIds: readonly string[] | null): Promise<Ticket[]> {
-    const records = await this.model.find({ businessId, status: 'attending', ...queueScope(queueIds) }).sort({ calledAt: 1 }).lean<Lean[]>();
+    const records = await this.model.find({ businessId, status: 'attending', ...queueScope(queueIds) }).sort({ calledAt: 1, createdAt: 1, seq: 1, id: 1 }).lean<Lean[]>();
     return records.map(toDomain);
   }
-  async attendingOf(businessId: string, operatorId: string): Promise<Ticket | null> {
-    const record = await this.model.findOne({ businessId, status: 'attending', 'attendedBy.operatorId': operatorId }).lean<Lean>();
-    return record ? toDomain(record) : null;
+  async attendingOf(businessId: string, operatorId: string, queueIds: readonly string[] | null): Promise<Ticket[]> {
+    const records = await this.model
+      .find({ businessId, status: 'attending', 'attendedBy.operatorId': operatorId, ...queueScope(queueIds) })
+      .sort({ calledAt: -1, createdAt: -1, seq: -1, id: -1 })
+      .lean<Lean[]>();
+    return records.map(toDomain);
   }
   async inRange(businessId: string, queueIds: readonly string[] | null, from: Date, to: Date, limit: number): Promise<Ticket[]> {
     const records = await this.model
@@ -259,7 +328,13 @@ export class MongoTicketRepository extends TicketRepository {
       .slice(0, limit);
   }
   async lastCalled(businessId: string, queueIds: readonly string[] | null, limit: number): Promise<Ticket[]> {
-    const records = await this.model.find({ businessId, ...queueScope(queueIds), calledAt: { $ne: null } }).sort({ calledAt: -1 }).limit(limit).lean<Lean[]>();
-    return records.map(toDomain);
+    // Merge two bounded index reads so legacy calls without lastCalledAt stay visible without sorting the entire history.
+    const filter = { businessId, ...queueScope(queueIds) };
+    const [calls, recalls] = await Promise.all([
+      this.model.find({ ...filter, calledAt: { $ne: null } }).sort({ calledAt: -1 }).limit(limit).lean<Lean[]>(),
+      this.model.find({ ...filter, recallCount: { $gt: 0 } }).sort({ lastCalledAt: -1 }).limit(limit).lean<Lean[]>(),
+    ]);
+    const latest = new Map([...calls, ...recalls].map((record) => [record.id, toDomain(record)]));
+    return [...latest.values()].sort((a, b) => b.lastCalledAt!.getTime() - a.lastCalledAt!.getTime()).slice(0, limit);
   }
 }

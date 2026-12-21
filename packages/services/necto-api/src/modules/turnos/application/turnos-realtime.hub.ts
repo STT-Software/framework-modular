@@ -2,11 +2,14 @@ import { Injectable } from '@nestjs/common';
 import type { Ticket } from '../domain/ticket';
 export type TurnosEventType =
   | 'ticket.created'
+  | 'ticket.moved'
   | 'ticket.called'
+  | 'ticket.recalled'
   | 'ticket.completed'
   | 'ticket.cancelled'
   | 'ticket.no-show'
   | 'ticket.released'
+  | 'automatic.updated'
   | 'queue.paused'
   | 'queue.resumed'
   | 'config.updated'
@@ -21,7 +24,7 @@ export interface TurnosEvent {
   queueId: string | null;
   /** The turn it is about (the whole turn: each subscriber decides what to show of it). */
   ticket?: Ticket;
-  /** `access.changed`: whose permissions changed. Other people's streams ignore it. */
+  /** `access.changed` and `automatic.updated`: whose permissions changed. Other people's streams ignore it. */
   operatorId?: string;
 }
 export type TurnosListener = (event: TurnosEvent) => void;

@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Schema as MongooseSchema } from 'mongoose';
 import { FIELD_TYPES, TICKET_STATUSES } from '../domain/catalog';
+import type { WaitingPosition } from '../domain/waiting-line';
 @Schema({ _id: false })
 export class TicketActorRecord {
   @Prop({ type: String, required: true })
@@ -46,7 +47,7 @@ const TicketCustomerSchema = SchemaFactory.createForClass(TicketCustomerRecord);
 /**
  * MongoDB record of a turn (collection `turnos_tickets`, owned by the turnos module). Every state change is one conditional update, and the
  * indexes below are what makes the rules hold when requests arrive together: a code is never repeated on a day, an operator never has two
- * turns in attention, and a repeated "create" with the same `clientRequestId` finds the turn it already made.
+ * turns in attention in the same queue, and a repeated "create" with the same `clientRequestId` finds the turn it already made.
  */
 @Schema({ collection: 'turnos_tickets' })
 export class TicketRecord {
@@ -68,6 +69,9 @@ export class TicketRecord {
   code: string;
   @Prop({ type: Number, required: true })
   seq: number;
+  /** Only moved tickets need an override. An absent position means original arrival. */
+  @Prop({ type: MongooseSchema.Types.Mixed })
+  waitingPosition?: WaitingPosition;
   @Prop({ type: String, required: true, enum: TICKET_STATUSES })
   status: string;
   @Prop({ type: TicketCustomerSchema, required: true })
@@ -84,6 +88,10 @@ export class TicketRecord {
   attendedBy: TicketActorRecord | null;
   @Prop({ type: Date, default: null })
   calledAt: Date | null;
+  @Prop({ type: Date, default: null })
+  lastCalledAt: Date | null;
+  @Prop({ type: Number, default: 0 })
+  recallCount: number;
   @Prop({ type: Date, default: null })
   finishedAt: Date | null;
   @Prop({ type: String, default: null })
@@ -102,13 +110,18 @@ TicketSchema.index({ businessId: 1, id: 1 }, { unique: true });
 TicketSchema.index({ businessId: 1, dayKey: 1, code: 1 }, { unique: true });
 // A repeated "create" with the same clientRequestId finds the turn that already exists instead of making another.
 TicketSchema.index({ businessId: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } });
-// An operator has at most one turn in attention: the second call fails here, atomically, whatever the requests do.
-TicketSchema.index({ businessId: 1, 'attendedBy.operatorId': 1 }, { unique: true, partialFilterExpression: { status: 'attending' } });
+// Keep calls atomic within one queue while allowing the same operator to serve other queues.
+export const ATTENDING_INDEX = {
+  key: { businessId: 1, 'attendedBy.operatorId': 1, queueId: 1 },
+  options: { unique: true, partialFilterExpression: { status: 'attending' } },
+} as const;
+TicketSchema.index(ATTENDING_INDEX.key, ATTENDING_INDEX.options);
 // The line of a queue, in order of arrival.
 TicketSchema.index({ businessId: 1, queueId: 1, status: 1, createdAt: 1, seq: 1 });
 TicketSchema.index({ businessId: 1, createdAt: -1 });
 TicketSchema.index({ businessId: 1, lastEventAt: -1 });
 TicketSchema.index({ businessId: 1, calledAt: -1 });
+TicketSchema.index({ businessId: 1, lastCalledAt: -1 }, { partialFilterExpression: { recallCount: { $gt: 0 } } });
 @Schema({ collection: 'turnos_counters' })
 export class TicketCounterRecord {
   /** `<businessId>:<scope>`: the numbering of a day (or of "all"). */

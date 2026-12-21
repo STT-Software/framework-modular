@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { TurnosConfiguration } from './configuration';
+import { DEFAULT_AUTOMATION, type TurnosConfiguration } from './configuration';
 import {
   OnlyQueueWithOperatorsError,
   OperatorNotFoundError,
@@ -122,6 +122,19 @@ describe('suggested queues and the attention profile', () => {
 });
 
 describe('queues', () => {
+  it('keeps each queue’s automation when omitted, including after a round trip through manual mode', () => {
+    const initial = seeded('clinic');
+    const { id, name, mode, averageMinutes } = initial.queues[0];
+    assert.deepEqual(initial.queues[0].automation, DEFAULT_AUTOMATION);
+    const automation = { ...DEFAULT_AUTOMATION, delaySeconds: 0, recallSeconds: 30, maxRecalls: 0, playSound: false };
+    const changed = updateQueue(initial, id, { name, mode, averageMinutes, automation }, NOW);
+    const manual = updateQueue(changed, id, { name, mode: 'manual', averageMinutes }, NOW);
+    const restored = updateQueue(manual, id, { name, mode: 'auto', averageMinutes }, NOW);
+    assert.deepEqual(manual.queues[0].automation, automation);
+    assert.deepEqual(restored.queues[0].automation, automation);
+    assert.deepEqual(restored.queues[1].automation, DEFAULT_AUTOMATION);
+  });
+
   it('creates, edits and keeps the source of a suggested queue when it is edited', () => {
     let config = seeded('clinic');
     const lab = queueNamed(config, 'Laboratorio');

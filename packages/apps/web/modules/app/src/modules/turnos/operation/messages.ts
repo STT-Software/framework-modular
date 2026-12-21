@@ -4,8 +4,9 @@ import { turnosErrorMessage, translateIssue } from "../messages";
 /** Los códigos estables del servidor para la operación, dichos a la persona en español. */
 const BY_CODE: Record<string, string> = {
   "queue-paused": "Esta fila está en pausa y no recibe turnos nuevos.",
-  "operator-busy": "Ya tienes un turno en atención. Termínalo antes de llamar a otro.",
+  "operator-busy": "Ya estás atendiendo un turno en esta fila. Termínalo antes de llamar a otro aquí.",
   "queue-empty": "No hay personas esperando en esta fila.",
+  "manual-queue-required": "La fila está en modo automático. Se respeta el orden de llegada.",
   "not-next-in-line": "Esta fila atiende por orden de llegada: este turno todavía no es el siguiente.",
   "ticket-already-taken": "Otra persona del equipo ya llamó a este turno.",
   "invalid-ticket-state": "El turno ya cambió de estado. Se actualizó la pantalla.",

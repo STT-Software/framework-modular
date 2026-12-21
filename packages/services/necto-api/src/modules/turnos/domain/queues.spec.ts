@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Queue } from './configuration';
+import { DEFAULT_AUTOMATION, type Queue } from './configuration';
 import { TurnosInvalidError } from './errors';
 import { parseQueue, type QueueInput } from './queues';
 import { DEFAULT_RULES } from './rules';
@@ -25,10 +25,26 @@ describe('queue validation', () => {
       name: 'Consulta general',
       color: 'purple',
       mode: 'auto',
+      automation: { delaySeconds: 5, recallSeconds: 0, maxRecalls: 2, advanceOnNoShow: true, callOnArrival: true, playSound: true },
       averageMinutes: 14,
       overrides: { prefix: null, urgentMinutes: null, busyLimit: null, fullLimit: null },
       fields: [],
     });
+  });
+
+  it('accepts a disabled timer or an interval of 5 to 600 seconds, with up to five automatic recalls', () => {
+    for (const [delaySeconds, recallSeconds, maxRecalls] of [[0, 0, 0], [10, 5, 0], [120, 600, 5]]) {
+      const automation = { delaySeconds, recallSeconds, maxRecalls, advanceOnNoShow: false, callOnArrival: false, playSound: false };
+      assert.deepEqual(parse({ automation }).automation, automation);
+    }
+    for (const [key, values] of Object.entries({
+      delaySeconds: [-1, 0.5, 121], recallSeconds: [-1, 1, 4, 5.5, 601], maxRecalls: [-1, 1.2, 6],
+      advanceOnNoShow: ['false'], callOnArrival: [1], playSound: [null],
+    })) {
+      for (const value of values) {
+        assert.ok(fieldsOf({ automation: { ...DEFAULT_AUTOMATION, [key]: value } })[`automation.${key}`], `${key}=${value}`);
+      }
+    }
   });
 
   it('requires a name of 2 to 60 characters, trimmed, and not repeated in the business (ignoring case)', () => {

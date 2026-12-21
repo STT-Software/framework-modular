@@ -1,5 +1,5 @@
 import { LIMITS, QUEUE_COLORS, QUEUE_MODES, type QueueColor } from './catalog';
-import type { Queue, QueueField, TurnosRules } from './configuration';
+import { DEFAULT_AUTOMATION, type Queue, type QueueAutomation, type QueueField, type TurnosRules } from './configuration';
 import { TurnosInvalidError } from './errors';
 import { isInt, isRecord, Issues } from './issues';
 import { parseFields, type QueueFieldInput } from './queue-fields';
@@ -9,6 +9,7 @@ export interface QueueInput {
   name: string;
   color?: string | null;
   mode: string;
+  automation?: QueueAutomation;
   averageMinutes: number;
   overrides?: {
     prefix?: string | null;
@@ -24,13 +25,36 @@ export type ParsedQueue = Omit<Queue, 'id' | 'source' | 'status'>;
 
 const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 
+function parseAutomation(input: QueueAutomation | undefined, current: QueueAutomation | undefined, issues: Issues): QueueAutomation {
+  if (input === undefined) return { ...(current ?? DEFAULT_AUTOMATION) };
+  if (!isRecord(input)) {
+    issues.add('automation', 'automation must be an object');
+    return { ...DEFAULT_AUTOMATION };
+  }
+  if (!isInt(input.delaySeconds, 0, 120)) issues.add('automation.delaySeconds', 'delaySeconds must be a whole number from 0 to 120');
+  if (input.recallSeconds !== 0 && !isInt(input.recallSeconds, 5, 600)) {
+    issues.add('automation.recallSeconds', 'recallSeconds must be zero or a whole number from 5 to 600');
+  }
+  if (!isInt(input.maxRecalls, 0, 5)) issues.add('automation.maxRecalls', 'maxRecalls must be a whole number from 0 to 5');
+  for (const key of ['advanceOnNoShow', 'callOnArrival', 'playSound'] as const) {
+    if (typeof input[key] !== 'boolean') issues.add(`automation.${key}`, `${key} must be true or false`);
+  }
+  return { ...input };
+}
+
 /**
  * Validates and normalizes a queue. The name is unique in the business (ignoring case); an own value of the queue is optional
  * and independent from the others; and with the general rules plus its own values the queue must reach "full" after "busy".
  *
  * @throws TurnosInvalidError (`invalid-queue`) with every problem found.
  */
-export function parseQueue(input: QueueInput, context: { rules: TurnosRules; others: readonly Queue[]; defaultColor: QueueColor; currentFields?: readonly QueueField[] }): ParsedQueue {
+export function parseQueue(input: QueueInput, context: {
+  rules: TurnosRules;
+  others: readonly Queue[];
+  defaultColor: QueueColor;
+  currentFields?: readonly QueueField[];
+  currentAutomation?: QueueAutomation;
+}): ParsedQueue {
   const issues = new Issues();
   const name = typeof input.name === 'string' ? input.name.trim() : '';
   if (name.length < LIMITS.queueName.min || name.length > LIMITS.queueName.max) {
@@ -79,6 +103,7 @@ export function parseQueue(input: QueueInput, context: { rules: TurnosRules; oth
     }
   }
   const fields = input.fields === undefined || input.fields === null ? [...(context.currentFields ?? [])] : parseFields(input.fields, issues);
+  const automation = parseAutomation(input.automation, context.currentAutomation, issues);
   if (issues.any || !color || !mode) throw new TurnosInvalidError('invalid-queue', issues.fields);
-  return { name, color, mode, averageMinutes: input.averageMinutes, overrides, fields };
+  return { name, color, mode, automation, averageMinutes: input.averageMinutes, overrides, fields };
 }

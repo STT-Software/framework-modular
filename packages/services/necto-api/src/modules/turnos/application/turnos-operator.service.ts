@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { OperatorViewId } from '../domain/catalog';
-import type { Operator, Queue } from '../domain/configuration';
+import { DEFAULT_AUTOMATION, type Operator, type Queue, type QueueAutomation } from '../domain/configuration';
 import { effectiveOf, ticketExample, type EffectiveRules } from '../domain/rules';
 import { TurnosAccessService } from './turnos-access.service';
 /** What an operator sees: who they are in this business, what they may use, and ONLY the queues they are assigned to. */
@@ -10,7 +10,11 @@ export interface OperatorView {
   /** The views they may use, in the order to offer them, and the one to open first. */
   views: readonly OperatorViewId[];
   firstView: OperatorViewId | null;
-  queues: Array<Pick<Queue, 'id' | 'name' | 'color' | 'mode' | 'averageMinutes' | 'status' | 'fields'> & { ticketExample: string; effective: EffectiveRules }>;
+  queues: Array<Pick<Queue, 'id' | 'name' | 'color' | 'mode' | 'averageMinutes' | 'status' | 'fields'> & {
+    automation: QueueAutomation;
+    ticketExample: string;
+    effective: EffectiveRules;
+  }>;
 }
 /**
  * The workspace of an operator of Turnos. The route already requires, on every request, that the signed-in person is an operator of this
@@ -36,6 +40,7 @@ export class TurnosOperatorService {
           name: queue.name,
           color: queue.color,
           mode: queue.mode,
+          automation: { ...(queue.automation ?? DEFAULT_AUTOMATION) },
           averageMinutes: queue.averageMinutes,
           status: queue.status,
           fields: queue.fields,

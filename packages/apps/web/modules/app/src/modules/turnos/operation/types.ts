@@ -2,6 +2,7 @@ import type { OperatorViewId, QueueColor, QueueMode, RoomScreenSettings } from "
 /** Lo que devuelve el servicio de Turnos para la operación (contrato en el README de packages/services/necto-api, «Operación de Turnos»). */
 export type Role = "admin" | "operator";
 export type TicketStatus = "waiting" | "attending" | "completed" | "cancelled" | "no-show";
+export type TicketEventType = "created" | "called" | "recalled" | "completed" | "cancelled" | "no-show" | "released";
 export const TICKET_STATUSES: readonly TicketStatus[] = ["waiting", "attending", "completed", "cancelled", "no-show"];
 export interface Ticket {
   id: string;
@@ -14,13 +15,15 @@ export interface Ticket {
   createdAt: string;
   createdBy: { id: string; name: string };
   calledAt: string | null;
+  lastCalledAt: string | null;
+  recallCount: number;
   attendedBy: { id: string; name: string } | null;
   finishedAt: string | null;
   cancelReason: string | null;
   waitMinutes: number | null;
   serviceMinutes: number | null;
   /** Solo al abrir un turno. */
-  events?: Array<{ type: string; at: string; by: { id: string; name: string }; automatic: boolean }>;
+  events?: Array<{ type: TicketEventType; at: string; by: { id: string; name: string }; automatic: boolean }>;
 }
 export interface TicketPage {
   items: Ticket[];
@@ -72,10 +75,11 @@ export interface Overview {
   generatedAt: string;
   /** Solo en el «Inicio» del operador. */
   current?: Ticket | null;
+  currentCount?: number;
   activity?: ActivityItem[];
 }
 export interface ActivityItem {
-  type: string;
+  type: TicketEventType;
   at: string;
   by: { id: string; name: string };
   automatic: boolean;
@@ -92,6 +96,7 @@ export interface TeamMember {
   noShow: number;
   cancelled: number;
   averageServiceMinutes: number | null;
+  currentCount: number;
   current: { ticketId: string; code: string; since: string } | null;
 }
 export interface Satisfaction {
@@ -134,7 +139,9 @@ export interface RoomTicket {
 }
 export interface RoomCall extends RoomTicket {
   customer: string | null;
+  /** Hora del anuncio más reciente en sala, incluidos los rellamados. */
   calledAt: string;
+  recallCount: number;
   status: TicketStatus;
 }
 export interface RoomScreen {

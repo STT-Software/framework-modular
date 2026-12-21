@@ -1,7 +1,7 @@
 import { makeAutoObservable, runInAction } from "mobx";
 import { AccessError, adminAccessStore } from "@/modules/business-access";
 import { turnosApi } from "../../api/turnosApi";
-import type { EffectiveRules, OperatorViewId, QueueColor, QueueField, QueueMode, TurnosQueue, TurnosState } from "../../types";
+import type { EffectiveRules, OperatorViewId, QueueAutomation, QueueColor, QueueField, QueueMode, TurnosQueue, TurnosState } from "../../types";
 import { readLiveEvents } from "../api/liveEvents";
 import { eventsUrl } from "../api/operationApi";
 import type { Role } from "../types";
@@ -12,6 +12,7 @@ export interface QueueInfo {
   name: string;
   color: QueueColor;
   mode: QueueMode;
+  automation: QueueAutomation;
   averageMinutes: number;
   status: "active" | "paused";
   fields: QueueField[];
@@ -24,6 +25,7 @@ const asQueueInfo = (queue: TurnosQueue): QueueInfo => ({
   name: queue.name,
   color: queue.color,
   mode: queue.mode,
+  automation: queue.automation,
   averageMinutes: queue.averageMinutes,
   status: queue.status,
   fields: queue.fields,

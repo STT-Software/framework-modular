@@ -1,5 +1,5 @@
 import { AccessError, type AccessErrorKind } from "@/modules/business-access";
-import type { OperatorView, TurnosProfileId, TurnosState, TurnosStep } from "../types";
+import type { OperatorView, QueueAutomation, TurnosProfileId, TurnosState, TurnosStep } from "../types";
 
 /**
  * Cliente HTTP de las rutas /turnos del backend (contrato en el README de packages/services/necto-api, módulo turnos).
@@ -73,6 +73,7 @@ export const root = (businessId: string) => `/turnos/businesses/${encodeURICompo
 export interface QueueBody {
   name: string;
   mode: string;
+  automation?: QueueAutomation;
   averageMinutes: number;
   color?: string;
   overrides: { prefix: string | null; urgentMinutes: number | null; busyLimit: number | null; fullLimit: number | null };

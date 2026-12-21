@@ -1,5 +1,5 @@
 import { call, root } from "../../api/turnosApi";
-import type { OperatorViewId } from "../../types";
+import type { OperatorViewId, QueueMode } from "../../types";
 import type {
   ActivityItem,
   BoardEntry,
@@ -63,11 +63,16 @@ export const operationApi = {
   tickets: (token: string, role: Role, businessId: string, params: TicketQuery) => call<TicketPage>(`${side(role, businessId)}/tickets${query({ ...params })}`, token),
   ticket: async (token: string, role: Role, businessId: string, ticketId: string) =>
     (await call<{ ticket: Ticket }>(`${side(role, businessId)}/tickets/${encodeURIComponent(ticketId)}`, token)).ticket,
-  current: async (token: string, role: Role, businessId: string) => (await call<{ ticket: Ticket | null }>(`${side(role, businessId)}/tickets/current`, token)).ticket,
+  current: async (token: string, role: Role, businessId: string, queueId: string) =>
+    (await call<{ ticket: Ticket | null }>(`${side(role, businessId)}/tickets/current${query({ queueId })}`, token)).ticket,
   create: (token: string, role: Role, businessId: string, queueId: string, body: CreateTicketBody) =>
     call<{ created: boolean; ticket: Ticket }>(`${side(role, businessId)}/queues/${encodeURIComponent(queueId)}/tickets`, token, { method: "POST", json: body }),
   callNext: (token: string, role: Role, businessId: string, queueId: string) =>
     call<Outcome>(`${side(role, businessId)}/queues/${encodeURIComponent(queueId)}/call-next`, token, { method: "POST" }),
+  move: (token: string, role: Role, businessId: string, ticketId: string, beforeTicketId: string | null) =>
+    call<{ moved: boolean }>(`${side(role, businessId)}/tickets/${encodeURIComponent(ticketId)}/move`, token, {
+      method: "POST", json: { beforeTicketId },
+    }),
   act: (token: string, role: Role, businessId: string, ticketId: string, action: "call" | "complete" | "cancel" | "no-show", reason?: string) =>
     call<Outcome>(`${side(role, businessId)}/tickets/${encodeURIComponent(ticketId)}/${action}`, token, {
       method: "POST",
@@ -101,6 +106,25 @@ export const operationApi = {
   },
 };
 export type { OperatorViewId };
+
+// In a manual queue, dropping below the last card means "end of the line", not "end of page".
+export async function loadBoardTickets(token: string, role: Role, businessId: string, queueId?: string, mode?: QueueMode) {
+  if (!queueId || !mode) return [];
+  const pageSize = 100;
+  const read = (page: number) => operationApi.tickets(token, role, businessId, {
+    queueId, page, pageSize, order: "arrival", status: ["waiting", "attending"],
+  });
+  const first = await read(1);
+  if (mode === "auto" || first.total <= pageSize) return first.items;
+  const tickets = new Map(first.items.map(ticket => [ticket.id, ticket]));
+  for (let page = 2; page <= Math.ceil(first.total / pageSize); page++) {
+    const { items } = await read(page);
+    for (const ticket of items) tickets.set(ticket.id, ticket);
+    if (items.length < pageSize) break;
+  }
+  return [...tickets.values()];
+}
+
 /** La dirección del canal en vivo (Server-Sent Events) de cada lado. */
 export const eventsUrl = (role: Role, businessId: string): string =>
   `${(import.meta.env.VITE_TURNOS_API_URL as string | undefined)?.replace(/\/$/, "") ?? "/api/turnos"}${side(role, businessId)}/events`;

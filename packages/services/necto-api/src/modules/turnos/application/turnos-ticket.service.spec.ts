@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { FixedClock } from '../../../platform/time/fixed-clock.spec';
 import {
   InvalidTicketStateError,
+  ManualQueueRequiredError,
   NotNextInLineError,
   OperatorBusyError,
   QueueEmptyError,
@@ -151,6 +152,78 @@ describe('who may create turns', () => {
   });
 });
 
+describe('reordering a manual line', () => {
+  it('moves before another ticket or to the end and only publishes effective changes', async () => {
+    const { admin, operator, ticketService, issue, recogida, caja, hub, clock, insights } = await operationWorld();
+    const boss = await admin();
+    const mateo = await operator(MATEO);
+    const first = await issue(recogida.id);
+    const other = await issue(caja.id);
+    const second = await issue(recogida.id);
+    clock.advance(120_000);
+    const last = await issue(recogida.id);
+    const before = await ticketService.board(boss);
+    const events: string[] = [];
+    const unsubscribe = hub.subscribe(BUSINESS_ID, (event) => events.push(`${event.type}:${event.queueId}`));
+    const line = async () => (await ticketService.list(mateo, { order: 'arrival', statuses: ['waiting'] })).items;
+    assert.deepEqual(await ticketService.move(mateo, last.id, first.id), { moved: true });
+    assert.deepEqual(await ticketService.move(mateo, last.id, first.id), { moved: false });
+    assert.deepEqual(await ticketService.move(boss, first.id, first.id), { moved: false });
+    assert.deepEqual(await line(), [last, first, second], 'the entire tickets, including times and events, are unchanged');
+    assert.deepEqual((await insights.roomScreen(boss)).upcoming.map((row) => row.ticketId), [last.id, other.id, first.id, second.id]);
+    assert.deepEqual(await ticketService.board(boss), before, 'waiting times still measure real arrival');
+    assert.deepEqual((await ticketService.forReport(boss, {})).items, [first, other, second, last]);
+    assert.deepEqual((await ticketService.list(mateo, {})).items, [last, second, first], 'newest still means newest');
+    assert.deepEqual(await ticketService.move(boss, first.id, null), { moved: true });
+    assert.deepEqual(await ticketService.move(boss, first.id, null), { moved: false });
+    assert.deepEqual(await line(), [last, second, first]);
+    unsubscribe();
+    assert.deepEqual(events, [`ticket.moved:${recogida.id}`, `ticket.moved:${recogida.id}`]);
+    assert.equal((await ticketService.callNext(mateo, recogida.id)).ticket.id, last.id);
+    assert.deepEqual(await line(), [second, first]);
+  });
+  it('orders the whole line before taking a page or the five upcoming tickets', async () => {
+    const { admin, issue, recogida, insights, ticketService } = await operationWorld();
+    const boss = await admin();
+    const ids = [];
+    for (let i = 0; i < 7; i++) ids.push((await issue(recogida.id)).id);
+    await ticketService.move(boss, ids[6], ids[1]);
+    const page = await ticketService.list(boss, { queueId: recogida.id, order: 'arrival', page: 2, pageSize: 2 });
+    assert.deepEqual(page.items.map((ticket) => ticket.id), [ids[1], ids[2]]);
+    const room = await insights.roomScreen(boss, { ...boss.configuration.roomScreen, mode: 'per-queue', enabled: true }, 'display', recogida.id);
+    assert.deepEqual(room.upcoming.map((row) => row.ticketId), [ids[0], ids[6], ids[1], ids[2], ids[3]]);
+  });
+  it('rejects moves across queues, outside the operator scope or involving turns no longer waiting', async () => {
+    const { admin, operator, issue, recogida, caja, ticketService } = await operationWorld();
+    const [a, b, other] = [await issue(recogida.id), await issue(recogida.id), await issue(caja.id)];
+    const boss = await admin();
+    const mateo = await operator(MATEO);
+    await assert.rejects(ticketService.move(await operator(SOFIA), a.id, b.id), ViewNotAllowedError);
+    await assert.rejects(ticketService.move(mateo, other.id, null), TicketNotFoundError);
+    await assert.rejects(ticketService.move(mateo, a.id, other.id), TicketNotFoundError);
+    await assert.rejects(ticketService.move(boss, a.id, other.id), TicketNotFoundError);
+    await assert.rejects(ticketService.move(boss, other.id, null), ManualQueueRequiredError);
+    await ticketService.call(boss, b.id);
+    await assert.rejects(ticketService.move(mateo, b.id, null), InvalidTicketStateError);
+    await assert.rejects(ticketService.move(mateo, a.id, b.id), InvalidTicketStateError);
+    await ticketService.complete(boss, b.id);
+    await assert.rejects(ticketService.move(boss, b.id, a.id), InvalidTicketStateError);
+  });
+  it('uses original arrival again after switching to automatic mode, including the next call after completion', async () => {
+    const { admin, issue, recogida, service, ticketService, insights } = await operationWorld();
+    const [a, b, c] = [await issue(recogida.id), await issue(recogida.id), await issue(recogida.id)];
+    await ticketService.move(await admin(), c.id, a.id);
+    await service.updateQueue(BUSINESS_ID, recogida.id, { name: recogida.name, averageMinutes: recogida.averageMinutes, mode: 'auto' });
+    const boss = await admin();
+    assert.deepEqual((await ticketService.list(boss, { order: 'arrival' })).items, [a, b, c]);
+    assert.deepEqual((await insights.roomScreen(boss)).upcoming.map((row) => row.ticketId), [a.id, b.id, c.id]);
+    await assert.rejects(ticketService.move(boss, b.id, a.id), ManualQueueRequiredError);
+    await assert.rejects(ticketService.call(boss, c.id), NotNextInLineError);
+    assert.equal((await ticketService.callNext(boss, recogida.id)).ticket.id, a.id);
+    assert.equal((await ticketService.complete(boss, a.id)).next?.id, b.id);
+  });
+});
+
 describe('calling and attending', () => {
   it('in a manual queue the operator chooses whom to call, and completing does not call anyone', async () => {
     const { issue, recogida, operator, ticketService } = await operationWorld();
@@ -181,14 +254,41 @@ describe('calling and attending', () => {
     await assert.rejects(ticketService.call(laura, b.id), NotNextInLineError);
     assert.equal((await ticketService.call(laura, a.id)).ticket.id, a.id);
   });
-  it('an operator attends one turn at a time, and an empty queue says so', async () => {
-    const { issue, caja, recogida, operator, ticketService } = await operationWorld();
+  it('an operator can attend one turn per queue and auto-advance only the queue they finish', async () => {
+    const { issue, caja, recogida, operator, ticketService, clock } = await operationWorld();
     const laura = await operator(LAURA);
     await assert.rejects(ticketService.callNext(laura, caja.id), QueueEmptyError);
-    await issue(caja.id);
-    await issue(recogida.id);
+    const [manual, first, second, another] = [await issue(recogida.id), await issue(caja.id), await issue(caja.id), await issue(recogida.id)];
     await ticketService.callNext(laura, caja.id);
-    await assert.rejects(ticketService.callNext(laura, recogida.id), OperatorBusyError, 'they must finish the one they have');
+    assert.equal(await ticketService.current(laura, recogida.id), null);
+    clock.advance(1000);
+    await ticketService.callNext(laura, recogida.id);
+    assert.equal((await ticketService.current(laura))?.id, manual.id, 'latest call even though it was created first');
+    assert.equal((await ticketService.current(laura, caja.id))?.id, first.id);
+    assert.equal((await ticketService.current(laura, recogida.id))?.id, manual.id);
+    await assert.rejects(ticketService.callNext(laura, caja.id), OperatorBusyError);
+    await assert.rejects(ticketService.call(laura, another.id), OperatorBusyError);
+    clock.advance(1000);
+    const done = await ticketService.complete(laura, first.id);
+    assert.equal(done.next?.id, second.id);
+    assert.equal((await ticketService.current(laura))?.id, second.id);
+    assert.equal((await ticketService.current(laura, recogida.id))?.id, manual.id);
+    await ticketService.noShow(laura, second.id);
+    assert.equal((await ticketService.current(laura))?.id, manual.id);
+  });
+  it('current only returns calls in permitted queues, even if a release is still pending', async () => {
+    const { issue, caja, recogida, operator, ticketService, clock } = await operationWorld();
+    const laura = await operator(LAURA);
+    const [first, second] = [await issue(caja.id), await issue(recogida.id)];
+    await ticketService.call(laura, first.id);
+    clock.advance(1000);
+    await ticketService.call(laura, second.id);
+    const reduced = { ...laura, queueIds: [caja.id] };
+    assert.equal((await ticketService.current(reduced))?.id, first.id);
+    await assert.rejects(ticketService.current(reduced, recogida.id), QueueNotFoundError);
+    await assert.rejects(ticketService.current(laura, 'unknown'), QueueNotFoundError);
+    await assert.rejects(ticketService.current(await operator(SOFIA), caja.id), ViewNotAllowedError);
+    assert.equal(await ticketService.current(await operator(MATEO), recogida.id), null);
   });
   it('a repeated call by the same operator answers as done before; another operator gets a conflict', async () => {
     const { issue, recogida, operator, ticketService, service } = await operationWorld();
@@ -292,19 +392,21 @@ describe('calling and attending', () => {
     await issue(caja.id);
     await assert.rejects(ticketService.callNext(await operator(SOFIA), caja.id), ViewNotAllowedError);
   });
-  it('the administrator attends like an operator, under their own identity, one turn at a time, and sees only their own with "mine"', async () => {
+  it('the administrator attends independently in each queue and sees only their own with "mine"', async () => {
     const { issue, caja, recogida, operator, admin, ticketService } = await operationWorld();
     const [a, b, c] = [await issue(caja.id), await issue(recogida.id), await issue(caja.id)];
     const boss = await admin();
     const called = await ticketService.call(boss, a.id);
     assert.deepEqual([called.ticket.attendedBy, called.applied], [{ operatorId: 'admin:ana@cafecentral.co', name: 'Ana Gómez' }, true]);
-    await assert.rejects(ticketService.call(boss, b.id), OperatorBusyError);
+    await ticketService.call(boss, b.id);
+    await assert.rejects(ticketService.call(boss, c.id), OperatorBusyError);
     await assert.rejects(ticketService.call(await operator(LAURA), a.id), TicketAlreadyTakenError, 'an operator cannot take what the administrator is attending');
-    assert.equal((await ticketService.current(boss))?.id, a.id);
-    assert.deepEqual((await ticketService.list(boss, { mine: true })).items.map((ticket) => ticket.id), [a.id]);
+    assert.equal((await ticketService.current(boss, caja.id))?.id, a.id);
+    assert.deepEqual((await ticketService.list(boss, { mine: true })).items.map((ticket) => ticket.id), [b.id, a.id]);
     const done = await ticketService.complete(boss, a.id);
     assert.deepEqual([done.ticket.status, done.next?.id, done.next?.attendedBy?.operatorId], ['completed', c.id, 'admin:ana@cafecentral.co']);
     await ticketService.complete(boss, c.id);
+    assert.equal((await ticketService.current(boss))?.id, b.id);
     assert.equal((await ticketService.cancel(boss, b.id, null)).ticket.status, 'cancelled');
   });
 });
@@ -408,6 +510,32 @@ describe('pausing queues and permissions that change', () => {
     await ticketService.cancel(await operator(LAURA), ticket.id, null);
     const state = await service.deleteQueue(BUSINESS_ID, recogida.id, [{ operatorId: (await service.get(BUSINESS_ID)).configuration.operators.find((item) => item.email === MATEO)!.id, queueId: caja.id }]);
     assert.ok(!state.configuration.queues.some((queue) => queue.id === recogida.id));
+  });
+  it('returns only the turns in revoked queues, including all remaining calls if access is removed', async () => {
+    const { issue, caja, recogida, service, operator, ticketService, tickets, hub, clock } = await operationWorld();
+    const laura = await operator(LAURA);
+    const { operatorId, name } = laura.actor;
+    const [a, b, other] = [await issue(caja.id), await issue(recogida.id), await issue(recogida.id)];
+    await ticketService.call(laura, a.id);
+    clock.advance(1000);
+    await ticketService.call(laura, b.id);
+    await ticketService.call(await operator(MATEO), other.id);
+    const released: string[] = [];
+    const unsubscribe = hub.subscribe(BUSINESS_ID, (event) => {
+      if (event.type === 'ticket.released') released.push(event.ticket!.id);
+    });
+    await service.updateOperator(BUSINESS_ID, operatorId, operatorInput(name, LAURA, [recogida.id]));
+    assert.deepEqual(released, [a.id], 'only the older call lost permission');
+    assert.equal(tickets.items.get(a.id)?.status, 'waiting');
+    assert.equal(tickets.items.get(b.id)?.status, 'attending');
+    await service.updateOperator(BUSINESS_ID, operatorId, operatorInput(name, LAURA, [caja.id, recogida.id]));
+    await ticketService.call(await operator(LAURA), a.id);
+    released.length = 0;
+    await service.deleteOperator(BUSINESS_ID, operatorId);
+    assert.deepEqual(released.sort(), [a.id, b.id].sort());
+    assert.equal(tickets.items.get(other.id)?.status, 'attending');
+    assert.deepEqual(await ticketService.releaseIfUnauthorized(BUSINESS_ID, operatorId), [], 'retry is a no-op');
+    unsubscribe();
   });
   it('switching an operator off, or removing them, gives the turn they were attending back to the line, in its place', async () => {
     const { issue, recogida, service, operator, ticketService, tickets } = await operationWorld();

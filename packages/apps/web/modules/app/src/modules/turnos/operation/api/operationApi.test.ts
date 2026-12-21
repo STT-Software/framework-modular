@@ -1,0 +1,44 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { loadBoardTickets, operationApi } from "./operationApi";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it.each([["admin", "insights"], ["operator", "operation"]] as const)("requests only the selected queue's current ticket for %s", async (role, path) => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ ticket: { id: "one" } }))
+    .mockResolvedValueOnce(Response.json({ ticket: null }));
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(operationApi.current("token", role, "shop", "first")).resolves.toEqual({ id: "one" });
+  await expect(operationApi.current("token", role, "shop", "second")).resolves.toBeNull();
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["first", "second"].map(queueId =>
+    expect.stringContaining(`/turnos/businesses/shop/${path}/tickets/current?queueId=${queueId}`),
+  ));
+});
+
+it("includes the real end of long manual queues and does not duplicate cards between pages", async () => {
+  const items = Array.from({ length: 100 }, (_, index) => ({ id: String(index) }));
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ items, total: 101 }))
+    .mockResolvedValueOnce(Response.json({ items: [items[99], { id: "100" }], total: 101 }));
+  vi.stubGlobal("fetch", fetchMock);
+  const result = await loadBoardTickets("token", "admin", "shop", "queue", "manual");
+  expect(result).toHaveLength(101);
+  expect(result.at(-1)?.id).toBe("100");
+  expect(fetchMock.mock.calls[1][0]).toContain("page=2");
+});
+
+it.each([
+  ["admin", "insights", "next"],
+  ["operator", "operation", null],
+] as const)("sends the target position to the %s route", async (role, path, beforeTicketId) => {
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ moved: true }));
+  vi.stubGlobal("fetch", fetchMock);
+  await expect(operationApi.move("token", role, "shop", "turn/1", beforeTicketId)).resolves.toEqual({ moved: true });
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringContaining(`/turnos/businesses/shop/${path}/tickets/turn%2F1/move`),
+    expect.objectContaining({
+      method: "POST", body: JSON.stringify({ beforeTicketId }),
+      headers: expect.objectContaining({ Authorization: "Bearer token" }),
+    }),
+  );
+});

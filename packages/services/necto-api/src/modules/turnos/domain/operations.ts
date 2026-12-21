@@ -10,7 +10,7 @@ import {
   type SetupStep,
   type TurnosProfileId,
 } from './catalog';
-import type { Queue, TurnosConfiguration } from './configuration';
+import { DEFAULT_AUTOMATION, type Queue, type TurnosConfiguration } from './configuration';
 import {
   OnlyQueueWithOperatorsError,
   OperatorNotFoundError,
@@ -62,6 +62,7 @@ function suggestionsOf(profile: TurnosProfileId, ids: IdGenerator): Queue[] {
     name: suggested.name,
     color: colorAt(index),
     mode: suggested.mode,
+    automation: { ...DEFAULT_AUTOMATION },
     averageMinutes: suggested.averageMinutes,
     source: profile,
     overrides: { prefix: null, urgentMinutes: null, busyLimit: null, fullLimit: null },
@@ -134,6 +135,7 @@ export function updateQueue(config: TurnosConfiguration, queueId: string, input:
     others: config.queues.filter((queue) => queue.id !== queueId),
     defaultColor: current.color,
     currentFields: current.fields,
+    currentAutomation: current.automation,
   });
   return edited({ ...config, queues: config.queues.map((queue) => (queue.id === queueId ? { ...queue, ...parsed } : queue)) }, now);
 }

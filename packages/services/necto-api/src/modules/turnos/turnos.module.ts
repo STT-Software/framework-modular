@@ -12,6 +12,9 @@ import { TurnosOperatorController } from './api/turnos-operator.controller';
 import { TurnosAdminScopeGuard, TurnosOperatorScopeGuard } from './api/turnos-scope.guards';
 import { TurnosSurveyController } from './api/turnos-survey.controller';
 import { TurnosController } from './api/turnos.controller';
+import { TurnosAutomaticService } from './application/turnos-automatic.service';
+import { AutomaticRepository } from './domain/automatic';
+import { AutomaticRecord, AutomaticSchema, MongoAutomaticRepository } from './infrastructure/mongo-automatic.repository';
 import { TurnosAccessService } from './application/turnos-access.service';
 import { TurnosConfigurationService } from './application/turnos-configuration.service';
 import { TurnosConfigurationStore } from './application/turnos-configuration.store';
@@ -40,7 +43,7 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
 /**
  * The Turnos module of a business: its CONFIGURATION (attention profile, queues with their extra fields, general rules, operators and what
  * each may see) and its OPERATION (creating, calling and completing turns, the dashboards and the report, the room screen settings, the
- * satisfaction surveys and the live updates). Owns the collections `turnos_configurations`, `turnos_tickets`, `turnos_counters` and
+ * satisfaction surveys and the live updates). Owns the collections `turnos_configurations`, `turnos_tickets`, `turnos_counters` `turnos_automatic_sessions` and
  * `turnos_surveys`. It learns about businesses only through the public door of `businesses`, and serves its operators through
  * `business-access` (the same login as the administrators): it registers itself there as the source of operator assignments, and
  * listens to the first sign-in of each operator to activate them.
@@ -55,6 +58,7 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
     BusinessAccessModule,
     MongooseModule.forFeature([
       { name: TurnosConfigurationRecord.name, schema: TurnosConfigurationSchema },
+      { name: AutomaticRecord.name, schema: AutomaticSchema },
       { name: TicketRecord.name, schema: TicketSchema },
       { name: TicketCounterRecord.name, schema: TicketCounterSchema },
       { name: SurveyRecord.name, schema: SurveySchema },
@@ -63,6 +67,7 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
   controllers: [TurnosController, TurnosOperatorController, TurnosOperationController, TurnosInsightsController, TurnosSurveyController],
   providers: [
     { provide: TurnosConfigurationRepository, useClass: MongoTurnosConfigurationRepository },
+    { provide: AutomaticRepository, useClass: MongoAutomaticRepository },
     { provide: TicketRepository, useClass: MongoTicketRepository },
     { provide: SurveyRepository, useClass: MongoSurveyRepository },
     TurnosConfigurationStore,
@@ -70,6 +75,7 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
     TurnosAccessService,
     TurnosSurveyService,
     TurnosTicketService,
+    TurnosAutomaticService,
     TurnosConfigurationService,
     TurnosOperatorService,
     TurnosInsightsService,

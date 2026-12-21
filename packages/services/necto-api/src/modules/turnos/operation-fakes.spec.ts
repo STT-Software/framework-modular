@@ -1,4 +1,5 @@
-import { OPEN_TICKET_STATUSES } from './domain/catalog';
+import { OPEN_TICKET_STATUSES, type QueueMode } from './domain/catalog';
+import { moveInLine, type WaitingPosition } from './domain/waiting-line';
 import type { Ticket, TicketActor } from './domain/ticket';
 import {
   TicketRepository,
@@ -15,16 +16,17 @@ import type { DeliveryState, SurveyInvitation, SurveyResponse } from './domain/s
 import { SurveyRepository, type AnswerResult, type SurveyFilter } from './domain/survey.repository';
 
 const clone = <T>(value: T): T => structuredClone(value);
-const byArrival = (a: Ticket, b: Ticket) => a.createdAt.getTime() - b.createdAt.getTime() || a.seq - b.seq;
+const byArrival = (a: WaitingPosition, b: WaitingPosition) => a.createdAt.getTime() - b.createdAt.getTime() || a.seq - b.seq || a.id.localeCompare(b.id);
 const inScope = (ticket: { queueId: string }, queueIds: readonly string[] | null) => queueIds === null || queueIds.includes(ticket.queueId);
 
 /**
  * In-memory turns with the same rules as the MongoDB repository: a code is never repeated on a day of a business, an operator never has two
- * turns in attention, a `clientRequestId` finds the turn it already made, and every change of state is conditional. JavaScript runs one
+ * turns in attention in the same queue, a `clientRequestId` finds the turn it already made, and every change of state is conditional. JavaScript runs one
  * step at a time, so each method here is atomic like its MongoDB counterpart.
  */
 export class InMemoryTicketRepository extends TicketRepository {
   readonly items = new Map<string, Ticket>();
+  private readonly positions = new Map<string, WaitingPosition>();
   private readonly counters = new Map<string, { seq: number; n: Map<string, number> }>();
   /** How many numbers were handed out, to check that concurrent creations got different ones. */
   numbersGiven = 0;
@@ -74,24 +76,40 @@ export class InMemoryTicketRepository extends TicketRepository {
       return true;
     });
   }
-  async list(businessId: string, filter: TicketFilter, order: TicketOrder, page: { page: number; pageSize: number }): Promise<TicketPage> {
-    const all = this.matching(businessId, filter).sort(order === 'arrival' ? byArrival : (a, b) => byArrival(b, a));
+  private position(ticket: Ticket, manualQueueIds: readonly string[]) {
+    if (ticket.status === 'waiting' && manualQueueIds.includes(ticket.queueId)) return this.positions.get(ticket.id) ?? ticket;
+    return ticket;
+  }
+  async list(businessId: string, filter: TicketFilter, order: TicketOrder, page: { page: number; pageSize: number }, manualQueueIds: readonly string[] = []): Promise<TicketPage> {
+    const compare = (a: Ticket, b: Ticket) => byArrival(this.position(a, manualQueueIds), this.position(b, manualQueueIds));
+    const all = this.matching(businessId, filter).sort(order === 'arrival' ? compare : (a, b) => byArrival(b, a));
     const start = (page.page - 1) * page.pageSize;
     return { items: all.slice(start, start + page.pageSize).map(clone), total: all.length };
   }
   async findForReport(businessId: string, filter: TicketFilter, limit: number) {
     return this.matching(businessId, filter).sort(byArrival).slice(0, limit).map(clone);
   }
+  async move(businessId: string, queueId: string, ticketId: string, beforeTicketId: string | null) {
+    const line = this.matching(businessId, { queueIds: [queueId], statuses: ['waiting'] })
+      .map((ticket) => ({ id: ticket.id, position: this.position(ticket, [queueId]) }))
+      .sort((a, b) => byArrival(a.position, b.position));
+    const changes = moveInLine(line, ticketId, beforeTicketId);
+    for (const change of changes) this.positions.set(change.id, change.position);
+    return changes.length > 0;
+  }
   async head(businessId: string, queueId: string) {
     const [first] = [...this.items.values()].filter((ticket) => ticket.businessId === businessId && ticket.queueId === queueId && ticket.status === 'waiting').sort(byArrival);
     return first ? clone(first) : null;
   }
   private take(ticket: Ticket, operator: TicketActor, at: Date, automatic: boolean): CallResult {
-    const busy = [...this.items.values()].some((item) => item.businessId === ticket.businessId && item.status === 'attending' && item.attendedBy?.operatorId === operator.operatorId);
+    const busy = [...this.items.values()].some((item) => item.businessId === ticket.businessId && item.queueId === ticket.queueId &&
+      item.status === 'attending' && item.attendedBy?.operatorId === operator.operatorId);
     if (busy) return { kind: 'operator-busy' };
     ticket.status = 'attending';
     ticket.attendedBy = { ...operator };
     ticket.calledAt = at;
+    ticket.lastCalledAt = at;
+    ticket.recallCount = 0;
     ticket.events.push({ type: 'called', at, by: { ...operator }, ...(automatic ? { automatic: true } : {}) });
     return { kind: 'called', ticket: clone(ticket) };
   }
@@ -100,9 +118,22 @@ export class InMemoryTicketRepository extends TicketRepository {
     if (!ticket || ticket.businessId !== businessId || ticket.status !== 'waiting' || !inScope(ticket, queueIds)) return { kind: 'not-waiting' };
     return this.take(ticket, operator, at, automatic);
   }
-  async callNext(businessId: string, queueId: string, operator: TicketActor, at: Date, automatic: boolean): Promise<CallResult> {
-    const [first] = [...this.items.values()].filter((ticket) => ticket.businessId === businessId && ticket.queueId === queueId && ticket.status === 'waiting').sort(byArrival);
+  async callNext(businessId: string, queueId: string, operator: TicketActor, at: Date, automatic: boolean, mode: QueueMode = 'auto'): Promise<CallResult> {
+    const manual = mode === 'manual' ? [queueId] : [];
+    const [first] = this.matching(businessId, { queueIds: [queueId], statuses: ['waiting'] })
+      .sort((a, b) => byArrival(this.position(a, manual), this.position(b, manual)));
     return first ? this.take(first, operator, at, automatic) : { kind: 'empty' };
+  }
+  async recall(expected: Ticket, operator: TicketActor, at: Date, automatic: boolean) {
+    const ticket = this.items.get(expected.id);
+    if (!ticket || ticket.businessId !== expected.businessId || ticket.queueId !== expected.queueId ||
+      ticket.status !== 'attending' || ticket.attendedBy?.operatorId !== operator.operatorId ||
+      ticket.calledAt?.getTime() !== expected.calledAt?.getTime() || ticket.recallCount !== expected.recallCount ||
+      ticket.lastCalledAt?.getTime() !== expected.lastCalledAt?.getTime()) return null;
+    ticket.recallCount++;
+    ticket.lastCalledAt = at;
+    ticket.events.push({ type: 'recalled', at, by: { ...operator }, ...(automatic ? { automatic: true } : {}) });
+    return clone(ticket);
   }
   async finish(businessId: string, ticketId: string, kind: FinishKind, by: TicketActor, queueIds: readonly string[] | null, at: Date, reason: string | null) {
     const ticket = this.items.get(ticketId);
@@ -115,12 +146,14 @@ export class InMemoryTicketRepository extends TicketRepository {
     ticket.events.push({ type: kind, at, by: { ...by } });
     return clone(ticket);
   }
-  async releaseOf(businessId: string, operatorId: string, at: Date) {
-    const ticket = [...this.items.values()].find((item) => item.businessId === businessId && item.status === 'attending' && item.attendedBy?.operatorId === operatorId);
-    if (!ticket) return null;
+  async releaseOf(businessId: string, operatorId: string, ticketId: string, at: Date) {
+    const ticket = this.items.get(ticketId);
+    if (!ticket || ticket.businessId !== businessId || ticket.status !== 'attending' || ticket.attendedBy?.operatorId !== operatorId) return null;
     ticket.status = 'waiting';
     ticket.attendedBy = null;
     ticket.calledAt = null;
+    ticket.lastCalledAt = null;
+    ticket.recallCount = 0;
     ticket.events.push({ type: 'released', at, by: { operatorId, name: '' }, automatic: true });
     return clone(ticket);
   }
@@ -147,11 +180,14 @@ export class InMemoryTicketRepository extends TicketRepository {
     return [...this.items.values()].filter((ticket) => ticket.businessId === businessId && ticket.status === 'waiting' && inScope(ticket, queueIds)).map((ticket) => ({ queueId: ticket.queueId, createdAt: ticket.createdAt }));
   }
   async attendingNow(businessId: string, queueIds: readonly string[] | null) {
-    return [...this.items.values()].filter((ticket) => ticket.businessId === businessId && ticket.status === 'attending' && inScope(ticket, queueIds)).map(clone);
+    return this.matching(businessId, { queueIds, statuses: ['attending'] })
+      .sort((a, b) => a.calledAt!.getTime() - b.calledAt!.getTime() || byArrival(a, b))
+      .map(clone);
   }
-  async attendingOf(businessId: string, operatorId: string) {
-    const ticket = [...this.items.values()].find((item) => item.businessId === businessId && item.status === 'attending' && item.attendedBy?.operatorId === operatorId);
-    return ticket ? clone(ticket) : null;
+  async attendingOf(businessId: string, operatorId: string, queueIds: readonly string[] | null) {
+    return this.matching(businessId, { queueIds, statuses: ['attending'], attendedBy: operatorId })
+      .sort((a, b) => b.calledAt!.getTime() - a.calledAt!.getTime() || byArrival(b, a))
+      .map(clone);
   }
   async inRange(businessId: string, queueIds: readonly string[] | null, from: Date, to: Date, limit: number) {
     return [...this.items.values()]
@@ -172,7 +208,7 @@ export class InMemoryTicketRepository extends TicketRepository {
   async lastCalled(businessId: string, queueIds: readonly string[] | null, limit: number) {
     return [...this.items.values()]
       .filter((ticket) => ticket.businessId === businessId && inScope(ticket, queueIds) && ticket.calledAt)
-      .sort((a, b) => b.calledAt!.getTime() - a.calledAt!.getTime())
+      .sort((a, b) => b.lastCalledAt!.getTime() - a.lastCalledAt!.getTime())
       .slice(0, limit)
       .map(clone);
   }

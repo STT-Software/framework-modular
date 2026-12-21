@@ -8,7 +8,7 @@ import { customerName, statusColor, statusText, waitOf } from "../format";
 import { useAct } from "../hooks/useAct";
 import { useRemote } from "../hooks/useRemote";
 import { operationStore } from "../stores/operation.store";
-import { TICKET_STATUSES, type Ticket } from "../types";
+import { TICKET_STATUSES, type Ticket, type TicketEventType } from "../types";
 import { base } from "./DashboardSection";
 const PAGE = 20;
 /** «Mis turnos»: los turnos de las filas de la persona, con búsqueda y filtros que resuelve el servidor. */
@@ -282,9 +282,10 @@ export const TicketDetail = observer(({ ticketId, onClose }: { ticketId: string 
     </AppDialog>
   );
 });
-const EVENT_TEXT: Record<string, string> = {
+const EVENT_TEXT: Record<TicketEventType, string> = {
   created: "Turno creado",
   called: "Pasó a atención",
+  recalled: "Se volvió a llamar al turno",
   completed: "Atención completada",
   cancelled: "Turno cancelado",
   "no-show": "La persona no asistió",

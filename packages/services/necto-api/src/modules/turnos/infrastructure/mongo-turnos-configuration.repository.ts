@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { OPERATOR_VIEWS, type FieldType, type OperatorStatus, type OperatorViewId, type PrefixMode, type QueueColor, type QueueMode, type QueueStatus, type RoomNameDisplay, type SetupStep, type TurnosProfileId } from '../domain/catalog';
-import type { TurnosConfiguration } from '../domain/configuration';
+import { DEFAULT_AUTOMATION, type TurnosConfiguration } from '../domain/configuration';
 import { DEFAULT_ROOM_SCREEN, DEFAULT_SURVEY } from '../domain/settings';
 import { TurnosConfigurationRepository } from '../domain/turnos-configuration.repository';
 import { TurnosConfigurationRecord } from './turnos-configuration.schema';
@@ -32,6 +32,7 @@ function toDomain(record: Lean): TurnosConfiguration {
       name: queue.name,
       color: queue.color as QueueColor,
       mode: queue.mode as QueueMode,
+      automation: { ...DEFAULT_AUTOMATION, ...queue.automation },
       averageMinutes: queue.averageMinutes,
       source: queue.source as 'custom' | TurnosProfileId,
       overrides: {

@@ -8,12 +8,14 @@ import { TurnosRealtimeHub } from '../application/turnos-realtime.hub';
 import { TurnosAccessService } from '../application/turnos-access.service';
 import { TurnosConfigurationService } from '../application/turnos-configuration.service';
 import { TurnosTicketService } from '../application/turnos-ticket.service';
+import { InvalidTicketStateError } from '../domain/errors';
 import { hashSurveyToken, newSurveyToken, type SurveyInvitation } from '../domain/survey';
 import { ticketCode, type Ticket, type TicketActor } from '../domain/ticket';
 import { aBusiness, FakeBusinessDirectory, InMemoryTurnosConfigurationRepository, operatorInput, RecordingTransport } from '../fakes.spec';
 import { InMemorySurveyRepository } from '../operation-fakes.spec';
 import { TurnosSurveyService } from '../application/turnos-survey.service';
 import { MongoSurveyRepository } from './mongo-survey.repository';
+import { AutomaticRecord, AutomaticSchema, MongoAutomaticRepository } from './mongo-automatic.repository';
 import { MongoTicketRepository } from './mongo-ticket.repository';
 import { MongoTurnosConfigurationRepository } from './mongo-turnos-configuration.repository';
 import { SurveyRecord, SurveySchema } from './survey.schema';
@@ -30,6 +32,7 @@ const NOW = new Date('2026-03-04T15:00:00.000Z');
 const operator = (id: string): TicketActor => ({ operatorId: id, name: `Operador ${id}` });
 
 describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TEST_MONGODB_URI to run it' }, () => {
+  let sessions: MongoAutomaticRepository;
   let tickets: MongoTicketRepository;
   let surveys: MongoSurveyRepository;
   let ticketModel: Model<TicketRecord>;
@@ -63,6 +66,8 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       createdBy: operator('creator'),
       attendedBy: null,
       calledAt: null,
+      lastCalledAt: null,
+      recallCount: 0,
       finishedAt: null,
       cancelReason: null,
       events: [{ type: 'created', at: NOW, by: operator('creator') }],
@@ -82,6 +87,9 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
     surveyModel = mongoose.model(SurveyRecord.name, SurveySchema) as unknown as Model<SurveyRecord>;
     configModel = mongoose.model(TurnosConfigurationRecord.name, TurnosConfigurationSchema) as unknown as Model<TurnosConfigurationRecord>;
     await Promise.all([ticketModel.init(), counterModel.init(), surveyModel.init(), configModel.init()]);
+    const sessionModel = mongoose.model(AutomaticRecord.name, AutomaticSchema) as unknown as Model<AutomaticRecord>;
+    await sessionModel.init();
+    sessions = new MongoAutomaticRepository(sessionModel);
     tickets = new MongoTicketRepository(ticketModel, counterModel);
     surveys = new MongoSurveyRepository(surveyModel);
   });
@@ -142,6 +150,47 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
     });
   });
 
+  describe('manual line order', () => {
+    it('persists moves without changing arrival, scopes them to one line and applies them before pagination', async () => {
+      const business = newBusiness();
+      const a = await put(business, { createdAt: NOW });
+      const other = await put(business, { queueId: 'q2', createdAt: NOW });
+      const b = await put(business, { createdAt: NOW });
+      const c = await put(business);
+      assert.equal(await tickets.move(business, 'q1', c.id, a.id), true);
+      const reopened = new MongoTicketRepository(ticketModel, counterModel);
+      const filter = { queueIds: null, statuses: ['waiting'] } as const;
+      const page = { page: 1, pageSize: 10 };
+      const list = async () => (await reopened.list(business, filter, 'arrival', page, ['q1'])).items;
+      assert.deepEqual(await list(), [c, other, a, b]);
+      assert.deepEqual((await reopened.list(business, filter, 'arrival', { page: 1, pageSize: 2 }, ['q1'])).items, [c, other]);
+      assert.deepEqual((await reopened.list(business, filter, 'arrival', page, [])).items, [a, other, b, c], 'auto ignores moves');
+      assert.deepEqual(await reopened.findForReport(business, filter, 10), [a, other, b, c]);
+      assert.equal(await reopened.move(business, 'q1', c.id, a.id), false);
+      assert.equal(await reopened.move(business, 'q1', a.id, null), true);
+      const d = await put(business);
+      assert.deepEqual(await list(), [c, other, b, a, d]);
+      const called = await reopened.callNext(business, 'q1', operator('m'), NOW, false, 'manual');
+      assert.ok(called.kind === 'called' && called.ticket.id === c.id);
+      assert.equal((await reopened.callNext(business, 'q1', operator('m'), NOW, false, 'manual')).kind, 'operator-busy');
+      await assert.rejects(reopened.move(business, 'q1', c.id, a.id), InvalidTicketStateError);
+      await assert.rejects(reopened.move(business, 'q1', b.id, c.id), InvalidTicketStateError);
+      assert.deepEqual(await list(), [other, b, a, d]);
+      const automatic = await reopened.callNext(business, 'q1', operator('auto'), NOW, false, 'auto');
+      assert.ok(automatic.kind === 'called' && automatic.ticket.id === a.id);
+    });
+    it('keeps both concurrent moves and atomically calls the resulting first two tickets', async () => {
+      const business = newBusiness();
+      const [a, b, c, d] = [await put(business), await put(business), await put(business), await put(business)];
+      const moves = await Promise.all([c, d].map((turn) => tickets.move(business, 'q1', turn.id, a.id)));
+      assert.deepEqual(moves, [true, true]);
+      const calls = await Promise.all(['a', 'b'].map((id) => tickets.callNext(business, 'q1', operator(id), NOW, false, 'manual')));
+      assert.deepEqual(new Set(calls.map((call) => call.kind === 'called' && call.ticket.id)), new Set([c.id, d.id]));
+      const remaining = await tickets.list(business, { queueIds: ['q1'], statuses: ['waiting'] }, 'arrival', { page: 1, pageSize: 10 }, ['q1']);
+      assert.deepEqual(remaining.items, [a, b]);
+    });
+  });
+
   describe('calling and finishing, under concurrency', () => {
     it('ten operators calling the same turn at once: exactly one gets it', async () => {
       const business = newBusiness();
@@ -169,7 +218,7 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       assert.equal((called as { ticket: Ticket }).ticket.events.at(-1)?.automatic, true);
       assert.equal((await tickets.head(business, 'q1'))?.id, second.id);
     });
-    it('one operator calling two turns at once is held to one: the database refuses the second', async () => {
+    it('one operator calling two turns from the same queue is held to one', async () => {
       const business = newBusiness();
       const [a, b] = [await put(business), await put(business)];
       const results = await Promise.all([tickets.call(business, a.id, operator('same'), null, NOW, false), tickets.call(business, b.id, operator('same'), null, NOW, false)]);
@@ -177,6 +226,26 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       const busy = await tickets.callNext(business, 'q1', operator('same'), NOW, false);
       assert.equal(busy.kind, 'operator-busy');
       assert.equal(await tickets.countOpen(business, 'q1'), 2);
+    });
+    it('allows simultaneous manual and automatic calls by one operator and releases only the selected turn', async () => {
+      const business = newBusiness();
+      const [a, b] = [await put(business), await put(business, { queueId: 'q2' })];
+      const me = operator('same');
+      const later = new Date(NOW.getTime() + 1000);
+      const results = await Promise.all([
+        tickets.callNext(business, 'q1', me, later, true, 'auto'),
+        tickets.callNext(business, 'q2', me, NOW, false, 'manual'),
+      ]);
+      assert.deepEqual(results.map((result) => result.kind), ['called', 'called']);
+      const ids = async (queues: string[] | null) => (await tickets.attendingOf(business, me.operatorId, queues)).map((item) => item.id);
+      assert.deepEqual(await ids(null), [a.id, b.id], 'most recent call first');
+      assert.deepEqual(await ids(['q2']), [b.id]);
+      assert.deepEqual(await ids([]), []);
+      assert.equal(await tickets.releaseOf(business, 'another', a.id, later), null);
+      assert.equal((await tickets.releaseOf(business, me.operatorId, b.id, later))?.id, b.id);
+      assert.equal(await tickets.releaseOf(business, me.operatorId, b.id, later), null);
+      assert.deepEqual(await ids(null), [a.id]);
+      assert.equal((await tickets.head(business, 'q2'))?.id, b.id);
     });
     it('completing the same turn many times at once changes it once', async () => {
       const business = newBusiness();
@@ -202,11 +271,11 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       const business = newBusiness();
       const [first, second] = [await put(business), await put(business)];
       await tickets.call(business, first.id, operator('me'), null, NOW, false);
-      const released = await tickets.releaseOf(business, 'me', NOW);
+      const released = await tickets.releaseOf(business, 'me', first.id, NOW);
       assert.deepEqual([released?.status, released?.attendedBy, released?.calledAt], ['waiting', null, null]);
       assert.equal((await tickets.head(business, 'q1'))?.id, first.id);
       assert.equal((await tickets.call(business, second.id, operator('me'), null, NOW, false)).kind, 'called');
-      assert.equal(await tickets.releaseOf(business, 'nobody', NOW), null);
+      assert.equal(await tickets.releaseOf(business, 'nobody', second.id, NOW), null);
     });
   });
 
@@ -238,8 +307,8 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       assert.deepEqual([...(await tickets.openCounts(business, ['q2'])).keys()], ['q2']);
       assert.equal((await tickets.waitingArrivals(business, null)).length, 2);
       assert.equal((await tickets.attendingNow(business, null))[0].id, first.id);
-      assert.equal((await tickets.attendingOf(business, 'me'))?.id, first.id);
-      assert.equal(await tickets.attendingOf(business, 'nobody'), null);
+      assert.equal((await tickets.attendingOf(business, 'me', null))[0].id, first.id);
+      assert.deepEqual(await tickets.attendingOf(business, 'nobody', null), []);
     });
     it('reads a range by creation time, the latest activity and the latest calls', async () => {
       const business = newBusiness();
@@ -266,7 +335,7 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       const store = new TurnosConfigurationStore(config, clock);
       const hub = new TurnosRealtimeHub();
       const survey = new TurnosSurveyService(new InMemorySurveyRepository(), new RecordingTransport(), directory, hub, clock, { get: () => undefined } as never, store);
-      const service = new TurnosTicketService(tickets, store, clock, hub, survey);
+      const service = new TurnosTicketService(tickets, store, clock, hub, survey, sessions);
       const configuration = new TurnosConfigurationService(store, directory, service, hub, clock);
       const state = await configuration.get(business);
       await configuration.createOperator(business, operatorInput('Laura', 'laura@x.co', [state.configuration.queues[0].id], { views: ['create-turn', 'my-turns'] }));
@@ -280,7 +349,7 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       assert.equal(await ticketModel.countDocuments({ businessId: business, clientRequestId: 'retry-click-1' }), 1);
       // The same operator completing the same turn at once, in an automatic queue, calls exactly one next turn.
       await service.callNext(scope, state.configuration.queues[0].id);
-      const first = (await tickets.attendingOf(business, scope.operator!.id))!;
+      const [first] = await tickets.attendingOf(business, scope.operator!.id, scope.queueIds);
       const completions = await Promise.all(Array.from({ length: 6 }, () => service.complete(scope, first.id)));
       assert.equal(completions.filter((result) => result.applied).length, 1);
       assert.equal((await tickets.attendingNow(business, null)).length, 1);
@@ -379,7 +448,7 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       const store = new TurnosConfigurationStore(new MongoTurnosConfigurationRepository(configModel), clock);
       const hub = new TurnosRealtimeHub();
       const survey = new TurnosSurveyService(new InMemorySurveyRepository(), new RecordingTransport(), directory, hub, clock, { get: () => undefined } as never, store);
-      const service = new TurnosConfigurationService(store, directory, new TurnosTicketService(tickets, store, clock, hub, survey), hub, clock);
+      const service = new TurnosConfigurationService(store, directory, new TurnosTicketService(tickets, store, clock, hub, survey, sessions), hub, clock);
       const state = await service.get(business);
       const queue = state.configuration.queues[0];
       await service.updateQueue(business, queue.id, { name: queue.name, mode: queue.mode, averageMinutes: queue.averageMinutes, fields: [{ id: 'doc', label: 'Documento', type: 'text', required: true }, { label: 'Motivo', type: 'select', options: ['Pago', 'Consulta'] }] });

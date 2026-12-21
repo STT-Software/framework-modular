@@ -124,7 +124,9 @@ export interface TeamMember {
   noShow: number;
   cancelled: number;
   averageServiceMinutes: number | null;
-  /** The turn they have in attention right now. */
+  /** All active turns across queues, independent of the report range. */
+  currentCount: number;
+  /** The most recently called turn still in attention. */
   current: { ticketId: string; code: string; since: Date } | null;
 }
 /**
@@ -143,6 +145,7 @@ export function teamPerformance(tickets: readonly Ticket[], operators: readonly 
     noShow: 0,
     cancelled: 0,
     averageServiceMinutes: null,
+    currentCount: 0,
     current: null,
   });
   for (const operator of operators) byId.set(operator.id, blank(operator.id, operator.name, operator.status, operator.queueIds));
@@ -160,8 +163,14 @@ export function teamPerformance(tickets: readonly Ticket[], operators: readonly 
     else if (ticket.status === 'cancelled') member.cancelled += 1;
   }
   for (const ticket of attendingNow) {
-    const member = ticket.attendedBy ? byId.get(ticket.attendedBy.operatorId) : undefined;
-    if (member && ticket.calledAt) member.current = { ticketId: ticket.id, code: ticket.code, since: ticket.calledAt };
+    if (!ticket.attendedBy || !ticket.calledAt) continue;
+    const { operatorId, name } = ticket.attendedBy;
+    const member = byId.get(operatorId) ?? blank(operatorId, name, 'removed', []);
+    byId.set(operatorId, member);
+    member.currentCount += 1;
+    if (!member.current || ticket.calledAt >= member.current.since) {
+      member.current = { ticketId: ticket.id, code: ticket.code, since: ticket.calledAt };
+    }
   }
   for (const [operatorId, minutes] of services) byId.get(operatorId)!.averageServiceMinutes = average(minutes);
   return [...byId.values()].sort((a, b) => b.completed - a.completed || a.name.localeCompare(b.name));

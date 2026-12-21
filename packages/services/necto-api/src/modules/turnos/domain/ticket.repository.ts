@@ -1,4 +1,4 @@
-import type { TicketStatus } from './catalog';
+import type { QueueMode, TicketStatus } from './catalog';
 import type { Ticket, TicketActor, TicketEvent } from './ticket';
 export interface TicketFilter {
   /** The queues the caller may see; `null` is every queue (the administrator). An empty list is none. */
@@ -13,7 +13,7 @@ export interface TicketFilter {
   /** Called by this operator. */
   attendedBy?: string;
 }
-/** `arrival`: oldest first (the order they are called); `newest`: latest created first. */
+/** `arrival`: line order for waiting turns, oldest first otherwise. `newest`: latest created first. */
 export type TicketOrder = 'arrival' | 'newest';
 export interface TicketPage {
   items: Ticket[];
@@ -35,7 +35,7 @@ export type CallResult =
   | { kind: 'called'; ticket: Ticket }
   /** It was not waiting any more (called, ended, or never in the allowed queues). */
   | { kind: 'not-waiting' }
-  /** The operator already has a turn in attention. */
+  /** The operator already has a turn in attention in this queue. */
   | { kind: 'operator-busy' }
   /** `callNext` only: nobody is waiting. */
   | { kind: 'empty' };
@@ -64,15 +64,19 @@ export abstract class TicketRepository {
   abstract insert(ticket: Ticket): Promise<InsertResult>;
   abstract findById(businessId: string, ticketId: string): Promise<Ticket | null>;
   abstract findByRequestId(businessId: string, clientRequestId: string): Promise<Ticket | null>;
-  abstract list(businessId: string, filter: TicketFilter, order: TicketOrder, page: { page: number; pageSize: number }): Promise<TicketPage>;
+  abstract list(businessId: string, filter: TicketFilter, order: TicketOrder, page: { page: number; pageSize: number }, manualQueueIds?: readonly string[]): Promise<TicketPage>;
   /** Oldest first, at most `limit` rows. */
   abstract findForReport(businessId: string, filter: TicketFilter, limit: number): Promise<Ticket[]>;
-  /** The oldest waiting turn of a queue, or null. */
+  /** Reorder only waiting turns within one manual queue. A repeated move returns false. */
+  abstract move(businessId: string, queueId: string, ticketId: string, beforeTicketId: string | null): Promise<boolean>;
+  /** The oldest waiting turn of an automatic queue, or null. */
   abstract head(businessId: string, queueId: string): Promise<Ticket | null>;
   /** Calls this turn if it is still waiting in one of the queues allowed (`null` is any). */
   abstract call(businessId: string, ticketId: string, operator: TicketActor, queueIds: readonly string[] | null, at: Date, automatic: boolean): Promise<CallResult>;
-  /** Calls the oldest waiting turn of the queue. */
-  abstract callNext(businessId: string, queueId: string, operator: TicketActor, at: Date, automatic: boolean): Promise<CallResult>;
+  /** Mode determines the order. The automatic flag marks a call triggered by the previous completion. */
+  abstract callNext(businessId: string, queueId: string, operator: TicketActor, at: Date, automatic: boolean, mode: QueueMode): Promise<CallResult>;
+  /** Repeat only if the same operator still attends the same call and no other announcement won the race. */
+  abstract recall(expected: Ticket, operator: TicketActor, at: Date, automatic: boolean): Promise<Ticket | null>;
   /**
    * Ends a turn: `completed` and `no-show` need the turn to be in attention BY this operator; `cancelled` also accepts a turn that is still
    * waiting. Returns the turn changed, or null when it was not in a state that allows it (the caller then reads it to answer).
@@ -86,8 +90,8 @@ export abstract class TicketRepository {
     at: Date,
     reason: string | null,
   ): Promise<Ticket | null>;
-  /** Puts the turn this operator is attending back in the line, in its original place. Null when they were attending nothing. */
-  abstract releaseOf(businessId: string, operatorId: string, at: Date): Promise<Ticket | null>;
+  /** Requeue this exact ticket only if the same operator is still attending it. */
+  abstract releaseOf(businessId: string, operatorId: string, ticketId: string, at: Date): Promise<Ticket | null>;
   /** How many turns of this queue are still open (waiting or in attention). */
   abstract countOpen(businessId: string, queueId: string): Promise<number>;
   /** Waiting and in-attention counts of every queue that has turns open. */
@@ -96,8 +100,8 @@ export abstract class TicketRepository {
   abstract waitingArrivals(businessId: string, queueIds: readonly string[] | null): Promise<Array<{ queueId: string; createdAt: Date }>>;
   /** The turns being attended right now by anybody. */
   abstract attendingNow(businessId: string, queueIds: readonly string[] | null): Promise<Ticket[]>;
-  /** The turn this operator is attending now, if any. */
-  abstract attendingOf(businessId: string, operatorId: string): Promise<Ticket | null>;
+  /** The operator's active turns in the permitted queues, most recent call first. */
+  abstract attendingOf(businessId: string, operatorId: string, queueIds: readonly string[] | null): Promise<Ticket[]>;
   /** Turns of the business created in a range, oldest first, at most `limit`. */
   abstract inRange(businessId: string, queueIds: readonly string[] | null, from: Date, to: Date, limit: number): Promise<Ticket[]>;
   /** The latest things that happened to turns, newest first. */

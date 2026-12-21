@@ -26,7 +26,7 @@ export interface TurnosScope {
   operator: Pick<Operator, 'id' | 'name' | 'email'> | null;
   /**
    * Who is acting on a turn. An operator is themselves; the administrator acts under an identity of their own (`admin:<email>`), so what they
-   * do is attributed to them, they too attend one turn at a time, and the history says it was the administrator.
+   * do is attributed to them, they too attend one turn per queue, and the history says it was the administrator.
    */
   actor: { operatorId: string; name: string };
   configuration: TurnosConfiguration;

@@ -145,12 +145,12 @@ export class TicketAlreadyTakenError extends DomainError {
     super('This turn was already called by another operator');
   }
 }
-/** The operator already has a turn in attention: they must finish it (complete, cancel or mark absent) before calling another. */
+/** An operator must finish their active turn in this queue before taking another from the same queue. */
 export class OperatorBusyError extends DomainError {
   readonly kind = 'conflict';
   override readonly code = 'operator-busy';
   constructor() {
-    super('You already have a turn in attention: finish it before calling another');
+    super('Finish your active turn in this queue before calling another one in it');
   }
 }
 /** Nobody is waiting in the queue. */
@@ -159,6 +159,34 @@ export class QueueEmptyError extends DomainError {
   override readonly code = 'queue-empty';
   constructor() {
     super('Nobody is waiting in this queue');
+  }
+}
+export class AutoQueueRequiredError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'auto-queue-required';
+  constructor() {
+    super('This action requires an automatic queue');
+  }
+}
+export class RecallLimitReachedError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'recall-limit-reached';
+  constructor() {
+    super('This turn has reached the maximum number of recalls');
+  }
+}
+export class RecallNotDueError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'recall-not-due';
+  constructor() {
+    super('No recall is due for this turn');
+  }
+}
+export class ManualQueueRequiredError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'manual-queue-required';
+  constructor() {
+    super('Only a manual queue can be reordered');
   }
 }
 /** In an automatic queue turns are called in order of arrival: this one is not next. */

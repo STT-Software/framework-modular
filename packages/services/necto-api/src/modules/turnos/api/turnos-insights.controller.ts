@@ -10,7 +10,7 @@ import { TurnosStreamService } from '../application/turnos-stream.service';
 import { TurnosSurveyService } from '../application/turnos-survey.service';
 import { TurnosTicketService } from '../application/turnos-ticket.service';
 import { TURNOS_MODULE_ID } from '../domain/catalog';
-import { ActivityQueryDto, CancelTicketDto, CreateTicketDto, RangeQueryDto, RoomScreenDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
+import { ActivityQueryDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, RoomScreenDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
 import {
   queueSummary,
   toActivityResponse,
@@ -92,10 +92,10 @@ export class TurnosInsightsController {
     // The BOM makes spreadsheets read the accents as UTF-8.
     return new StreamableFile(Buffer.from(`\uFEFF${report.csv}`, 'utf8'));
   }
-  /** The turn the administrator has in attention right now (`ticket: null` when none). */
+  /** The administrator's current turn in this queue, or their latest active call. */
   @Get('tickets/current')
-  async current(@Scope() scope: TurnosScope) {
-    const ticket = await this.tickets.current(scope);
+  async current(@Scope() scope: TurnosScope, @Query('queueId') queueId?: string) {
+    const ticket = await this.tickets.current(scope, queueId);
     return { ticket: ticket ? toTicketResponse(ticket, { detail: true }) : null };
   }
   /** The administrator can also attend: creating, calling and completing turns are attributed to them, under their own identity. */
@@ -109,6 +109,11 @@ export class TurnosInsightsController {
   @HttpCode(200)
   async callNext(@Scope() scope: TurnosScope, @Param('queueId') queueId: string) {
     return toOutcomeResponse(await this.tickets.callNext(scope, queueId));
+  }
+  @Post('tickets/:ticketId/move')
+  @HttpCode(200)
+  async move(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string, @Body() dto: MoveTicketDto) {
+    return this.tickets.move(scope, ticketId, dto.beforeTicketId);
   }
   @Post('tickets/:ticketId/call')
   @HttpCode(200)

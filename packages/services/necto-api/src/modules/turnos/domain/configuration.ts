@@ -32,11 +32,29 @@ export interface QueueField {
   /** Only for `select`; empty for every other type. */
   options: string[];
 }
+export interface QueueAutomation {
+  delaySeconds: number;
+  recallSeconds: number;
+  maxRecalls: number;
+  advanceOnNoShow: boolean;
+  callOnArrival: boolean;
+  playSound: boolean;
+}
+export const DEFAULT_AUTOMATION: Readonly<QueueAutomation> = {
+  delaySeconds: 5,
+  recallSeconds: 0,
+  maxRecalls: 2,
+  advanceOnNoShow: true,
+  callOnArrival: true,
+  playSound: true,
+};
 export interface Queue {
   id: string;
   name: string;
   color: QueueColor;
   mode: QueueMode;
+  /** Older queues use DEFAULT_AUTOMATION. Manual mode keeps these settings for later. */
+  automation?: QueueAutomation;
   averageMinutes: number;
   /** "custom" when the person created it; otherwise the profile that suggested it. */
   source: 'custom' | TurnosProfileId;

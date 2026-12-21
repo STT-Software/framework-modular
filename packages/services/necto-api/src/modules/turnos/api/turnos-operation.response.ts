@@ -23,6 +23,8 @@ export function toTicketResponse(ticket: Ticket, options: { detail?: boolean } =
     createdAt: ticket.createdAt.toISOString(),
     createdBy: { id: ticket.createdBy.operatorId, name: ticket.createdBy.name },
     calledAt: iso(ticket.calledAt),
+    lastCalledAt: iso(ticket.lastCalledAt),
+    recallCount: ticket.recallCount,
     attendedBy: ticket.attendedBy ? { id: ticket.attendedBy.operatorId, name: ticket.attendedBy.name } : null,
     finishedAt: iso(ticket.finishedAt),
     cancelReason: ticket.cancelReason,

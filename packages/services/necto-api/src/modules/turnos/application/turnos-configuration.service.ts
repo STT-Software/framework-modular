@@ -148,7 +148,7 @@ export class TurnosConfigurationService {
 
   /**
    * Tells the live connections that the configuration changed, and each operator whose permissions changed (so their open session reads
-   * the new ones). An operator who can no longer hold the turn they were attending gives it back to the line.
+   * the new ones). Any active turns in queues the operator can no longer attend go back to their lines.
    */
   private async announce(before: TurnosConfiguration, after: TurnosConfiguration): Promise<void> {
     if (before.version === after.version) return;

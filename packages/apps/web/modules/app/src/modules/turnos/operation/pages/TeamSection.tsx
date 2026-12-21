@@ -34,7 +34,7 @@ export const TeamSection = observer(() => {
     try {
       store.applyConfig(await store.run((token) => turnosApi.updateOperator(token, store.businessId, person.id, bodyOf(person, { status }))));
       store.bump();
-      toastStore.announce(status === "active" ? "Acceso activado." : "Acceso desactivado: si estaba atendiendo, su turno vuelve a la fila.");
+      toastStore.announce(status === "active" ? "Acceso activado." : "Acceso desactivado. Los turnos que atendía vuelven a sus filas.");
     } catch (error) {
       toastStore.announce(turnosErrorMessage(error));
     }
@@ -304,7 +304,7 @@ function DeleteOperatorDialog({ id, onClose }: { id: string; onClose: () => void
   };
   return (
     <AppDialog open title={`Quitar a ${person.name}`} submitLabel="Quitar de Turnos" danger busy={busy} error={error} onClose={onClose} onSubmit={remove}>
-      <InfoBox>Se retirará únicamente su asignación a Turnos de este negocio. Las filas, la identidad del usuario y sus otros accesos no se eliminan. Si estaba atendiendo un turno, vuelve a la fila.</InfoBox>
+      <InfoBox>Se retirará únicamente su asignación a Turnos de este negocio. Las filas, la identidad del usuario y sus otros accesos no se eliminan. Los turnos que esté atendiendo volverán a sus filas.</InfoBox>
     </AppDialog>
   );
 }

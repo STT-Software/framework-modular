@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../platform/time/clock';
 import { LIMITS, type OperatorViewId, type RoomNameDisplay } from '../domain/catalog';
 import type { RoomScreenConfig } from '../domain/configuration';
+import { manualQueueIds } from '../domain/waiting-line';
 import { AdministratorRequiredError, TurnosInvalidError, ViewNotAllowedError } from '../domain/errors';
 import {
   dailySeries,
@@ -43,6 +44,7 @@ export interface RoomCall {
   /** What the room screen may show of the person, following the setting: the full name, the first name, or nothing. */
   customer: string | null;
   calledAt: Date;
+  recallCount: number;
   status: Ticket['status'];
 }
 export interface RoomScreen {
@@ -134,7 +136,7 @@ export class TurnosInsightsService {
     const queueIds = queue ? [queue.id] : selected.map((q) => q.id);
     // Apply queue selection before taking the first five, even with a long line in other queues.
     const [waiting, attending, called] = await Promise.all([
-      this.tickets.findForReport(businessId, { queueIds, statuses: ['waiting'] }, 5),
+      this.tickets.list(businessId, { queueIds, statuses: ['waiting'] }, 'arrival', { page: 1, pageSize: 5 }, manualQueueIds(selected)),
       this.tickets.attendingNow(businessId, queueIds),
       this.tickets.lastCalled(businessId, queueIds, recentCalls + 1),
     ]);
@@ -144,17 +146,18 @@ export class TurnosInsightsService {
     const call = (ticket: Ticket, nameMode: RoomNameDisplay): RoomCall => ({
       ...summary(ticket),
       customer: displayName(ticket.customer.name, nameMode),
-      calledAt: ticket.calledAt!,
+      calledAt: ticket.lastCalledAt!,
+      recallCount: ticket.recallCount,
       status: ticket.status,
     });
     // A still active call can fall outside the history window.
-    const latest = attending.sort((a, b) => b.calledAt!.getTime() - a.calledAt!.getTime())[0];
+    const latest = attending.sort((a, b) => b.lastCalledAt!.getTime() - a.lastCalledAt!.getTime())[0];
     // Requests without a view keep the original list, which includes the current call.
     const history = view ? called.filter((ticket) => ticket.id !== latest?.id) : called;
     return {
       ...room,
       current: latest ? call(latest, settings.customerName) : null,
-      upcoming: waiting.map(summary),
+      upcoming: waiting.items.map(summary),
       // Only the preview renders names in the history.
       calls: history.slice(0, recentCalls).map((ticket) => call(ticket, view === 'display' ? 'hidden' : settings.customerName)),
     };

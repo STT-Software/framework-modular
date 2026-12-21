@@ -100,7 +100,9 @@ export const QueuesSection = observer(() => {
                 </div>
                 <div className="nd-serving-line">
                   <span>Atendiendo</span>
-                  <strong>{current ? `${current.code} · ${current.customer.name ?? "Sin nombre"}` : (entry?.attending ?? 0) > 0 ? "Un turno en atención" : "Nadie en atención"}</strong>
+                  <strong>{entry && entry.attending > 1
+                    ? `${entry.attending} turnos en atención`
+                    : current ? `${current.code} · ${current.customer.name ?? "Sin nombre"}` : entry?.attending ? "Un turno en atención" : "Nadie en atención"}</strong>
                 </div>
                 {store.isAdmin ? (
                   <div className="nd-queue-active-row">

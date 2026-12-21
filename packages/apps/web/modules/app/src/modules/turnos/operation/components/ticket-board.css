@@ -1,0 +1,98 @@
+.nd-root .nt-board-tip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: -6px 0 16px;
+  font-size: 13px;
+  color: var(--nd-muted);
+}
+.nt-ticket-grip {
+  display: inline-block;
+  width: 12px;
+  height: 18px;
+  flex-shrink: 0;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 1.7px) 0 0 / 6px 6px;
+  color: var(--nd-muted);
+}
+.nt-board .nd-ticket-card > header > strong,
+.nt-board-overlay strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nt-board .nd-ticket-card > header { flex-wrap: wrap; gap: 4px; }
+.nt-ticket-tools { display: flex; align-items: center; margin-left: auto; }
+.nt-ticket-tools button, .nt-ticket-tools .nd-icon-button {
+  border: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--nd-muted);
+}
+.nt-ticket-tools button > svg { width: 16px; height: 16px; }
+.nt-ticket-tools button:hover:enabled { color: var(--nd-purple); background: var(--nd-lavender); }
+.nt-board .is-movable {
+  position: relative;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.nt-board .is-movable:hover {
+  box-shadow: 0 3px 10px #1018280d;
+  border-color: var(--nd-purple);
+}
+.nt-board.is-moving, .nt-board.is-moving * { cursor: grabbing; }
+.nt-board .is-lifted {
+  animation: none;
+  opacity: .36;
+  border: 1px dashed var(--nd-purple);
+}
+.nt-board-overlay { pointer-events: none; }
+.nt-board-overlay .nd-ticket-card {
+  animation: none;
+  border-color: var(--nd-purple);
+  box-shadow: 0 16px 38px #1018282b, 0 4px 10px #10182812;
+  transform: rotate(-2deg);
+}
+.nt-board.is-manual { align-items: stretch; }
+.nt-board .nd-kanban-column.is-target {
+  border-color: var(--nd-purple);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nd-purple) 15%, transparent);
+  background: color-mix(in srgb, var(--nd-lavender) 68%, var(--nd-soft));
+}
+.nt-board .insert-before::before, .nt-board .insert-after::after {
+  content: "";
+  position: absolute;
+  inset-inline: -2px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--nd-purple);
+}
+.nt-board .insert-before::before { top: -8px; }
+.nt-board .insert-after::after { bottom: -8px; }
+.nt-drop-hint {
+  grid-column: 1/-1;
+  padding: 20px 10px;
+  text-align: center;
+  background: var(--nd-lavender);
+  color: var(--nd-purple);
+  border: 1px dashed currentColor;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+.nt-drop-hint.is-blocked { color: var(--nd-muted); background: var(--nd-surface); }
+@media (hover: hover) and (pointer: fine) {
+  .nt-board .nd-ticket-card:not(:hover):not(:focus-within) .nt-ticket-tools button:not(.nd-icon-button) { opacity: 0; }
+}
+@media (pointer: coarse) {
+  .nt-ticket-tools button, .nt-ticket-tools .nd-icon-button { width: 36px; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nt-board-overlay .nd-ticket-card { transform: none; }
+}

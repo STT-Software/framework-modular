@@ -133,7 +133,7 @@ function Section({ section, id }: { section: string; id: string | undefined }) {
     case "queues":
       return <QueuesSection />;
     case "board":
-      return <BoardSection queueId={id} />;
+      return <BoardSection key={id} queueId={id} />;
     case "create":
       return <CreateSection />;
     case "created":

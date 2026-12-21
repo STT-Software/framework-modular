@@ -94,6 +94,34 @@ describe("superAdminAuthApi password recovery", () => {
     expect((await failure(superAdminAuthApi.confirmPasswordReset(input))).kind).toBe("invalid-code");
   });
 
+  const confirm = () => superAdminAuthApi.confirmPasswordReset({
+    email: "owner@example.test", code: "001234", newPassword: "new-password",
+  });
+
+  it.each([
+    [new TypeError("offline"), "network"],
+    [new DOMException("request aborted", "AbortError"), "timeout"],
+  ] as const)("classifies a failed confirmation (%s) as %s", async (error, kind) => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(error));
+    expect(await failure(confirm())).toMatchObject({ kind, status: null });
+  });
+
+  it.each([
+    [400, {}, "validation"],
+    [422, {}, "validation"],
+    [429, {}, "rate-limited"],
+    [500, {}, "server"],
+    [503, { code: "invalid-code" }, "server"],
+  ] as const)("maps HTTP %i on confirmation", async (status, body, kind) => {
+    respondWith(status, body);
+    expect(await failure(confirm())).toMatchObject({ kind, status });
+  });
+
+  it("does not report success when the response body is missing", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 200 })));
+    expect((await failure(confirm())).kind).toBe("server");
+  });
+
   it("retains the server retry time", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 429, headers: { "Retry-After": "23" } })));
     const error = await failure(superAdminAuthApi.requestPasswordReset({ email: "owner@example.test" }));

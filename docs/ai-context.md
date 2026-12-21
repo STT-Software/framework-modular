@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-21** sobre `origin/integration` en `f0316dd` (PR #66). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-21** sobre `origin/integration` en `c9e886e` (PR #68). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
 
 ## Índice
 
@@ -143,13 +143,14 @@ El dueño puede elegir «Yo mismo» al crear un negocio. Si el negocio está act
 
 **Selector de acceso, escenas del workspace y unificación visual de logins.** El selector `/acceso` (`AccessEntryPage`) y las vistas del workspace y configuración base (`WorkspaceHomePage`, `BusinessEmptyState`, `BusinessWizard`, `business-setup/ModulesView` y `Wizard`) reemplazan las imágenes 3D por escenas vectoriales editoriales nativas (`AccessEntryScenes` y `brand/WorkspaceScenes`, sobre `@/brand/SceneArt`) en modo claro y oscuro, aprovechando el ancho completo de pantalla con tipografía y contraste ampliados para facilitar la lectura. Los accesos `/super/login` (Dueño) y `/business/access` (Admin / Operador) conservan sus módulos, rutas y paneles laterales independientes, e incorporan un selector compartido de pestañas (`components/auth/AuthRoleTabs.tsx`) con enlace «¿Qué rol elijo?» de vuelta a `/acceso`. Ambas pantallas unifican grilla (`52.5% / 47.5%`), cabecera (`NectoLogo` de `169px` y `ThemeIconButton` circular), pie de página, tipografía `DM Sans` (`300 / 400 / 700` en escala `12 / 14 / 16 / 36px`), paleta Necto (`#190088`, `#FF3F1A`, `#97D6DF`, `#212121`, `#ECECEC`), botón principal naranja y anclaje superior sin salto vertical ni parpadeo de skeleton al alternar pestañas. Todas las pantallas del workspace, los componentes de negocios montados en el workspace y el selector de acceso aplican la misma escala tipográfica oficial de Necto (`DM Sans`, pesos `300 / 400 / 700` y tamaños `12 / 14 / 16 / 24 / 36px`) y paleta oficial (`#190088` en títulos claros, `#212121` en texto general claro, `#ECECEC`, `#FF3F1A`, `#97D6DF` y `#EFE6D3`, con acentos cyan `#97D6DF` y texto `#ECECEC` en modo oscuro).
 
+**Recuperación de contraseña del dueño.** Si se pierde la respuesta al confirmar el cambio en `/super/forgot-password`, la pantalla descarta el código y ambas contraseñas. Ofrece probar el inicio de sesión con la nueva contraseña o volver al primer paso con el correo conservado. El servidor mantiene el consumo único del código y la respuesta uniforme al solicitarlo. Ver [recuperación de contraseña](../packages/apps/web/modules/app/src/modules/super-admin-auth/README.md#cuando-falta-la-confirmación).
+
 ### Pendientes de producto y operación
 
 - Agendamiento guarda las preferencias para WhatsApp. La bandeja de chats, los recordatorios, la fidelización y el acceso independiente del profesional siguen pendientes.
 - Pedidos aún requiere persistencia en servidor para bandeja real de conversaciones, además de integración con StockFlow, WhatsApp y una pasarela de pagos real.
 - Reservas, Referidos e Inventario aparecen en el catálogo. El dashboard permite entrar con estos módulos asignados porque todavía carecen de configuración propia.
 - El registro del SuperAdmin está abierto. La compra de suscripciones sigue pendiente.
-- El restablecimiento de contraseña queda para una iteración posterior al panel interno.
 - Mailpit permite verificar el envío local de OTP. La entrega a destinatarios reales depende del proveedor SMTP y del remitente del entorno desplegado.
 
 ## 4. Mapa del repo

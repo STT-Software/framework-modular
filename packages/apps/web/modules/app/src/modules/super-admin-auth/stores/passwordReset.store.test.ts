@@ -60,6 +60,95 @@ describe("password recovery", () => {
     expect([store.code, store.password, store.confirmation]).toEqual(["", "", ""]);
   });
 
+  async function readyToConfirm() {
+    const store = new PasswordResetStore();
+    store.setEmail(email);
+    await store.send();
+    store.setCode("001234");
+    store.setPassword("new-password");
+    store.setConfirmation("new-password");
+    return store;
+  }
+
+  it.each([
+    new SuperAdminAuthError("network", null, "offline"),
+    new SuperAdminAuthError("timeout", null, "timeout"),
+    new SuperAdminAuthError("server", 503, "unavailable"),
+    new Error("response interrupted"),
+  ])("clears secrets and prevents replay after an uncertain change (%s)", async error => {
+    const store = await readyToConfirm();
+    vi.mocked(superAdminAuthApi.confirmPasswordReset).mockRejectedValueOnce(error);
+    await store.confirm();
+    expect(store).toMatchObject({
+      step: "uncertain", email, busy: null, code: "", password: "", confirmation: "", error: "", attempted: false,
+    });
+    await store.confirm();
+    vi.advanceTimersByTime(60_000);
+    await store.send();
+    expect(superAdminAuthApi.confirmPasswordReset).toHaveBeenCalledTimes(1);
+    expect(superAdminAuthApi.requestPasswordReset).toHaveBeenCalledTimes(1);
+    store.requestAnotherCode();
+    expect(store.step).toBe("request");
+    expect(store.email).toBe(email);
+    await store.send();
+    expect(superAdminAuthApi.requestPasswordReset).toHaveBeenCalledTimes(2);
+    expect(store.step).toBe("confirm");
+    expect([store.code, store.password, store.confirmation]).toEqual(["", "", ""]);
+  });
+
+  it("respects the original cooldown when requesting another code after a lost response", async () => {
+    const store = await readyToConfirm();
+    vi.mocked(superAdminAuthApi.confirmPasswordReset).mockRejectedValueOnce(new TypeError("offline"));
+    await store.confirm();
+    store.requestAnotherCode();
+    await store.send();
+    expect(store.step).toBe("request");
+    expect(superAdminAuthApi.requestPasswordReset).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(60_000);
+    await store.send();
+    expect(store.step).toBe("confirm");
+    expect(superAdminAuthApi.requestPasswordReset).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["network", "timeout"] as const)("allows retrying the request after %s", async kind => {
+    const store = new PasswordResetStore();
+    store.setEmail(email);
+    vi.mocked(superAdminAuthApi.requestPasswordReset).mockRejectedValueOnce(new SuperAdminAuthError(kind, null, "offline"));
+    await store.send();
+    expect(store.step).toBe("request");
+    expect(store.error).toBe("No pudimos conectarnos. Revisa tu conexión y vuelve a intentarlo.");
+    await store.send();
+    expect(store.step).toBe("confirm");
+    expect(store.error).toBe("");
+  });
+
+  it("does not confuse a failed resend with an uncertain password change", async () => {
+    const store = await readyToConfirm();
+    vi.advanceTimersByTime(60_000);
+    vi.mocked(superAdminAuthApi.requestPasswordReset).mockRejectedValueOnce(new SuperAdminAuthError("server", 500, "failure"));
+    await store.send();
+    expect(store.step).toBe("confirm");
+    expect(store.error).toContain("Inténtalo de nuevo");
+  });
+
+  it("keeps validation and rate limits on the confirmation form", async () => {
+    const store = await readyToConfirm();
+    vi.mocked(superAdminAuthApi.confirmPasswordReset)
+      .mockRejectedValueOnce(new SuperAdminAuthError("validation", 422, "invalid"))
+      .mockRejectedValueOnce(new SuperAdminAuthError("rate-limited", 429, "wait", undefined, 23));
+    await store.confirm();
+    expect(store.step).toBe("confirm");
+    expect(store.error).toBe("Revisa el código y la nueva contraseña.");
+    await store.confirm();
+    expect(store.step).toBe("confirm");
+    expect(store.retryAt).toBe(Date.now() + 23_000);
+    await store.confirm();
+    expect(superAdminAuthApi.confirmPasswordReset).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(23_000);
+    await store.confirm();
+    expect(store.step).toBe("success");
+  });
+
   it("respects retry-after and keeps a rejected code on the confirmation step", async () => {
     vi.mocked(superAdminAuthApi.requestPasswordReset).mockRejectedValueOnce(
       new SuperAdminAuthError("rate-limited", 429, "wait", undefined, 15),

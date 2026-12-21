@@ -36,6 +36,8 @@ Los permisos de acción se derivan del rol y de las etapas vigentes del actor, s
 | Abrir conversaciones o el panel de chat | Administrador o Confirmación. |
 | Configuración de Conversaciones y acceso a Catálogo | Solo administrador, también mediante URL directa. |
 
+Los precios, cargos, flete y efectivo admiten hasta dos decimales. «Paga con» y «Monto recibido» calculan la diferencia en centavos y bloquean la confirmación si falta dinero. Por ejemplo, tres unidades de $ 25.000,15 suman $ 75.000,45 y dejan $ 0,05 de cambio al recibir $ 75.000,50.
+
 «Pagado» se deshabilita al crear sin Caja; «Confirmar ya» requiere Confirmación o administrador. Las acciones de programación, cancelación y logística siguen las mismas reglas en tarjetas, lista y modales. Los permisos se actualizan al recargar el espacio operativo desde el servidor. Al editar un operador sin enviar `stages`, se conservan sus etapas actuales; las tres etapas por defecto solo se aplican a altas nuevas y una lista vacía sigue siendo inválida.
 
 - **Persistido en MongoDB (`necto-api`):** el espacio operativo carga los pedidos, direcciones guardadas de clientes, libro de pagos y política publicada (`policy`) desde `/pedidos/businesses/:businessId/operation/:role`. Un negocio nuevo inicia vacío (`[]`), sin precarga automática de datos ficticios de pedidos, incidencias ni conversaciones.
@@ -66,7 +68,13 @@ La bandeja y el seguimiento muestran WhatsApp, Facebook Messenger e Instagram co
 
 En **Información → Seguimiento comercial → Etapa CRM** se puede elegir una etapa manual o volver a la automática. El administrador y los operadores con Confirmación comparten mensajes, notas internas, actividad, responsable, lectura, favoritos, notas del contacto y ajustes de seguimiento y CRM. La API valida los permisos en cada solicitud. Solo el administrador puede cambiar plantillas, preguntas frecuentes, horarios y respuestas automáticas. Los comprobantes y avisos se registran en el hilo asociado al pedido. Si falla el registro en el chat, el pedido conserva su estado.
 
+#### Importes en COP
+
+El catálogo, el carrito, el comprobante, el checkout y la operación usan `formatCOP` de `operation/domain/order.ts`. Las operaciones de `domain/money.ts` normalizan a centavos antes de sumar. El descuento del 10 % se redondea al centavo más cercano antes de evaluar el envío gratis. Al confirmar, el comprobante muestra el total de la API.
+
 #### Seguimiento comercial
+
+Las columnas y «Valor abierto» cuentan cada pedido principal una vez. Dos pedidos de $ 30.000,30 suman $ 60.000,60 tanto en una misma etapa como en etapas diferentes. Dos pedidos de $ 30.000 suman $ 60.000. La estimación manual se mantiene en pesos enteros.
 
 En **Pedidos → Conversaciones → Seguimiento**, el administrador y los operadores con Confirmación comparten el mismo tablero. Cada oportunidad corresponde a una venta en un hilo. El seguimiento del negocio, la etapa CRM del contacto y el estado de atención del chat son independientes.
 

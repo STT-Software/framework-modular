@@ -1,3 +1,5 @@
+import { roundMoney } from "./money";
+
 export interface CatalogProduct {
   id: string;
   name: string;
@@ -388,7 +390,7 @@ function parseCopPrice(raw: string | undefined): number {
   // Handle decimal cents like "24000.00" or "24000,50"
   const normalized = cleaned.replace(/\.(?=\d{3}\b)/g, "").replace(",", ".");
   const parsed = Number(normalized);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : 0;
+  return Number.isFinite(parsed) && parsed >= 0 ? roundMoney(parsed) : 0;
 }
 
 function parseAvailability(raw: string | undefined): boolean {

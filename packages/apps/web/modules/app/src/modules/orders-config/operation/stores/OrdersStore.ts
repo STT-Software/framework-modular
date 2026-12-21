@@ -1,3 +1,4 @@
+import { merchandiseTotals, moneyDifference, orderTotal, roundMoney } from "../domain/money";
 import { makeAutoObservable, runInAction } from "mobx";
 import { getOrderPermissions } from "../domain/permissions";
 import { AccessError } from "@/modules/business-access/public";
@@ -849,7 +850,7 @@ export class OrdersStore {
         name: item.name.trim(),
         ...(item.variant?.trim() ? { variant: item.variant.trim() } : {}),
         quantity: Math.max(1, Math.round(item.quantity)),
-        unitPrice: Math.max(0, Math.round(item.unitPrice)),
+        unitPrice: Math.max(0, roundMoney(item.unitPrice)),
         // Generated placeholders can exceed the API's optional image URL limit.
         ...(item.image?.trim() && item.image.trim().length <= 500 ? { image: item.image.trim() } : {}),
       }));
@@ -858,7 +859,7 @@ export class OrdersStore {
         .map((charge) => ({
           ...(charge.id ? { id: charge.id } : {}),
           label: charge.label.trim(),
-          amount: Math.round(charge.amount),
+          amount: roundMoney(charge.amount),
         }));
 
       runInAction(() => {
@@ -877,7 +878,7 @@ export class OrdersStore {
               ...(extraCharges.length > 0 ? { extraCharges } : {}),
               shippingFee:
                 input.modality === "delivery"
-                  ? Math.max(0, Math.round(input.shippingFee ?? 0))
+                  ? Math.max(0, roundMoney(input.shippingFee ?? 0))
                   : 0,
               modality: input.modality,
               table: input.modality === "onsite" ? input.table?.trim() || undefined : undefined,
@@ -896,7 +897,7 @@ export class OrdersStore {
                 (input.paymentMethod === "cash" || input.paymentMethod === "cod") &&
                 input.paidWith &&
                 input.paidWith > 0
-                  ? Math.round(input.paidWith)
+                  ? roundMoney(input.paidWith)
                   : undefined,
               channel: input.channel ?? "operator",
               scheduledFor,
@@ -941,7 +942,7 @@ export class OrdersStore {
       id: item.id ?? makeId("item"),
       name: item.name.trim(),
       quantity: Math.max(1, Math.round(item.quantity)),
-      unitPrice: Math.max(0, Math.round(item.unitPrice)),
+      unitPrice: Math.max(0, roundMoney(item.unitPrice)),
     }));
 
     const extraCharges: OrderExtraCharge[] = (input.extraCharges ?? [])
@@ -949,19 +950,15 @@ export class OrdersStore {
       .map((charge) => ({
         id: charge.id ?? makeId("extra"),
         label: charge.label.trim(),
-        amount: Math.round(charge.amount),
+        amount: roundMoney(charge.amount),
       }));
 
     const shippingFee =
       input.modality === "delivery"
-        ? Math.max(0, Math.round(input.shippingFee ?? 0))
+        ? Math.max(0, roundMoney(input.shippingFee ?? 0))
         : 0;
-    const subtotal = items.reduce(
-      (sum, item) => sum + item.quantity * item.unitPrice,
-      0,
-    );
-    const extrasTotal = extraCharges.reduce((sum, charge) => sum + charge.amount, 0);
-    const total = Math.max(0, subtotal + shippingFee + extrasTotal);
+    const { subtotal, merchandiseTotal } = merchandiseTotals(items, extraCharges);
+    const total = orderTotal(merchandiseTotal, shippingFee);
 
     const initialStage: OrderStage = scheduledFor
       ? "new"
@@ -1042,7 +1039,7 @@ export class OrdersStore {
         (input.paymentMethod === "cash" || input.paymentMethod === "cod") &&
         input.paidWith &&
         input.paidWith > 0
-          ? Math.round(input.paidWith)
+          ? roundMoney(input.paidWith)
           : undefined,
       channel,
       stage: initialStage,
@@ -1217,7 +1214,7 @@ export class OrdersStore {
               paid: nextPaid,
               ...(options?.paymentMethod ? { paymentMethod: options.paymentMethod } : {}),
               ...(options?.receivedAmount !== undefined
-                ? { receivedAmount: options.receivedAmount }
+                ? { receivedAmount: roundMoney(options.receivedAmount) }
                 : {}),
               ...(options?.cashCustodian ? { cashCustodian: options.cashCustodian } : {}),
               ...(options?.note ? { note: options.note } : {}),
@@ -1674,7 +1671,7 @@ export class OrdersStore {
             {
               expectedVersion: order.version,
               ...(options?.receivedAmount !== undefined
-                ? { receivedAmount: options.receivedAmount }
+                ? { receivedAmount: roundMoney(options.receivedAmount) }
                 : {}),
               ...(options?.recipientName?.trim()
                 ? { recipientName: options.recipientName.trim() }
@@ -1701,16 +1698,16 @@ export class OrdersStore {
       }
     }
 
+    const expectedAmount = order.paid ? 0 : roundMoney(order.total);
+    const receivedAmount = roundMoney(options?.receivedAmount ?? expectedAmount);
+    const changeAmount = moneyDifference(receivedAmount, expectedAmount);
+    if (!Number.isFinite(changeAmount) || changeAmount < 0) {
+      return { ok: false, error: "El monto recibido debe cubrir el total del pedido." };
+    }
     const res = await this.moveOrder(orderId, "delivered", operatorName);
     if (!res.ok || !res.order) return res;
 
     const nowIso = new Date().toISOString();
-    const expectedAmount = order.paid ? 0 : order.total;
-    const receivedAmount =
-      options?.receivedAmount !== undefined
-        ? options.receivedAmount
-        : expectedAmount;
-    const changeAmount = Math.max(0, receivedAmount - expectedAmount);
     const recipientName = options?.recipientName?.trim() || order.customerName;
 
     runInAction(() => {

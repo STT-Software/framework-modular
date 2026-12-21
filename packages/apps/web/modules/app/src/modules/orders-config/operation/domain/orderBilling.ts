@@ -1,3 +1,4 @@
+import { roundMoney } from "./money";
 import QRCode from "qrcode";
 import {
   formatCOP,
@@ -23,7 +24,7 @@ export function buildPaymentLink(
       : FALLBACK_CHECKOUT_ORIGIN);
   const cleanOrigin = baseOrigin.replace(/\/+$/, "");
   const ref = encodeURIComponent(order.code);
-  const total = Math.max(0, Math.round(order.total));
+  const total = Math.max(0, roundMoney(order.total));
   const cliente = encodeURIComponent(order.customerName);
   const orgSuffix = businessId ? `&org=${encodeURIComponent(businessId)}` : "";
 

@@ -1,3 +1,4 @@
+import { roundMoney } from "../domain/money";
 import { catalogApi } from "../../api/pedidosOperationApi";
 import { makeAutoObservable, runInAction } from "mobx";
 import type { OrdersProfileId } from "../../types";
@@ -208,7 +209,7 @@ export class CatalogStore {
       id: makeId("prod"),
       name: cleanName,
       description: input.description.trim(),
-      price: Math.max(0, Math.round(input.price)),
+      price: Math.max(0, roundMoney(input.price)),
       category: cleanCategory,
       image: input.image || assignSmartPhoto(cleanName, cleanCategory),
       gallery: input.gallery ? [...input.gallery] : undefined,
@@ -235,7 +236,7 @@ export class CatalogStore {
       target.description = patch.description.trim();
     }
     if (patch.price !== undefined) {
-      target.price = Math.max(0, Math.round(patch.price));
+      target.price = Math.max(0, roundMoney(patch.price));
     }
     if (patch.category !== undefined) {
       target.category = patch.category.trim() || "Otros";

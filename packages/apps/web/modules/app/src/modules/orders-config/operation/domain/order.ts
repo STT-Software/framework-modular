@@ -1,3 +1,4 @@
+import { merchandiseTotals, orderTotal, roundMoney } from "./money";
 import type { OrderOperatorStage } from "../../types";
 
 // ---------------------------------------------------------------------------
@@ -362,9 +363,9 @@ export const COLOMBIA_DEPARTMENTS: string[] = [
 // ---------------------------------------------------------------------------
 
 export function formatCOP(amount: number): string {
-  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  const safe = Number.isFinite(amount) ? roundMoney(amount) : 0;
   const prefix = safe < 0 ? "-$ " : "$ ";
-  return `${prefix}${Math.abs(safe).toLocaleString("es-CO")}`;
+  return `${prefix}${Math.abs(safe).toLocaleString("es-CO", { minimumFractionDigits: Number.isInteger(safe) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
 export function formatElapsedSLA(iso: string, now: Date = new Date()): string {
@@ -482,12 +483,8 @@ function buildSeedOrder(spec: SeedOrderSpec, now: Date): Order {
       : null;
 
   const extraCharges = spec.extraCharges ?? [];
-  const subtotal = spec.items.reduce(
-    (sum, item) => sum + item.quantity * item.unitPrice,
-    0,
-  );
-  const extrasTotal = extraCharges.reduce((sum, charge) => sum + charge.amount, 0);
-  const total = subtotal + spec.shippingFee + extrasTotal;
+  const { subtotal, merchandiseTotal } = merchandiseTotals(spec.items, extraCharges);
+  const total = orderTotal(merchandiseTotal, spec.shippingFee);
 
   const reachedStages: DefaultOrderStage[] =
     spec.stage === "cancelled"

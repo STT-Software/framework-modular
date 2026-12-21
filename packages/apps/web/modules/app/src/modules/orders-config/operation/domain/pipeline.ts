@@ -1,3 +1,4 @@
+import { roundMoney, toCents } from "./money";
 import type { PipelineStageId, Opportunity, Owner } from "./opportunityTypes";
 import type { Conversation, ConversationChannel } from "./conversationsDomain";
 import type { Order } from "./order";
@@ -51,13 +52,14 @@ export function pipelineFilter(filters: PipelineFilters, timezone: string, now: 
 
 type LinkedOrder = Pick<Order, "id" | "total" | "stage">;
 export function openValue(sale: Opportunity, order?: LinkedOrder) {
-  return order && order.id === sale.orderId && order.stage !== "cancelled" ? order.total : sale.estimate;
+  return order && order.id === sale.orderId && order.stage !== "cancelled" ? roundMoney(order.total) : sale.estimate;
 }
 
 export function pipelineMetrics(rows: { sale: Opportunity; order?: LinkedOrder }[], now: number) {
   const seen = new Set<string>();
   const orders = new Set<string>();
-  let open = 0, total = 0, unknown = 0, overdue = 0, won = 0, lost = 0;
+  const stageTotals: Partial<Record<PipelineStageId, number>> = {};
+  let open = 0, totalCents = 0, unknown = 0, overdue = 0, won = 0, lost = 0;
   for (const { sale, order } of rows) {
     if (seen.has(sale.id)) continue;
     seen.add(sale.id);
@@ -71,10 +73,15 @@ export function pipelineMetrics(rows: { sale: Opportunity; order?: LinkedOrder }
       if (orders.has(order.id)) continue;
       orders.add(order.id);
     }
-    total += value;
+    const cents = toCents(value);
+    totalCents += cents;
+    stageTotals[sale.stage] = (stageTotals[sale.stage] ?? 0) + cents;
   }
   const rate = won + lost ? Math.round(won * 1000 / (won + lost)) / 10 : null;
-  return { open, total, unknown, overdue, won, lost, rate };
+  for (const stage of Object.keys(stageTotals) as PipelineStageId[]) {
+    stageTotals[stage] = stageTotals[stage]! / 100;
+  }
+  return { open, total: totalCents / 100, stageTotals, unknown, overdue, won, lost, rate };
 }
 
 export type PipelineAppointment = {

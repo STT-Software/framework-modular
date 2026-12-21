@@ -574,10 +574,11 @@ export const CatalogImportModal = ({
                                 <input
                                   type="number"
                                   min={0}
+                                  step={0.01}
                                   value={row.data.price}
                                   onChange={(e) =>
                                     updateRowData(row.rowId, {
-                                      price: Math.max(0, parseInt(e.target.value, 10) || 0),
+                                      price: Math.max(0, Number(e.target.value) || 0),
                                     })
                                   }
                                   aria-label={`Precio de ${row.data.name}`}

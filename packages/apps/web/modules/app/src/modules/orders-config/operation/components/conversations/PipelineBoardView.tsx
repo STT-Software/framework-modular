@@ -634,7 +634,7 @@ export const PipelineBoardView = observer(
               key={stage.id}
               stageMeta={stage}
               entries={byStage[stage.id]}
-              columnValue={byStage[stage.id].reduce((sum, entry) => sum + (entry.value ?? 0), 0)}
+              columnValue={stats.stageTotals[stage.id] ?? 0}
               isDragOver={dragOverStage === stage.id}
               onDragOver={(e) => {
                 e.preventDefault();

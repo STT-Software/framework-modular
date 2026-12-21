@@ -1058,6 +1058,8 @@ El operador se identifica únicamente por el **correo de la sesión**; nunca se 
 
 ### Catálogo y tienda de Pedidos
 
+Los importes de la API se expresan en pesos. El dominio calcula productos, recargos y envío en centavos. La tienda redondea el descuento del 10 % al centavo antes de aplicar los límites de envío. El comprobante y el checkout devuelven el mismo total normalizado. Las notificaciones nuevas y las respuestas del asistente muestran dos cifras cuando hay centavos (`$ 30.000,75`) y ninguna para pesos enteros (`$ 30.000`). Los mensajes ya enviados conservan su texto.
+
 | Método y ruta | Contrato |
 | --- | --- |
 | `GET /pedidos/businesses/:businessId/catalog` | Solo administrador. Devuelve `version` y `products` de la publicación, incluida la disponibilidad. La primera versión para editar es 0. |
@@ -1096,6 +1098,7 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 | `GET` | `/journal` | Lista el libro de pagos del negocio (filtro opcional `?orderId=`). |
 
 - **Bloqueo optimista (`version`):** cada mutación sobre un pedido exige `expectedVersion` y solo persiste si coincide con la versión vigente en MongoDB; si otro usuario o dispositivo modificó el pedido antes, responde `409` con `code: "stale-order"`.
+- **Precisión de Caja.** La API y MongoDB conservan importes numéricos en la moneda del negocio. Pedidos redondea cada precio unitario, cargo, flete e importe recibido a dos decimales antes de operar en centavos enteros. El mínimo de compra y el umbral de envío gratis se comparan con productos más cargos, antes del flete. En la creación pagada, el cobro y el cierre, un centavo de menos devuelve `400` sin modificar el pedido ni registrar un asiento. Para un total de `75000.45`, recibir `75000.50` deja `changeAmount: 0.05`. Los cobros y cierres normalizan también los totales antiguos con residuos de coma flotante.
 - **Transacciones de Caja.** El alta pagada, el cierre de entrega, el cobro y la reversión ejecutan las escrituras de pedido, contadores, dirección y asiento en la misma sesión de MongoDB. `MongoPedidosTransactions` utiliza `Connection.transaction` y la propagación automática de sesión de Mongoose. Se necesita un conjunto de réplicas o un clúster compatible. El entorno local utiliza `rs0` con un nodo. [Arranque local](../../../docs/ai-context.md#8-levantar-y-verificar-todo-runbook)
 - **Serialización por negocio:** las escrituras se coordinan por `businessId` (`PedidosWrites`) para mantener consistentes numeración, idempotencia y cierres de entrega.
 

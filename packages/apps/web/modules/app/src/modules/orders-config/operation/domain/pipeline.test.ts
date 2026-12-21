@@ -1,7 +1,8 @@
+import { formatCOP } from "./order";
 import { assistanceMetrics, currentSuggestion, duplicateCriteria, waitForAnalysis } from "./assistance";
 import type { Conversation } from "./conversationsDomain";
 import { describe, expect, it } from "vitest";
-import { appointmentCount, emptyFilters, pipelineFilter, pipelineMetrics } from "./pipeline";
+import { appointmentCount, emptyFilters, pipelineFilter, openValue, pipelineMetrics } from "./pipeline";
 import type { Opportunity } from "./opportunityTypes";
 
 const now = Date.parse("2026-12-18T04:00:00Z");
@@ -20,9 +21,26 @@ describe("pipeline management", () => {
       ...Array.from({ length: 5 }, (_, i) => ({ sale: sale(String(i), { outcome: i < 3 ? "won" : "lost" }) })),
     ];
     expect(pipelineMetrics([...rows, ...rows], now)).toEqual({
-      open: 4, total: 320000, unknown: 1, overdue: 1, won: 3, lost: 2, rate: 60,
+      open: 4, total: 320000, stageTotals: { closing: 320000 }, unknown: 1, overdue: 1, won: 3, lost: 2, rate: 60,
     });
     expect(pipelineMetrics(rows.slice(0, 4), now).rate).toBeNull();
+  });
+
+  it.each([
+    [30000.300000000003, "$ 30.000,30", 60000.6, "$ 60.000,60"],
+    [30000, "$ 30.000", 60000, "$ 60.000"],
+  ] as const)("keeps cards, columns and the summary consistent for %s", (total, card, sum, summary) => {
+    const rows = ["first", "second"].map(id => ({
+      sale: sale(id, { orderId: id, stage: "initial_contact" }), order: { id, total, stage: "new" as const },
+    }));
+    for (const row of rows) expect(formatCOP(openValue(row.sale, row.order)!)).toBe(card);
+    for (const stage of ["offer_sent", "initial_contact"] as const) {
+      rows[1].sale.stage = stage;
+      const stats = pipelineMetrics(rows, now);
+      expect(stats.total).toBe(sum);
+      expect(formatCOP(stats.total)).toBe(summary);
+      expect(Object.values(stats.stageTotals).map(formatCOP)).toEqual(stage === "offer_sent" ? [card, card] : [summary]);
+    }
   });
 
   it("distinguishes zero, cancelled orders, missing estimates and duplicate links", () => {
@@ -31,7 +49,7 @@ describe("pipeline management", () => {
       { sale: sale("a", { orderId: "p" }), order }, { sale: sale("b", { orderId: "p" }), order },
       { sale: sale("c", { estimate: 0 }) }, { sale: sale("d") },
       { sale: sale("e", { orderId: "x", estimate: 30 }), order: { id: "x", stage: "cancelled", total: 200 } },
-    ], now)).toMatchObject({ total: 130, unknown: 1 });
+    ], now)).toMatchObject({ total: 130, stageTotals: { closing: 130 }, unknown: 1 });
   });
 
   it("uses local inclusive dates and keeps action filters separate from closure periods", () => {

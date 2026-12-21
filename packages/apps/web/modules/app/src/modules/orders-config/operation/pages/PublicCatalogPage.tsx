@@ -18,6 +18,8 @@ import {
 import { PageMeta } from "@/shell/meta";
 import { catalogApi, type Storefront, type StorefrontReceipt } from "../../api/pedidosOperationApi";
 import { assignSmartPhoto, type CatalogProduct } from "../domain/catalogDomain";
+import { formatCOP } from "../domain/order";
+import { storefrontTotals, toCents } from "../domain/money";
 import { generateQrSvgDataUrl } from "../domain/orderBilling";
 import { getProfilePreset } from "../domain/profilePresets";
 
@@ -62,10 +64,6 @@ function mapCatalogProductToMenuItem(
     image: item.image || assignSmartPhoto(item.name, item.category),
     variants: item.variants && item.variants.length > 0 ? [...item.variants] : undefined,
   };
-}
-
-function formatCOP(value: number): string {
-  return `$ ${Math.round(value).toLocaleString("es-CO")}`;
 }
 
 export const PublicCatalogPage: React.FC = observer(() => {
@@ -232,18 +230,15 @@ export const PublicCatalogPage: React.FC = observer(() => {
   }, [products, activeCategory, search, sortPriceAsc]);
 
   const totalUnits = Object.values(cart).reduce((acc, qty) => acc + qty, 0);
-  const subtotal = Object.entries(cart).reduce((acc, [cartKey, qty]) => {
+  const subtotalCents = Object.entries(cart).reduce((acc, [cartKey, qty]) => {
     const { productId } = parseCartKey(cartKey);
     const prod = products.find((p) => p.id === productId);
-    return acc + (prod ? prod.price * qty : 0);
+    return acc + (prod ? toCents(prod.price) * qty : 0);
   }, 0);
 
-  const discount = promoActive && totalUnits > 0 ? Math.round(subtotal * 0.1) : 0;
-  const shippingFee = totalUnits > 0 && modality === "domicilio" && shop &&
-    (shop.shippingPricingMode === "fixed" ||
-      (shop.shippingPricingMode === "free_from" && subtotal - discount < shop.freeShippingThreshold))
-    ? shop.flatShippingFee : 0;
-  const total = receipt?.total ?? Math.max(0, subtotal - discount + shippingFee);
+  const { subtotal, discount, shippingFee, total } = storefrontTotals(
+    subtotalCents, promoActive, totalUnits > 0 && modality === "domicilio" ? shop : null, receipt,
+  );
   const orderRef = receipt?.code;
   const checkoutPath = receipt ? `/checkout/${receipt.code}?${new URLSearchParams({
     org: resolvedBusinessId, receipt: receipt.id, negocio: businessName,
@@ -695,7 +690,7 @@ export const PublicCatalogPage: React.FC = observer(() => {
                                 {prod.subtext || prod.category}
                               </p>
                               <p className="text-[14px] font-bold text-[#212121] mt-0.5">
-                                Total {formatCOP(prod.price * qty)}
+                                Total {formatCOP(toCents(prod.price) * qty / 100)}
                               </p>
                             </div>
                           </div>

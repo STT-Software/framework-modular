@@ -1,3 +1,4 @@
+import { merchandiseTotals, moneyDifference, orderTotal, parseMoney, roundMoney } from "../domain/money";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
@@ -154,12 +155,12 @@ export const CreateOrderModal = observer(
     ): number | null => {
       if (currentModality !== "delivery" || !policy) return null;
       if (policy.shippingPricingMode === "fixed") {
-        return Math.max(0, Math.round(policy.flatShippingFee));
+        return Math.max(0, roundMoney(policy.flatShippingFee));
       }
       if (policy.shippingPricingMode === "free_from") {
         return merchandiseTotal >= policy.freeShippingThreshold
           ? 0
-          : Math.max(0, Math.round(policy.flatShippingFee));
+          : Math.max(0, roundMoney(policy.flatShippingFee));
       }
       return null;
     };
@@ -307,9 +308,7 @@ export const CreateOrderModal = observer(
       });
     }, [catalogProducts, catalogQuery]);
 
-    const subtotal = cart.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-    const extrasTotal = extraCharges.reduce((sum, charge) => sum + charge.amount, 0);
-    const merchandiseTotal = subtotal + extrasTotal;
+    const { subtotal, extrasTotal, merchandiseTotal } = merchandiseTotals(cart, extraCharges);
 
     useEffect(() => {
       if (!allowedPaymentMethods.includes(paymentMethod)) {
@@ -338,8 +337,8 @@ export const CreateOrderModal = observer(
     ]);
 
     const parsedShipping =
-      modality === "delivery" ? Math.max(0, Math.round(Number(shippingFee) || 0)) : 0;
-    const total = merchandiseTotal + parsedShipping;
+      modality === "delivery" ? parseMoney(shippingFee) ?? 0 : 0;
+    const total = orderTotal(merchandiseTotal, parsedShipping);
 
     const isOutOfHoursRejected = Boolean(
       policy && !policy.openNow && policy.outOfHoursPolicy === "reject" && !scheduledFor,
@@ -353,16 +352,16 @@ export const CreateOrderModal = observer(
     );
     const minimumOrderShortfall =
       policy && policy.minimumOrderActive
-        ? Math.max(0, policy.minimumOrderAmount - merchandiseTotal)
+        ? Math.max(0, moneyDifference(policy.minimumOrderAmount, merchandiseTotal))
         : 0;
 
     const supportsCashCalculator =
       paymentMethod === "cash" || paymentMethod === "cod";
     const hasPaidWithInput = supportsCashCalculator && paidWith.trim().length > 0;
-    const parsedPaidWith = Math.max(0, Math.round(Number(paidWith) || 0));
-    const changeDue = hasPaidWithInput ? parsedPaidWith - total : null;
+    const parsedPaidWith = parseMoney(paidWith) ?? 0;
+    const changeDue = hasPaidWithInput ? moneyDifference(parsedPaidWith, total) : null;
     const isPaidWithInsufficient =
-      hasPaidWithInput && total > 0 && parsedPaidWith < total;
+      changeDue !== null && changeDue < 0;
 
     if (!open) return null;
 
@@ -397,7 +396,11 @@ export const CreateOrderModal = observer(
 
     const addCustomItem = () => {
       const cleanName = customName.trim();
-      const price = Math.max(0, Math.round(Number(customPrice) || 0));
+      const price = parseMoney(customPrice || "0");
+      if (price === null) {
+        setError("Ingresa un precio válido con hasta dos decimales.");
+        return;
+      }
       const qty = Math.max(1, Math.round(Number(customQty) || 1));
       if (!cleanName) {
         setError("Escribe el nombre del producto personalizado.");
@@ -424,7 +427,12 @@ export const CreateOrderModal = observer(
 
     const addExtraCharge = () => {
       const cleanLabel = extraLabel.trim();
-      const amount = Math.round(Number(extraAmount) || 0);
+      const amount = parseMoney(extraAmount);
+      if (amount === null) {
+        setError("Ingresa un cargo válido con hasta dos decimales.");
+        return;
+      }
+      setError(null);
       if (!cleanLabel || amount <= 0) return;
       setExtraCharges((prev) => [
         ...prev,
@@ -895,11 +903,11 @@ export const CreateOrderModal = observer(
                           {formatCOP(createdOrder.total)}
                         </span>
                       </div>
-                      {createdOrder.paidWith && createdOrder.paidWith >= createdOrder.total && (
+                      {createdOrder.paidWith && moneyDifference(createdOrder.paidWith, createdOrder.total) >= 0 && (
                         <div className="flex justify-between pt-1 text-[11px] text-emerald-700 dark:text-emerald-300">
                           <span>Paga con {formatCOP(createdOrder.paidWith)}</span>
                           <span className="font-bold tabular-nums">
-                            Cambio: {formatCOP(createdOrder.paidWith - createdOrder.total)}
+                            Cambio: {formatCOP(moneyDifference(createdOrder.paidWith, createdOrder.total))}
                           </span>
                         </div>
                       )}
@@ -1263,7 +1271,7 @@ export const CreateOrderModal = observer(
                           <input
                             type="number"
                             min={0}
-                            step={500}
+                            step={0.01}
                             value={shippingFee}
                             onChange={(e) => {
                               setShippingFeeManual(true);
@@ -1413,7 +1421,7 @@ export const CreateOrderModal = observer(
                               id="create-order-paid-with"
                               type="number"
                               min={0}
-                              step={1000}
+                              step={0.01}
                               value={paidWith}
                               onChange={(e) => {
                                 setPaidWith(e.target.value);
@@ -1626,6 +1634,7 @@ export const CreateOrderModal = observer(
                           <input
                             type="number"
                             min={0}
+                            step={0.01}
                             value={customPrice}
                             onChange={(e) => setCustomPrice(e.target.value)}
                             placeholder="Precio COP"
@@ -1876,6 +1885,7 @@ export const CreateOrderModal = observer(
                           <input
                             type="number"
                             min={0}
+                            step={0.01}
                             value={extraAmount}
                             onChange={(e) => setExtraAmount(e.target.value)}
                             placeholder="Valor"

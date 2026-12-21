@@ -1,5 +1,6 @@
 import type { PedidosProfileId } from './catalog';
 import type { BotReplyResult, ChannelConfigState, Conversation, OrderNotificationEventType } from './conversation';
+import { roundMoney } from './money';
 import type { PedidosOrder } from './order';
 import type { CatalogProduct } from './storefront';
 
@@ -7,8 +8,14 @@ const STAGE_LABELS = {
   new: 'Nuevo', confirmed: 'Confirmado', preparing: 'En preparación', ready: 'Listo',
   in_transit: 'En camino', delivered: 'Entregado', cancelled: 'Cancelado',
 };
-const pesos = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
-const formatCOP = (amount: number) => pesos.format(amount);
+const pesos = new Intl.NumberFormat('es-CO');
+const pesosWithCents = new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function formatCOP(amount: number): string {
+  const value = roundMoney(amount);
+  const formatter = Number.isInteger(value) ? pesos : pesosWithCents;
+  return (value < 0 ? '-$ ' : '$ ') + formatter.format(Math.abs(value));
+}
 
 function normalizeText(value: string): string {
   return value

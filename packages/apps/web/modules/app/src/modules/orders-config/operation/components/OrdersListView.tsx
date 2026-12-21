@@ -1,3 +1,4 @@
+import { toCents } from "../domain/money";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { observer } from "mobx-react-lite";
@@ -382,7 +383,7 @@ export const OrdersListView = observer(
     }, [visibleOrders]);
 
     const totalCopValue = useMemo(
-      () => visibleOrders.reduce((sum, order) => sum + order.total, 0),
+      () => visibleOrders.reduce((sum, order) => sum + toCents(order.total), 0) / 100,
       [visibleOrders],
     );
 

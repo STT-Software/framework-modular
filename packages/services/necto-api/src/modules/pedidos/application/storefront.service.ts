@@ -5,6 +5,7 @@ import {
   PedidosIdempotencyConflictError, PedidosOrderNotFoundError,
 } from '../domain/errors';
 import type { PedidosOrder } from '../domain/order';
+import { fromCents, roundMoney, toCents } from '../domain/money';
 import { createOrder } from '../domain/order-operations';
 import { PedidosOrderRepository } from '../domain/pedidos-order.repository';
 import { PedidosCatalogRepository, type PublishedCatalog, type StorefrontOrder } from '../domain/storefront';
@@ -13,7 +14,7 @@ import { creationPolicy, PedidosOperationService } from './pedidos-operation.ser
 import { PedidosWrites } from './pedidos-writes';
 
 function receipt({ id, code, total, currency }: PedidosOrder) {
-  return { id, code, total, currency };
+  return { id, code, total: roundMoney(total), currency };
 }
 
 @Injectable()
@@ -82,8 +83,8 @@ export class StorefrontService {
         }
         return { productId, variant, name: product.name, unitPrice: product.price, quantity };
       });
-      const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-      const discount = input.promotion ? Math.round(subtotal * 0.1) : 0;
+      const subtotalCents = items.reduce((sum, item) => sum + toCents(item.unitPrice) * item.quantity, 0);
+      const discount = input.promotion ? fromCents(Math.round(subtotalCents / 10)) : 0;
       const methods = policy.allowedOrderPaymentMethods;
       const draft = createOrder({
         businessId, currency, configVersion: policy.version, code: 'P-000',

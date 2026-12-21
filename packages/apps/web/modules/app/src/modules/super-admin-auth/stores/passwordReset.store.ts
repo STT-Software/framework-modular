@@ -5,13 +5,14 @@ import { validateEmail, validateNewPassword, validatePasswordConfirmation } from
 export const normalizeCode = (value: string) => value.replace(/\s/g, "");
 
 export class PasswordResetStore {
-  step: "request" | "confirm" | "success" = "request";
+  step: "request" | "confirm" | "success" | "uncertain" = "request";
   email = "";
   code = "";
   password = "";
   confirmation = "";
   busy: "send" | "confirm" | null = null;
-  resendAt = 0;
+  private sentTo = "";
+  private cooldownUntil = 0;
   retryAt = 0;
   expiresInSeconds = 0;
   error = "";
@@ -19,6 +20,10 @@ export class PasswordResetStore {
 
   constructor() {
     makeAutoObservable(this, {}, { autoBind: true });
+  }
+
+  get resendAt() {
+    return this.email.trim().toLowerCase() === this.sentTo ? this.cooldownUntil : 0;
   }
 
   get emailError() {
@@ -61,9 +66,14 @@ export class PasswordResetStore {
     this.step = "request";
   }
 
+  requestAnotherCode() {
+    if (this.busy || this.step !== "uncertain") return;
+    this.step = "request";
+  }
+
   async send() {
-    if (this.busy || this.step === "success" || Date.now() < this.retryAt) return;
-    if (this.step === "confirm" && Date.now() < this.resendAt) return;
+    if (this.busy || (this.step !== "request" && this.step !== "confirm")) return;
+    if (Date.now() < Math.max(this.retryAt, this.resendAt)) return;
     this.error = "";
     if (this.emailError) {
       this.attempted = true;
@@ -75,7 +85,8 @@ export class PasswordResetStore {
       const result = await superAdminAuthApi.requestPasswordReset({ email });
       runInAction(() => {
         this.email = email;
-        this.resendAt = Date.now() + result.resendCooldownSeconds * 1000;
+        this.sentTo = email;
+        this.cooldownUntil = Date.now() + result.resendCooldownSeconds * 1000;
         this.expiresInSeconds = result.expiresInSeconds;
         this.attempted = false;
         this.code = "";
@@ -99,6 +110,7 @@ export class PasswordResetStore {
       runInAction(() => {
         this.clearSecrets();
         this.email = "";
+        this.sentTo = "";
         this.step = "success";
       });
     } catch (error) {
@@ -109,6 +121,13 @@ export class PasswordResetStore {
   }
 
   private fail(error: unknown) {
+    // Only confirmation can consume a code. A failed send is still safe to retry.
+    if (this.busy === "confirm" && (!(error instanceof SuperAdminAuthError) ||
+        error.kind === "network" || error.kind === "timeout" || error.kind === "server")) {
+      this.clearSecrets();
+      this.step = "uncertain";
+      return;
+    }
     if (error instanceof SuperAdminAuthError) {
       if (error.kind === "rate-limited") {
         this.retryAt = Date.now() + (error.retryAfterSeconds ?? 60) * 1000;

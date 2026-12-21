@@ -112,7 +112,7 @@ const CODE_KINDS: Record<string, AuthErrorKind> = {
 };
 
 function kindFromStatus(status: number): AuthErrorKind {
-  if (status === 400) return "validation";
+  if (status === 400 || status === 422) return "validation";
   if (status === 401) return "unauthorized";
   if (status === 409) return "conflict";
   if (status === 429) return "rate-limited";
@@ -124,12 +124,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   let response: Response;
+  let body: unknown;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       ...init,
       headers: { "Content-Type": "application/json", ...init.headers },
       signal: controller.signal,
     });
+    body = await response.json().catch(() => null);
+    if (response.ok) controller.signal.throwIfAborted();
   } catch (error) {
     const aborted = error instanceof DOMException && error.name === "AbortError";
     throw new SuperAdminAuthError(
@@ -141,13 +144,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     clearTimeout(timer);
   }
 
-  const body: unknown = await response.json().catch(() => null);
-
   if (!response.ok) {
     const parsed = body as { message?: string | string[]; code?: string } | null;
     const raw = parsed?.message;
     const message = Array.isArray(raw) ? raw.join(", ") : (raw ?? response.statusText);
-    const kind = (parsed?.code && CODE_KINDS[parsed.code]) || kindFromStatus(response.status);
+    const codeKind = parsed?.code && CODE_KINDS[parsed.code];
+    const kind = response.status >= 500 ? "server" : codeKind || kindFromStatus(response.status);
     const wait = Number(response.headers.get("Retry-After"));
     throw new SuperAdminAuthError(
       kind,
@@ -169,11 +171,15 @@ export const superAdminAuthApi = {
     });
   },
 
-  confirmPasswordReset(input: ConfirmPasswordResetInput): Promise<{ updated: true }> {
-    return request("/auth/super/password-reset/confirm", {
+  async confirmPasswordReset(input: ConfirmPasswordResetInput): Promise<{ updated: true }> {
+    const result = await request<{ updated: true } | null>("/auth/super/password-reset/confirm", {
       method: "POST",
       body: JSON.stringify(input),
     });
+    if (result?.updated !== true) {
+      throw new SuperAdminAuthError("server", null, "Missing password reset confirmation");
+    }
+    return result;
   },
 
   /** Guarda el registro como pendiente y envía un código de 6 dígitos al correo. No crea la cuenta. */

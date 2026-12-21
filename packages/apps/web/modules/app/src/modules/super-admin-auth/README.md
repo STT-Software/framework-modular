@@ -24,7 +24,13 @@ registro la cuenta queda creada, se guarda la sesión igual que en el login y ta
 1. En `/super/login`, «¿Olvidaste tu contraseña?» abre `ForgotPasswordPage` dentro de `SuperAdminAuthLayout`. La página envía el correo a `POST /auth/super/password-reset/request`. El mensaje tras el `202` es el mismo aunque la cuenta no exista.
 2. Ingresa o pega los seis dígitos del correo. Se eliminan espacios y se conservan los ceros iniciales. El botón de reenvío sigue la espera comunicada por el servidor. Por defecto el código dura diez minutos y se puede solicitar otro tras un minuto. Hay un máximo de cinco envíos por hora y cinco intentos por código.
 3. La nueva contraseña debe cumplir `validateNewPassword` y coincidir con su confirmación. `POST /auth/super/password-reset/confirm` recibe solo `email`, `code` y `newPassword`. Un código vencido, bloqueado o incorrecto recibe el mismo aviso. Ante un `429`, se muestra la espera de `Retry-After` o un minuto si falta el encabezado.
-4. Al terminar, la página ofrece el enlace a `/super/login`. Las contraseñas y el código viven solo en memoria y se descartan al completar el cambio o volver a elegir el correo.
+4. Con la respuesta `200 { updated: true }` se muestra «Tu contraseña se actualizó correctamente» y un enlace a `/super/login`. El cambio no inicia sesión automáticamente.
+
+### Cuando falta la confirmación
+
+Si la conexión falla al **solicitar** el código, el dueño puede volver a solicitarlo. Si falla al **confirmar** el cambio, se agota el tiempo de espera, llega un error 5xx o falta la confirmación en la respuesta, la contraseña pudo haberse actualizado. La pantalla reemplaza el formulario por un aviso y enfoca «Probar inicio de sesión». El dueño debe probar la nueva contraseña antes de pedir otro código.
+
+«Solicitar otro código» vuelve al primer paso con el correo ingresado. El botón de envío indica la espera restante para ese correo. El código y ambas contraseñas solo viven en memoria y se borran al completar el cambio, al quedar el resultado incierto o al cambiar de correo. La pantalla no reenvía la confirmación anterior. Los rechazos confirmados por código inválido, validación o límite de intentos conservan sus avisos en el formulario.
 
 ## Registro con código
 

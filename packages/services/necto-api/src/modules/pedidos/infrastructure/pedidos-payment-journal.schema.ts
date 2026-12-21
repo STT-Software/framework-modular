@@ -64,7 +64,7 @@ export class PedidosPaymentJournalRecord {
   @Prop({ type: String, required: true })
   idempotencyKey: string;
 
-  @Prop({ type: String, required: true })
+  @Prop({ type: String, required: false, default: '' })
   idempotencyFingerprint: string;
 
   @Prop({ type: Date, required: true })

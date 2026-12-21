@@ -41,7 +41,7 @@ function toDomain(record: LeanJournal): PedidosPaymentJournalEntry {
     ...(record.authorizedBy !== undefined ? { authorizedBy: record.authorizedBy } : {}),
     cashCustodian: record.cashCustodian,
     idempotencyKey: record.idempotencyKey,
-    idempotencyFingerprint: record.idempotencyFingerprint,
+    idempotencyFingerprint: record.idempotencyFingerprint ?? '',
     createdAt: record.createdAt,
   };
 }

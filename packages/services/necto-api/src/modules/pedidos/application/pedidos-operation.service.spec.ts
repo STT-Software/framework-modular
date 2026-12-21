@@ -242,7 +242,22 @@ describe('StorefrontService', () => {
       items: [{ productId: 'coffee', quantity: 2 }, { productId: 'tea', quantity: 1 }],
     };
     const key = randomUUID();
-    const saved = await shop.placeOrder(BUSINESS_ID, input, key);
+    for (const [field, value] of [
+      ['customerName', '  '], ['customerName', ' X '], ['customerPhone', 'tel:3101234567'],
+      ['customerPhone', '123456'], ['customerPhone', '1234567890123456'],
+      ['address', undefined], ['address', '  '], ['address', '1 2 3 4'],
+    ] as const) {
+      await assert.rejects(shop.placeOrder(BUSINESS_ID, { ...input, [field]: value }, key),
+        error => error instanceof InvalidPedidosDataError && !!error.fields[field]);
+    }
+    assert.equal(orders.items.size, 0);
+    const saved = await shop.placeOrder(BUSINESS_ID, {
+      ...input, customerName: ' Laura  ', customerPhone: ' 3101234567 ', address: ' Calle 10  ',
+    }, key);
+    const stored = await orders.findById(BUSINESS_ID, saved.id);
+    assert.equal(stored?.customerName, input.customerName);
+    assert.equal(stored?.customerPhone, input.customerPhone);
+    assert.equal(stored?.address?.street, input.address);
     assert.equal(saved.total, 36000.75);
     catalog.version++;
     catalog.products[0].available = false;
@@ -251,7 +266,7 @@ describe('StorefrontService', () => {
     assert.deepEqual(await shop.placeOrder(BUSINESS_ID, replay, key), saved);
     await assert.rejects(shop.placeOrder(BUSINESS_ID, input, randomUUID()), ConcurrentPedidosChangeError);
     for (const change of [
-      { customerPhone: '3101234568' }, { address: 'Otra' }, { promotion: true },
+      { customerName: 'Luisa' }, { customerPhone: '3101234568' }, { address: 'Otra calle' }, { promotion: true },
       { items: [{ productId: 'coffee', quantity: 3 }] },
       { items: [{ ...input.items[0], variant: 'large' }, input.items[1]] },
     ]) {
@@ -259,6 +274,16 @@ describe('StorefrontService', () => {
     }
     assert.equal(orders.items.size, 1);
     assert.equal(orders.counters.get(BUSINESS_ID), 1);
+    scheduleReader.openNow = true;
+    catalog.products[0].available = true;
+    const pickup = { ...input, catalogVersion: 2, modality: 'pickup' as const, address: undefined };
+    const pickupKey = randomUUID();
+    const collected = await shop.placeOrder(BUSINESS_ID, pickup, pickupKey);
+    const order = await orders.findById(BUSINESS_ID, collected.id);
+    assert.equal(order?.modality, 'pickup');
+    assert.equal(order?.address, undefined);
+    assert.deepEqual(await shop.placeOrder(BUSINESS_ID, { ...pickup, address: 'Ignored' }, pickupKey), collected);
+    assert.equal(orders.items.size, 2);
   });
 });
 

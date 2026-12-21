@@ -24,6 +24,17 @@ import { storefrontTotals, toCents } from "../domain/money";
 import { generateQrSvgDataUrl } from "../domain/orderBilling";
 import { getProfilePreset } from "../domain/profilePresets";
 import { CHECKOUT_DEMO_COPY } from "../checkoutDemoCopy";
+import { Input } from "@/elements/form/input";
+import { Label } from "@/elements/form/label";
+import {
+  normalizeCustomer,
+  validateCustomer,
+  type Customer,
+  type CustomerErrors,
+  type StorefrontOrder,
+} from "../storefrontCustomer";
+
+const emptyCustomer = { customerName: "", customerPhone: "", address: "" };
 
 interface MenuItem {
   id: string;
@@ -90,10 +101,8 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
     searchParams.get("eslogan") || preset.storefront.tagline;
   const coverUrl = searchParams.get("portada") || "";
   const logoUrl = searchParams.get("logo") || "";
-  const customerName = searchParams.get("cliente") || "Cliente Necto";
-  const customerPhone = searchParams.get("telefono") || "+57 300 000 0000";
-  const branchName = searchParams.get("sede") || "Sede Principal";
-  const address = searchParams.get("direccion") || "Medellín, Colombia";
+  const [customer, setCustomer] = useState(emptyCustomer);
+  const [fieldErrors, setFieldErrors] = useState<CustomerErrors>({});
   const paramModality = searchParams.get("modalidad");
 
   const products = useMemo(() => shop?.products.map(mapCatalogProductToMenuItem) ?? [], [shop]);
@@ -134,10 +143,50 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
 
   const [syncedCartSignature, setSyncedCartSignature] = useState<string>("");
 
-  const cartSignature = useMemo(
-    () => JSON.stringify({ cart, modality, promoActive }),
-    [cart, modality, promoActive],
-  );
+  const fulfillment = modality === "domicilio" ? "delivery" : "pickup";
+  const buyer = normalizeCustomer(customer, fulfillment);
+  const cartSignature = JSON.stringify({ cart, modality, promoActive, ...buyer });
+
+  function showFieldErrors(errors: CustomerErrors) {
+    setFieldErrors(errors);
+    const first = Object.keys(errors)[0];
+    if (first) {
+      // Let React re-enable the form after an API rejection before moving focus.
+      requestAnimationFrame(() => document.getElementById("buyer-" + first)?.focus());
+    }
+  }
+
+  function customerField(field: keyof Customer, label: string, autoComplete: string, hint?: string) {
+    const id = "buyer-" + field;
+    const error = fieldErrors[field];
+    return (
+      <div>
+        <Label htmlFor={id} className="font-semibold text-gray-900 dark:text-gray-900">{label}</Label>
+        <Input
+          id={id}
+          name={field}
+          type={field === "customerPhone" ? "tel" : "text"}
+          autoComplete={autoComplete}
+          required
+          value={customer[field]}
+          error={Boolean(error)}
+          aria-describedby={error || hint ? id + "-help" : undefined}
+          className="bg-white text-base text-gray-900 dark:bg-white dark:text-gray-900"
+          onChange={event => {
+            setCustomer({ ...customer, [field]: event.target.value });
+            if (error) setFieldErrors({ ...fieldErrors, [field]: undefined });
+            setOrderError("");
+          }}
+        />
+        {(error || hint) && (
+          <p id={id + "-help"} role={error ? "alert" : undefined}
+            className={error ? "mt-1.5 text-xs text-red-700" : "mt-1.5 text-xs text-gray-600"}>
+            {error || hint}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   useEffect(() => {
     if (syncedCartSignature && cartSignature !== syncedCartSignature) {
@@ -255,6 +304,9 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
 
   const handleProceedToPayment = async () => {
     if (!totalUnits || inFlight.current || !shop) return;
+    const errors = validateCustomer(customer, fulfillment);
+    showFieldErrors(errors);
+    if (Object.keys(errors).length) return;
     if (receipt && syncedCartSignature === cartSignature) {
       setPaymentModalOpen(true);
       return;
@@ -263,16 +315,16 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
     setSavingOrder(true);
     setOrderError("");
     try {
-      const input = {
-        catalogVersion: shop.version, policyVersion: shop.policyVersion, customerName, customerPhone,
-        modality: modality === "domicilio" ? "delivery" as const : "pickup" as const,
-        address: modality === "domicilio" ? address : undefined,
+      const input: StorefrontOrder = {
+        catalogVersion: shop.version, policyVersion: shop.policyVersion, ...buyer,
+        modality: fulfillment,
         promotion: promoActive,
         items: Object.entries(cart).map(([key, quantity]) => ({ ...parseCartKey(key), quantity })),
       };
       const result = await confirmStorefrontOrder(resolvedBusinessId, input, pending);
       setPending(result.pending);
-      setOrderError(result.error);
+      setOrderError(result.fieldErrors ? "" : result.error);
+      if (result.fieldErrors) showFieldErrors(result.fieldErrors);
       if (result.receipt) {
         setReceipt(result.receipt);
         setSyncedCartSignature(cartSignature);
@@ -303,7 +355,7 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
           {pending && !orderError && !savingOrder && (
             <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
               <p className="font-bold">Hay un pedido anterior sin confirmar.</p>
-              <p>El pedido pudo haberse registrado. Arma el mismo carrito con la misma entrega y promoción.
+              <p>El pedido pudo haberse registrado. Repite los datos de contacto y entrega, los productos y la promoción.
                 Luego pulsa «Verificar pedido» antes de volver a comprar.</p>
             </div>
           )}
@@ -320,21 +372,16 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
               ) : (
                 <div className="w-full h-full relative flex items-center justify-center overflow-hidden">
                   <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#97D6DF]/20 via-transparent to-transparent" />
-                  <div className="flex items-center gap-2 text-white/40">
-                    <BuildingStorefrontIcon className="w-8 h-8" />
-                    <span className="text-[14px] font-normal tracking-wide">
-                      {businessName}
-                    </span>
-                  </div>
+                  <BuildingStorefrontIcon aria-hidden="true" className="size-12 text-white/80" />
                 </div>
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
             </div>
 
             {/* Fila de identidad del negocio: Logo, Nombre, Eslogan, Buscador y Filtro */}
-            <div className="p-5 sm:p-6 pt-0 relative flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-14">
-              <div className="flex items-end gap-4">
-                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white p-1.5 shadow-md border border-[#ECECEC] shrink-0 overflow-hidden">
+            <div className="relative flex flex-col gap-4 px-5 pb-5 sm:px-6 sm:pb-6 lg:flex-row lg:items-end lg:justify-between">
+              <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+                <div className="-mt-12 sm:-mt-14 w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white p-1.5 shadow-md border border-[#ECECEC] shrink-0 overflow-hidden">
                   {logoUrl ? (
                     <img
                       src={logoUrl}
@@ -348,9 +395,9 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
                   )}
                 </div>
 
-                <div className="space-y-1 mb-1">
+                <div className="min-w-0 space-y-1 sm:pt-4">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h1 className="text-[24px] sm:text-[36px] font-bold text-[#190088] tracking-tight leading-none">
+                    <h1 className="min-w-0 text-2xl sm:text-3xl font-bold text-[#190088] tracking-tight leading-tight [overflow-wrap:anywhere]">
                       {businessName}
                     </h1>
                     <span className="px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-[#97D6DF]/30 text-[#190088] border border-[#97D6DF]/50">
@@ -358,7 +405,7 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
                     </span>
                   </div>
 
-                  <p className="text-[14px] font-light text-[#212121]/70 max-w-xl line-clamp-1">
+                  <p className="text-sm text-gray-700 max-w-xl [overflow-wrap:anywhere]">
                     {businessTagline}
                   </p>
                 </div>
@@ -372,8 +419,9 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder={preset.storefront.searchPlaceholder}
-                    className="w-full h-11 pl-11 pr-8 bg-[#ECECEC]/30 text-[#212121] text-[14px] font-normal placeholder-[#212121]/40 rounded-full border border-[#ECECEC] focus:border-[#97D6DF] focus:outline-none transition-colors"
+                    aria-label={preset.storefront.searchPlaceholder}
+                    placeholder="Buscar"
+                    className="w-full h-11 pl-11 pr-8 bg-[#ECECEC]/30 text-[#212121] text-[14px] font-normal placeholder:text-gray-600 rounded-full border border-[#ECECEC] focus:border-[#97D6DF] focus:outline-none transition-colors"
                   />
                   {search && (
                     <button
@@ -631,7 +679,15 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
 
             {/* ── COLUMNA DERECHA: TARJETA DE TU PEDIDO ALINEADA SIMÉTRICAMENTE ── */}
             <div className="lg:col-span-5 xl:col-span-4">
-              <div className="bg-white rounded-3xl p-6 border border-[#ECECEC] shadow-sm flex flex-col space-y-5 lg:sticky lg:top-8">
+              <form
+                noValidate
+                aria-label="Tu pedido"
+                onSubmit={event => {
+                  event.preventDefault();
+                  void handleProceedToPayment();
+                }}
+                className="bg-white rounded-3xl p-4 sm:p-6 border border-[#ECECEC] shadow-sm flex flex-col space-y-5 lg:sticky lg:top-8"
+              >
                 {/* Cabecera del carrito */}
                 <div className="flex items-center justify-between">
                   <h2 className="text-[24px] font-bold text-[#190088] tracking-tight">
@@ -761,32 +817,47 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
                   </button>
                 </div>
 
-                {/* Selector de modalidad */}
-                <div className="bg-white rounded-2xl p-3 border border-[#ECECEC] flex items-center justify-between">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <TruckIcon className="w-4 h-4 text-[#FF3F1A] shrink-0" />
-                    <div className="min-w-0">
-                      <span className="text-[12px] font-bold text-[#190088] block truncate">
-                        {modality === "domicilio"
-                          ? preset.storefront.deliveryLabel
-                          : preset.storefront.pickupLabel}
-                      </span>
-                      <span className="text-[12px] font-light text-[#212121]/70 block truncate">
-                        {modality === "domicilio" ? address : branchName}
-                      </span>
+                <fieldset className="min-w-0 space-y-4">
+                  <legend className="mb-3 text-lg font-bold text-[#190088]">Datos del comprador</legend>
+                  {customerField("customerName", "Nombre completo", "name")}
+                  {customerField("customerPhone", "Teléfono / WhatsApp", "tel",
+                    "De 7 a 15 dígitos. Puedes incluir el indicativo del país.")}
+                  <fieldset className="min-w-0">
+                    <legend className="mb-2 text-sm font-semibold text-gray-900">¿Cómo recibes tu pedido?</legend>
+                    <div className="flex gap-2">
+                      {(["domicilio", "retiro"] as const).map(option => {
+                        const delivery = option === "domicilio";
+                        if (!shop.modalities.includes(delivery ? "delivery" : "pickup")) return null;
+                        const Icon = delivery ? TruckIcon : BuildingStorefrontIcon;
+                        return (
+                          <label key={option} className="flex-1 cursor-pointer">
+                            <input className="peer sr-only" type="radio" name="modality" value={option}
+                              checked={option === modality}
+                              onChange={() => {
+                                setModality(option);
+                                setFieldErrors({ ...fieldErrors, address: undefined });
+                                setOrderError("");
+                              }}
+                            />
+                            <span className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-gray-300 text-sm font-semibold text-gray-700 peer-checked:border-[#190088] peer-checked:bg-[#190088]/5 peer-checked:text-[#190088] peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-600">
+                              <Icon aria-hidden="true" className="size-4" />
+                              {delivery ? "Domicilio" : "Retiro"}
+                            </span>
+                          </label>
+                        );
+                      })}
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!shop.modalities.includes("delivery") || !shop.modalities.includes("pickup")}
-                    onClick={() =>
-                      setModality(modality === "domicilio" ? "retiro" : "domicilio")
-                    }
-                    className="text-[12px] font-bold text-[#FF3F1A] hover:underline cursor-pointer shrink-0"
-                  >
-                    Cambiar
-                  </button>
-                </div>
+                  </fieldset>
+                  {modality === "domicilio"
+                    ? customerField("address", "Dirección completa de entrega", "street-address",
+                      "Incluye calle, número, barrio, apartamento o referencia y ciudad.")
+                    : (
+                      <div className="rounded-xl bg-gray-50 p-3 text-sm text-gray-800">
+                        <p className="font-bold text-[#190088]">Retiro en tienda</p>
+                        <p className="mt-1 [overflow-wrap:anywhere]">{businessName}</p>
+                      </div>
+                    )}
+                </fieldset>
 
                 {/* Desglose financiero */}
                 <div className="space-y-2 border-t border-[#ECECEC] pt-4">
@@ -810,15 +881,15 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between">
-                    <span className="text-[14px] font-normal text-[#212121]">
-                      Costo de envío
-                    </span>
-                    <span className="text-[14px] font-bold text-[#212121]">
-                      {modality === "domicilio" && shop.shippingPricingMode === "to_confirm"
-                        ? "Por confirmar" : shippingFee === 0 ? "Gratis" : formatCOP(shippingFee)}
-                    </span>
-                  </div>
+                  {modality === "domicilio" && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-[#212121]">Costo de envío</span>
+                      <span className="text-sm font-bold text-[#212121]">
+                        {shop.shippingPricingMode === "to_confirm"
+                          ? "Por confirmar" : shippingFee === 0 ? "Gratis" : formatCOP(shippingFee)}
+                      </span>
+                    </div>
+                  )}
 
                   <div className="flex items-baseline justify-between pt-2 border-t border-[#ECECEC]">
                     <span className="text-[16px] font-bold text-[#212121]">
@@ -849,15 +920,14 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
                   </details>
                 )}
                 <button
-                  type="button"
-                  onClick={handleProceedToPayment}
+                  type="submit"
                   disabled={totalUnits === 0 || savingOrder}
                   className="w-full py-4 rounded-full bg-[#FF3F1A] hover:bg-[#FF3F1A]/90 active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[16px] font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>{pending ? "Verificar pedido" : preset.storefront.ctaLabel}</span>
                   <ArrowRightIcon className="w-4 h-4 stroke-[2.5]" />
                 </button>
-              </div>
+              </form>
             </div>
           </div>
         </fieldset>
@@ -890,7 +960,7 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
                     {formatCOP(total)} {shop.currency}
                   </h3>
                   <p className="text-[14px] font-normal text-[#212121]/70">
-                    Cliente: <b>{customerName}</b> •{" "}
+                    Cliente: <b className="[overflow-wrap:anywhere]">{buyer.customerName}</b> •{" "}
                     {modality === "domicilio"
                       ? preset.storefront.deliveryLabel
                       : preset.storefront.pickupLabel}
@@ -902,8 +972,8 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
                     <span className="text-[14px] font-normal text-[#212121]">
                       Destino:
                     </span>
-                    <span className="text-[14px] font-bold text-[#212121]">
-                      {modality === "domicilio" ? address : branchName}
+                    <span className="ml-3 min-w-0 text-right text-sm font-bold text-[#212121] [overflow-wrap:anywhere]">
+                      {modality === "domicilio" ? buyer.address : businessName}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -964,6 +1034,8 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
                       setReceipt(null);
                       setSyncedCartSignature("");
                       setCart({});
+                      setCustomer(emptyCustomer);
+                      setFieldErrors({});
                     }}
                     className="w-full py-3 text-[14px] font-normal text-[#212121]/70 hover:text-[#212121] text-center cursor-pointer"
                   >

@@ -12,6 +12,7 @@ import { PedidosCatalogRepository, type StorefrontOrder } from '../domain/storef
 import { fingerprintOf } from './fingerprint';
 import { creationPolicy, PedidosOperationService } from './pedidos-operation.service';
 import { PedidosWrites } from './pedidos-writes';
+import { normalizeStorefrontOrder } from '../domain/storefront-customer';
 
 // Versions guard a new purchase. A saved order already has a price and a receipt.
 function orderFingerprint(input: StorefrontOrder) {
@@ -54,10 +55,11 @@ export class StorefrontService {
     return receipt(order);
   }
 
-  placeOrder(businessId: string, input: StorefrontOrder, key?: string) {
+  async placeOrder(businessId: string, request: StorefrontOrder, key?: string) {
     if (!key || !/^[a-zA-Z0-9_-]{8,64}$/.test(key)) {
       throw new InvalidPedidosDataError({ 'idempotency-key': ['A valid key is required'] });
     }
+    const input = normalizeStorefrontOrder(request);
     const idempotencyKey = 'store:' + key;
     const idempotencyFingerprint = orderFingerprint(input);
     return this.writes.run(businessId, async () => {
@@ -94,7 +96,7 @@ export class StorefrontService {
         },
       }, {
         customerName: input.customerName, customerPhone: input.customerPhone, modality: input.modality,
-        address: input.modality === 'delivery' ? { street: input.address ?? '' } : undefined,
+        address: input.address ? { street: input.address } : undefined,
         items, channel: 'storefront', paid: false,
         paymentMethod: methods.includes('card') ? 'card' : methods[0],
         extraCharges: discount ? [{ label: 'Descuento especial (10%)', amount: -discount }] : [],

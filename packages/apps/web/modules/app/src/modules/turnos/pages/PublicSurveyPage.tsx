@@ -13,9 +13,9 @@ import "../styles/public-survey.css";
 const labels = { 1: "Muy insatisfecho", 2: "Insatisfecho", 3: "Neutral", 4: "Satisfecho", 5: "Excelente" };
 
 const notices = {
-  answered: ["Ya respondiste esta encuesta", "Tu respuesta quedó registrada. Gracias por compartir tu opinión."],
+  answered: ["Esta encuesta ya recibió una respuesta", "La respuesta quedó registrada. Solo se admite una por turno."],
   expired: ["Este enlace venció", "El plazo para responder la encuesta terminó. Gracias por tu interés."],
-  closed: ["Encuesta cerrada", "Este enlace ya se utilizó o venció. Solo se admite una respuesta por turno."],
+  closed: ["Encuesta cerrada", "Este enlace ya no admite respuestas. No pudimos verificar el motivo del cierre."],
   invalid: ["Enlace no disponible", "No encontramos esta encuesta. Revisa que hayas abierto el enlace completo del correo."],
 };
 
@@ -76,9 +76,10 @@ const SurveyForm = observer(({ store }: { store: PublicSurveyStore }) => {
             onChange={(event) => store.setComment(event.target.value)} />
         </div>
       )}
+      {store.verifying && <p role="status">No pudimos confirmar el envío. Estamos verificando si llegó tu respuesta.</p>}
       {store.error && <p role="alert">{store.error}</p>}
       <Button className="ts-action" type="submit" size="lg" disabled={!store.canSubmit} loading={sending}>
-        {sending ? "Enviando…" : "Enviar respuesta"}
+        {store.verifying ? "Verificando…" : sending ? "Enviando…" : "Enviar respuesta"}
       </Button>
       <p className="ts-expiry">
         <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" aria-hidden="true">
@@ -119,7 +120,11 @@ const SurveyContent = observer(({ store }: { store: PublicSurveyStore }) => {
 export default function PublicSurveyPage() {
   const { token = "" } = useParams();
   const store = useMemo(() => new PublicSurveyStore(token), [token]);
-  useEffect(() => { void store.load(); }, [store]);
+  useEffect(() => {
+    void store.load();
+    window.addEventListener("online", store.verifyWhenOnline);
+    return () => window.removeEventListener("online", store.verifyWhenOnline);
+  }, [store]);
 
   return (
     <div className="ts-page">

@@ -903,7 +903,7 @@ La sala filtra las filas vigentes y seleccionadas antes de limitar resultados. `
 - **Sin éxitos ficticios.** `delivery.email.status`: `accepted` (el proveedor aceptó el mensaje; **no** significa que llegó), `failed` (con `failureCode`), `not-configured` (no hay proveedor de correo: no se envió nada), `no-contact` (el cliente no dejó correo), `not-requested`, `pending`.
   `delivery.whatsapp`: **no existe proveedor de WhatsApp** en este backend: pedirlo queda en `not-configured` (o `no-contact`), nunca `accepted`.
 - **El cliente responde sin iniciar sesión**, solo con el enlace: `GET /turnos/surveys/:token` (`{ businessName, queueName, question, allowComment, thanksMessage, expiresAt, closed: false|"answered"|"expired" }`) y
-  `POST /turnos/surveys/:token` `{ rating 1..5, comment? }`. La primera respuesta válida gana (dos a la vez: se guarda una), una segunda o fuera de plazo responde `409 survey-closed`, un enlace desconocido `404`. Con límite de peticiones.
+  `POST /turnos/surveys/:token` `{ rating 1..5, comment? }`. La primera respuesta válida se guarda de forma atómica. Un segundo envío recibe `409 survey-closed` con `fields.reason: ["answered"]`. Si el enlace venció sin respuesta, el mismo error incluye `fields.reason: ["expired"]`. El GET público y los errores nunca incluyen la calificación ni el comentario. Un enlace desconocido devuelve `404`. Ambas rutas tienen límite de peticiones.
 - **Cálculos** (`GET /insights/surveys/summary` y `GET /operation/surveys/summary`, `range`/`from`/`to`, `queueId`, `operatorId` solo administrador): `overall` (`invited`, `responses`, `responseRate`, `average`, `satisfied` = % de 4 y 5, `distribution` 1 a 5), `trend` (un punto por día, `average: null` sin respuestas),
   `byQueue[]` y `byOperator[]`. Sin respuestas todo es `null`, no `0`. Listado de respuestas: `GET …/surveys/responses` (`rating`, `queueId`, `page`, `pageSize`), la más reciente primero, con `delivery` solo para el administrador.
 - **Mismos permisos**: el operador necesita la vista `surveys`, ve **solo sus filas** y de los operadores **solo su propia fila**; pedir otra fila es `400 invalid-filter`.
@@ -939,7 +939,7 @@ En desarrollo el dev server de Vite redirige `/api/turnos` y `/api/dashboard` al
 | Turnos · Encuestas | `GET /operation/surveys/summary`, `GET /operation/surveys/responses` |
 | Tablero del administrador | `GET /insights/overview`, `/team`, `/activity`, `/queues`, `/tickets`, `/tickets.csv` |
 | Pantalla de sala (ajustes) / Encuestas (ajustes) | `GET`/`PUT /insights/room-screen`, `GET`/`PUT /insights/surveys/config` |
-| Encuesta pública | `GET`/`POST /turnos/surveys/:token`. El correo apunta a `/turnos/survey/<token>`. La aplicación web aún no registra la pantalla pública para ese enlace. |
+| Encuesta pública | `GET`/`POST /turnos/surveys/:token`. El correo apunta a `/turnos/survey/<token>`. La pantalla pública permite verificar el estado del envío sin iniciar sesión. |
 ### Errores de la operación
 `400` `invalid-ticket`, `invalid-filter`, `invalid-answer`, `invalid-room-screen`, `invalid-survey` (con `fields`) · `403` `view-not-allowed`, `operator-not-operable`, `administrator-required` ·
 `404` fila, turno o encuesta que no es tuyo o no existe · `409` `queue-paused`, `operator-busy`, `queue-empty`, `not-next-in-line`, `ticket-already-taken`, `invalid-ticket-state`, `queue-has-open-turns`, `survey-closed`, `numbering-busy`.

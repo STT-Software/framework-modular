@@ -10,6 +10,7 @@ export interface PublicSurvey {
   closed: false | "answered" | "expired";
 }
 
+export type SurveyClosure = Exclude<PublicSurvey["closed"], false>;
 export type Rating = 1 | 2 | 3 | 4 | 5;
 export interface SurveyAnswer {
   rating: Rating;
@@ -24,7 +25,7 @@ export interface SurveyConfirmation {
 type ErrorKind = "invalid" | "survey-closed" | "validation" | "rate-limited" | "network" | "server";
 
 export class PublicSurveyError extends Error {
-  constructor(readonly kind: ErrorKind) {
+  constructor(readonly kind: ErrorKind, readonly reason?: SurveyClosure) {
     super(kind);
     this.name = "PublicSurveyError";
   }
@@ -40,7 +41,11 @@ function errorKind(status: number): ErrorKind {
   }
 }
 
-// El enlace es la única credencial. Estas solicitudes no usan la sesión del negocio.
+function isClosure(value: unknown): value is SurveyClosure {
+  return value === "answered" || value === "expired";
+}
+
+// The private link is the only credential. Do not attach a business session.
 async function request<T>(token: string, answer?: SurveyAnswer): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
@@ -54,6 +59,11 @@ async function request<T>(token: string, answer?: SurveyAnswer): Promise<T> {
       body: answer && JSON.stringify(answer),
       signal: controller.signal,
     });
+    if (response.status === 409) {
+      const body = await response.json().catch(() => null);
+      const reason = body?.code === "survey-closed" && body.fields?.reason?.[0];
+      throw new PublicSurveyError("survey-closed", isClosure(reason) ? reason : undefined);
+    }
     if (!response.ok) throw new PublicSurveyError(errorKind(response.status));
     return await response.json() as T;
   } catch (error) {
@@ -64,5 +74,14 @@ async function request<T>(token: string, answer?: SurveyAnswer): Promise<T> {
   }
 }
 
-export const openPublicSurvey = (token: string) => request<PublicSurvey>(token);
-export const submitPublicSurvey = (token: string, payload: SurveyAnswer) => request<SurveyConfirmation>(token, payload);
+export async function openPublicSurvey(token: string) {
+  const survey = await request<PublicSurvey>(token);
+  if (survey?.closed !== false && !isClosure(survey?.closed)) throw new PublicSurveyError("server");
+  return survey;
+}
+
+export async function submitPublicSurvey(token: string, payload: SurveyAnswer) {
+  const result = await request<SurveyConfirmation>(token, payload);
+  if (result?.answered !== true) throw new PublicSurveyError("server");
+  return result;
+}

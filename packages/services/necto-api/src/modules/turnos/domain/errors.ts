@@ -187,7 +187,9 @@ export class SurveyNotFoundError extends DomainError {
 export class SurveyClosedError extends DomainError {
   readonly kind = 'conflict';
   override readonly code = 'survey-closed';
+  override readonly fields: Record<string, string[]>;
   constructor(reason: 'answered' | 'expired') {
     super(reason === 'answered' ? 'This survey was already answered' : 'This survey link expired');
+    this.fields = { reason: [reason] };
   }
 }

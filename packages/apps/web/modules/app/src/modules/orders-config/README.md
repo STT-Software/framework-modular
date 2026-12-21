@@ -68,7 +68,13 @@ La bandeja y el seguimiento muestran WhatsApp, Facebook Messenger e Instagram co
 
 En **Información → Seguimiento comercial → Etapa CRM** se puede elegir una etapa manual o volver a la automática. El administrador y los operadores con Confirmación comparten mensajes, notas internas, actividad, responsable, lectura, favoritos, notas del contacto y ajustes de seguimiento y CRM. La API valida los permisos en cada solicitud. Solo el administrador puede cambiar plantillas, preguntas frecuentes, horarios y respuestas automáticas. Los comprobantes y avisos se registran en el hilo asociado al pedido. Si falla el registro en el chat, el pedido conserva su estado.
 
+#### Importes en COP
+
+El catálogo, el carrito, el comprobante, el checkout y la operación usan `formatCOP` de `operation/domain/order.ts`. Las operaciones de `domain/money.ts` normalizan a centavos antes de sumar. El descuento del 10 % se redondea al centavo más cercano antes de evaluar el envío gratis. Al confirmar, el comprobante muestra el total de la API.
+
 #### Seguimiento comercial
+
+Las columnas y «Valor abierto» cuentan cada pedido principal una vez. Dos pedidos de $ 30.000,30 suman $ 60.000,60 tanto en una misma etapa como en etapas diferentes. Dos pedidos de $ 30.000 suman $ 60.000. La estimación manual se mantiene en pesos enteros.
 
 En **Pedidos → Conversaciones → Seguimiento**, el administrador y los operadores con Confirmación comparten el mismo tablero. Cada oportunidad corresponde a una venta en un hilo. El seguimiento del negocio, la etapa CRM del contacto y el estado de atención del chat son independientes.
 

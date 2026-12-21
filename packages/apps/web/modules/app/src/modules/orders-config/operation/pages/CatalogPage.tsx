@@ -1,3 +1,4 @@
+import { formatCOP } from "../domain/order";
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
@@ -355,8 +356,6 @@ export const CatalogPage = observer(({
       return matchesCategory && matchesSearch;
     });
   }, [catalogItems, activeCategory, search]);
-
-  const formatPrice = (num: number) => `$ ${num.toLocaleString("es-CO")}`;
 
   const publicCatalogHref = useMemo(() => {
     const params = new URLSearchParams({
@@ -736,7 +735,7 @@ export const CatalogPage = observer(({
 
                   <div className="absolute bottom-2 left-2">
                     <span className="text-sm font-bold tabular-nums text-white drop-shadow-md sm:text-base">
-                      {formatPrice(item.price)}
+                      {formatCOP(item.price)}
                     </span>
                   </div>
                 </div>
@@ -852,7 +851,7 @@ export const CatalogPage = observer(({
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <span className="text-sm font-bold tabular-nums text-gray-900 dark:text-white">
-                          {formatPrice(item.price)}
+                          {formatCOP(item.price)}
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center">

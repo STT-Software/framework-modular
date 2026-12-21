@@ -1,3 +1,4 @@
+import { formatCOP } from "../domain/order";
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
@@ -51,14 +52,6 @@ const GlobalPayLogo: React.FC<{ className?: string }> = ({
     </div>
   </div>
 );
-
-function formatCheckoutAmount(value: number): string {
-  const formatted = Number(value).toLocaleString("es-CO", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return `$ ${formatted}`;
-}
 
 export const CheckoutGlobalPayPage: React.FC = () => {
   const { ref } = useParams<{ ref?: string }>();
@@ -234,7 +227,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                   <div className="flex justify-between border-t border-gray-200 pt-2 font-bold">
                     <span className="text-gray-900">Monto pagado:</span>
                     <span className="text-[#ea7a24] text-base">
-                      {formatCheckoutAmount(total)} {currency}
+                      {formatCOP(total)} {currency}
                     </span>
                   </div>
                 </div>
@@ -351,7 +344,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                       </label>
                       <input
                         type="text"
-                        value={formatCheckoutAmount(total)}
+                        value={formatCOP(total)}
                         readOnly
                         className="w-full h-9 px-3 text-sm bg-[#e9edf2] text-gray-800 font-semibold border border-gray-300 rounded outline-none cursor-not-allowed text-right sm:text-left"
                       />
@@ -389,7 +382,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                 <div className="md:col-span-5 flex flex-col items-center justify-center text-center pt-2 sm:pt-4 md:border-l md:border-gray-100 md:pl-8">
                   <div className="mb-6">
                     <span className="text-3xl sm:text-4xl font-bold text-[#ea7a24] tracking-tight">
-                      {formatCheckoutAmount(total)}{" "}
+                      {formatCOP(total)}{" "}
                       <span className="text-xl sm:text-2xl font-semibold">
                         {currency}
                       </span>
@@ -612,7 +605,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                       </>
                     ) : (
                       <span>
-                        Confirmar Pago de {formatCheckoutAmount(total)} {currency}
+                        Confirmar Pago de {formatCOP(total)} {currency}
                       </span>
                     )}
                   </button>

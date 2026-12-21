@@ -31,3 +31,22 @@ export function merchandiseTotals(
 export function orderTotal(merchandise: number, shipping: number): number {
   return Math.max(0, toCents(merchandise) + toCents(shipping)) / 100;
 }
+
+export function storefrontTotals(
+  subtotalCents: number,
+  promotion: boolean,
+  delivery: { shippingPricingMode: string; flatShippingFee: number; freeShippingThreshold: number } | null,
+  receipt?: { total: number } | null,
+) {
+  const discountCents = promotion ? Math.round(subtotalCents / 10) : 0;
+  const merchandiseCents = subtotalCents - discountCents;
+  const chargeShipping = delivery && (delivery.shippingPricingMode === "fixed" ||
+    (delivery.shippingPricingMode === "free_from" && merchandiseCents < toCents(delivery.freeShippingThreshold)));
+  const shippingFee = chargeShipping ? roundMoney(delivery.flatShippingFee) : 0;
+  return {
+    subtotal: subtotalCents / 100,
+    discount: discountCents / 100,
+    shippingFee,
+    total: receipt ? roundMoney(receipt.total) : orderTotal(merchandiseCents / 100, shippingFee),
+  };
+}

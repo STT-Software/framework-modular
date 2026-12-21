@@ -1,3 +1,4 @@
+import { toCents } from "../../domain/money";
 import { useEffect, useState } from "react";
 import { ChannelAvatar } from "./ChannelAvatar";
 import { observer } from "mobx-react-lite";
@@ -74,7 +75,7 @@ export const OrderContextPanel = observer(
 
     const totalSpent = linkedOrders
       .filter((order) => order.stage !== "cancelled")
-      .reduce((sum, order) => sum + order.total, 0);
+      .reduce((sum, order) => sum + toCents(order.total), 0) / 100;
 
     const isTrustedCustomer = linkedOrders.length >= 2;
 

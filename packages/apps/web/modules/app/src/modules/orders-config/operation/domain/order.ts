@@ -1,4 +1,4 @@
-import { roundMoney } from "./money";
+import { merchandiseTotals, orderTotal, roundMoney } from "./money";
 import type { OrderOperatorStage } from "../../types";
 
 // ---------------------------------------------------------------------------
@@ -483,12 +483,8 @@ function buildSeedOrder(spec: SeedOrderSpec, now: Date): Order {
       : null;
 
   const extraCharges = spec.extraCharges ?? [];
-  const subtotal = spec.items.reduce(
-    (sum, item) => sum + item.quantity * item.unitPrice,
-    0,
-  );
-  const extrasTotal = extraCharges.reduce((sum, charge) => sum + charge.amount, 0);
-  const total = subtotal + spec.shippingFee + extrasTotal;
+  const { subtotal, merchandiseTotal } = merchandiseTotals(spec.items, extraCharges);
+  const total = orderTotal(merchandiseTotal, spec.shippingFee);
 
   const reachedStages: DefaultOrderStage[] =
     spec.stage === "cancelled"

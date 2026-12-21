@@ -4,6 +4,7 @@ import { PIPELINE_STAGES } from '../domain/opportunity-types';
 import type { PipelineLayout } from '../domain/pipeline';
 import type { ChannelConfigState, Conversation } from '../domain/conversation';
 import { DEFAULT_CHANNEL_CONFIG } from '../domain/conversation-config';
+import { formatOrderNotificationMessage, generateLocalBotReply } from '../domain/conversation-replies';
 import type { PedidosConversationRepository } from '../domain/pedidos-conversation.repository';
 import { PedidosConversationsService } from './pedidos-conversations.service';
 import assert from 'node:assert/strict';
@@ -1070,6 +1071,45 @@ describe('PedidosConversationsService', () => {
     await assert.rejects(api.opportunity(op, thread.id, {
       action: 'open', operationId: randomUUID(), expectedVersion: second.version,
     }), { code: 'concurrent-change' });
+  });
+
+  it('preserves cents for each distinct order linked to an open opportunity', async () => {
+    const { api, operation } = setup();
+    for (const phone of ['3001234567', '3001234568']) {
+      const order = await operation.createOrder(admin, sampleCreateCommand({
+        customerPhone: phone, modality: 'pickup', address: undefined, shippingFee: 0,
+        items: [{ name: 'Latte', quantity: 3, unitPrice: 10000.1 }],
+      }));
+      const thread = await api.inbound(admin, { ...input, phone });
+      await api.opportunity(admin, thread.id, {
+        action: 'link', operationId: randomUUID(), opportunityId: thread.opportunities![0].id,
+        orderId: order.id, expectedVersion: thread.version,
+      });
+    }
+    const { orders } = await operation.listWorkspace(admin);
+    const { conversations } = await api.list(admin);
+    const ids = conversations.flatMap(thread => thread.opportunities!.map(sale => sale.orderId));
+    assert.equal(new Set(ids).size, 2);
+    const amounts = ids.map(id => orders.find(order => order.id === id)!.total);
+    assert.deepEqual(amounts, [30000.3, 30000.3]);
+    assert.equal(amounts[0] + amounts[1], 60000.6);
+  });
+
+  it('uses whole pesos or two decimal places in notifications and assistant replies', async () => {
+    const { api, operation } = setup();
+    const order = await operation.createOrder(admin, sampleCreateCommand());
+    const thread = await api.inbound(admin, { ...input, phone: order.customerPhone });
+    for (const [total, expected] of [
+      [30000.75, '$ 30.000,75'], [30000.300000000003, '$ 30.000,30'], [30000, '$ 30.000'],
+    ] as const) {
+      const linked = { ...order, total };
+      const notify = (event: 'confirmed' | 'paid') => formatOrderNotificationMessage(event, linked, 'Tienda', 'food');
+      assert.ok(notify('confirmed').includes('por ' + expected + '.'));
+      assert.ok(notify('paid').includes('de ' + expected + ' para'));
+      const reply = generateLocalBotReply('Estado del pedido', thread, [linked], [], DEFAULT_CHANNEL_CONFIG);
+      assert.ok(reply.text.includes('(' + expected + ')'));
+      assert.ok(reply.text.endsWith('pendiente de ' + expected + '.'));
+    }
   });
 
   it('requires an explicitly linked, paid order for the same customer and never records payment itself', async () => {

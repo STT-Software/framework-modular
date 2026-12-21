@@ -1058,6 +1058,8 @@ El operador se identifica únicamente por el **correo de la sesión**; nunca se 
 
 ### Catálogo y tienda de Pedidos
 
+Los importes de la API se expresan en pesos. El dominio calcula productos, recargos y envío en centavos. La tienda redondea el descuento del 10 % al centavo antes de aplicar los límites de envío. El comprobante y el checkout devuelven el mismo total normalizado. Las notificaciones nuevas y las respuestas del asistente muestran dos cifras cuando hay centavos (`$ 30.000,75`) y ninguna para pesos enteros (`$ 30.000`). Los mensajes ya enviados conservan su texto.
+
 | Método y ruta | Contrato |
 | --- | --- |
 | `GET /pedidos/businesses/:businessId/catalog` | Solo administrador. Devuelve `version` y `products` de la publicación, incluida la disponibilidad. La primera versión para editar es 0. |

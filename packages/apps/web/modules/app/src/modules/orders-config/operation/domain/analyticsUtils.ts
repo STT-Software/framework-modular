@@ -1,3 +1,4 @@
+import { toCents } from "./money";
 import {
   CHANNEL_LABELS,
   MODALITY_LABELS,
@@ -182,8 +183,8 @@ export function computeAnalyticsKPIs(orders: Order[]): AnalyticsKPIs {
     (order) => order.stage !== "new" && order.stage !== "cancelled",
   );
   const soldOrders = soldList.length;
-  const revenue = soldList.reduce((sum, order) => sum + order.total, 0);
-  const averageTicket = soldOrders > 0 ? Math.round(revenue / soldOrders) : 0;
+  const revenueCents = soldList.reduce((sum, order) => sum + toCents(order.total), 0);
+  const averageTicket = soldOrders > 0 ? Math.round(revenueCents / soldOrders) / 100 : 0;
 
   const cancelledCount = orders.filter((order) => order.stage === "cancelled").length;
   const cancellationRate =
@@ -208,7 +209,7 @@ export function computeAnalyticsKPIs(orders: Order[]): AnalyticsKPIs {
   return {
     totalOrders,
     soldOrders,
-    revenue,
+    revenue: revenueCents / 100,
     averageTicket,
     cancelledCount,
     cancellationRate,
@@ -307,13 +308,13 @@ export function computeDailyVolumeSeries(
   if (!bounds) return [];
 
   const counts = new Map<string, number>();
-  const revenues = new Map<string, number>();
+  const revenueCents = new Map<string, number>();
 
   for (const order of orders) {
     const ymd = isoToLocalYmd(order.createdAt);
     counts.set(ymd, (counts.get(ymd) ?? 0) + 1);
     if (order.stage !== "new" && order.stage !== "cancelled") {
-      revenues.set(ymd, (revenues.get(ymd) ?? 0) + order.total);
+      revenueCents.set(ymd, (revenueCents.get(ymd) ?? 0) + toCents(order.total));
     }
   }
 
@@ -322,7 +323,7 @@ export function computeDailyVolumeSeries(
     date,
     label: formatShortDateEs(date, false),
     count: counts.get(date) ?? 0,
-    revenue: revenues.get(date) ?? 0,
+    revenue: (revenueCents.get(date) ?? 0) / 100,
   }));
 }
 
@@ -498,16 +499,16 @@ export function computePaymentStatusStats(orders: Order[]): PaymentStatusStats {
 
   let paidCount = 0;
   let pendingCount = 0;
-  let paidAmount = 0;
-  let pendingAmount = 0;
+  let paidCents = 0;
+  let pendingCents = 0;
 
   for (const order of billable) {
     if (order.paid) {
       paidCount += 1;
-      paidAmount += order.total;
+      paidCents += toCents(order.total);
     } else {
       pendingCount += 1;
-      pendingAmount += order.total;
+      pendingCents += toCents(order.total);
     }
   }
 
@@ -519,8 +520,8 @@ export function computePaymentStatusStats(orders: Order[]): PaymentStatusStats {
   return {
     paidCount,
     pendingCount,
-    paidAmount,
-    pendingAmount,
+    paidAmount: paidCents / 100,
+    pendingAmount: pendingCents / 100,
     paidPercent,
     pendingPercent,
   };

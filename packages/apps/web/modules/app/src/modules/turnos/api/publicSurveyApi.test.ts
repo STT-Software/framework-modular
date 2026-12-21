@@ -31,6 +31,25 @@ describe("public survey requests", () => {
     await expect(submitPublicSurvey("token", { rating: 3 })).rejects.toMatchObject({ kind });
   });
 
+  it.each(["answered", "expired"] as const)("extracts only the known survey closure reason %s", async reason => {
+    fetchMock.mockResolvedValueOnce(Response.json({ code: "survey-closed", fields: { reason: [reason] } }, { status: 409 }));
+    await expect(submitPublicSurvey("token", { rating: 3 })).rejects.toMatchObject({ kind: "survey-closed", reason });
+  });
+
+  it("keeps unrecognized or empty conflict responses compatible with older servers", async () => {
+    for (const response of [new Response(null, { status: 409 }),
+      Response.json({ code: "survey-closed", fields: { reason: ["other"] } }, { status: 409 })]) {
+      fetchMock.mockResolvedValueOnce(response);
+      await expect(submitPublicSurvey("token", { rating: 3 })).rejects.toMatchObject({ kind: "survey-closed", reason: undefined });
+    }
+  });
+
+  it("does not mistake missing confirmation or an unknown status for success or permission to retry", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({ closed: "unknown" }));
+    await expect(submitPublicSurvey("token", { rating: 3 })).rejects.toMatchObject({ kind: "server" });
+    await expect(openPublicSurvey("token")).rejects.toMatchObject({ kind: "server" });
+  });
+
   it("distinguishes network failures", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("offline"));
     await expect(openPublicSurvey("token")).rejects.toMatchObject({ kind: "network" });

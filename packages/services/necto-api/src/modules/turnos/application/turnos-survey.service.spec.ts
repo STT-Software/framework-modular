@@ -106,6 +106,14 @@ describe('sending the invitation', () => {
 });
 
 describe('the customer answers', () => {
+  function assertClosed(error: unknown, reason: 'answered' | 'expired') {
+    assert.ok(error instanceof SurveyClosedError);
+    assert.equal(error.kind, 'conflict');
+    assert.equal(error.code, 'survey-closed');
+    assert.deepEqual(error.fields, { reason: [reason] });
+    return true;
+  }
+
   async function invited() {
     const world = await operationWorld();
     await world.settings.saveSurvey(await world.admin(), config());
@@ -124,14 +132,21 @@ describe('the customer answers', () => {
     assert.equal(thanks.thanksMessage, 'Gracias');
     const [invitation] = [...world.surveyRepository.items.values()];
     assert.deepEqual([invitation.response?.rating, invitation.response?.comment], [5, 'Muy buena atención']);
-    await assert.rejects(world.surveys.respond(token, { rating: 1 }), SurveyClosedError);
+    await assert.rejects(world.surveys.respond(token, { rating: 1 }), (error) => assertClosed(error, 'answered'));
     assert.equal([...world.surveyRepository.items.values()][0].response?.rating, 5, 'the first answer stays');
-    assert.equal((await world.surveys.open(token)).closed, 'answered');
+    const page = await world.surveys.open(token);
+    assert.equal(page.closed, 'answered');
+    assert.deepEqual(Object.keys(page).sort(), ['allowComment', 'businessName', 'closed', 'expiresAt', 'question', 'queueName', 'thanksMessage']);
+    assert.ok(!JSON.stringify(page).includes('Muy buena atención'));
   });
   it('two answers sent at the same moment: one is kept', async () => {
     const { world, token } = await invited();
     const results = await Promise.allSettled([world.surveys.respond(token, { rating: 4 }), world.surveys.respond(token, { rating: 2 }), world.surveys.respond(token, { rating: 3 })]);
     assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+    for (const result of results) {
+      if (result.status === 'rejected') assertClosed(result.reason, 'answered');
+    }
+    assert.equal([...world.surveyRepository.items.values()].filter(item => item.response).length, 1);
   });
   it('refuses a rating that is not 1 to 5, a comment where there is none, and a link that does not exist', async () => {
     const { world, token } = await invited();
@@ -146,7 +161,8 @@ describe('the customer answers', () => {
     const { world, token } = await invited();
     world.clock.advance(25 * 3_600_000);
     assert.equal((await world.surveys.open(token)).closed, 'expired');
-    await assert.rejects(world.surveys.respond(token, { rating: 5 }), SurveyClosedError);
+    await assert.rejects(world.surveys.respond(token, { rating: 5 }), (error) => assertClosed(error, 'expired'));
+    assert.deepEqual([...world.surveyRepository.items.values()].map(item => item.response), [null]);
   });
   it('tells the live connections that an answer arrived, in the queue it is about', async () => {
     const { world, token } = await invited();

@@ -122,7 +122,7 @@
   resize: vertical;
 }
 .ts-comment textarea::placeholder { color: var(--muted); font-weight: 300; }
-.ts-page [role="alert"] { margin-top: 16px; font-size: 14px; color: var(--ink); }
+.ts-page form :is([role="alert"], [role="status"]) { margin-top: 16px; font-size: 14px; color: var(--ink); }
 .ts-page .ts-action {
   width: 100%;
   margin-top: 24px;

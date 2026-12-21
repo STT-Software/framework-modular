@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fromCents, moneyDifference, roundMoney, toCents } from './money';
 import type {
   CancellationStage,
   OperatorStage,
@@ -296,13 +297,29 @@ export function computeOrderTotals(
   items: readonly Pick<OrderItem, 'quantity' | 'unitPrice'>[],
   extraCharges: readonly Pick<OrderExtraCharge, 'amount'>[],
   modality: OrderModality,
-  shippingFee: number,
+  shippingFee: number | undefined,
+  policy?: OrderCreationPolicy,
 ): OrderTotals {
-  const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-  const extrasTotal = extraCharges.reduce((sum, charge) => sum + charge.amount, 0);
-  const effectiveShipping = modality === 'delivery' ? Math.max(0, shippingFee) : 0;
-  const total = Math.max(0, subtotal + extrasTotal + effectiveShipping);
-  return { subtotal, extrasTotal, shippingFee: effectiveShipping, total };
+  const subtotal = items.reduce((sum, item) => sum + item.quantity * toCents(item.unitPrice), 0);
+  const extrasTotal = extraCharges.reduce((sum, charge) => sum + toCents(charge.amount), 0);
+  const merchandise = subtotal + extrasTotal;
+  let shipping = 0;
+  if (modality === 'delivery') {
+    if (policy?.minimumOrderActive && merchandise < toCents(policy.minimumOrderAmount)) {
+      throw new InvalidPedidosDataError({ total: ['below-minimum-order'] });
+    }
+    const free = policy?.shippingPricingMode === 'free_from' && merchandise >= toCents(policy.freeShippingThreshold);
+    const defaultFee = policy?.shippingPricingMode === 'fixed' || policy?.shippingPricingMode === 'free_from'
+      ? policy.flatShippingFee
+      : 0;
+    if (!free) shipping = toCents(Math.max(0, shippingFee ?? defaultFee));
+  }
+  return {
+    subtotal: fromCents(subtotal),
+    extrasTotal: fromCents(extrasTotal),
+    shippingFee: fromCents(shipping),
+    total: fromCents(Math.max(0, merchandise + shipping)),
+  };
 }
 
 function buildStatusEntry(
@@ -452,7 +469,7 @@ export function createOrder(
         name,
         ...(variant !== undefined ? { variant } : {}),
         quantity: raw.quantity,
-        unitPrice: raw.unitPrice,
+        unitPrice: Number.isFinite(raw.unitPrice) ? roundMoney(raw.unitPrice) : 0,
         ...(image !== undefined ? { image } : {}),
       });
     });
@@ -474,7 +491,7 @@ export function createOrder(
         extraCharges.push({
           id: optionalTrimmed(raw.id) ?? ids(),
           label,
-          amount: raw.amount,
+          amount: Number.isFinite(raw.amount) ? roundMoney(raw.amount) : 0,
         });
       });
     }
@@ -534,30 +551,9 @@ export function createOrder(
     );
   }
 
-  let effectiveRawShippingFee = rawShippingFee;
-  if (context.policy && modality === 'delivery') {
-    const itemsAndExtrasTotal =
-      items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0) +
-      extraCharges.reduce((sum, charge) => sum + charge.amount, 0);
-
-    if (context.policy.minimumOrderActive && itemsAndExtrasTotal < context.policy.minimumOrderAmount) {
-      throw new InvalidPedidosDataError({ total: ['below-minimum-order'] });
-    }
-
-    if (context.policy.shippingPricingMode === 'free_from') {
-      if (itemsAndExtrasTotal >= context.policy.freeShippingThreshold) {
-        effectiveRawShippingFee = 0;
-      } else if (input.shippingFee === undefined) {
-        effectiveRawShippingFee = context.policy.flatShippingFee;
-      }
-    } else if (input.shippingFee === undefined) {
-      effectiveRawShippingFee =
-        context.policy.shippingPricingMode === 'fixed' ? context.policy.flatShippingFee : 0;
-    }
-  }
-
-  const totals = computeOrderTotals(items, extraCharges, modality, effectiveRawShippingFee);
-  if (input.paid && input.paidWith !== undefined && input.paidWith < totals.total) {
+  const totals = computeOrderTotals(items, extraCharges, modality, input.shippingFee, context.policy);
+  const paidWith = input.paidWith == null ? undefined : roundMoney(input.paidWith);
+  if (input.paid && paidWith !== undefined && toCents(paidWith) < toCents(totals.total)) {
     throw new InvalidPedidosDataError({ paidWith: [`paidWith must be at least ${totals.total}`] });
   }
   const autoConfirm = Boolean(
@@ -609,7 +605,7 @@ export function createOrder(
     ...(trackingNumber !== undefined ? { trackingNumber } : {}),
     paymentMethod,
     paid: Boolean(input.paid),
-    ...(input.paidWith !== undefined ? { paidWith: input.paidWith } : {}),
+    ...(paidWith !== undefined ? { paidWith } : {}),
     channel,
     stage,
     scheduledFor,
@@ -939,6 +935,14 @@ export function recordOrderDeliveryFailure(
   };
 }
 
+function validateReceivedAmount(amount: number | undefined, expected: number, required = false): number {
+  if (amount === undefined && !required) return expected;
+  if (amount === undefined || !Number.isFinite(amount) || amount < 0 || toCents(amount) < toCents(expected)) {
+    throw new InvalidPedidosDataError({ receivedAmount: [`receivedAmount must be at least ${expected}`] });
+  }
+  return roundMoney(amount);
+}
+
 /**
  * Closes delivery (from `in_transit` for delivery orders, or `ready` for pickup/on_site orders).
  * Validates cash/COD received amount when collecting payment, transitions to `delivered`, marks `paid = true`,
@@ -975,47 +979,10 @@ export function closeOrderDelivery(
   }
 
   const isCashInstrument = order.paymentMethod === 'cash' || order.paymentMethod === 'cod';
-  const expectedAmount = order.paid ? 0 : order.total;
-
-  let receivedAmount: number;
-  if (!order.paid) {
-    if (isCashInstrument) {
-      if (
-        typeof input.receivedAmount !== 'number' ||
-        !Number.isFinite(input.receivedAmount) ||
-        input.receivedAmount < order.total
-      ) {
-        throw new InvalidPedidosDataError({
-          receivedAmount: [`receivedAmount must be at least ${order.total} for ${order.paymentMethod} closing`],
-        });
-      }
-      receivedAmount = input.receivedAmount;
-    } else if (input.receivedAmount !== undefined) {
-      if (
-        typeof input.receivedAmount !== 'number' ||
-        !Number.isFinite(input.receivedAmount) ||
-        input.receivedAmount < order.total
-      ) {
-        throw new InvalidPedidosDataError({
-          receivedAmount: [`receivedAmount must be at least ${order.total}`],
-        });
-      }
-      receivedAmount = input.receivedAmount;
-    } else {
-      receivedAmount = order.total;
-    }
-  } else if (input.receivedAmount !== undefined) {
-    if (typeof input.receivedAmount !== 'number' || !Number.isFinite(input.receivedAmount) || input.receivedAmount < 0) {
-      throw new InvalidPedidosDataError({
-        receivedAmount: ['receivedAmount must be a non-negative number'],
-      });
-    }
-    receivedAmount = input.receivedAmount;
-  } else {
-    receivedAmount = 0;
-  }
-
-  const changeAmount = Math.max(0, receivedAmount - expectedAmount);
+  const total = roundMoney(order.total);
+  const expectedAmount = order.paid ? 0 : total;
+  const receivedAmount = validateReceivedAmount(input.receivedAmount, expectedAmount, !order.paid && isCashInstrument);
+  const changeAmount = moneyDifference(receivedAmount, expectedAmount);
   const recipientName = optionalTrimmed(input.recipientName) ?? order.customerName;
   const cashCustodian = optionalTrimmed(input.cashCustodian) ?? actor.name;
 
@@ -1051,6 +1018,7 @@ export function closeOrderDelivery(
 
   const nextOrder: PedidosOrder = {
     ...order,
+    total,
     stage: 'delivered',
     paid: true,
     ...(isCashInstrument && receivedAmount > 0 ? { paidWith: receivedAmount } : {}),
@@ -1116,42 +1084,21 @@ export function recordOrderPayment(
     });
   }
 
-  const isCashInstrument = effectiveMethod === 'cash' || effectiveMethod === 'cod';
-  if (input.paid) {
-    if (input.receivedAmount !== undefined) {
-      if (
-        typeof input.receivedAmount !== 'number' ||
-        !Number.isFinite(input.receivedAmount) ||
-        input.receivedAmount < order.total
-      ) {
-        throw new InvalidPedidosDataError({
-          receivedAmount: [
-            `receivedAmount must be at least ${order.total}${isCashInstrument ? ` for ${effectiveMethod} payment` : ''}`,
-          ],
-        });
-      }
-    }
-  } else if (input.receivedAmount !== undefined) {
-    if (typeof input.receivedAmount !== 'number' || !Number.isFinite(input.receivedAmount) || input.receivedAmount < 0) {
-      throw new InvalidPedidosDataError({
-        receivedAmount: ['receivedAmount must be a non-negative number'],
-      });
-    }
-  }
-
+  const total = roundMoney(order.total);
+  const receivedAmount = validateReceivedAmount(input.receivedAmount, input.paid ? total : 0);
   const cashCustodian = optionalTrimmed(input.cashCustodian) ?? actor.name;
   const noteSuffix = optionalTrimmed(input.note) ? ` (${optionalTrimmed(input.note)})` : '';
 
   if (input.paid) {
-    const receivedAmount = input.receivedAmount ?? order.total;
-    const changeAmount = Math.max(0, receivedAmount - order.total);
+    const changeAmount = moneyDifference(receivedAmount, total);
     const shouldEmitJournal = !order.paid || input.receivedAmount !== undefined;
 
     const nextOrder: PedidosOrder = {
       ...order,
+      total,
       paymentMethod: effectiveMethod,
       paid: true,
-      ...(input.receivedAmount !== undefined ? { paidWith: input.receivedAmount } : {}),
+      ...(input.receivedAmount !== undefined ? { paidWith: receivedAmount } : {}),
       operatorTrail: [
         ...order.operatorTrail,
         buildTrailEntry(ids, actor, `Recorded payment (${effectiveMethod})${noteSuffix}`, now),
@@ -1173,10 +1120,10 @@ export function recordOrderPayment(
       direction: 'in',
       instrument: effectiveMethod,
       currency: order.currency,
-      expectedAmount: order.total,
+      expectedAmount: total,
       receivedAmount,
       changeAmount,
-      netAmount: order.total,
+      netAmount: total,
       balanceAfter: 0,
       recipientName: order.customerName,
       actorName: actor.name,
@@ -1193,6 +1140,7 @@ export function recordOrderPayment(
 
   const nextOrder: PedidosOrder = {
     ...order,
+    total,
     paymentMethod: effectiveMethod,
     paid: false,
     operatorTrail: [
@@ -1217,11 +1165,11 @@ export function recordOrderPayment(
     direction: 'out',
     instrument: effectiveMethod,
     currency: order.currency,
-    expectedAmount: order.total,
+    expectedAmount: total,
     receivedAmount: 0,
     changeAmount: 0,
-    netAmount: order.total,
-    balanceAfter: order.total,
+    netAmount: total,
+    balanceAfter: total,
     recipientName: order.customerName,
     actorName: actor.name,
     actorEmail: actor.email,

@@ -131,6 +131,22 @@ describe('Pedidos order domain operations', () => {
     assert.deepEqual(discounted, { subtotal: 5000, extrasTotal: -10000, shippingFee: 0, total: 0 });
   });
 
+  it('rounds unit prices, charges and shipping before calculating and saving totals', () => {
+    const order = createOrder(makeContext(), makeOrderInput({
+      items: [{ name: 'Coffee', quantity: 3, unitPrice: 1.005 }],
+      extraCharges: [{ label: 'Discount', amount: -0.015 }],
+      shippingFee: 0.005,
+      paid: true,
+      paidWith: 3.0199999999999996,
+    }), NOW);
+    assert.equal(order.items[0].unitPrice, 1.01);
+    assert.equal(order.extraCharges[0].amount, -0.02);
+    assert.equal(order.shippingFee, 0.01);
+    assert.equal(order.subtotal, 3.03);
+    assert.equal(order.total, 3.02);
+    assert.equal(order.paidWith, 3.02);
+  });
+
   it('validates createOrder fields and applies confirmOnCreate only when allowed and unscheduled', () => {
     assert.throws(
       () =>
@@ -475,6 +491,19 @@ describe('Pedidos order domain operations', () => {
       outOfHoursMessage: 'Estamos cerrados hasta las 8am.',
       openNow: true,
     };
+
+    // In binary floating point, 3 * 25000.07 + 0.79 falls just below 75001.
+    const threshold = { ...basePolicy, minimumOrderAmount: 75001, freeShippingThreshold: 75001 };
+    const boundary = makeOrderInput({
+      items: [{ name: 'Coffee', quantity: 3, unitPrice: 25000.07 }],
+      extraCharges: [{ label: 'Packaging', amount: 0.79 }],
+    });
+    const exact = createOrder(makeContext({ policy: threshold }), boundary, NOW);
+    assert.equal(exact.total, 75001);
+    assert.equal(exact.shippingFee, 0);
+    assert.throws(() => createOrder(makeContext({ policy: threshold }), {
+      ...boundary, extraCharges: [{ label: 'Packaging', amount: 0.78 }],
+    }, NOW), InvalidPedidosDataError);
 
     // Disabled modality rejected
     assert.throws(

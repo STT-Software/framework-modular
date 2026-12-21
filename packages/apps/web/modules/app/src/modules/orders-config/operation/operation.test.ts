@@ -54,7 +54,8 @@ import {
   buildPaymentMessage,
   generateQrSvgDataUrl,
 } from "./domain/orderBilling";
-import type { Order, PaymentJournalEntry, SavedCustomerAddress } from "./domain/order";
+import { formatCOP, type Order, type PaymentJournalEntry, type SavedCustomerAddress } from "./domain/order";
+import { moneyDifference, parseMoney } from "./domain/money";
 
 function makeServerOrder(overrides: Partial<Order> = {}): Order {
   const nowIso = "2026-12-04T12:00:00.000Z";
@@ -328,6 +329,57 @@ describe("ConversationsStore server persistence", () => {
 });
 
 describe("Pedidos operational stores and MongoDB persistence integration", () => {
+  it("preserves decimal prices, fees and cash in the order request", async () => {
+    const { api } = makeMockOperationApi(makeWorkspace([], [], []));
+    const store = new OrdersStore("biz-money", "food", { role: "admin", getToken: () => "token", api });
+    await store.loadFromServer();
+    api.createOrder.mockResolvedValueOnce(makeServerOrder({ total: 75000.75, paid: true }));
+    const result = await store.createOrder({
+      customerName: "Test Customer", customerPhone: "3112223344", modality: "delivery",
+      address: { street: "Calle 1" }, paymentMethod: "cash", paid: true, paidWith: 75000.75,
+      items: [{ name: "Coffee", quantity: 3, unitPrice: 25000.15 }],
+      extraCharges: [{ label: "Packaging", amount: 0.2 }], shippingFee: 0.1,
+    }, "Admin");
+    expect(result.ok).toBe(true);
+    expect(api.createOrder.mock.calls[0][3]).toMatchObject({
+      items: [{ quantity: 3, unitPrice: 25000.15 }], extraCharges: [{ amount: 0.2 }],
+      shippingFee: 0.1, paidWith: 75000.75,
+    });
+  });
+
+  it("keeps cents through delivery and rejects insufficient cash before moving the order", async () => {
+    const store = new OrdersStore(`money-${Date.now()}`);
+    const result = await store.createOrder({
+      customerName: "Test Customer", customerPhone: "3112223344", modality: "delivery",
+      address: { street: "Calle 1" }, paymentMethod: "cod", paidWith: 75000.5,
+      items: [{ name: "Coffee", quantity: 3, unitPrice: 25000.15 }],
+    }, "Admin");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const { id } = result.order;
+    expect(result.order).toMatchObject({ subtotal: 75000.45, total: 75000.45, paidWith: 75000.5 });
+    for (const stage of ["confirmed", "preparing", "ready", "in_transit"] as const) {
+      expect((await store.moveOrder(id, stage, "Admin")).ok).toBe(true);
+    }
+    expect((await store.deliverOrder(id, "Admin", { receivedAmount: 75000.44 })).ok).toBe(false);
+    expect(store.byId(id)?.stage).toBe("in_transit");
+    const delivery = await store.deliverOrder(id, "Admin", { receivedAmount: 75000.5 });
+    expect(delivery.order?.paymentClosing?.changeAmount).toBe(0.05);
+  });
+
+  it("validates cents and formats exact cash, shortfalls and change without binary noise", () => {
+    const link = buildPaymentLink(makeServerOrder({ total: 75000.45000000001 }));
+    expect(new URL(link).searchParams.get("total")).toBe("75000.45");
+    expect(parseMoney("75000.45")).toBe(75000.45);
+    expect(parseMoney("75000.449")).toBeNull();
+    expect(parseMoney("-10")).toBeNull();
+    expect(moneyDifference(75000.45, 75000.45000000001)).toBe(0);
+    expect(moneyDifference(75000.44, 75000.45)).toBe(-0.01);
+    expect(formatCOP(75000.45000000001)).toBe("$ 75.000,45");
+    expect(formatCOP(0.05)).toBe("$ 0,05");
+    expect(formatCOP(75000)).toBe("$ 75.000");
+  });
+
   it("fresh OrdersStore, IncidentStore and ConversationsStore start completely empty with zero demo seeding", async () => {
     const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const store = new OrdersStore(`test-empty-orders-${suffix}`);
@@ -691,6 +743,12 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(CATALOG_CATEGORIES).toContain("Salud, belleza y cuidado personal");
     expect(CATALOG_CATEGORIES).toContain("Tecnología y electrodomésticos");
     expect(CATALOG_CATEGORIES.length).toBe(11);
+
+    const priced = new CatalogStore(`decimal-catalog-${Date.now()}`);
+    const product = priced.addProduct({ ...priced.products[0], price: 25000.15 });
+    expect(product.price).toBe(25000.15);
+    priced.updateProduct(product.id, { price: 25000.45 });
+    expect(priced.products[0].price).toBe(25000.45);
 
     const template = generateCatalogCsvTemplate();
     const parsedCsv = parseCatalogBulkText(template);

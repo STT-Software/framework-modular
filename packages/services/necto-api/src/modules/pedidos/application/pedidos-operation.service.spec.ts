@@ -210,6 +210,87 @@ function sampleCreateCommand(overrides: Partial<CreateOrderCommand> = {}): Creat
 }
 
 describe('PedidosOperationService', () => {
+  for (const action of ['creation', 'payment', 'delivery'] as const) {
+    for (const [unitPrice, shippingFee, extra, total, received, change] of [
+      [25000.15, 0, 0, 75000.45, 75000.45, 0],
+      [25000.15, 0, 0, 75000.45, 75000.50, 0.05],
+      [25000.15, 0.1, 0.2, 75000.75, 75000.75, 0],
+      [25000.15, 4500.33, 249.99, 79750.77, 79750.77, 0],
+      [25000, 0, 0, 75000, 75000, 0],
+    ]) {
+      it(`records one exact receipt on ${action} for ${received} against ${total}`, async () => {
+        const { operation, journal } = setupOperation();
+        const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+        const command = sampleCreateCommand({
+          items: [{ name: 'Coffee', quantity: 3, unitPrice }],
+          shippingFee,
+          extraCharges: extra ? [{ label: 'Packaging', amount: extra }] : [],
+          ...(action === 'creation' ? { paid: true, paidWith: received } : {}),
+        });
+        const created = await operation.createOrder(admin, command, 'create-precision');
+        assert.equal(created.total, total);
+        assert.equal(created.subtotal, unitPrice === 25000 ? 75000 : 75000.45);
+        let order = created;
+        if (action === 'delivery') {
+          for (const toStage of ['confirmed', 'preparing', 'ready', 'in_transit'] as const) {
+            order = await operation.transitionOrder(admin, order.id, { expectedVersion: order.version, toStage });
+          }
+          const result = await operation.closeDelivery(admin, order.id, {
+            expectedVersion: order.version, receivedAmount: received,
+          }, 'close-precision');
+          order = result.order;
+          assert.equal(order.stage, 'delivered');
+          assert.equal(order.paymentClosing?.changeAmount, change);
+        } else if (action === 'payment') {
+          const result = await operation.recordPayment(admin, order.id, {
+            expectedVersion: order.version, paid: true, paymentMethod: 'cash', receivedAmount: received,
+          }, 'payment-precision');
+          order = result.order;
+        }
+        assert.equal(order.paid, true);
+        assert.equal(order.paidWith, received);
+        assert.equal(journal.items.length, 1);
+        assert.equal(journal.items[0].expectedAmount, total);
+        assert.equal(journal.items[0].netAmount, total);
+        assert.equal(journal.items[0].receivedAmount, received);
+        assert.equal(journal.items[0].changeAmount, change);
+      });
+    }
+
+    it(`rejects a one-cent shortfall on ${action} without persisting changes`, async () => {
+      const { operation, orders, journal } = setupOperation();
+      const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+      const command = sampleCreateCommand({
+        items: [{ name: 'Coffee', quantity: 3, unitPrice: 25000.15 }],
+        shippingFee: 0,
+      });
+      if (action === 'creation') {
+        await assert.rejects(operation.createOrder(admin, { ...command, paid: true, paidWith: 75000.44 }), InvalidPedidosDataError);
+        assert.equal(orders.items.size, 0);
+      } else {
+        const created = await operation.createOrder(admin, command);
+        const legacy: PedidosOrder = {
+          ...created, total: 75000.45000000001, stage: action === 'delivery' ? 'in_transit' : 'new',
+        };
+        orders.items.set(`${BUSINESS_ID}:${created.id}`, structuredClone(legacy));
+        const collect = (receivedAmount: number) => {
+          const input = { expectedVersion: legacy.version, receivedAmount };
+          return action === 'delivery'
+            ? operation.closeDelivery(admin, legacy.id, input)
+            : operation.recordPayment(admin, legacy.id, { ...input, paid: true, paymentMethod: 'cash' });
+        };
+        await assert.rejects(collect(75000.44), InvalidPedidosDataError);
+        assert.deepEqual(await orders.findById(BUSINESS_ID, legacy.id), legacy);
+        assert.equal(journal.items.length, 0);
+        const result = await collect(75000.45);
+        assert.equal(result.order.total, 75000.45);
+        assert.equal(result.journalEntry?.expectedAmount, 75000.45);
+        assert.equal(result.journalEntry?.changeAmount, 0);
+      }
+      assert.equal(journal.items.length, action === 'creation' ? 0 : 1);
+    });
+  }
+
   it('runs the full delivery lifecycle, auto-saves customer address, and records payment journal', async () => {
     const { operation } = setupOperation();
     const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };

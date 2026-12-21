@@ -36,6 +36,8 @@ Los permisos de acción se derivan del rol y de las etapas vigentes del actor, s
 | Abrir conversaciones o el panel de chat | Administrador o Confirmación. |
 | Configuración de Conversaciones y acceso a Catálogo | Solo administrador, también mediante URL directa. |
 
+Los precios, cargos, flete y efectivo admiten hasta dos decimales. «Paga con» y «Monto recibido» calculan la diferencia en centavos y bloquean la confirmación si falta dinero. Por ejemplo, tres unidades de $ 25.000,15 suman $ 75.000,45 y dejan $ 0,05 de cambio al recibir $ 75.000,50.
+
 «Pagado» se deshabilita al crear sin Caja; «Confirmar ya» requiere Confirmación o administrador. Las acciones de programación, cancelación y logística siguen las mismas reglas en tarjetas, lista y modales. Los permisos se actualizan al recargar el espacio operativo desde el servidor. Al editar un operador sin enviar `stages`, se conservan sus etapas actuales; las tres etapas por defecto solo se aplican a altas nuevas y una lista vacía sigue siendo inválida.
 
 - **Persistido en MongoDB (`necto-api`):** el espacio operativo carga los pedidos, direcciones guardadas de clientes, libro de pagos y política publicada (`policy`) desde `/pedidos/businesses/:businessId/operation/:role`. Un negocio nuevo inicia vacío (`[]`), sin precarga automática de datos ficticios de pedidos, incidencias ni conversaciones.

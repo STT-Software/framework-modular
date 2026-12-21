@@ -18,6 +18,8 @@ import {
 import { PageMeta } from "@/shell/meta";
 import { catalogApi, type Storefront, type StorefrontReceipt } from "../../api/pedidosOperationApi";
 import { assignSmartPhoto, type CatalogProduct } from "../domain/catalogDomain";
+import { formatCOP } from "../domain/order";
+import { moneyDifference, orderTotal, toCents } from "../domain/money";
 import { generateQrSvgDataUrl } from "../domain/orderBilling";
 import { getProfilePreset } from "../domain/profilePresets";
 
@@ -62,10 +64,6 @@ function mapCatalogProductToMenuItem(
     image: item.image || assignSmartPhoto(item.name, item.category),
     variants: item.variants && item.variants.length > 0 ? [...item.variants] : undefined,
   };
-}
-
-function formatCOP(value: number): string {
-  return `$ ${Math.round(value).toLocaleString("es-CO")}`;
 }
 
 export const PublicCatalogPage: React.FC = observer(() => {
@@ -232,18 +230,20 @@ export const PublicCatalogPage: React.FC = observer(() => {
   }, [products, activeCategory, search, sortPriceAsc]);
 
   const totalUnits = Object.values(cart).reduce((acc, qty) => acc + qty, 0);
-  const subtotal = Object.entries(cart).reduce((acc, [cartKey, qty]) => {
+  const subtotalCents = Object.entries(cart).reduce((acc, [cartKey, qty]) => {
     const { productId } = parseCartKey(cartKey);
     const prod = products.find((p) => p.id === productId);
-    return acc + (prod ? prod.price * qty : 0);
+    return acc + (prod ? toCents(prod.price) * qty : 0);
   }, 0);
 
+  const subtotal = subtotalCents / 100;
   const discount = promoActive && totalUnits > 0 ? Math.round(subtotal * 0.1) : 0;
+  const merchandise = moneyDifference(subtotal, discount);
   const shippingFee = totalUnits > 0 && modality === "domicilio" && shop &&
     (shop.shippingPricingMode === "fixed" ||
-      (shop.shippingPricingMode === "free_from" && subtotal - discount < shop.freeShippingThreshold))
+      (shop.shippingPricingMode === "free_from" && merchandise < shop.freeShippingThreshold))
     ? shop.flatShippingFee : 0;
-  const total = receipt?.total ?? Math.max(0, subtotal - discount + shippingFee);
+  const total = receipt?.total ?? orderTotal(merchandise, shippingFee);
   const orderRef = receipt?.code;
   const checkoutPath = receipt ? `/checkout/${receipt.code}?${new URLSearchParams({
     org: resolvedBusinessId, receipt: receipt.id, negocio: businessName,

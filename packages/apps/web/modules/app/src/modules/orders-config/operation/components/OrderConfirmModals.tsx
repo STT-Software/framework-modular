@@ -1,3 +1,4 @@
+import { moneyDifference, parseMoney, roundMoney } from "../domain/money";
 import { useEffect, useState } from "react";
 import {
   CheckCircleIcon,
@@ -267,10 +268,10 @@ export function DeliverOrderModal({
     const isCashOrCod =
       order.paymentMethod === "cash" || order.paymentMethod === "cod";
     const defaultAmount =
-      isCashOrCod && order.paidWith && order.paidWith >= order.total
+      isCashOrCod && order.paidWith && moneyDifference(order.paidWith, order.total) >= 0
         ? order.paidWith
         : order.total;
-    setReceivedInput(String(defaultAmount));
+    setReceivedInput(String(roundMoney(defaultAmount)));
     setRegisterCollection(!order.paid);
   }, [open, order]);
 
@@ -280,25 +281,21 @@ export function DeliverOrderModal({
     order.paymentMethod === "cash" || order.paymentMethod === "cod";
   const blockedUnpaidCash = !order.paid && !canCollectCash;
   const requiresAmount = !order.paid && (isCashOrCod || registerCollection);
-  const parsedReceived = Number(receivedInput.replace(/[^\d.]/g, ""));
-  const hasValidReceived =
-    receivedInput.trim().length > 0 &&
-    Number.isFinite(parsedReceived) &&
-    parsedReceived >= order.total;
-  const amountError =
-    requiresAmount && !hasValidReceived
-      ? `El monto recibido debe ser al menos ${formatCOP(order.total)}.`
-      : null;
-  const changeAmount =
-    requiresAmount && hasValidReceived
-      ? Math.max(0, parsedReceived - order.total)
-      : 0;
+  const parsedReceived = parseMoney(receivedInput);
+  const changeAmount = parsedReceived === null ? 0 : moneyDifference(parsedReceived, order.total);
+  const amountError = !requiresAmount
+    ? null
+    : parsedReceived === null
+      ? "Ingresa un monto válido con hasta dos decimales."
+      : changeAmount < 0
+        ? `El monto recibido debe ser al menos ${formatCOP(order.total)}.`
+        : null;
 
   const handleConfirm = () => {
     if (blockedUnpaidCash || amountError) return;
     void onConfirm({
       recipientName: recipientName.trim() || order.customerName,
-      receivedAmount: requiresAmount ? parsedReceived : undefined,
+      receivedAmount: requiresAmount ? parsedReceived ?? undefined : undefined,
       markPaid: true,
     });
   };
@@ -421,7 +418,7 @@ export function DeliverOrderModal({
                       id="deliver-received-amount"
                       type="number"
                       min={0}
-                      step={100}
+                      step={0.01}
                       disabled={busy}
                       value={receivedInput}
                       onChange={(e) => setReceivedInput(e.target.value)}

@@ -1095,11 +1095,12 @@ export const CatalogPage = observer(({
                         id="prod-precio"
                         type="number"
                         min={0}
+                        step={0.01}
                         value={editedProduct.price}
                         onChange={(e) =>
                           setEditedProduct({
                             ...editedProduct,
-                            price: Math.max(0, parseInt(e.target.value, 10) || 0),
+                            price: Math.max(0, Number(e.target.value) || 0),
                           })
                         }
                         className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-7 pr-3 text-[13px] font-bold tabular-nums text-[#212121] outline-none transition-colors focus:border-[#FF3F1A] focus:ring-1 focus:ring-[#FF3F1A]/30 dark:border-gray-800 dark:bg-gray-900 dark:text-white"

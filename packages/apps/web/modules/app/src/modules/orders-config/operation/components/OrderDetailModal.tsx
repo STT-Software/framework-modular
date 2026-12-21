@@ -1,3 +1,4 @@
+import { moneyDifference } from "../domain/money";
 import { useEffect, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
@@ -1260,7 +1261,7 @@ export const OrderDetailModal = observer(
                             Vueltas:{" "}
                             <strong>
                               {formatCOP(
-                                Math.max(0, liveOrder.paidWith - liveOrder.total),
+                                Math.max(0, moneyDifference(liveOrder.paidWith, liveOrder.total)),
                               )}
                             </strong>
                           </>

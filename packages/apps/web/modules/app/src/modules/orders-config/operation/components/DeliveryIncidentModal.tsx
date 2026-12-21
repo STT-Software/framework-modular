@@ -19,7 +19,6 @@ import {
 import {
   formatCOP,
   type Order,
-  type OrderAddress,
 } from "../domain/order";
 import type { IncidentStore } from "../stores/IncidentStore";
 import type { OrdersStore } from "../stores/OrdersStore";
@@ -46,13 +45,6 @@ const MOTIVE_ICONS: Record<DeliveryFailureMotiveId, typeof PhoneXMarkIcon> = {
 };
 
 const OTHER_DETAIL_MIN_LENGTH = 3;
-
-function formatAddressLine(address?: OrderAddress): string {
-  if (!address?.street) return "Sin dirección registrada";
-  return [address.street, address.neighborhood, address.reference]
-    .filter(Boolean)
-    .join(" · ");
-}
 
 export function DeliveryIncidentModal({
   open,
@@ -145,18 +137,7 @@ export function DeliveryIncidentModal({
         return;
       }
 
-      incidentsStore.record({
-        orderNumber: order.code,
-        customer: order.customerName,
-        carrier: order.carrier?.trim() || "Envío propio",
-        trackingNumber: order.trackingNumber?.trim() || `SIN-GUIA-${order.code}`,
-        reason: cleanDetail
-          ? `${selectedMotive.label} — ${cleanDetail}`
-          : selectedMotive.label,
-        address: formatAddressLine(order.address),
-        phone: order.customerPhone,
-        city: order.address?.city || order.address?.department || "Sin ciudad",
-      });
+      await incidentsStore.reload();
 
       onSubmitted?.(outcome, res.order ?? order);
       onClose();

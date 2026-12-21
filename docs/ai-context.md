@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-21** sobre `origin/integration` en `bc53f9b` (PR #70). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-21** sobre `origin/integration` en `c1b3039` (PR #75). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
 
 ## Índice
 
@@ -92,6 +92,8 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
 El panel interno reúne el resumen de activación, el directorio de SuperAdmins, sus negocios y módulos, y la bandeja de soporte persistida en MongoDB. Desde un caso abierto se puede verificar y cambiar el correo de acceso de un SuperAdmin con un código enviado a la nueva dirección. Por separado, se puede cambiar el correo de contacto de un negocio, reemplazar al administrador o transferir un negocio a otra cuenta de SuperAdmin. El historial registra los cambios y su motivo. El panel ofrece acceso directo en el modo de prueba local y acceso por cuenta autorizada en los demás entornos. [Panel interno de Necto](../packages/apps/web/modules/app/src/modules/necto-internal/README.md)
 
 El recorrido de Agendamiento de la PR #39 se verificó en Chromium con `necto-api`, MongoDB y Mailpit. Cubrió publicación, permisos, creación y cambios de estado de las citas, cruces de horarios y revocación de acceso. La revisión visual usó `necto-agendamiento.html` en escritorio y móvil. La validación de esa PR reportó 704 pruebas del backend con MongoDB y 112 de la web.
+
+**Novedades de Pedidos** en `feature/pedidos-novedades-persistidas`. La bandeja y la gestión se consultan en `/operation/:role/incidents`. Cada novedad corresponde a un intento en `pedidos_orders.deliveryAttempts` y comparte la versión del pedido. Administración, Confirmación y Despacho pueden gestionarlas. El registro sigue limitado a administración y Despacho. No se leen ni se importan claves locales anteriores. En Chromium con la API y MongoDB locales se comprobó el reporte, la recarga y la solución con cambio de dirección en sesiones de administración y Despacho, incluida la consulta por guía en otra pestaña. Ver [contrato](../packages/services/necto-api/README.md#novedades-de-entrega) y [recorrido](../packages/apps/web/modules/app/src/modules/orders-config/README.md#novedades-de-entrega).
 
 Al entrar a **Transportadoras**, `PickupStore` consulta `GET /pedidos/businesses/:businessId/operation/:role/pickups`. Solo el administrador o un operador con Despacho (`dispatch`) puede consultar y cambiar las recogidas. Las colecciones `pedidos_pickups` y `pedidos_pickup_schedules` empiezan vacías. Las claves locales anteriores no se leen ni se importan. El contador de tipo `pickup` genera códigos `REC-001` por negocio. Editar una programación conserva su estado de activación.
 

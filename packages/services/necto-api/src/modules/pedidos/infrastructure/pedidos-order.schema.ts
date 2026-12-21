@@ -3,6 +3,11 @@ import {
   CANCELLATION_CAUSES,
   DELIVERY_FAILURE_MOTIVES,
   DELIVERY_FAILURE_OUTCOMES,
+  INCIDENT_RESOLUTIONS,
+  INCIDENT_STATUSES,
+  type IncidentResolution,
+  type IncidentStatus,
+  type OrderAddress,
   ORDER_ACTOR_ROLES,
   ORDER_CHANNELS,
   ORDER_MODALITIES,
@@ -133,6 +138,48 @@ const OrderCancellationSchema = SchemaFactory.createForClass(OrderCancellationRe
 
 @Schema({ _id: false })
 export class OrderDeliveryAttemptRecord {
+  @Prop({ type: String, enum: INCIDENT_STATUSES })
+  status?: IncidentStatus;
+
+  @Prop({ type: Date })
+  openedAt?: Date;
+
+  @Prop({ type: String, enum: INCIDENT_RESOLUTIONS })
+  resolution?: IncidentResolution;
+
+  @Prop({ type: String })
+  resolutionNotes?: string;
+
+  @Prop({ type: String })
+  recipientName?: string;
+
+  @Prop({ type: String })
+  recipientPhone?: string;
+
+  @Prop({ type: String })
+  retryDate?: string;
+
+  @Prop({ type: String })
+  newAddress?: string;
+
+  @Prop({ type: String })
+  newCity?: string;
+
+  @Prop({ type: Date })
+  resolvedAt?: Date;
+
+  @Prop({ type: String })
+  resolvedBy?: string;
+
+  @Prop({ type: String })
+  trackingNumber?: string;
+
+  @Prop({ type: String })
+  carrier?: string;
+
+  @Prop({ type: OrderAddressSchema })
+  destination?: OrderAddress;
+
   @Prop({ type: String, required: true })
   id: string;
 
@@ -350,6 +397,7 @@ PedidosOrderSchema.index(
   { businessId: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
 );
+PedidosOrderSchema.index({ businessId: 1, 'deliveryAttempts.id': 1 });
 PedidosOrderSchema.index({ businessId: 1, createdAt: -1 });
 PedidosOrderSchema.index({ businessId: 1, stage: 1, updatedAt: -1 });
 

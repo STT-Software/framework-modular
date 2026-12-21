@@ -77,6 +77,15 @@ class InMemoryPedidosOrderRepository extends PedidosOrderRepository {
       .map((order) => structuredClone(order));
   }
 
+  async findWithIncidents(businessId: string) {
+    return (await this.findByBusinessId(businessId)).filter(order => order.deliveryAttempts.length);
+  }
+
+  async findByIncidentId(businessId: string, incidentId: string) {
+    return (await this.findWithIncidents(businessId)).find(order =>
+      order.deliveryAttempts.some(attempt => attempt.id === incidentId)) ?? null;
+  }
+
   async findById(businessId: string, orderId: string): Promise<PedidosOrder | null> {
     const found = this.items.get(`${businessId}:${orderId}`);
     return found ? structuredClone(found) : null;
@@ -254,6 +263,38 @@ describe('StorefrontService', () => {
 });
 
 describe('PedidosOperationService', () => {
+  it('isolates incidents by business and checks current stages on each read and write', async () => {
+    const { operation, service, access } = setupOperation();
+    const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+    const other = { ...admin, email: OTHER_BOSS, businessId: OTHER_BUSINESS_ID };
+    const operator = (stage: string) => ({ ...admin, email: stage + '@example.test', role: 'operator' as const });
+    for (const stage of ['preparation', 'dispatch', 'confirmation'] as const) {
+      await service.createOperator(BOSS, BUSINESS_ID, { name: 'Test ' + stage, email: operator(stage).email, stages: [stage] });
+    }
+    const created = await operation.createOrder(admin, sampleCreateCommand({ confirmOnCreate: true }));
+    await operation.transitionOrder(admin, created.id, { toStage: 'preparing', expectedVersion: 1 });
+    await operation.transitionOrder(admin, created.id, { toStage: 'ready', expectedVersion: 2 });
+    const failed = await operation.recordDeliveryFailure(operator('dispatch'), created.id,
+      { motive: 'no_answer', outcome: 'retry', expectedVersion: 3 });
+    const id = failed.deliveryAttempts[0].id;
+    const input = { expectedVersion: 4, resolution: 'tomorrow' as const, notes: 'Call on arrival', recipientName: 'Ana' };
+    assert.deepEqual(await operation.listIncidents(other), []);
+    await assert.rejects(operation.getIncident(other, id), PedidosOrderNotFoundError);
+    await assert.rejects(operation.resolveIncident(other, id, input), PedidosOrderNotFoundError);
+    const prep = operator('preparation');
+    await assert.rejects(operation.listIncidents(prep), PedidosOperationForbiddenError);
+    await assert.rejects(operation.getIncident(prep, id), PedidosOperationForbiddenError);
+    await assert.rejects(operation.openIncident(prep, id, input), PedidosOperationForbiddenError);
+    await assert.rejects(operation.resolveIncident(prep, id, input), PedidosOperationForbiddenError);
+    const confirm = operator('confirmation');
+    assert.equal((await operation.listIncidents(confirm))[0].id, id);
+    const { incident } = await operation.resolveIncident(confirm, id, input);
+    assert.equal(incident.resolvedBy, confirm.email);
+    access.revokedOperators.add(BUSINESS_ID + ':' + confirm.email);
+    await assert.rejects(operation.getIncident(confirm, id), PedidosOperationForbiddenError);
+  });
+
+
   for (const action of ['creation', 'payment', 'delivery'] as const) {
     for (const [unitPrice, shippingFee, extra, total, received, change] of [
       [25000.15, 0, 0, 75000.45, 75000.45, 0],

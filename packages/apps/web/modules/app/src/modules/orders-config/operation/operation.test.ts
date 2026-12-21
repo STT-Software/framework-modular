@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  incidentsApi,
   PedidosOperationApiError,
   type ConversationsApi,
   type PedidosOperationApi,
@@ -389,7 +390,9 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(store.paymentJournal).toEqual([]);
     expect(store.columns.length).toBe(5);
 
-    const incidents = new IncidentStore(`test-empty-inc-${suffix}`);
+    const incidents = new IncidentStore(incidentsApi("empty", {
+      role: "admin", withToken: call => call("token"),
+    }), store, "America/Bogota");
     expect(incidents.incidents).toEqual([]);
 
     const conversations = conversationFixture(`test-empty-conv-${suffix}`).store;
@@ -845,31 +848,75 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     }
   });
 
-  it("IncidentStore records and groups by tracking number without demo seeding", () => {
-    const incidents = new IncidentStore(`test-inc-${Date.now()}`);
-    expect(incidents.incidents.length).toBe(0);
-    incidents.record({
-      orderNumber: "P-001",
-      customer: "Alejandro Vélez",
-      carrier: "Envía",
-      trackingNumber: "50000112926",
-      reason: "Destinatario no contesta",
-      address: "Calle 45 #12-30",
-      phone: "+57 302 333 4455",
-      city: "Bogotá",
-    });
-    incidents.record({
-      orderNumber: "P-001",
-      customer: "Alejandro Vélez",
-      carrier: "Envía",
-      trackingNumber: "50000112926",
-      reason: "Segundo intento fallido",
-      address: "Calle 45 #12-30",
-      phone: "+57 302 333 4455",
-      city: "Bogotá",
-    });
-    const grouped = incidents.byTracking("50000112926");
-    expect(grouped.length).toBe(2);
+  it("loads, opens and resolves incidents through the API without touching local storage", async () => {
+    const session = { role: "operator" as const, withToken: <T,>(call: (token: string) => Promise<T>) => call("token") };
+    const api = incidentsApi("biz", session);
+    const orders = new OrdersStore("biz", undefined, session);
+    const store = new IncidentStore(api, orders, "America/Bogota");
+    const order = makeServerOrder();
+    const pending = {
+      id: "attempt", orderId: order.id, orderNumber: order.code, orderVersion: 1, status: "pending",
+      trackingNumber: "50000112926", createdAt: order.createdAt, motive: "wrong_address", outcome: "retry",
+    };
+    const sibling = { ...pending, id: "previous", status: "resolved" };
+    const open = { ...pending, status: "open", orderVersion: 2 };
+    const data = { resolution: "new_address" as const, newAddress: "Calle 12", recipientName: "Ana", notes: "Llamar al llegar" };
+    const resolved = { ...open, status: "resolved", orderVersion: 3, resolution: data.resolution, resolutionNotes: data.notes };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json([pending, sibling]))
+      .mockResolvedValueOnce(Response.json({ incident: open, order: { ...order, version: 2 } }))
+      .mockResolvedValueOnce(Response.json({ incident: resolved, order: { ...order, version: 3, address: { street: data.newAddress } } }))
+      .mockResolvedValueOnce(Response.json([resolved, { ...sibling, orderVersion: 3 }]));
+    const localStorage = { getItem: vi.fn(), setItem: vi.fn() };
+    vi.stubGlobal("window", { localStorage, setTimeout, clearTimeout });
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const loading = store.reload();
+      expect(store.loading).toBe(true);
+      expect(await loading).toBe(true);
+      expect(store.byTracking(pending.trackingNumber)).toHaveLength(2);
+      expect(store.byOrder(order.code)).toHaveLength(2);
+      expect(store.pendingCount).toBe(1);
+      expect((await store.openIncident(pending.id)).ok).toBe(true);
+      expect(store.byId(sibling.id)?.orderVersion).toBe(2);
+      expect(orders.byId(order.id)?.version).toBe(2);
+      expect((await store.resolveIncident(pending.id, data)).ok).toBe(true);
+      expect(orders.byId(order.id)?.address?.street).toBe(data.newAddress);
+      expect(store.pendingCount).toBe(0);
+      await store.reload();
+      expect(store.byId(pending.id)?.resolutionNotes).toBe(data.notes);
+      expect(fetch.mock.calls[1][0]).toContain("/operation/operator/incidents/attempt/open");
+      expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ expectedVersion: 1 });
+      expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({ expectedVersion: 2, ...data });
+      expect(localStorage.getItem).not.toHaveBeenCalled();
+      expect(localStorage.setItem).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reports network errors and reloads orders and incidents on a conflicting resolution", async () => {
+    const orders = new OrdersStore("conflict");
+    const refresh = vi.spyOn(orders, "loadFromServer").mockResolvedValue();
+    const incident = { id: "a", status: "open", orderVersion: 2 };
+    const api = {
+      list: vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([incident])
+        .mockResolvedValueOnce([{ ...incident, status: "resolved", orderVersion: 3 }]),
+      resolve: vi.fn().mockRejectedValue(new PedidosOperationApiError("validation", 409, "Conflict", {}, "stale-order")),
+      open: vi.fn(), get: vi.fn(),
+    };
+    const store = new IncidentStore(api, orders, "America/Bogota");
+    expect(await store.reload()).toBe(false);
+    expect(store.error).toContain("conexión");
+    await store.reload();
+    expect(store.error).toBeNull();
+    const result = await store.resolveIncident("a", { resolution: "tomorrow", recipientName: "Ana", notes: "Call on arrival" });
+    expect(result.ok).toBe(false);
+    expect(store.error).toContain("cambió");
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(store.byId("a")?.status).toBe("resolved");
+    expect(store.saving).toBe(false);
+    expect(api.resolve).toHaveBeenCalledOnce();
   });
 
   it("CatalogStore uses StockFlow 11 universal categories, tracks dirty state, parses bulk import and publishes cleanly", async () => {

@@ -347,7 +347,7 @@ function buildStatusEntry(
   };
 }
 
-function buildTrailEntry(
+export function buildTrailEntry(
   ids: OrderIdGenerator,
   actor: OrderActor,
   action: string,
@@ -868,6 +868,11 @@ export function recordOrderDeliveryFailure(
   const attempt: OrderDeliveryAttempt = {
     id: ids(),
     attemptNumber: order.deliveryAttempts.length + 1,
+    status: outcome === 'cancel' ? 'resolved' : 'pending',
+    ...(outcome === 'cancel' ? { resolvedAt: now, resolvedBy: actor.email } : {}),
+    trackingNumber: order.trackingNumber || 'SIN-GUIA-' + order.code,
+    carrier: order.carrier ?? '',
+    destination: order.address,
     motive,
     motiveLabel,
     ...(detail !== undefined ? { detail } : {}),

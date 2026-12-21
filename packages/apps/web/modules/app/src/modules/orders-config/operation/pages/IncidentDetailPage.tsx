@@ -103,13 +103,13 @@ export const IncidentDetailPage = observer(
       );
     };
 
-    const handleManage = (incident: Incident) => {
-      store.openIncident(incident.id);
+    const handleManage = async (incident: Incident) => {
+      if (!(await store.openIncident(incident.id)).ok) return;
       setActiveIncidentId(incident.id);
     };
 
-    const handleResolve = (id: string, data: ResolutionInput): string | null => {
-      const result = store.resolveIncident(id, data);
+    const handleResolve = async (id: string, data: ResolutionInput) => {
+      const result = await store.resolveIncident(id, data);
       if (!result.ok) return result.error;
 
       setActiveIncidentId(null);
@@ -428,7 +428,8 @@ export const IncidentDetailPage = observer(
                             {canResolve(item) ? (
                               <button
                                 type="button"
-                                onClick={() => handleManage(item)}
+                                disabled={store.saving || store.loading}
+                                onClick={() => void handleManage(item)}
                                 className="inline-flex h-8 items-center rounded-lg border border-brand-500 px-3 text-[11.5px] font-bold text-brand-500 transition-colors hover:bg-brand-500 hover:text-white cursor-pointer"
                               >
                                 Gestionar
@@ -502,14 +503,14 @@ export const IncidentDetailPage = observer(
                                     Observaciones y cierre
                                   </p>
                                   <p className="mt-2 text-[12px] leading-relaxed text-gray-600 dark:text-gray-300">
-                                    {item.notes ||
+                                    {item.resolutionNotes ||
                                       "Aún no se han registrado observaciones de solución."}
                                   </p>
                                   {item.resolvedAt && (
                                     <p className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
                                       <CheckCircleIcon className="size-3.5" aria-hidden="true" />
                                       Solucionada el {shortDate(item.resolvedAt)} a las{" "}
-                                      {formatTime(item.resolvedAt)}
+                                      {formatTime(item.resolvedAt)}{item.resolvedBy && " por " + item.resolvedBy}
                                     </p>
                                   )}
                                 </div>
@@ -528,7 +529,9 @@ export const IncidentDetailPage = observer(
         </div>
 
         <IncidentDialog
-          incident={activeIncident}
+          timezone={store.timezone}
+          busy={store.saving || store.loading}
+          incident={activeIncident && canResolve(activeIncident) ? activeIncident : null}
           onClose={() => setActiveIncidentId(null)}
           onResolve={handleResolve}
         />

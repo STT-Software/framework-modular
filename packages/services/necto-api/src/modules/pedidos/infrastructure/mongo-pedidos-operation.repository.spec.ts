@@ -80,7 +80,7 @@ describe(
     after(async () => {
       try {
         if (connection?.readyState === 1) {
-          const filter = { businessId: { $in: [businessA, businessB, atomicBusiness, optionalKeyBusiness] } };
+          const filter = { businessId: { $in: [businessA, businessB, atomicBusiness, optionalKeyBusiness, incidentBusiness] } };
           await Promise.all([
             orderModel.deleteMany(filter),
             counterModel.deleteMany(filter),
@@ -95,6 +95,71 @@ describe(
 
     const atomicBusiness = `atomic-${randomUUID()}`;
     const optionalKeyBusiness = `optional-key-${randomUUID()}`;
+
+    const incidentBusiness = 'incident-' + randomUUID();
+
+    it('persists delivery failures, opens once and resolves atomically against the order version', async () => {
+      const base = setupPedidos();
+      const businessId = incidentBusiness;
+      base.directory.set(aBusiness({ id: businessId }));
+      const access: BusinessAccessChecks = {
+        async requireSession() {},
+        async requireAdministrator() {},
+        async requireOperator() {},
+      };
+      const service = new PedidosOperationService(
+        access,
+        base.directory,
+        base.store,
+        orders,
+        addresses,
+        journal,
+        base.clock,
+        new PedidosWrites(),
+        new MongoPedidosTransactions(connection),
+        base.profiles,
+        base.scheduleReader,
+      );
+      const caller = { email: BOSS, businessId, role: 'admin' as const };
+      const order = await service.createOrder(caller, {
+        customerName: 'Ana Perez', customerPhone: '3101234567', modality: 'delivery', confirmOnCreate: true,
+        address: { street: 'Street 1', city: 'Cali' }, paymentMethod: 'cod',
+        items: [{ name: 'Coffee', quantity: 2, unitPrice: 12000 }],
+      });
+      await service.transitionOrder(caller, order.id, { toStage: 'preparing', expectedVersion: 1 });
+      await service.transitionOrder(caller, order.id, { toStage: 'ready', expectedVersion: 2 });
+      const failed = await service.recordDeliveryFailure(caller, order.id, {
+        expectedVersion: 3, motive: 'wrong_address', outcome: 'retry',
+      });
+      const id = failed.deliveryAttempts[0].id;
+      const filter = { businessId, id: order.id };
+      assert.equal((await orderModel.findOne(filter).lean())?.deliveryAttempts[0].status, 'pending');
+      await orderModel.updateOne(filter, { $unset: { 'deliveryAttempts.0.status': 1 } });
+      const [pending] = await service.listIncidents(caller);
+      assert.equal(pending.status, 'pending');
+      assert.equal(pending.orderVersion, 4);
+      const opened = await service.openIncident(caller, id, { expectedVersion: 4 });
+      assert.equal(opened.incident.status, 'open');
+      assert.ok(opened.incident.openedAt);
+      assert.equal((await service.openIncident(caller, id, { expectedVersion: 5 })).order.version, 5);
+      const input = { resolution: 'new_address' as const, recipientName: 'Ana', notes: 'Check the door', newAddress: 'Street 2' };
+      await assert.rejects(service.resolveIncident(caller, id, { ...input, expectedVersion: 4 }), StalePedidosOrderError);
+      await service.resolveIncident(caller, id, { ...input, expectedVersion: 5 });
+      assert.equal(await orders.replace(failed, 5), null);
+      const saved = await orderModel.findOne(filter).lean();
+      assert.equal(saved?.address?.street, input.newAddress);
+      assert.equal(saved?.version, 6);
+      assert.match(saved!.operatorTrail.at(-1)!.action, /Resolved delivery incident/);
+      const resolved = await service.getIncident(caller, id);
+      assert.equal(resolved.address, 'Street 1');
+      assert.equal(resolved.resolutionNotes, input.notes);
+      assert.equal(resolved.resolvedBy, BOSS);
+      assert.equal(resolved.status, 'resolved');
+      assert.ok(resolved.resolvedAt);
+      await service.recordDeliveryFailure(caller, order.id, { expectedVersion: 6, motive: 'rejected', outcome: 'cancel' });
+      await orderModel.updateOne(filter, { $unset: { 'deliveryAttempts.1.status': 1 } });
+      assert.ok((await service.listIncidents(caller)).every(item => item.status === 'resolved'));
+    });
 
     it('records payment, reversal, and delivery closing without Idempotency-Key and keeps validation/replay intact', async () => {
       const base = setupPedidos();

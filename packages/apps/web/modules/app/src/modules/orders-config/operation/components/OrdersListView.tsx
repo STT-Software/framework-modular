@@ -80,6 +80,7 @@ export interface OrdersListViewProps {
   canCancelOrder?: (order: Order) => boolean;
   canSchedule?: boolean;
   canReportIncident?: boolean;
+  isVerifyingPayment?: (orderId: string) => boolean;
   onSelect: (order: Order) => void;
   onTogglePaid: (order: Order) => void;
   onAdvance: (order: Order, nextStage: OrderStage) => void;
@@ -268,6 +269,7 @@ export const OrdersListView = observer(
     canCancelOrder,
     canSchedule: canScheduleProp,
     canReportIncident: canReportIncidentProp,
+    isVerifyingPayment,
     onSelect,
     onTogglePaid,
     onAdvance,
@@ -834,28 +836,44 @@ export const OrdersListView = observer(
                               {MODALITY_LABELS[order.modality]}
                             </span>
 
-                            <button
-                              type="button"
-                              onClick={() => onTogglePaid(order)}
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                                order.paid
-                                  ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300"
-                                  : isUnpaidTransfer
-                                    ? "bg-amber-100 text-amber-800 ring-1 ring-amber-300 hover:bg-amber-200/80 dark:bg-amber-500/20 dark:text-amber-200 dark:ring-amber-500/40"
-                                    : "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
-                              }`}
-                            >
-                              {order.paid ? (
-                                <CheckCircleIcon className="size-3" />
-                              ) : (
-                                <ClockIcon className="size-3" />
-                              )}
-                              {order.paid
-                                ? "Pagado"
-                                : isUnpaidTransfer
-                                  ? "Validar pago · Transferencia"
-                                  : "Pendiente"}
-                            </button>
+                            {(() => {
+                              const verifyingPayment = Boolean(isVerifyingPayment?.(order.id));
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => onTogglePaid(order)}
+                                  title={
+                                    verifyingPayment
+                                      ? "Verificando si el cobro ya quedó registrado en Caja. Pulsa para comprobar sin cobrar de nuevo."
+                                      : undefined
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                                    verifyingPayment
+                                      ? "bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-500/15 dark:text-sky-300"
+                                      : order.paid
+                                        ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                        : isUnpaidTransfer
+                                          ? "bg-amber-100 text-amber-800 ring-1 ring-amber-300 hover:bg-amber-200/80 dark:bg-amber-500/20 dark:text-amber-200 dark:ring-amber-500/40"
+                                          : "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
+                                  }`}
+                                >
+                                  {verifyingPayment ? (
+                                    <ArrowPathIcon className="size-3 animate-spin" />
+                                  ) : order.paid ? (
+                                    <CheckCircleIcon className="size-3" />
+                                  ) : (
+                                    <ClockIcon className="size-3" />
+                                  )}
+                                  {verifyingPayment
+                                    ? "Verificando pago"
+                                    : order.paid
+                                      ? "Pagado"
+                                      : isUnpaidTransfer
+                                        ? "Validar pago · Transferencia"
+                                        : "Pendiente"}
+                                </button>
+                              );
+                            })()}
                           </div>
 
                           {!isUnpaidTransfer && (

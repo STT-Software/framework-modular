@@ -222,7 +222,7 @@ export const OrdersPage = observer(
 
     // Toast notification
     const [toast, setToast] = useState<{
-      tone: "success" | "error";
+      tone: "success" | "error" | "info";
       message: string;
     } | null>(null);
     const toastTimerRef = useRef<number | null>(null);
@@ -230,11 +230,14 @@ export const OrdersPage = observer(
 
     const showToast = (
       message: string,
-      tone: "success" | "error" = "success",
+      tone: "success" | "error" | "info" = "success",
     ) => {
       setToast({ message, tone });
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = window.setTimeout(() => setToast(null), 3800);
+      toastTimerRef.current = window.setTimeout(
+        () => setToast(null),
+        tone === "info" ? 6000 : 3800,
+      );
     };
 
     useEffect(() => {
@@ -533,7 +536,10 @@ export const OrdersPage = observer(
       }
       const res = await ordersStore.togglePaid(order.id, operatorName);
       if (!res.ok) {
-        showToast(res.error ?? "No se pudo actualizar el estado de pago.", "error");
+        showToast(
+          res.error ?? "No se pudo actualizar el estado de pago.",
+          res.uncertain ? "info" : "error",
+        );
         return;
       }
       const updated = res.order ?? ordersStore.byId(order.id);
@@ -738,12 +744,16 @@ export const OrdersPage = observer(
             className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold shadow-theme-xs ${
               toast.tone === "error"
                 ? "border-error-200 bg-error-50 text-error-700 dark:border-error-500/30 dark:bg-error-500/15 dark:text-error-300"
-                : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+                : toast.tone === "info"
+                  ? "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-200"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
             }`}
           >
             <div className="flex items-center gap-2">
               {toast.tone === "error" ? (
                 <ExclamationTriangleIcon className="size-4 shrink-0" />
+              ) : toast.tone === "info" ? (
+                <ArrowPathIcon className="size-4 shrink-0 animate-spin" />
               ) : (
                 <CheckCircleIcon className="size-4 shrink-0" />
               )}
@@ -1324,6 +1334,7 @@ export const OrdersPage = observer(
                               justDroppedId === order.id ||
                               focusedOrderId === order.id
                             }
+                            verifyingPayment={ordersStore.isVerifyingPayment(order.id)}
                             canCancel={ordersStore.canOperatorCancel(order, isAdmin, stages)}
                             canSchedule={canSchedule}
                             canReportIncident={canReportIncident}
@@ -1379,6 +1390,7 @@ export const OrdersPage = observer(
             canCancelOrder={(order) => ordersStore.canOperatorCancel(order, isAdmin, stages)}
             canSchedule={canSchedule}
             canReportIncident={canReportIncident}
+            isVerifyingPayment={(orderId) => ordersStore.isVerifyingPayment(orderId)}
             onSelect={(o) => setSelected(o.id)}
             onTogglePaid={(o) => void handleTogglePaid(o)}
             onAdvance={(o, next) => void handleAdvanceOrder(o, next)}

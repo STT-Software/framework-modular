@@ -63,7 +63,7 @@ Una confirmación o un rechazo definitivo elimina el intento pendiente. La tiend
 
 ### Consulta y pago
 
-Gestión de pedidos actualiza al entrar y al recuperar el foco, y comprueba los cambios cada 15 segundos mientras la pestaña está visible. El simulador de pago consulta el importe por identificador de pedido y empieza con la casilla de privacidad vacía. Solo Caja puede registrar un cobro real.
+Gestión de pedidos actualiza al entrar, al recuperar el foco y la conexión (`online`), y comprueba los cambios cada 15 segundos mientras la pestaña está visible. Si se interrumpe la conexión al registrar un cobro, la tarjeta muestra un estado temporal **«Verificando pago»**, avisa que el pago pudo haberse guardado sin sugerir un cobro adicional y reconcilia con el servidor; al reintentar manualmente reutiliza la misma `Idempotency-Key` para conservar un único asiento en Caja. El simulador de pago consulta el importe por identificador de pedido y empieza con la casilla de privacidad vacía. Solo Caja puede registrar un cobro real.
 
 En Lista, el CSV superior incluye el grupo y el subfiltro activos. Novedades conserva los parámetros `estado` (repetible) y `orden` al recargar. El tablero y las tablas se desplazan dentro de su contenedor.
 

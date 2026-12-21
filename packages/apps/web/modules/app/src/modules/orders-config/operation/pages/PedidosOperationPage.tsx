@@ -53,9 +53,11 @@ const PedidosOperationPage = observer(() => {
     };
     if (ordersStore.loaded) refresh();
     window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
     const timer = window.setInterval(refresh, 15000);
     return () => {
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
       window.clearInterval(timer);
     };
   }, [section, ordersStore]);

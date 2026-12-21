@@ -118,6 +118,7 @@ export const ConversationOrders = observer(({
                 const isTerminal =
                   order.stage === "cancelled" ||
                   order.stage === "delivered";
+                const verifyingPayment = ordersStore.isVerifyingPayment(order.id);
                 const needsPayment = !order.paid && !isTerminal;
 
                 return (
@@ -147,12 +148,14 @@ export const ConversationOrders = observer(({
                         {!isCancelled && (
                           <span
                             className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              order.paid
-                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
-                                : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                              verifyingPayment
+                                ? "bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300"
+                                : order.paid
+                                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                                  : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
                             }`}
                           >
-                            {order.paid ? "Pagado" : "Sin pagar"}
+                            {verifyingPayment ? "Verificando pago" : order.paid ? "Pagado" : "Sin pagar"}
                           </span>
                         )}
 
@@ -204,7 +207,7 @@ export const ConversationOrders = observer(({
                                 : "border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed dark:border-gray-700 dark:bg-gray-800 dark:text-gray-500"
                             }`}
                           >
-                            <span>✓ Confirmar pago</span>
+                            <span>{verifyingPayment ? "Verificar pago" : "✓ Confirmar pago"}</span>
                           </button>
                         )}
 

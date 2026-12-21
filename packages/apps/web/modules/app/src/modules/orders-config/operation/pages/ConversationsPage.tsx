@@ -10,7 +10,7 @@ import { Button } from "@/elements/ui/button";
 import { ConversationOrders } from "../components/conversations/ConversationOrders";
 import { PageMeta } from "@/shell/meta";
 import type { CatalogProduct } from "../domain/catalogDomain";
-import { CHANNEL_LABELS, type Conversation, type ConversationChannel, type ConversationViewTab } from "../domain/conversationsDomain";
+import { CHANNEL_LABELS, LOCAL_MESSAGE_NOTICE, type Conversation, type ConversationChannel, type ConversationViewTab } from "../domain/conversationsDomain";
 import type { Order } from "../domain/order";
 import type { ConversationsStore } from "../stores/ConversationsStore";
 import type { OrdersStore } from "../stores/OrdersStore";
@@ -338,7 +338,7 @@ export const ConversationsPage = observer(({
         </>
       )}
 
-      {/* View 3: Configuración de canal y asistente IA */}
+      {/* Channel and local assistant settings */}
       {isAdmin && activeView === "config" && (
         <ChannelConfigView
           navigation={viewNavigation}
@@ -382,7 +382,7 @@ export const ConversationsPage = observer(({
                 <label className="grid min-w-0 gap-1 sm:col-span-2">Mensaje entrante
                   <textarea name="text" required maxLength={4096} className="min-w-0 rounded-lg border border-gray-300 p-2" />
                 </label>
-                <p className="text-xs text-gray-500 sm:col-span-2">La simulación guarda el mensaje en la bandeja del negocio. No se envía a canales externos.</p>
+                <p className="text-xs text-gray-500 sm:col-span-2">{LOCAL_MESSAGE_NOTICE}</p>
                 <button type="submit" disabled={store.sending} className="w-fit rounded-lg bg-brand-500 px-4 py-2 text-white disabled:opacity-50">
                   {store.sending ? "Guardando…" : "Simular mensaje entrante"}
                 </button>

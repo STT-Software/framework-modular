@@ -5,7 +5,7 @@ import {
   conversationsApi, type ConversationAction, type ConversationSession, type ConversationsApi, type InboundMessage,
 } from "../../api/pedidosOperationApi";
 import {
-  PIPELINE_STAGES, DEFAULT_CHANNEL_CONFIG, deriveCrmStage, derivePipelineStage, matchesDateFilter, phonesMatch,
+  PIPELINE_STAGES, DEFAULT_CHANNEL_CONFIG, LOCAL_CHANNEL, isConversationChannel, deriveCrmStage, derivePipelineStage, matchesDateFilter, phonesMatch,
   type ChannelConfigState, type Conversation, type ConversationChannel, type CrmStageId,
   type DateFilter, type InboxFilter, type OrderNotificationEventType, type PipelineOverrideEntry,
   type PipelineStageId, type TimelineItem,
@@ -166,7 +166,7 @@ export class ConversationsStore {
       this.layout = data.layout;
       this.assistance = data.assistance;
       this.timezone = data.timezone;
-      this.channelConfig = data.channelConfig;
+      this.channelConfig = { ...data.channelConfig, ...LOCAL_CHANNEL };
       this.conversations = data.conversations;
       this.loaded = true;
       if (this.selectedId && !this.byId(this.selectedId)) this.selectedId = null;
@@ -192,7 +192,8 @@ export class ConversationsStore {
   }
 
   isChannelAvailable(channel: ConversationChannel) {
-    return channel !== "whatsapp" || this.channelConfig.whatsappConnected;
+    // Local threads do not require a provider connection.
+    return isConversationChannel(channel);
   }
 
   get selectedConversation(): Conversation | undefined {
@@ -565,7 +566,11 @@ export class ConversationsStore {
   updateChannelConfig(patch: Partial<ChannelConfigState>) {
     const clean = { ...patch } as Partial<ChannelConfigState> & { apiKey?: unknown };
     delete clean.apiKey;
-    return this.enqueue(() => this.api.configure(clean), config => { this.channelConfig = config; });
+    if ("whatsappConnected" in clean) clean.whatsappConnected = LOCAL_CHANNEL.whatsappConnected;
+    if ("modelName" in clean) clean.modelName = LOCAL_CHANNEL.modelName;
+    return this.enqueue(() => this.api.configure(clean), config => {
+      this.channelConfig = { ...config, ...LOCAL_CHANNEL };
+    });
   }
 
   toggleMasterAutoReply() {

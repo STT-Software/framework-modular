@@ -164,13 +164,6 @@ export interface ChannelFaqItem {
   answer: string;
 }
 
-export interface OpenRouterModelOption {
-  id: string;
-  label: string;
-  provider: string;
-  recommended?: boolean;
-}
-
 export interface ChannelConfigState {
   modelName: string;
   temperature: number;
@@ -305,29 +298,12 @@ export const PIPELINE_STAGES: PipelineStageMeta[] = [
   },
 ];
 
-export const OPENROUTER_MODELS: ReadonlyArray<OpenRouterModelOption> = [
-  {
-    id: "google/gemini-2.0-flash-001",
-    label: "Gemini 2.0 Flash",
-    provider: "Google",
-    recommended: true,
-  },
-  {
-    id: "openai/gpt-4o-mini",
-    label: "GPT-4o Mini",
-    provider: "OpenAI",
-  },
-  {
-    id: "anthropic/claude-3.5-haiku",
-    label: "Claude 3.5 Haiku",
-    provider: "Anthropic",
-  },
-  {
-    id: "meta-llama/llama-3.3-70b-instruct",
-    label: "Llama 3.3 70B Instruct",
-    provider: "Meta",
-  },
-];
+export const LOCAL_CHANNEL = { whatsappConnected: false, modelName: "local-rules" } as const;
+export const LOCAL_CHANNEL_STATUS = "Modo local · Sin conexión externa";
+export const LOCAL_MODEL_LABEL = "Motor local de reglas (demostración)";
+export const LOCAL_MESSAGE_NOTICE =
+  "Modo local (demostración). Los mensajes se guardan en la consola y no se envían a WhatsApp ni a otros canales de Meta.";
+export const LOCAL_MESSAGE_STATUS = "Registrado en la consola";
 
 export const CRM_STAGES: ReadonlyArray<CrmStageMeta> = [
   {
@@ -368,7 +344,7 @@ export const CRM_STAGES: ReadonlyArray<CrmStageMeta> = [
 ];
 
 export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
-  modelName: "google/gemini-2.0-flash-001",
+  ...LOCAL_CHANNEL,
   temperature: 0.4,
   maxTokens: 1024,
   assistantName: "Asistente Necto",
@@ -422,7 +398,6 @@ export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
   outOfHoursMessage:
     "Hola, en este momento estamos fuera de nuestro horario de atención (8:00 a 20:00). Déjanos tu consulta o pedido y nuestro equipo te responderá a primera hora.",
   masterAutoReply: true,
-  whatsappConnected: true,
   whatsappNumber: "",
   knowledgeNotes:
     "Domicilios locales, retiros en tienda y envíos nacionales según las modalidades y medios de pago habilitados en la configuración del negocio.",
@@ -1111,7 +1086,7 @@ export function generateLocalBotReply(
     text: `${tonePrefix}recibí tu mensaje. Puedo ayudarte con nuestro catálogo y precios, tomar un pedido nuevo, revisar el seguimiento de una entrega o validar un pago. ¿Qué necesitas hoy?`,
     traceability: {
       flow: "Asistente general",
-      moduleTag: "Bot IA",
+      moduleTag: "Asistente local",
       suggestedAction: "Clasificar necesidad del cliente",
       confidence: 0.82,
     },

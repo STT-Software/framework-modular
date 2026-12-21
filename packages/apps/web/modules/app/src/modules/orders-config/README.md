@@ -51,7 +51,19 @@ Los precios, cargos, flete y efectivo admiten hasta dos decimales. «Paga con» 
 
 «Guardar y Publicar» guarda una versión del catálogo en el servidor. El administrador puede editar un borrador en su navegador. La tienda solo lee el catálogo publicado y omite productos no disponibles. Un enlace sin negocio o sin publicación no muestra productos de ejemplo. La tienda usa los precios y modalidades vigentes. Si cambia la versión durante una compra, hay que revisar de nuevo el carrito.
 
-El pedido se crea al confirmar el carrito. El navegador bloquea el doble clic y conserva la clave para reintentar el mismo envío. El comprobante y el QR aparecen al recibir la referencia del servidor. Gestión de pedidos actualiza al entrar y al recuperar el foco, y comprueba los cambios cada 15 segundos mientras la pestaña está visible. El simulador de pago consulta el importe por identificador de pedido y empieza con la casilla de privacidad vacía. Solo Caja puede registrar un cobro real.
+### Confirmación de la compra
+
+«Confirmar pedido» envía el carrito una sola vez mientras se espera la respuesta. El comprobante y el QR aparecen cuando la tienda recibe la referencia del servidor. «Continuar comprando» inicia un carrito vacío.
+
+Si se corta la conexión, vence la espera o el servicio responde con un error 5xx, el pedido pudo haberse registrado. Pulsa «Verificar pedido» antes de volver a comprar. Si recargaste la misma pestaña, reconstruye el carrito con los mismos productos, variantes, cantidades, modalidad, promoción y datos de contacto y entrega. Puedes agregar los productos en otro orden. Si la tienda ya registró el pedido, devuelve su comprobante original. Si el envío nunca llegó, se procesa con las versiones originales del catálogo y las condiciones de compra.
+
+La pestaña guarda en `sessionStorage` la clave de idempotencia por negocio, las dos versiones y una huella SHA-256. No guarda el carrito ni los datos personales en texto plano. Si el navegador bloquea el almacenamiento o no permite calcular la huella, verifica sin recargar la página. Un carrito distinto queda bloqueado hasta que recuperes el anterior o elijas «Descartar intento pendiente». Descartarlo no cancela una compra ya registrada.
+
+Una confirmación o un rechazo definitivo elimina el intento pendiente. La tienda solo atribuye un rechazo al horario, al mínimo o a cambios de disponibilidad y condiciones cuando la API lo indica. Si el negocio configuró un mensaje fuera de horario, también se muestra.
+
+### Consulta y pago
+
+Gestión de pedidos actualiza al entrar y al recuperar el foco, y comprueba los cambios cada 15 segundos mientras la pestaña está visible. El simulador de pago consulta el importe por identificador de pedido y empieza con la casilla de privacidad vacía. Solo Caja puede registrar un cobro real.
 
 En Lista, el CSV superior incluye el grupo y el subfiltro activos. Novedades conserva los parámetros `estado` (repetible) y `orden` al recargar. El tablero y las tablas se desplazan dentro de su contenedor.
 

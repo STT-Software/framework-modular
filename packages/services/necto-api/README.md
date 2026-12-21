@@ -1068,6 +1068,12 @@ Los importes de la API se expresan en pesos. El dominio calcula productos, recar
 | `POST /pedidos/storefront/:businessId/orders` | Público, con `Idempotency-Key` obligatoria. Recibe `catalogVersion`, `policyVersion`, `customerName`, `customerPhone`, `modality`, `address` para domicilio, `promotion` (descuento del 10 % de la tienda) e `items` con `productId`, `quantity` y `variant` cuando corresponda. Valida precios y políticas en el servidor. Devuelve solo `id`, `code`, `currency` y `total`. La clave repetida con otro contenido o una versión obsoleta devuelve 409. |
 | `GET /pedidos/storefront/:businessId/orders/:id` | Consulta por UUID del comprobante de tienda para el checkout de demostración. Omite datos personales, historial y libro. |
 
+#### Recuperación de una compra en tienda
+
+En `POST /pedidos/storefront/:businessId/orders`, una clave ya registrada para el negocio recupera el comprobante original si coinciden cliente, teléfono, dirección, modalidad, promoción, productos, variantes y cantidades. El orden de los productos y las versiones del catálogo y de la política no cambian la identidad de una compra guardada. Para pedidos anteriores a este cambio se admite la repetición exacta del cuerpo original. Usar la clave con otra compra devuelve 409 (`idempotency-key-reused`).
+
+En un envío nuevo se exigen las versiones vigentes. El servidor responde con 409 (`concurrent-change`) si cambiaron, con 409 (`out-of-hours`) si el negocio rechaza pedidos fuera de horario y con 400 si el importe está por debajo del mínimo (`fields.total` contiene `below-minimum-order`) o el producto o la variante no están disponibles (`fields.items`). Si hay respuesta automática configurada, `fields.outOfHoursMessage[0]` contiene el texto para el cliente. Ante una interrupción o un error 5xx, el cliente debe repetir la solicitud con la misma clave y las versiones originales.
+
 ### Operación de Pedidos: `/pedidos/businesses/:businessId/operation/:role`
 Compartida por administradores (`role = admin`) y operadores asignados (`role = operator`), protegida por `@BusinessAdminOnly()` con verificación viva de sesión, negocio, módulo, etapas permitidas y `canCollectCash` en `PedidosOperationService`. Todas las respuestas llevan `Cache-Control: no-store`.
 

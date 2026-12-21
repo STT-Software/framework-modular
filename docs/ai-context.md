@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-21** sobre `origin/integration` en `f0316dd` (PR #66). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
+> **Es una foto, no la verdad absoluta.** Actualizado el **2026-12-21** sobre `origin/integration` en `c9e886e` (PR #68). Si algo de aquí contradice el código, manda el código. Verifica con `git log`, `git status` y leyendo los archivos. Actualízalo cuando cambie el estado del proyecto.
 
 ## Índice
 
@@ -98,6 +98,8 @@ Al entrar a **Transportadoras**, `PickupStore` consulta `GET /pedidos/businesses
 Las pestañas operativas de Pedidos usan un marco compacto. Su barra lateral deja **Inicio** independiente y agrupa **Operación** (Conversaciones, Pedidos, Novedades, Transportadoras), **Comercial** (Catálogo, Analítica) y **Administración** (Negocios, Operadores), en ese orden y con Heroicons. El menú expandido, móvil y el desplegable contraído del módulo comparten las opciones autorizadas; los grupos sin opciones se omiten. Las tres secciones se pueden contraer por separado y conservan su estado al navegar, recargar o alternar entre la barra expandida y el menú contraído.
 
 **Conversaciones de Pedidos**. La bandeja y el panel rápido cargan los hilos del negocio desde `/pedidos/businesses/:businessId/operation/:role/conversations`. El administrador y los operadores con Confirmación pueden responder, registrar notas y gestionar el seguimiento. Solo el administrador cambia la configuración o el interruptor de respuesta automática. `pedidos_conversations` y `pedidos_conversation_configs` guardan el estado. No se precargan hilos ni se importan datos antiguos del navegador. El simulador permite iniciar un hilo con teléfono y canal o enviar otro mensaje al mismo contacto. Las respuestas son locales, sin proveedores externos ni claves de IA.
+
+**Confirmación de la tienda pública**. Si se pierde la respuesta de `POST /pedidos/storefront/:businessId/orders`, «Verificar pedido» reutiliza la clave incluso tras recargar la pestaña y reconstruir el carrito en otro orden. La pestaña guarda la clave, una huella SHA-256 y las versiones originales por negocio. Si falla el almacenamiento o la huella, el reintento queda en memoria. El comprador debe descartar explícitamente el intento para enviar otra compra. Ver [confirmación de la compra](../packages/apps/web/modules/app/src/modules/orders-config/README.md#confirmación-de-la-compra).
 
 **Importes de Pedidos en COP**. La API calcula el total de cada pedido en centavos y lo devuelve en pesos. En Seguimiento, la web suma una vez cada pedido principal entre las oportunidades visibles y calcula las columnas y el valor abierto en la misma pasada. El catálogo, el comprobante, el checkout y las vistas de operación usan `formatCOP` de `operation/domain/order.ts`. Los mensajes nuevos del chat aplican la misma regla en `conversation-replies.ts`. Los pesos enteros se muestran como `$ 30.000` y los importes con centavos como `$ 30.000,30`.
 

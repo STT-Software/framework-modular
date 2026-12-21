@@ -826,7 +826,7 @@ export interface StorefrontReceipt {
   currency: string;
 }
 
-interface StorefrontOrder {
+export interface StorefrontOrder {
   catalogVersion: number;
   policyVersion: number;
   customerName: string;

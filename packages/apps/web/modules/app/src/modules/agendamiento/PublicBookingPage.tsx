@@ -58,11 +58,15 @@ const Schedule = observer(({ store }: { store: PublicBookingStore }) => {
       </div>
       <p>Días de atención<br /><strong>{professional?.days.map(day => DAYS[day].slice(0, 3)).join(" · ")}</strong></p>
     </div>
+    {store.restoring && <p role="status">
+      Hay una solicitud por verificar para las <strong>{time}</strong>. Vuelve a escribir los mismos datos y pulsa «Reservar cita» para recuperar el comprobante.
+    </p>}
     <h3>Horarios disponibles</h3>
     <div aria-live="polite" aria-busy={store.loadingSlots}>
       {store.loadingSlots ? <SkeletonGroup label="Consultando disponibilidad"><Skeleton height={96} radius={12} /></SkeletonGroup>
         : store.slotsError ? <div role="alert">{store.slotsError} <Button variant="outline" type="button" onClick={store.refreshSlots}>Reintentar</Button></div>
         : !date || date < store.today ? <p>Elige una fecha a partir de hoy.</p>
+        : !times.length && store.restoring ? <p>No hay otros horarios disponibles.</p>
         : !times.length ? <p>No hay horarios disponibles para este día. Prueba otra fecha o profesional.</p>
         : <div className="pb-times" role="radiogroup" aria-label="Hora de la cita">
           {times.map(value => <label key={value} className="pb-option">
@@ -142,7 +146,7 @@ const Booking = observer(({ store }: { store: PublicBookingStore }) => {
   if (receipt) return <section className="pb-card pb-message">
     <CalendarArt />
     <h1 id="pb-title" tabIndex={-1}>Recibimos tu reserva</h1>
-    <strong className="pb-status">Pendiente de confirmación</strong>
+    <strong className="pb-status">Pendiente de confirmación al recibir la solicitud</strong>
     <dl>
       <div><dt>Negocio</dt><dd>{calendar.businessName}</dd></div>
       <div><dt>Profesional</dt><dd>{receipt.professionalName}</dd></div>

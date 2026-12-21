@@ -21,6 +21,12 @@ El cliente selecciona profesional, fecha y hora, e ingresa nombre, teléfono y s
 
 `publicBookingApi.ts` usa el proxy `/api/agendamiento` o `VITE_AGENDAMIENTO_API_URL` sin cookies ni Bearer. Consulta `/agendamiento/public/:businessId` y `/slots` y envía la reserva a `/appointments`. Ante un cruce, el formulario actualiza las horas y conserva los datos escritos. Una cita nueva queda pendiente de confirmación y aparece en Agenda y Calendario. La pantalla de comprobante permite iniciar otra reserva.
 
+Si se pierde la respuesta al pulsar «Reservar cita», conserva la hora y los datos y vuelve a pulsar el botón. La página envía la misma clave al servidor para recuperar el comprobante original. Ese comprobante acredita la recepción de la solicitud, incluso si el negocio ya cambió el estado de la cita.
+
+La pestaña guarda temporalmente en `sessionStorage` la clave por negocio, el profesional, la fecha, la hora, la modalidad y una huella de la solicitud. No guarda nombre, teléfono, servicio ni notas. Después de una recarga, vuelve a escribir los mismos datos para verificar la reserva pendiente, aunque su hora ya no se ofrezca como libre. Esta recuperación tras recargar requiere almacenamiento de sesión y Web Crypto en un contexto seguro. Si el almacenamiento está bloqueado, el reintento sigue funcionando en la página abierta.
+
+Al cambiar la selección o los datos de una solicitud enviada, confirmar la reserva, iniciar otra o detectar un cruce real, se descarta la clave anterior. Si otra persona ocupó la franja, el formulario actualiza los horarios y conserva los datos del cliente.
+
 ## Configuración
 
 El asistente guarda el borrador al pasar de un paso a otro y retoma el paso guardado al reabrir la configuración sin indicar uno en la URL.

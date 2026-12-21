@@ -28,7 +28,16 @@ describe("publicBookingApi", () => {
     }));
   });
 
-  it.each([[404, "booking-unavailable"], [409, "appointment-overlap"], [400, "agenda-invalid-slot"]] as const)(
+  it("sends the idempotency key as a header without adding it to the public payload", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ status: "pending" }, { status: 201 }));
+    vi.stubGlobal("fetch", fetcher);
+    await publicBookingApi.create("business", booking, "request-123");
+    expect(fetcher.mock.calls[0][1]).toMatchObject({
+      method: "POST", credentials: "omit", headers: { "Idempotency-Key": "request-123" }, body: JSON.stringify(booking),
+    });
+  });
+
+  it.each([[404, "booking-unavailable"], [409, "appointment-overlap"], [409, "idempotency-key-mismatch"], [400, "agenda-invalid-slot"]] as const)(
     "retains HTTP %s and the domain code", async (status, code) => {
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ code }, { status })));
       await expect(publicBookingApi.create("business", booking)).rejects.toMatchObject({ status, code });

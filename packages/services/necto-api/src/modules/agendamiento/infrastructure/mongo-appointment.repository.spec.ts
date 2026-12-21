@@ -63,6 +63,37 @@ describe('MongoAppointmentRepository (real MongoDB)', { skip: !uri && 'set NECTO
     assert.deepEqual(await instance().slots(businessId, professionalId, date), ['08:30']);
     await repository.replace({ ...records[0], status: 'cancelled', revision: 2 }, 1);
     assert.deepEqual(await instance().slots(businessId, professionalId, date), ['08:00', '08:30']);
+
+    const key = randomUUID();
+    const [first, retry] = await Promise.all([
+      instance().create(businessId, input, key), instance().create(businessId, input, key),
+    ]);
+    assert.deepEqual(retry, first);
+    assert.equal(await model.countDocuments({ businessId, professionalId, 'details.status': 'pending' }), 1);
+    assert.equal(await repository.findPublicBooking('other', key), null);
+    await assert.rejects(instance().create(businessId, { ...input, time: '08:30' }, key),
+      { code: 'idempotency-key-mismatch' });
+    const stored = await repository.find(businessId, first.id);
+    assert.ok(stored);
+    assert.ok(!('publicBooking' in stored));
+    await repository.replace({ ...stored, time: '08:30', status: 'confirmed', revision: 2 }, 1);
+    assert.deepEqual(await instance().create(businessId, input, key), first);
+    assert.equal((await repository.find(businessId, first.id))?.time, '08:30');
+    assert.equal(await model.countDocuments({ businessId, professionalId }), 2);
+    for (const field of ['clientName', 'clientPhone', 'notes', 'fingerprint', 'key']) {
+      assert.ok(!(field in retry));
+    }
+    const raceKey = randomUUID();
+    const otherProfessional = randomUUID();
+    const requests = ['08:00', '08:30'].map(time => {
+      const id = randomUUID();
+      return repository.insert({ ...stored, id, professionalId: otherProfessional, time }, {
+        key: raceKey, fingerprint: time, receipt: { ...first, id, time },
+      });
+    });
+    const race = await Promise.allSettled(requests);
+    assert.equal(race.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(await model.countDocuments({ businessId, professionalId: otherProfessional }), 1);
   });
 
   it('allows one overlapping booking, then releases its minutes when marked as a no-show', async () => {

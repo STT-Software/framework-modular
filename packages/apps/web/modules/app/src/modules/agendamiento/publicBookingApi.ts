@@ -40,13 +40,13 @@ export class PublicBookingError extends Error {
   }
 }
 
-async function request<T>(businessId: string, suffix = "", payload?: BookingRequest): Promise<T> {
+async function request<T>(businessId: string, suffix = "", payload?: BookingRequest, key?: string): Promise<T> {
   const path = `/agendamiento/public/${encodeURIComponent(businessId)}${suffix}`;
   const response = await fetch(baseUrl + path, {
     method: payload ? "POST" : "GET",
     credentials: "omit",
     cache: "no-store",
-    headers: payload && { "Content-Type": "application/json" },
+    headers: payload && { "Content-Type": "application/json", ...(key && { "Idempotency-Key": key }) },
     body: payload && JSON.stringify(payload),
     signal: AbortSignal.timeout(20_000),
   });
@@ -61,5 +61,6 @@ export const publicBookingApi = {
   open: (businessId: string) => request<PublicCalendar>(businessId),
   slots: (businessId: string, professionalId: string, date: string) =>
     request<string[]>(businessId, "/slots?" + new URLSearchParams({ professionalId, date })),
-  create: (businessId: string, payload: BookingRequest) => request<BookingReceipt>(businessId, "/appointments", payload),
+  create: (businessId: string, payload: BookingRequest, key?: string) =>
+    request<BookingReceipt>(businessId, "/appointments", payload, key),
 };

@@ -48,6 +48,7 @@ function fixture(rows: Appointment[], permissions: Configuration['operators'][nu
       return rows.filter(row => row.businessId === id && row.date >= from && ids.includes(row.professionalId) && (row.status === 'pending' || row.status === 'confirmed'));
     },
     async find(businessId, id) { return rows.find(row => row.businessId === businessId && row.id === id) ?? null; },
+    async findPublicBooking() { return null; },
     async insert(row) { rows.push(row); return row; },
     async replace(row, revision) {
       const index = rows.findIndex(item => item.id === row.id && item.revision === revision);

@@ -1070,6 +1070,10 @@ Los importes de la API se expresan en pesos. El dominio calcula productos, recar
 
 #### Recuperación de una compra en tienda
 
+El comprador debe enviar `customerName` (al menos 2 caracteres sin contar espacios, hasta 120 en total) y `customerPhone` (7 a 15 dígitos, hasta 60 caracteres con espacios, guiones, paréntesis y un `+` inicial opcional). Para `delivery`, `address` es un texto obligatorio de hasta 200 caracteres con al menos 5 sin contar espacios. Se guarda en `address.street`. Para `pickup` se ignora la dirección y el nombre público del negocio identifica el lugar de retiro.
+
+Se recortan los espacios exteriores antes de calcular la huella y guardar el pedido. Se conserva el formato interior del teléfono. Si hay datos inválidos, la API devuelve 400 con los errores en `fields.customerName`, `fields.customerPhone` o `fields.address`. El rechazo no crea un pedido. Una confirmación y su reintento idéntico devuelven 201 con el mismo comprobante.
+
 En `POST /pedidos/storefront/:businessId/orders`, una clave ya registrada para el negocio recupera el comprobante original si coinciden cliente, teléfono, dirección, modalidad, promoción, productos, variantes y cantidades. El orden de los productos y las versiones del catálogo y de la política no cambian la identidad de una compra guardada. Para pedidos anteriores a este cambio se admite la repetición exacta del cuerpo original. Usar la clave con otra compra devuelve 409 (`idempotency-key-reused`).
 
 En un envío nuevo se exigen las versiones vigentes. El servidor responde con 409 (`concurrent-change`) si cambiaron, con 409 (`out-of-hours`) si el negocio rechaza pedidos fuera de horario y con 400 si el importe está por debajo del mínimo (`fields.total` contiene `below-minimum-order`) o el producto o la variante no están disponibles (`fields.items`). Si hay respuesta automática configurada, `fields.outOfHoursMessage[0]` contiene el texto para el cliente. Ante una interrupción o un error 5xx, el cliente debe repetir la solicitud con la misma clave y las versiones originales.

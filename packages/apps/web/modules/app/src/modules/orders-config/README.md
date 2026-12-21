@@ -62,6 +62,10 @@ La bandeja consulta `GET /incidents` al entrar y al pulsar «Actualizar novedade
 
 ### Confirmación de la compra
 
+Completa «Nombre completo» y «Teléfono / WhatsApp» en el carrito. El nombre necesita al menos 2 caracteres sin contar espacios y el teléfono de 7 a 15 dígitos. Para «Domicilio», escribe la dirección completa con calle, número, barrio, apartamento o referencia y ciudad. En «Retiro» aparece el nombre del negocio y no se envía una dirección. El formulario empieza vacío e ignora los antiguos parámetros de contacto y entrega del enlace.
+
+Si un dato es inválido, corrígelo en el campo señalado. Una respuesta 400 por datos del comprador descarta el intento pendiente. Cambiar los datos de contacto o entrega invalida el comprobante mostrado. Los espacios al principio y al final no cambian la compra.
+
 «Confirmar pedido» envía el carrito una sola vez mientras se espera la respuesta. El comprobante y el QR aparecen cuando la tienda recibe la referencia del servidor, advirtiendo expresamente que el pago en línea (tarjeta o PSE) es una demostración sin cobro real ni registro en Caja antes de abrir el checkout y antes de pulsar los botones de simulación. «Continuar comprando» inicia un carrito vacío.
 
 Si se corta la conexión, vence la espera o el servicio responde con un error 5xx, el pedido pudo haberse registrado. Pulsa «Verificar pedido» antes de volver a comprar. Si recargaste la misma pestaña, reconstruye el carrito con los mismos productos, variantes, cantidades, modalidad, promoción y datos de contacto y entrega. Puedes agregar los productos en otro orden. Si la tienda ya registró el pedido, devuelve su comprobante original. Si el envío nunca llegó, se procesa con las versiones originales del catálogo y las condiciones de compra.

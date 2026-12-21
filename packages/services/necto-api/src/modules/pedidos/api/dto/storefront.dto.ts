@@ -34,13 +34,15 @@ class CartItemDto {
   @IsOptional() @IsString() @MaxLength(120) variant?: string;
 }
 
+import { CustomerField, DeliveryAddressField } from './storefront-customer.decorator';
+
 export class StorefrontOrderDto implements StorefrontOrder {
   @IsInt() @Min(1) catalogVersion: number;
   @IsInt() @Min(0) policyVersion: number;
-  @IsString() @MaxLength(120) customerName: string;
-  @IsString() @MaxLength(60) customerPhone: string;
+  @CustomerField('customerName') customerName: string;
+  @CustomerField('customerPhone') customerPhone: string;
   @IsIn(['delivery', 'pickup']) modality: 'delivery' | 'pickup';
-  @IsOptional() @IsString() @MaxLength(200) address?: string;
+  @DeliveryAddressField() address?: string;
   @IsBoolean() promotion: boolean;
 
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100)

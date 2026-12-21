@@ -14,6 +14,7 @@ import {
   type TicketFilter,
   type TicketOrder,
   type TicketPage,
+  type TrackingRow,
 } from '../domain/ticket.repository';
 import { TicketCounterRecord, TicketRecord } from './ticket.schema';
 type Lean = TicketRecord & { _id: unknown };
@@ -118,13 +119,13 @@ export class MongoTicketRepository extends TicketRepository {
     return record ? toDomain(record) : null;
   }
   /** A single manual line or a combined view. Compute positions before pagination, including for older tickets. */
-  private inLineOrder(query: FilterQuery<TicketRecord>, manualQueueIds?: readonly string[]) {
+  private inLineOrder<T = Lean & WaitingSlot>(query: FilterQuery<TicketRecord>, manualQueueIds?: readonly string[]) {
     const arrival = { createdAt: '$createdAt', seq: '$seq', id: '$id' };
     const manual = { $ifNull: ['$waitingPosition', arrival] };
     const position = manualQueueIds
       ? { $cond: [{ $and: [{ $eq: ['$status', 'waiting'] }, { $in: ['$queueId', manualQueueIds] }] }, manual, arrival] }
       : manual;
-    return this.model.aggregate<Lean & WaitingSlot>([
+    return this.model.aggregate<T>([
       { $match: query },
       { $set: { position } },
       { $sort: { 'position.createdAt': 1, 'position.seq': 1, 'position.id': 1, id: 1 } },
@@ -143,6 +144,12 @@ export class MongoTicketRepository extends TicketRepository {
       this.model.countDocuments(query),
     ]);
     return { items: records.map(toDomain), total };
+  }
+  async trackingLine(businessId: string, queueId: string, mode: QueueMode): Promise<TrackingRow[]> {
+    const query = { businessId, queueId, status: { $in: [...OPEN_TICKET_STATUSES] } };
+    const fields = { _id: 0, id: 1, code: 1, status: 1, calledAt: 1 };
+    if (mode === 'manual') return this.inLineOrder<TrackingRow>(query, [queueId]).project(fields);
+    return this.model.find(query, fields).sort({ createdAt: 1, seq: 1 }).lean<TrackingRow[]>();
   }
   async findForReport(businessId: string, filter: TicketFilter, limit: number): Promise<Ticket[]> {
     const records = await this.model.find(filterOf(businessId, filter)).sort({ createdAt: 1, seq: 1 }).limit(limit).lean<Lean[]>();

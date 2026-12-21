@@ -19,6 +19,7 @@ export interface TicketPage {
   items: Ticket[];
   total: number;
 }
+export type TrackingRow = Pick<Ticket, 'id' | 'code' | 'status' | 'calledAt'>;
 export interface OpenCount {
   waiting: number;
   attending: number;
@@ -71,6 +72,7 @@ export abstract class TicketRepository {
   abstract move(businessId: string, queueId: string, ticketId: string, beforeTicketId: string | null): Promise<boolean>;
   /** The oldest waiting turn of an automatic queue, or null. */
   abstract head(businessId: string, queueId: string): Promise<Ticket | null>;
+  abstract trackingLine(businessId: string, queueId: string, mode: QueueMode): Promise<TrackingRow[]>;
   /** Calls this turn if it is still waiting in one of the queues allowed (`null` is any). */
   abstract call(businessId: string, ticketId: string, operator: TicketActor, queueIds: readonly string[] | null, at: Date, automatic: boolean): Promise<CallResult>;
   /** Mode determines the order. The automatic flag marks a call triggered by the previous completion. */

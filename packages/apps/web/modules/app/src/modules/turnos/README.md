@@ -88,6 +88,17 @@ Cada persona puede atender un turno en cada fila al mismo tiempo. Por ejemplo, p
 
 El tablero consulta `tickets/current?queueId=…` para la fila abierta. Inicio muestra el total de turnos en atención del negocio para el administrador y el total propio para el operador. La tabla del equipo cuenta todas las atenciones activas de cada persona. Si un operador pierde acceso a una fila, el turno de esa fila vuelve a su posición de espera y los de las demás filas autorizadas siguen en atención.
 
+## Seguimiento del turno
+
+La integración con el proveedor está pendiente. Consulta la [guía para configurar WhatsApp Cloud API](../../../../../../../../docs/turnos-whatsapp.md).
+
+En **Mis turnos → Ver detalle**, en el botón de detalle de una tarjeta del tablero y en la confirmación de un turno nuevo se muestra **Seguimiento por WhatsApp**. Requiere acceso a **Mis turnos** y a la fila. La posición cuenta a quienes siguen esperando. La espera incluye también el tiempo que queda de la atención en curso y puede cambiar al mover las tarjetas o al llamar a otra persona.
+
+- **Simular aviso** registra la vista previa en **Avisos simulados**. La vista previa cambia con los eventos del tablero y se actualiza cada 30 segundos durante la espera. La simulación funciona incluso sin teléfono y nunca contacta al cliente.
+- El historial muestra hasta diez avisos recientes, incluidos los automáticos de creación, cercanía, siguiente turno, llamado y rellamado. Los avisos son temporales. El historial operativo del turno se conserva por separado.
+- **Crear enlace privado** habilita **Copiar enlace** y **Ver como cliente**. Cada enlace dura 24 horas y permite consultar un único turno sin iniciar sesión. Quien tenga el enlace puede abrirlo. En desarrollo, un enlace a localhost solo funciona en el mismo equipo.
+- La ruta `/turnos/seguimiento#…` conserva la clave en el fragmento del enlace. La web consulta el estado cada 15 segundos mientras el turno esté abierto y permite actualizarlo de inmediato. Al completar, cancelar o registrar una ausencia, muestra el resultado y deja de consultar.
+
 ## Transiciones del tablero
 
 En ambos modos, las tarjetas se desplazan entre **Esperando**, **Atendiendo** y **Listos hoy** cuando cambia su estado. Los cambios en vivo conservan la búsqueda y el tablero abierto. El contador de cada columna y los códigos del panel automático se animan al cambiar. Si activas la reducción de movimiento en el dispositivo, los cambios son inmediatos.

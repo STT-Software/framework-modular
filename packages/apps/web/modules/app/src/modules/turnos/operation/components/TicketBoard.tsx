@@ -218,7 +218,7 @@ function TicketCard({ ticket, draggable, busy, animate, urgent, insertBefore, in
         <strong>{draggable && <Grip />}{ticket.code}</strong>
         <div className="nt-ticket-tools">
           {controls}
-          <button type="button" className="nd-icon-button" aria-label={`Detalle del turno ${ticket.code}`} onClick={onDetail}>
+          <button type="button" className="nd-icon-button" title="Detalle y seguimiento por WhatsApp" aria-label={`Detalle del turno ${ticket.code}`} onClick={onDetail}>
             <Icon name="more" />
           </button>
         </div>

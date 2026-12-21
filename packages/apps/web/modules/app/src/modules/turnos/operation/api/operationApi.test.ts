@@ -3,6 +3,18 @@ import { loadBoardTickets, loadQueueBoard, operationApi } from "./operationApi";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each([["admin", "insights"], ["operator", "operation"]] as const)("keeps tracking operations behind the %s scope", async (role, path) => {
+  const request = vi.fn().mockImplementation(async () => Response.json({ simulated: true }));
+  vi.stubGlobal("fetch", request);
+  await operationApi.tracking("token", role, "shop", "turn/1");
+  await operationApi.simulateTracking("token", role, "shop", "turn/1");
+  await operationApi.trackingLink("token", role, "shop", "turn/1");
+  const base = "/turnos/businesses/shop/" + path + "/tickets/turn%2F1/tracking";
+  expect(request.mock.calls.map(([url]) => url)).toEqual(["", "/simulate", "/link"].map(s => expect.stringContaining(base + s)));
+  expect(request.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "POST", "POST"]);
+  expect(request.mock.calls.every(([, init]) => init.headers.Authorization === "Bearer token")).toBe(true);
+});
+
 it("keeps one copy when a ticket finishes during a board read", async () => {
   const serving = { id: "1", status: "attending" };
   const completed = { id: "1", status: "completed" };

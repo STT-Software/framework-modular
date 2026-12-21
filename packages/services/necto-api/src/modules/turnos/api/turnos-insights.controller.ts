@@ -10,6 +10,7 @@ import { TurnosAutomaticService } from '../application/turnos-automatic.service'
 import { TurnosStreamService } from '../application/turnos-stream.service';
 import { TurnosSurveyService } from '../application/turnos-survey.service';
 import { TurnosTicketService } from '../application/turnos-ticket.service';
+import { TurnosTrackingService } from '../application/turnos-tracking.service';
 import { TURNOS_MODULE_ID } from '../domain/catalog';
 import { ActivityQueryDto, AutomaticDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, RoomScreenDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
 import {
@@ -48,6 +49,7 @@ export class TurnosInsightsController {
     private readonly settings: TurnosSettingsService,
     private readonly stream: TurnosStreamService,
     private readonly automatic: TurnosAutomaticService,
+    private readonly tracking: TurnosTrackingService,
   ) {}
   @Get('overview')
   async overview(@Scope() scope: TurnosScope, @Query() query: RangeQueryDto) {
@@ -145,6 +147,20 @@ export class TurnosInsightsController {
   @HttpCode(200)
   async noShow(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
     return toOutcomeResponse(await this.tickets.noShow(scope, ticketId));
+  }
+  @Get('tickets/:ticketId/tracking')
+  viewTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.view(scope, ticketId);
+  }
+  @Post('tickets/:ticketId/tracking/simulate')
+  @HttpCode(200)
+  simulateTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.simulate(scope, ticketId);
+  }
+  @Post('tickets/:ticketId/tracking/link')
+  @HttpCode(200)
+  linkTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.link(scope, ticketId);
   }
   @Get('tickets/:ticketId')
   async get(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {

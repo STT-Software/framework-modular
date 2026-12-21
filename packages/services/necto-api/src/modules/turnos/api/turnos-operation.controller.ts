@@ -9,6 +9,7 @@ import { TurnosAutomaticService } from '../application/turnos-automatic.service'
 import { TurnosStreamService } from '../application/turnos-stream.service';
 import { TurnosSurveyService } from '../application/turnos-survey.service';
 import { TurnosTicketService } from '../application/turnos-ticket.service';
+import { TurnosTrackingService } from '../application/turnos-tracking.service';
 import { TURNOS_MODULE_ID } from '../domain/catalog';
 import { ActivityQueryDto, AutomaticDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
 import {
@@ -44,6 +45,7 @@ export class TurnosOperationController {
     private readonly surveys: TurnosSurveyService,
     private readonly stream: TurnosStreamService,
     private readonly automatic: TurnosAutomaticService,
+    private readonly tracking: TurnosTrackingService,
   ) {}
   /** "Inicio": queue metrics, activity and a summary of the operator's active calls. */
   @Get('home')
@@ -108,6 +110,23 @@ export class TurnosOperationController {
   async current(@Scope() scope: TurnosScope, @Query('queueId') queueId?: string) {
     const ticket = await this.tickets.current(scope, queueId);
     return { ticket: ticket ? toTicketResponse(ticket, { detail: true }) : null };
+  }
+  @Get('tickets/:ticketId/tracking')
+  @RequiresView('my-turns')
+  viewTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.view(scope, ticketId);
+  }
+  @Post('tickets/:ticketId/tracking/simulate')
+  @HttpCode(200)
+  @RequiresView('my-turns')
+  simulateTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.simulate(scope, ticketId);
+  }
+  @Post('tickets/:ticketId/tracking/link')
+  @HttpCode(200)
+  @RequiresView('my-turns')
+  linkTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.link(scope, ticketId);
   }
   @Get('tickets/:ticketId')
   @RequiresView('my-turns')

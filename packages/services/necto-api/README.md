@@ -895,6 +895,27 @@ El administrador usa `/turnos/businesses/:businessId/insights` y el operador con
 - El turno conserva `calledAt` para las métricas y registra `lastCalledAt` y `recallCount`. La sala muestra el último aviso. Los rellamados automáticos y manuales comparten el límite. La ausencia siempre la decide una persona. Una fila manual responde `409 auto-queue-required` y superar el límite devuelve `409 recall-limit-reached`.
 - MongoDB guarda una sesión en `turnos_automatic_sessions` por negocio, operador y fila. Las escrituras con el turno usan transacciones. El servidor usa la conexión SSE de operación para programar los avisos y revalida el acceso antes de ejecutarlos. Cerrar todas las pestañas de trabajo suspende la ejecución. Al reconectar se revisan los plazos vencidos. La pantalla de sala por sí sola no activa llamados. Cambiar a manual o retirar acceso elimina las sesiones afectadas.
 
+### Seguimiento y simulación de WhatsApp
+
+La [guía de conexión con WhatsApp Cloud API](../../../docs/turnos-whatsapp.md) detalla el alta del emisor por negocio, las credenciales propuestas, las plantillas, los webhooks y la verificación antes de activar el envío real.
+
+Sobre las rutas de `insights` y `operation`, el administrador y los operadores con **Mis turnos** pueden consultar un turno de sus filas. Se comprueba la asignación en cada petición.
+
+| Método y ruta | Resultado |
+|---|---|
+| `GET /tickets/:ticketId/tracking` | Estado, texto de vista previa y hasta diez avisos simulados, del más reciente al más antiguo. |
+| `POST /tickets/:ticketId/tracking/simulate` | Simula el aviso actual de un turno abierto. Si ya existe con los mismos datos, responde con `recorded: false`. |
+| `POST /tickets/:ticketId/tracking/link` | Genera una clave privada de 24 horas para un turno abierto. Devuelve `token` y `expiresAt`. |
+| `GET /turnos/tracking/:token` | Consulta pública de solo lectura. Muestra negocio, fila, código, estado, códigos en atención, cantidad por delante y espera estimada. Sin nombres de clientes, teléfonos, notas, operadores ni lista de espera. Devuelve 404 si la clave es inválida, venció o el negocio perdió acceso. |
+
+El cálculo usa la posición manual o la llegada en automático. Resta el tiempo transcurrido desde el primer llamado de cada atención al promedio configurado de la fila, con un minuto de margen mínimo por atención en curso. Con varios operadores se asignan las próximas disponibilidades en orden. Si nadie atiende, el cálculo parte del inicio de la atención y el primer turno queda sin hora estimada. El tiempo es orientativo y excluye pausas y demoras entre llamados.
+
+`TurnosTrackingService` observa eventos internos de turnos confirmados. Cada fila procesa sus avisos en orden, sin depender de una pantalla abierta. Simula la creación, la espera con dos personas delante, el siguiente puesto, el llamado y los rellamados. Los avisos de cercanía y siguiente puesto se registran una vez por turno. Los cambios de orden se reflejan en la consulta en vivo. La simulación también funciona con turnos sin teléfono.
+
+`SimulatedWhatsAppChannel` implementa `TrackingChannel`. La colección `turnos_tracking_simulations` guarda avisos con clave de deduplicación y caducidad de 48 horas, sin copiar el teléfono. `turnos_tracking_links` conserva únicamente la huella de la clave, la referencia al turno y el vencimiento. La aplicación valida la vigencia aunque MongoDB todavía no haya retirado el registro. Evita registrar las rutas con claves en el proxy.
+
+Para habilitar envíos reales hará falta integrar las credenciales del negocio, validar teléfono y consentimiento, mapear los avisos a plantillas del proveedor y registrar entregas y reintentos persistentes. La simulación usa eventos en memoria y no ofrece garantías de entrega ante reinicios. Mantén la acción manual de simulación separada del envío real.
+
 ### Migración del índice de atención por fila
 
 En bases nuevas, Mongoose crea el índice único parcial de `turnos_tickets` para `businessId`, `attendedBy.operatorId` y `queueId` con `status: attending`. En bases existentes, el índice anterior sigue bloqueando la atención simultánea entre filas. Al actualizar la API, retira las instancias de la versión anterior para que no vuelvan a crear ese índice. Desde `packages/services/necto-api` usa el `MONGODB_URI` del entorno que vas a actualizar.

@@ -57,6 +57,9 @@ describe('who may reach each route of the operation of Turnos', () => {
       'GET tickets': ['my-turns'],
       'GET tickets/current': ['my-turns', 'home'],
       'GET tickets/:ticketId': ['my-turns'],
+      'GET tickets/:ticketId/tracking': ['my-turns'],
+      'POST tickets/:ticketId/tracking/link': ['my-turns'],
+      'POST tickets/:ticketId/tracking/simulate': ['my-turns'],
       'POST tickets/:ticketId/call': ['my-turns'],
       'POST tickets/:ticketId/move': ['my-turns'],
       'POST tickets/:ticketId/complete': ['my-turns'],
@@ -87,6 +90,7 @@ describe('who may reach each route of the operation of Turnos', () => {
       'GET tickets',
       'GET tickets.csv',
       'GET tickets/:ticketId',
+      'GET tickets/:ticketId/tracking',
       'GET tickets/current',
       'POST queues/:queueId/automatic',
       'POST queues/:queueId/call-next',
@@ -98,6 +102,8 @@ describe('who may reach each route of the operation of Turnos', () => {
       'POST tickets/:ticketId/complete',
       'POST tickets/:ticketId/move',
       'POST tickets/:ticketId/no-show',
+      'POST tickets/:ticketId/tracking/link',
+      'POST tickets/:ticketId/tracking/simulate',
       'PUT room-screen',
       'PUT surveys/config',
     ]);
@@ -117,8 +123,8 @@ describe('what the operation API shows', () => {
   it('reports the latest active call and count on home and the requested queue on both current routes', async () => {
     const world = await operationWorld();
     const { ticketService, insights, surveys, settings, clock, caja, recogida, issue } = world;
-    const operation = new TurnosOperationController(ticketService, insights, surveys, null as never, world.automatic);
-    const admin = new TurnosInsightsController(insights, ticketService, surveys, settings, null as never, world.automatic);
+    const operation = new TurnosOperationController(ticketService, insights, surveys, null as never, world.automatic, null as never);
+    const admin = new TurnosInsightsController(insights, ticketService, surveys, settings, null as never, world.automatic, null as never);
     const laura = await world.operator(LAURA);
     const boss = await world.admin();
     const [a, b, own] = [await issue(caja.id), await issue(recogida.id), await issue(recogida.id)];

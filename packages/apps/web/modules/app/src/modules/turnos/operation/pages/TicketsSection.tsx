@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { useDebounce } from "@/hooks/useDebounce";
 import { AppDialog, Badge, Empty, Icon, InfoBox, PageHeading, initials } from "@/modules/business-dashboard/public";
 import { operationApi } from "../api/operationApi";
+import { TicketTracking } from "../components/TicketTracking";
 import { customerName, statusColor, statusText, waitOf } from "../format";
 import { useAct } from "../hooks/useAct";
 import { useRemote } from "../hooks/useRemote";
@@ -236,6 +237,7 @@ export const TicketDetail = observer(({ ticketId, onClose }: { ticketId: string 
             </div>
             <Badge color={statusColor(ticket.status)}>{statusText(ticket.status)}</Badge>
           </div>
+          <TicketTracking key={ticket.id} ticket={ticket} />
           <dl className="nd-business-data">
             {[
               ["Teléfono", ticket.customer.phone ?? "Sin registrar"],

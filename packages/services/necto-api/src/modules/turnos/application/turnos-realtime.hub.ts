@@ -36,6 +36,12 @@ export type TurnosListener = (event: TurnosEvent) => void;
 @Injectable()
 export class TurnosRealtimeHub {
   private readonly listeners = new Map<string, Set<TurnosListener>>();
+  private readonly ticketObservers = new Set<TurnosListener>();
+  /** Internal consumers only. Live clients always subscribe to one business. */
+  observeTickets(listener: TurnosListener): () => void {
+    this.ticketObservers.add(listener);
+    return () => this.ticketObservers.delete(listener);
+  }
   subscribe(businessId: string, listener: TurnosListener): () => void {
     const set = this.listeners.get(businessId) ?? new Set<TurnosListener>();
     set.add(listener);
@@ -46,7 +52,8 @@ export class TurnosRealtimeHub {
     };
   }
   publish(event: TurnosEvent): void {
-    for (const listener of [...(this.listeners.get(event.businessId) ?? [])]) {
+    const observers = event.type.startsWith('ticket.') ? this.ticketObservers : [];
+    for (const listener of [...(this.listeners.get(event.businessId) ?? []), ...observers]) {
       try {
         listener(event);
       } catch {

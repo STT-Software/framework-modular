@@ -32,6 +32,24 @@ export interface TicketPage {
   page: number;
   pageSize: number;
 }
+export interface TrackingSnapshot {
+  code: string;
+  queue: string;
+  status: TicketStatus;
+  serving: string[];
+  ahead: number | null;
+  estimatedMinutes: number | null;
+}
+export interface TrackingView {
+  snapshot: TrackingSnapshot;
+  preview: string;
+  simulated: true;
+  messages: Array<{
+    kind: "created" | "approaching" | "next" | "called" | "recalled" | "update";
+    text: string;
+    at: string;
+  }>;
+}
 export interface Outcome {
   applied: boolean;
   ticket: Ticket;

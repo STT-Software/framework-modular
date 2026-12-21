@@ -14,12 +14,15 @@ import type {
   TeamMember,
   Ticket,
   TicketPage,
+  TrackingView,
 } from "../types";
 /**
  * Cliente HTTP de la operación de Turnos. El operador usa `/operation/*` y el administrador `/insights/*`: las rutas de turnos, filas y
  * encuestas son las mismas en los dos lados, y lo que cada uno puede ver o hacer lo decide el servidor en cada petición.
  */
 const side = (role: Role, businessId: string) => `${root(businessId)}/${role === "admin" ? "insights" : "operation"}`;
+const trackingPath = (role: Role, businessId: string, ticketId: string) =>
+  `${side(role, businessId)}/tickets/${encodeURIComponent(ticketId)}/tracking`;
 const query = (params: Record<string, string | number | boolean | undefined | null | string[]>): string => {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -67,6 +70,12 @@ export interface AutomaticSession {
 export interface AutomaticStatus { sessions: AutomaticSession[]; serverTime: string }
 
 export const operationApi = {
+  tracking: (token: string, role: Role, businessId: string, ticketId: string) =>
+    call<TrackingView>(trackingPath(role, businessId, ticketId), token),
+  simulateTracking: (token: string, role: Role, businessId: string, ticketId: string) =>
+    call<{ simulated: true; recorded: boolean }>(trackingPath(role, businessId, ticketId) + "/simulate", token, { method: "POST" }),
+  trackingLink: (token: string, role: Role, businessId: string, ticketId: string) =>
+    call<{ token: string; expiresAt: string }>(trackingPath(role, businessId, ticketId) + "/link", token, { method: "POST" }),
   automatic: (token: string, role: Role, businessId: string) =>
     call<AutomaticStatus>(`${side(role, businessId)}/automatic`, token),
   control: (token: string, role: Role, businessId: string, queueId: string, action: AutomaticAction, ticketId?: string) =>

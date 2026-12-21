@@ -89,6 +89,11 @@ export class InMemoryTicketRepository extends TicketRepository {
   async findForReport(businessId: string, filter: TicketFilter, limit: number) {
     return this.matching(businessId, filter).sort(byArrival).slice(0, limit).map(clone);
   }
+  async trackingLine(businessId: string, queueId: string, mode: QueueMode) {
+    const filter = { queueIds: [queueId], statuses: OPEN_TICKET_STATUSES };
+    const { items } = await this.list(businessId, filter, 'arrival', { page: 1, pageSize: this.items.size }, mode === 'manual' ? [queueId] : []);
+    return items.map(({ id, code, status, calledAt }) => ({ id, code, status, calledAt }));
+  }
   async move(businessId: string, queueId: string, ticketId: string, beforeTicketId: string | null) {
     const line = this.matching(businessId, { queueIds: [queueId], statuses: ['waiting'] })
       .map((ticket) => ({ id: ticket.id, position: this.position(ticket, [queueId]) }))

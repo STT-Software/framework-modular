@@ -14,6 +14,7 @@ import { ROOM_DISPLAY_PATH } from "./operation/display/room";
  *   /business/app/:businessId/turnos/:section/:id  dashboard | tickets | create | created/:id | queues | board/:id | surveys | team | display
  */
 const PublicSurveyPage = lazy(() => import("./pages/PublicSurveyPage"));
+const PublicTrackingPage = lazy(() => import("./pages/PublicTrackingPage"));
 const TurnosPage = lazy(() => import("./pages/TurnosPage"));
 const RoomDisplayPage = lazy(() => import("./operation/display/RoomDisplayPage"));
 const OperationPage = lazy(() => import("./operation/pages/OperationPage"));
@@ -25,6 +26,7 @@ export const turnosModule: AppModule = {
   // Una sola ruta con segmentos opcionales: cambiar de paso no vuelve a montar la página ni recarga lo guardado.
   routes: [
     { path: "/turnos/survey/:token", component: PublicSurveyPage },
+    { path: "/turnos/seguimiento", component: PublicTrackingPage },
     { path: "/business/turnos/:businessId?/:step?", component: TurnosPage },
     { path: ROOM_DISPLAY_PATH, component: RoomDisplayPage },
     { path: "/business/app/:businessId/turnos/:section?/:id?", component: OperationPage },

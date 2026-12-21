@@ -1,7 +1,10 @@
 import type { ChannelConfigState } from './conversation';
 
+// Legacy clients can submit these fields, but only the server determines provider availability.
+export const LOCAL_CHANNEL = { whatsappConnected: false, modelName: 'local-rules' } as const;
+
 export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
-  modelName: "google/gemini-2.0-flash-001",
+  ...LOCAL_CHANNEL,
   temperature: 0.4,
   maxTokens: 1024,
   assistantName: "Asistente Necto",
@@ -55,7 +58,6 @@ export const DEFAULT_CHANNEL_CONFIG: ChannelConfigState = {
   outOfHoursMessage:
     "Hola, en este momento estamos fuera de nuestro horario de atención (8:00 a 20:00). Déjanos tu consulta o pedido y nuestro equipo te responderá a primera hora.",
   masterAutoReply: true,
-  whatsappConnected: true,
   whatsappNumber: "",
   knowledgeNotes:
     "Domicilios locales, retiros en tienda y envíos nacionales según las modalidades y medios de pago habilitados en la configuración del negocio.",

@@ -1174,7 +1174,9 @@ Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/
 
 Las mutaciones de hilos devuelven la conversación actualizada. `PedidosWrites` serializa las escrituras por negocio y MongoDB compara la versión para evitar sobrescrituras entre procesos. El ajuste `pipelineOverride` incluye `stage` y `autoSnapshot`. El ajuste `crmStageOverride` contiene la etapa comercial. Ambos admiten `null` para volver al cálculo automático.
 
-Los mensajes y las notas admiten hasta 4096 caracteres. Los DTO rechazan campos ajenos al contrato, incluidos `apiKey` y credenciales en objetos anidados. El simulador usa `whatsapp`, `messenger` o `instagram`. El asistente aplica reglas locales al recibir mensajes según el modo de atención y la configuración del negocio. No hay conexión con Meta, WhatsApp Cloud API ni servicios externos de IA. Las pruebas del repositorio requieren `NECTO_TEST_MONGODB_URI`.
+Los mensajes y las notas admiten hasta 4096 caracteres. Los DTO rechazan campos ajenos al contrato, incluidos `apiKey` y credenciales en objetos anidados. El simulador usa `whatsapp`, `messenger` o `instagram`. El asistente aplica reglas locales al recibir mensajes según el modo de atención y la configuración del negocio. Los mensajes se registran en MongoDB sin entrega a Meta ni a WhatsApp Cloud API. Las pruebas del repositorio requieren `NECTO_TEST_MONGODB_URI`.
+
+El motor de demostración no utiliza proveedores externos de IA. La API devuelve siempre `whatsappConnected: false` y `modelName: "local-rules"`, incluso al leer configuraciones antiguas. Cada `PUT /config` guarda esos dos valores aunque se reciban otros y conserva los ajustes omitidos. El número comercial `whatsappNumber` es una referencia del negocio.
 
 #### Citas del pipeline de Pedidos
 

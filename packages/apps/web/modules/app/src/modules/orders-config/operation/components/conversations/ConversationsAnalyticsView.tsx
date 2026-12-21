@@ -274,7 +274,7 @@ export const ConversationsAnalyticsView = observer(
               Analítica de conversaciones
             </h2>
             <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-              Rendimiento del asistente IA, sentimiento heurístico e intenciones de compra en tiempo real
+              Rendimiento del asistente local, sentimiento heurístico e intenciones de compra en tiempo real
             </p>
           </div>
 
@@ -344,7 +344,7 @@ export const ConversationsAnalyticsView = observer(
               {analytics.botResolvedCount === 1
                 ? "conversación resuelta"
                 : "conversaciones resueltas"}{" "}
-              por Bot IA
+              por el asistente local
             </p>
           </Card>
 
@@ -445,7 +445,7 @@ export const ConversationsAnalyticsView = observer(
               <SparklesIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />
               <p>
                 <strong className="text-gray-800 dark:text-gray-200">
-                  Resumen IA:
+                  Resumen local
                 </strong>{" "}
                 {totalSentiment > 0
                   ? `El ${healthySentimentPct}% de las conversaciones del periodo mantienen un tono positivo o neutral.`

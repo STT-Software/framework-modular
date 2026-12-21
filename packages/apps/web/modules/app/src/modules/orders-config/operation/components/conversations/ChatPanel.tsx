@@ -11,6 +11,7 @@ import { AiIcon } from "@/icons";
 import {
   formatHour,
   CHANNEL_LABELS,
+  LOCAL_MESSAGE_STATUS,
   getInitials,
   type Conversation,
   type ConversationMessage,
@@ -69,8 +70,8 @@ function getFallbackTraceability(msg: ConversationMessage): MessageTraceability 
   return {
     flow: msg.orderId
       ? "Seguimiento y gestión de pedido"
-      : "Asistente conversacional Necto IA",
-    moduleTag: msg.orderId ? "Pedidos" : "Bot IA",
+      : "Asistente local de Necto",
+    moduleTag: msg.orderId ? "Pedidos" : "Asistente local",
     suggestedAction: msg.orderId
       ? "Revisar estado del pedido vinculado"
       : "Continuar atención o escalar a asesor",
@@ -208,7 +209,7 @@ function AssignmentDropdown({
             ? "Resuelta"
             : conversation.attentionMode === "human"
               ? conversation.assignedOperatorName || "Atención humana"
-              : store.channelConfig.masterAutoReply ? "Atención IA" : "IA pausada"}
+              : store.channelConfig.masterAutoReply ? "Asistente local" : "Asistente pausado"}
         </span>
         <ChevronDownIcon className="size-3 shrink-0" aria-hidden="true" />
       </button>
@@ -651,7 +652,7 @@ export const ChatPanel = observer(
                     );
                   }
 
-                  // 4. Bot IA message
+                  // Local assistant message
                   if (item.author === "bot") {
                     const traceability = getFallbackTraceability(item);
                     const linkedOrder = item.orderId
@@ -690,9 +691,9 @@ export const ChatPanel = observer(
                             <button type="button" onClick={() => setSelectedTrace({ message: item, traceability })}
                               className="inline-flex items-center gap-1 hover:underline"
                               title="Ver trazabilidad de este mensaje" aria-label="Ver trazabilidad de este mensaje">
-                              <AiIcon className="size-3.5" aria-hidden="true" /> IA
+                              <AiIcon className="size-3.5" aria-hidden="true" /> Reglas
                             </button>
-                            <span>· {formatHour(item.createdAt)}{item.read && " · Visto"}</span>
+                            <span>· {formatHour(item.createdAt)} · {LOCAL_MESSAGE_STATUS}</span>
                           </div>
                         </div>
                       </div>
@@ -729,7 +730,7 @@ export const ChatPanel = observer(
                           )}
                         </div>
                         <p className="conv-message-meta">
-                          {item.authorName || "Operador"} · {formatHour(item.createdAt)}
+                          {item.authorName || "Operador"} · {formatHour(item.createdAt)} · {LOCAL_MESSAGE_STATUS}
                         </p>
                       </div>
 
@@ -769,11 +770,11 @@ export const ChatPanel = observer(
             onCreateOrder={onCreateOrder} onOpenOrderDetail={onOpenOrderDetail} onOpenInOrders={onOpenInOrders} />
         )}
 
-        {/* AI Traceability Modal */}
+        {/* Local rule details */}
         <Modal
           isOpen={Boolean(selectedTrace)}
           onClose={() => setSelectedTrace(null)}
-          label="Trazabilidad de Inteligencia Artificial"
+          label="Trazabilidad del asistente local"
           className="max-w-md p-6 font-sans"
         >
           {selectedTrace && (
@@ -784,10 +785,10 @@ export const ChatPanel = observer(
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="text-base font-bold text-gray-900 dark:text-white">
-                    Trazabilidad de Inteligencia Artificial
+                    Trazabilidad del asistente local
                   </h3>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Chatbot Necto ·{" "}
+                    Motor local de reglas ·{" "}
                     {formatHour(selectedTrace.message.createdAt)}
                   </p>
                 </div>
@@ -811,14 +812,14 @@ export const ChatPanel = observer(
                     Módulo de contexto
                   </span>
                   <span className="inline-flex items-center rounded-md border border-[#FF3F1A]/30 bg-[#FF3F1A]/10 px-2 py-0.5 text-xs font-semibold text-[#FF3F1A] dark:text-[#FF7A59]">
-                    {selectedTrace.traceability.moduleTag}
+                    {selectedTrace.traceability.moduleTag === "Bot IA" ? "Asistente local" : selectedTrace.traceability.moduleTag}
                   </span>
                 </div>
 
                 <div className="space-y-1.5 py-1">
                   <div className="flex items-center justify-between">
                     <span className="text-gray-500 dark:text-gray-400">
-                      Confianza del modelo
+                      Puntuación de la regla local
                     </span>
                     <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
                       {Math.round(selectedTrace.traceability.confidence * 100)}%

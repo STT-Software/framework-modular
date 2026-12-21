@@ -347,7 +347,7 @@ export function generateLocalBotReply(
     text: `${tonePrefix}recibí tu mensaje. Puedo ayudarte con nuestro catálogo y precios, tomar un pedido nuevo, revisar el seguimiento de una entrega o validar un pago. ¿Qué necesitas hoy?`,
     traceability: {
       flow: "Asistente general",
-      moduleTag: "Bot IA",
+      moduleTag: "Asistente local",
       suggestedAction: "Clasificar necesidad del cliente",
       confidence: 0.82,
     },

@@ -41,7 +41,7 @@ const STATUS_FILTER_OPTIONS: ReadonlyArray<{ value: InboxFilter; label: string }
   { value: "needs_attention", label: "Requieren atención" },
   { value: "mine", label: "Mis conversaciones" },
   { value: "unassigned", label: "Sin asignar" },
-  { value: "ai_active", label: "IA activa" },
+  { value: "ai_active", label: "Asistente activo" },
   { value: "unread", label: "Solo no leídas" },
   { value: "closed", label: "Resueltas" },
 ];

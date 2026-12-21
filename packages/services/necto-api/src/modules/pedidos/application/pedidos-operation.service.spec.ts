@@ -922,6 +922,31 @@ describe('PedidosConversationsService', () => {
     return { ...base, api, operator, repository };
   }
 
+  it('keeps demo channels local across legacy reads and config edits without disabling inbound replies', async () => {
+    const { api, repository } = setup();
+    assert.equal(DEFAULT_CHANNEL_CONFIG.whatsappConnected, false);
+    assert.equal(DEFAULT_CHANNEL_CONFIG.modelName, 'local-rules');
+    const legacy = { whatsappConnected: true, modelName: 'legacy-provider' };
+    const settings = {
+      assistantName: 'Test assistant', whatsappNumber: '+573001234567', businessHoursEnabled: false,
+      welcomeMessage: 'Hello', faqs: [{ id: 'item', question: 'Hours?', answer: 'Daily' }],
+    };
+    await repository.updateConfig(BUSINESS_ID, { ...legacy, ...settings });
+    const expected = { ...DEFAULT_CHANNEL_CONFIG, ...settings };
+    assert.deepEqual((await api.list(admin)).channelConfig, expected);
+    assert.deepEqual(await api.configure(admin, legacy), expected);
+    assert.deepEqual(await repository.getConfig(BUSINESS_ID), expected);
+    for (const channel of ['whatsapp', 'messenger', 'instagram'] as const) {
+      const thread = await api.inbound(admin, { ...input, channel, text: 'Saludos desde la prueba' });
+      assert.deepEqual(thread.messages.map(message => message.author), ['customer', 'bot']);
+      assert.equal(thread.messages[1].authorName, settings.assistantName);
+      assert.equal(thread.messages[1].traceability?.moduleTag, 'Asistente local');
+    }
+    await api.configure(admin, { masterAutoReply: false });
+    const manual = await api.inbound(admin, { ...input, text: 'Hello again' });
+    assert.equal(manual.messages.at(-1)?.author, 'customer');
+  });
+
   it('queues only eligible new inbound messages and never applies the legacy movement before analysis', async () => {
     const { api, clock, operator } = setup();
     const rules = PIPELINE_STAGES.map(stage => ({ stage, phrase: '', threshold: 'suggest' as const }));

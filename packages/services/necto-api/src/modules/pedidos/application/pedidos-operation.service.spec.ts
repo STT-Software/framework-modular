@@ -224,7 +224,7 @@ describe('StorefrontService', () => {
         createdAt: clock.now().toISOString(),
       })),
     };
-    const shop = new StorefrontService({ async get() { return catalog; }, async publish() { return catalog; } },
+    const shop = new StorefrontService({ async get() { return catalog; } },
       operation, orders, writes, clock);
     const { policyVersion } = await shop.storefront(BUSINESS_ID);
     const input: StorefrontOrder = {
@@ -847,7 +847,6 @@ describe('PedidosConversationsService', () => {
     };
     const api = new PedidosConversationsService(base.operation, repository, base.orders, {
       async get() { return null; },
-      async publish(_id, catalog) { return catalog; },
     }, base.writes, base.clock);
     async function operator(stage: 'confirmation' | 'preparation' | 'dispatch') {
       const email = stage + '@example.test';

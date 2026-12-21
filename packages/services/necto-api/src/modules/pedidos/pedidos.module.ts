@@ -12,8 +12,9 @@ import {
 } from './infrastructure/pedidos-conversation.schema';
 import { PedidosCatalogController, StorefrontController } from './api/storefront.controller';
 import { StorefrontService } from './application/storefront.service';
-import { PedidosCatalogRepository } from './domain/storefront';
-import { MongoPedidosCatalogRepository, PedidosCatalogRecord, PedidosCatalogSchema } from './infrastructure/mongo-pedidos-catalog.repository';
+import { CatalogService } from './application/catalog.service';
+import { CatalogAdminRepository, PedidosCatalogRepository } from './domain/storefront';
+import { MongoPedidosCatalogRepository, PedidosCatalogFileRecord, PedidosCatalogFileSchema, PedidosCatalogRecord, PedidosCatalogSchema } from './infrastructure/mongo-pedidos-catalog.repository';
 import { PedidosTransactions } from './domain/pedidos-transactions';
 import { MongoPedidosTransactions } from './infrastructure/mongo-pedidos-transactions';
 import { Module } from '@nestjs/common';
@@ -73,6 +74,7 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
       { name: LINK_MODEL, schema: LinkSchema },
       { name: CONVERSATION_MODEL, schema: ConversationSchema },
       { name: CONFIG_MODEL, schema: ConversationConfigSchema },
+      { name: PedidosCatalogFileRecord.name, schema: PedidosCatalogFileSchema },
       { name: PedidosCatalogRecord.name, schema: PedidosCatalogSchema },
       { name: PedidosConfigurationRecord.name, schema: PedidosConfigurationSchema },
       { name: PICKUP_MODEL, schema: PickupSchema },
@@ -91,7 +93,9 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
     PedidosConversationsService,
     { provide: PedidosConversationRepository, useClass: MongoPedidosConversationRepository },
     StorefrontService,
-    { provide: PedidosCatalogRepository, useClass: MongoPedidosCatalogRepository },
+    CatalogService,
+    { provide: CatalogAdminRepository, useClass: MongoPedidosCatalogRepository },
+    { provide: PedidosCatalogRepository, useExisting: CatalogAdminRepository },
     { provide: PedidosTransactions, useClass: MongoPedidosTransactions },
     { provide: PedidosPickupRepository, useClass: MongoPedidosPickupRepository },
     PedidosPickupsService,

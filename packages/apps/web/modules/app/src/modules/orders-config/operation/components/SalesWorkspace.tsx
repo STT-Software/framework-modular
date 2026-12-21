@@ -76,13 +76,15 @@ export const SalesWorkspace = observer(({
   }, [providedOrdersStore, ordersStore]);
 
   useEffect(() => {
-    if (!view.profile) return;
-    if (catalogStore.profile !== view.profile) {
+    if (view.profile) {
       catalogStore.applyProfile(view.profile);
+      ordersStore.applyProfileLabels(view.profile);
     }
-    void catalogStore.loadPublished();
-    ordersStore.applyProfileLabels(view.profile);
   }, [view.profile, catalogStore, ordersStore]);
+
+  useEffect(() => {
+    void catalogStore.load();
+  }, [catalogStore]);
 
   const [previewOrderId, setPreviewOrderId] = useState<string | null>(null);
   const [chatDrawerState, setChatDrawerState] = useState<{
@@ -254,7 +256,7 @@ export const SalesWorkspace = observer(({
               ordersStore={ordersStore}
               incidentsStore={incidentStore}
               conversationsStore={canOpenChat ? conversationsStore : undefined}
-              catalogProducts={catalogStore.products}
+              catalogProducts={catalogStore.salesProducts}
               stages={view.operator.stages}
               modalities={view.modalities}
               openCatalog={() => openSection("catalog")}
@@ -305,7 +307,7 @@ export const SalesWorkspace = observer(({
           isAdmin={isAdmin}
           store={conversationsStore}
           ordersStore={ordersStore}
-          catalogProducts={catalogStore.products}
+          catalogProducts={catalogStore.salesProducts}
           businessName={view.business.name}
           currentOperatorId={view.operator.id}
           currentOperatorName={view.operator.name}
@@ -354,7 +356,7 @@ export const SalesWorkspace = observer(({
         order={chatDrawerState?.order ?? null}
         store={conversationsStore}
         ordersStore={ordersStore}
-        catalogProducts={catalogStore.products}
+        catalogProducts={catalogStore.salesProducts}
         businessName={view.business.name}
         currentOperatorId={view.operator.id}
         currentOperatorName={view.operator.name}
@@ -375,7 +377,7 @@ export const SalesWorkspace = observer(({
         businessName={view.business.name}
         operatorName={view.operator.name}
         ordersStore={ordersStore}
-        catalogProducts={catalogStore.products}
+        catalogProducts={catalogStore.salesProducts}
         modalities={view.modalities}
         initialCustomerName={createFromConv?.contact.name}
         initialCustomerPhone={createFromConv?.contact.phone}

@@ -1062,11 +1062,24 @@ Los importes de la API se expresan en pesos. El dominio calcula productos, recar
 
 | Método y ruta | Contrato |
 | --- | --- |
-| `GET /pedidos/businesses/:businessId/catalog` | Solo administrador. Devuelve `version` y `products` de la publicación, incluida la disponibilidad. La primera versión para editar es 0. |
-| `PUT /pedidos/businesses/:businessId/catalog` | Solo administrador. Reemplaza la publicación en `pedidos_catalogs` con control de versión por negocio. Acepta hasta 1000 productos y 6 MB de JSON, incluidas imágenes. |
+| `GET /pedidos/businesses/:businessId/catalog` | Solo administrador. Devuelve `version`, `products`, `draftVersion`, `draftProducts`, `folders` y `files`. Los archivos incluyen solo metadatos. |
+| `PUT /pedidos/businesses/:businessId/catalog/draft` | Guarda `{ draftVersion, products, folders }` e incrementa solo la versión del borrador. |
+| `PUT /pedidos/businesses/:businessId/catalog` | Publica `{ version, products, draftVersion }`. Sincroniza ambas listas e incrementa las dos versiones. |
+| `POST /pedidos/businesses/:businessId/catalog/files` | Recibe `multipart/form-data` con una imagen en `file` y una carpeta existente opcional en `folder`. Devuelve 201 con `id`, `name`, `folder`, `contentType`, `sizeBytes`, `url` y `addedAt`. |
+| `GET /pedidos/businesses/:businessId/catalog/files/:fileId` | Descarga administrativa con sesión, tipo y tamaño del archivo. |
+| `DELETE /pedidos/businesses/:businessId/catalog/files/:fileId` | Elimina un archivo libre (204). Mientras lo use el borrador o la publicación devuelve `409 catalog-file-in-use`. |
+| `GET /pedidos/storefront/:businessId/files/:fileId` | Descarga pública solo si el archivo pertenece al negocio y figura en la portada o galería de un producto publicado disponible. |
 | `GET /pedidos/storefront/:businessId` | Público. Devuelve información comercial, versiones, modalidades, tarifas y productos publicados disponibles del negocio activo con Pedidos publicado. |
 | `POST /pedidos/storefront/:businessId/orders` | Público, con `Idempotency-Key` obligatoria. Recibe `catalogVersion`, `policyVersion`, `customerName`, `customerPhone`, `modality`, `address` para domicilio, `promotion` (descuento del 10 % de la tienda) e `items` con `productId`, `quantity` y `variant` cuando corresponda. Valida precios y políticas en el servidor. Devuelve solo `id`, `code`, `currency` y `total`. La clave repetida con otro contenido o una versión obsoleta devuelve 409. |
 | `GET /pedidos/storefront/:businessId/orders/:id` | Consulta por UUID del comprobante de tienda para el checkout de demostración. Omite datos personales, historial y libro. |
+
+#### Borrador y fotos del catálogo
+
+Las rutas administrativas requieren ser administrador vigente del negocio activo con Pedidos habilitado. El catálogo inicial tiene versiones 0, listas vacías y carpetas General, Productos y Promociones. Un borrador sin publicación mantiene la tienda sin catálogo (404). En documentos anteriores de `pedidos_catalogs` el primer borrador se lee desde la publicación y empieza en versión 0. La lectura administrativa separa las fotos antiguas incrustadas PNG, JPEG o WebP válidas por contenido y evita duplicarlas. Las portadas generadas en SVG se recrean en la web. La publicación anterior se conserva hasta volver a publicar.
+
+Los dos PUT devuelven el estado administrativo completo. `PedidosWrites` serializa por negocio y MongoDB compara las versiones en la escritura. Una versión obsoleta devuelve `409 concurrent-change`. Los clientes anteriores pueden publicar sin `draftVersion` si no sobrescriben un borrador diferente. Se aceptan hasta 1000 productos, 100 carpetas y 6 MB de JSON. La portada y la galería admiten HTTPS, rutas locales bajo `/images/` o la URL devuelta para un archivo del propio negocio. No se aceptan imágenes `data:` en los PUT.
+
+La colección `pedidos_catalog_files` separa los bytes de la publicación. Se comprueban la firma PNG, JPEG o WebP y el MIME declarado. Una imagen inválida devuelve 400 y el límite del formulario es 2 MB por archivo (413). Una consulta ajena o inexistente devuelve 404. La descarga pública exige además la política publicada del negocio. Las respuestas llevan `Cache-Control: no-store`.
 
 #### Recuperación de una compra en tienda
 

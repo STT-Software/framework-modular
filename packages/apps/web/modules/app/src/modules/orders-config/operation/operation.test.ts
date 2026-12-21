@@ -872,16 +872,10 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(grouped.length).toBe(2);
   });
 
-  it("CatalogStore uses StockFlow 11 universal categories, tracks dirty state, parses bulk import and publishes cleanly", async () => {
+  it("CatalogStore starts empty, parses imports and cannot publish without a session", async () => {
     expect(CATALOG_CATEGORIES).toContain("Salud, belleza y cuidado personal");
     expect(CATALOG_CATEGORIES).toContain("Tecnología y electrodomésticos");
     expect(CATALOG_CATEGORIES.length).toBe(11);
-
-    const priced = new CatalogStore(`decimal-catalog-${Date.now()}`);
-    const product = priced.addProduct({ ...priced.products[0], price: 25000.15 });
-    expect(product.price).toBe(25000.15);
-    priced.updateProduct(product.id, { price: 25000.45 });
-    expect(priced.products[0].price).toBe(25000.45);
 
     const template = generateCatalogCsvTemplate();
     const parsedCsv = parseCatalogBulkText(template);
@@ -893,21 +887,11 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(parsedText.length).toBe(1);
     expect(parsedText[0].price).toBe(120000);
 
-    const catalog = new CatalogStore(`test-cat-${Date.now()}`);
-    expect(catalog.products.length).toBe(6);
-    expect(catalog.loadDemoProducts()).toBe(0);
+    const catalog = new CatalogStore("new-business", "food");
+    expect(catalog.products).toEqual([]);
     expect(catalog.hasPendingChanges).toBe(false);
-
-    const imported = catalog.bulkImport(
-      "Audífonos Inalámbricos Pro - $120.000 - Tecnología y electrodomésticos - Cancelación activa",
-    );
-    expect(imported.ok).toBe(true);
-    expect(catalog.products.length).toBe(7);
-    expect(catalog.hasPendingChanges).toBe(true);
-
-    await catalog.saveAndPublish();
-    expect(catalog.hasPendingChanges).toBe(false);
-    expect(catalog.publishedSuccess).toBe(true);
+    expect(await catalog.bulkImport("")).toBe(false);
+    expect(await catalog.saveAndPublish()).toBe(false);
   });
 
   it("analyticsUtils computes KPIs, 100%-sum breakdowns, payment stats and 8-column CSV", async () => {
@@ -1126,8 +1110,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const catalog = new CatalogStore(bizId, "food");
     const orders = new OrdersStore(bizId, "food");
     expect(catalog.profile).toBe("food");
-    expect(catalog.products.length).toBe(6);
-    expect(catalog.products.some((p) => p.category === "Pizzas")).toBe(true);
+    expect(catalog.products).toEqual([]);
     expect(orders.columns.find((c) => c.id === "preparing")?.label).toBe("En cocina");
 
     // Create a custom order and custom column before switching profiles
@@ -1148,13 +1131,13 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const createdOrder = createdRes.order;
     const totalOrdersBeforeSwitch = orders.orders.length;
 
-    // 2. Switch to fashion profile -> variants on catalog + fashion stage labels + historical orders preserved
+    // 2. Switch to fashion profile -> empty catalog + fashion stage labels + historical orders preserved
+    writeActiveBusinessProfile(bizId, "fashion");
     catalog.applyProfile("fashion");
     orders.applyProfileLabels("fashion");
     expect(readActiveBusinessProfile(bizId)).toBe("fashion");
     expect(catalog.profile).toBe("fashion");
-    expect(catalog.products.length).toBe(6);
-    expect(catalog.products.some((p) => Array.isArray(p.variants) && p.variants.includes("M"))).toBe(true);
+    expect(catalog.products).toEqual([]);
     expect(orders.columns.find((c) => c.id === "preparing")?.label).toBe("Empacando pedido");
     expect(orders.columns.find((c) => c.id === "ready")?.label).toBe("Listo para despacho");
     expect(orders.columns.find((c) => c.id === "in_transit")?.label).toBe("Despachado");
@@ -1170,12 +1153,13 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       formatOrderNotificationMessage("preparing", createdOrder, "Bistro Oliva", "food"),
     ).toContain("cocina");
 
-    // 3. Switch to services profile -> services catalog + services stage labels + orders still intact
+    // 3. Switch to services profile -> empty catalog + services stage labels + orders still intact
+    writeActiveBusinessProfile(bizId, "services");
     catalog.applyProfile("services");
     orders.applyProfileLabels("services");
     expect(readActiveBusinessProfile(bizId)).toBe("services");
     expect(catalog.profile).toBe("services");
-    expect(catalog.products.some((p) => p.category === "Estilismo")).toBe(true);
+    expect(catalog.products).toEqual([]);
     expect(orders.columns.find((c) => c.id === "preparing")?.label).toBe("En atención");
     expect(orders.columns.find((c) => c.id === "ready")?.label).toBe("Por finalizar");
     expect(orders.columns.find((c) => c.id === "in_transit")?.label).toBe("En curso");

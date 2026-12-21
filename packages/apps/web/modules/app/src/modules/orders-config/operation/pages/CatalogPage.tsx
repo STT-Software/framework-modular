@@ -46,7 +46,8 @@ import {
   type Product,
 } from "../domain/catalogDomain";
 import { getProfilePreset } from "../domain/profilePresets";
-import type { CatalogAlertBanner, CatalogStore } from "../stores/CatalogStore";
+import { CatalogImage } from "../components/CatalogImage";
+import type { CatalogStore } from "../stores/CatalogStore";
 
 export type { CatalogProduct, Product };
 
@@ -85,12 +86,13 @@ function applySmartPhotoFallback(
 }
 
 const ImageUpload: React.FC<{
+  store: CatalogStore;
   images: string[];
   productName: string;
   productCategory: string;
   onOpen: () => void;
   onRemove: (index: number) => void;
-}> = ({ images, productName, productCategory, onOpen, onRemove }) => (
+}> = ({ store, images, productName, productCategory, onOpen, onRemove }) => (
   <div className="rounded-xl border border-dashed border-gray-300 px-6 py-6 text-center dark:border-gray-700">
     {images.length > 0 ? (
       <div className="flex flex-wrap justify-center gap-2">
@@ -99,7 +101,7 @@ const ImageUpload: React.FC<{
             key={`${i}-${url.slice(-12)}`}
             className="group relative h-20 w-20 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800"
           >
-            <img
+            <CatalogImage store={store}
               src={url}
               alt={`Imagen ${i + 1}`}
               onError={(e) => applySmartPhotoFallback(e, productName || "Producto", productCategory || "Otros")}
@@ -123,7 +125,7 @@ const ImageUpload: React.FC<{
           Selecciona la imagen para subir a tu catálogo
         </p>
         <p className="mt-0.5 text-[11px] font-normal text-gray-400">
-          Selecciona uno o más archivos. Tamaño máximo: 10 MB.
+          Selecciona uno o más archivos. PNG, JPG o WebP de hasta 2 MB.
         </p>
       </>
     )}
@@ -182,14 +184,12 @@ export const CatalogPage = observer(({
   businessCover,
   profile,
 }: CatalogPageProps) => {
-  const [hydrating, setHydrating] = useState(true);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("Todas");
 
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
-  const [localBanner, setLocalBanner] = useState<CatalogAlertBanner | null>(null);
 
   const [editedProduct, setEditedProduct] = useState<ProductDraft | null>(null);
   const [imageTarget, setImageTarget] = useState<"primary" | "additional" | null>(null);
@@ -198,33 +198,23 @@ export const CatalogPage = observer(({
   const activeProfile = profile ?? store.profile;
   const profilePreset = useMemo(() => getProfilePreset(activeProfile), [activeProfile]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setHydrating(false), 180);
-    return () => window.clearTimeout(timer);
-  }, []);
-
   const catalogItems = store.products;
-  const activeBanner = store.alertBanner ?? localBanner;
-
-  const dismissBanner = () => {
-    store.dismissBanner();
-    setLocalBanner(null);
-  };
+  const activeBanner = store.alertBanner;
+  const error = activeBanner?.tone === "error" ? activeBanner.message : undefined;
 
   const toggleAvailability = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    store.toggleAvailable(id);
+    void store.toggleAvailable(id);
   };
 
-  const deleteProduct = (id: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    store.deleteProduct(id);
-    if (editedProduct?.id === id) {
-      setEditedProduct(null);
-    }
+  const deleteProduct = async (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (await store.deleteProduct(id) && editedProduct?.id === id) setEditedProduct(null);
   };
 
   const openNewProduct = () => {
+    if (!store.canEdit) return;
+    store.dismissBanner();
     setAddMenuOpen(false);
     setEditedProduct({
       name: "",
@@ -244,6 +234,8 @@ export const CatalogPage = observer(({
   };
 
   const editProduct = (product: CatalogProduct) => {
+    if (!store.canEdit) return;
+    store.dismissBanner();
     setEditedProduct({
       id: product.id,
       name: product.name,
@@ -270,65 +262,31 @@ export const CatalogPage = observer(({
     });
   };
 
-  const saveProduct = () => {
+  const saveProduct = async () => {
     if (!editedProduct || !editedProduct.name.trim()) return;
     const parsedVariants = editedProduct.variantsInput
       .split(",")
       .map((entry) => entry.trim())
       .filter(Boolean);
 
-    if (isNewProduct || !editedProduct.id) {
-      store.addProduct({
-        name: editedProduct.name,
-        category: editedProduct.category || "Otros",
-        description: editedProduct.description,
-        price: editedProduct.price,
-        image: editedProduct.image,
-        gallery: editedProduct.gallery.length > 0 ? editedProduct.gallery : undefined,
-        variants: parsedVariants.length > 0 ? parsedVariants : undefined,
-        available: editedProduct.available,
-      });
-    } else {
-      store.updateProduct(editedProduct.id, {
-        name: editedProduct.name,
-        category: editedProduct.category || "Otros",
-        description: editedProduct.description,
-        price: editedProduct.price,
-        image: editedProduct.image ?? "",
-        gallery: editedProduct.gallery,
-        variants: parsedVariants,
-        available: editedProduct.available,
-      });
-    }
-
-    setEditedProduct(null);
+    const input = {
+      name: editedProduct.name,
+      category: editedProduct.category,
+      description: editedProduct.description,
+      price: editedProduct.price,
+      image: editedProduct.image,
+      gallery: editedProduct.gallery,
+      variants: parsedVariants,
+      available: editedProduct.available,
+    };
+    const saved = isNewProduct || !editedProduct.id
+      ? await store.addProduct(input)
+      : await store.updateProduct(editedProduct.id, input);
+    if (saved) setEditedProduct(null);
   };
 
-  const handleBulkImportItems = (
-    items: Array<Omit<CatalogProduct, "id" | "createdAt">>,
-  ) => {
-    if (items.length === 0) return;
-    for (let idx = items.length - 1; idx >= 0; idx -= 1) {
-      store.addProduct(items[idx]);
-    }
-    store.dismissBanner();
-    setLocalBanner({
-      tone: "success",
-      message: `Se importaron ${items.length} ${
-        items.length === 1 ? "producto" : "productos"
-      } al catálogo. Recuerda pulsar «Guardar y Publicar» para reflejar los cambios.`,
-    });
-  };
-
-  const handleLoadDemo = () => {
-    setLocalBanner(null);
-    store.loadDemoProducts();
-  };
-
-  const handleSaveAndPublish = () => {
-    setLocalBanner(null);
-    void store.saveAndPublish();
-  };
+  const handleLoadDemo = () => store.loadDemoProducts();
+  const handleSaveAndPublish = () => void store.saveAndPublish();
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -397,7 +355,8 @@ export const CatalogPage = observer(({
                   </span>
                 </div>
                 <p className="hidden text-xs text-gray-500 sm:block dark:text-gray-400">
-                  Administra los productos, los precios y la disponibilidad de tu catálogo.
+                  {store.hasPendingChanges ? "Tienes cambios guardados en el borrador sin publicar."
+                    : "Administra los productos, los precios y la disponibilidad de tu catálogo."}
                 </p>
               </div>
             </div>
@@ -416,6 +375,7 @@ export const CatalogPage = observer(({
               <div className="relative">
                 <button
                   type="button"
+                  disabled={!store.canEdit}
                   onClick={() => setAddMenuOpen((prev) => !prev)}
                   aria-expanded={addMenuOpen}
                   aria-haspopup="menu"
@@ -474,7 +434,7 @@ export const CatalogPage = observer(({
 
               <button
                 type="button"
-                disabled={store.saving || !store.loaded}
+                disabled={!store.canEdit}
                 onClick={handleSaveAndPublish}
                 className={`relative inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-bold transition-all cursor-pointer disabled:cursor-wait disabled:opacity-80 ${
                   store.publishedSuccess && !store.hasPendingChanges
@@ -621,7 +581,7 @@ export const CatalogPage = observer(({
             </div>
             <button
               type="button"
-              onClick={dismissBanner}
+              onClick={() => store.dismissBanner()}
               aria-label="Cerrar notificación"
               className="rounded-lg p-1 opacity-75 transition-opacity hover:opacity-100 cursor-pointer"
             >
@@ -630,9 +590,12 @@ export const CatalogPage = observer(({
           </div>
         )}
 
-        {hydrating ? (
+        {(store.conflict || (!store.loaded && !store.loading)) && (
+          <Button variant="outline" size="sm" onClick={() => void store.load()}>Recargar catálogo</Button>
+        )}
+        {store.loading ? (
           <CatalogSkeleton />
-        ) : filteredProducts.length === 0 ? (
+        ) : !store.loaded ? null : filteredProducts.length === 0 ? (
           <Card className="py-12 text-center">
             <DocsIcon className="mx-auto mb-3 size-8 text-gray-400" />
             <h2 className="text-base font-bold text-ink-title dark:text-white">
@@ -679,7 +642,7 @@ export const CatalogPage = observer(({
                     startIcon={<SparklesIcon className="size-4" aria-hidden="true" />}
                     onClick={handleLoadDemo}
                   >
-                    Cargar ejemplo
+                    Cargar productos de ejemplo
                   </Button>
                 </>
               )}
@@ -701,7 +664,7 @@ export const CatalogPage = observer(({
               >
                 <div className="relative h-36 w-full overflow-hidden bg-gray-900 sm:h-40 dark:bg-gray-800">
                   {item.image ? (
-                    <img
+                    <CatalogImage store={store}
                       src={item.image}
                       alt={item.name}
                       onError={(e) => applySmartPhotoFallback(e, item.name, item.category)}
@@ -722,7 +685,7 @@ export const CatalogPage = observer(({
 
                   <button
                     type="button"
-                    onClick={(e) => toggleAvailability(item.id, e)}
+                    disabled={!store.canEdit} onClick={(e) => toggleAvailability(item.id, e)}
                     title={item.available ? "Pausar producto" : "Habilitar producto"}
                     className={`absolute right-2 top-2 rounded-md px-2 py-0.5 text-[10px] font-bold shadow-2xs transition-all cursor-pointer ${
                       item.available
@@ -770,7 +733,7 @@ export const CatalogPage = observer(({
 
                     <button
                       type="button"
-                      onClick={(e) => deleteProduct(item.id, e)}
+                      disabled={!store.canEdit} onClick={(e) => deleteProduct(item.id, e)}
                       title="Eliminar producto"
                       aria-label={`Eliminar ${item.name}`}
                       className="rounded-lg p-1 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600 cursor-pointer dark:hover:bg-red-500/10"
@@ -808,7 +771,7 @@ export const CatalogPage = observer(({
                         <div className="flex items-center gap-3">
                           <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-gray-200/60 bg-gray-100 dark:border-gray-700 dark:bg-gray-800">
                             {item.image ? (
-                              <img
+                              <CatalogImage store={store}
                                 src={item.image}
                                 alt={item.name}
                                 onError={(e) => applySmartPhotoFallback(e, item.name, item.category)}
@@ -857,7 +820,7 @@ export const CatalogPage = observer(({
                       <td className="whitespace-nowrap px-4 py-3 text-center">
                         <button
                           type="button"
-                          onClick={(e) => toggleAvailability(item.id, e)}
+                          disabled={!store.canEdit} onClick={(e) => toggleAvailability(item.id, e)}
                           className={`rounded-full px-3 py-1 text-xs font-bold shadow-2xs transition-all cursor-pointer ${
                             item.available
                               ? "border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400"
@@ -883,7 +846,7 @@ export const CatalogPage = observer(({
                           </button>
                           <button
                             type="button"
-                            onClick={(e) => deleteProduct(item.id, e)}
+                            disabled={!store.canEdit} onClick={(e) => deleteProduct(item.id, e)}
                             className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600 cursor-pointer dark:hover:bg-red-500/10"
                             title="Eliminar producto"
                             aria-label={`Eliminar ${item.name}`}
@@ -925,14 +888,15 @@ export const CatalogPage = observer(({
                     <button
                       type="button"
                       onClick={saveProduct}
-                      disabled={!editedProduct.name.trim()}
+                      disabled={!store.canEdit || !editedProduct.name.trim()}
                       className="h-9 rounded-lg bg-[#212121] px-4 text-[13px] font-bold text-white transition-colors hover:bg-black cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-[#212121] dark:hover:bg-gray-200"
                     >
-                      Guardar
+                      {store.saving ? "Guardando…" : "Guardar"}
                     </button>
                   </div>
                 </div>
 
+                {error && <p role="alert" className="mt-3 text-sm text-error-600">{error}</p>}
                 <div className="mt-7">
                   <label
                     htmlFor="prod-nombre"
@@ -1042,7 +1006,7 @@ export const CatalogPage = observer(({
                       Imagen principal
                     </span>
                     <div className="mt-2">
-                      <ImageUpload
+                      <ImageUpload store={store}
                         images={editedProduct.image ? [editedProduct.image] : []}
                         productName={editedProduct.name}
                         productCategory={editedProduct.category}
@@ -1059,7 +1023,7 @@ export const CatalogPage = observer(({
                       Imágenes adicionales
                     </span>
                     <div className="mt-2">
-                      <ImageUpload
+                      <ImageUpload store={store}
                         images={editedProduct.gallery}
                         productName={editedProduct.name}
                         productCategory={editedProduct.category}
@@ -1178,14 +1142,7 @@ export const CatalogPage = observer(({
       <FilePicker
         open={imageTarget !== null}
         singleSelect={imageTarget === "primary"}
-        files={store.fileLibrary}
-        folders={store.folders}
-        onAddFile={(file) => {
-          store.addFile(file);
-        }}
-        onAddFolder={(folder) => {
-          store.addFolder(folder);
-        }}
+        store={store}
         onClose={() => setImageTarget(null)}
         onSelect={(images) => {
           addImages(images, imageTarget === "additional");
@@ -1195,7 +1152,9 @@ export const CatalogPage = observer(({
 
       <CatalogImportModal
         open={importModalOpen}
-        onImport={handleBulkImportItems}
+        onImport={items => store.bulkImport(items)}
+        busy={!store.canEdit}
+        error={error}
         onLoadDemo={handleLoadDemo}
         onCreateSingle={openNewProduct}
         onClose={() => setImportModalOpen(false)}

@@ -16,7 +16,7 @@ import {
   type PedidosOperationPolicy,
   type PedidosOperationRole,
 } from "../../api/pedidosOperationApi";
-import { CARRIERS, type Carrier } from "../domain/carrierDirectory";
+import type { Carrier } from "../domain/carrierDirectory";
 import {
   getProfilePreset,
   readActiveBusinessProfile,
@@ -25,8 +25,7 @@ import {
   getDefaultCarrier,
   getEnabledCarriers,
   getFavoriteCarrier,
-  loadCarrierPreferences,
-  saveCarrierPreferences,
+  carrierPreferencesFromPolicy,
   type CarrierPreferences,
 } from "../domain/carrierSelection";
 import {
@@ -372,7 +371,6 @@ export class OrdersStore {
   policy: PedidosOperationPolicy | null = null;
   actorCanCollectCash = false;
   actorStages: OrderOperatorStage[] = [];
-  carrierPreferences: CarrierPreferences;
   loading = false;
   saving = false;
   error: string | null = null;
@@ -393,7 +391,6 @@ export class OrdersStore {
     this.businessId = businessId || "default";
     this.serverContext = serverContext;
     this.actorCanCollectCash = !serverContext || serverContext.role === "admin";
-    this.carrierPreferences = loadCarrierPreferences(this.businessId);
 
     makeAutoObservable<
       OrdersStore,
@@ -727,58 +724,20 @@ export class OrdersStore {
     );
   }
 
-  private get policyCarrierPreferences(): CarrierPreferences | null {
-    if (!this.policy) return null;
-    const enabledSet = new Set<string>();
-    if (this.policy.hasOwnCourier) {
-      enabledSet.add("propio");
-    }
-    let favoriteId: string | null = null;
-    for (const carrier of this.policy.carriers) {
-      if (carrier.enabled) {
-        enabledSet.add(carrier.id);
-        if (carrier.isDefault && favoriteId === null) {
-          favoriteId = carrier.id;
-        }
-      }
-    }
-    const enabledIds = CARRIERS.filter((carrier) => enabledSet.has(carrier.id)).map(
-      (carrier) => carrier.id,
-    );
-    return {
-      enabledIds,
-      favoriteId: favoriteId && enabledSet.has(favoriteId) ? favoriteId : null,
-    };
-  }
-
   get effectiveCarrierPreferences(): CarrierPreferences {
-    return this.policyCarrierPreferences ?? this.carrierPreferences;
+    return carrierPreferencesFromPolicy(this.policy);
   }
 
   get enabledCarriers(): Carrier[] {
-    const policyPrefs = this.policyCarrierPreferences;
-    if (policyPrefs) {
-      const enabledSet = new Set(policyPrefs.enabledIds);
-      const filtered = CARRIERS.filter((carrier) => enabledSet.has(carrier.id));
-      return filtered.length > 0 ? filtered : [...CARRIERS];
-    }
-    return getEnabledCarriers(this.carrierPreferences);
+    return getEnabledCarriers(this.effectiveCarrierPreferences);
   }
 
   get favoriteCarrier(): Carrier | null {
-    const policyPrefs = this.policyCarrierPreferences;
-    if (policyPrefs) {
-      return getFavoriteCarrier(policyPrefs);
-    }
-    return getFavoriteCarrier(this.carrierPreferences);
+    return getFavoriteCarrier(this.effectiveCarrierPreferences);
   }
 
-  get defaultCarrier(): Carrier {
-    const policyPrefs = this.policyCarrierPreferences;
-    if (policyPrefs) {
-      return getDefaultCarrier(policyPrefs);
-    }
-    return getDefaultCarrier(this.carrierPreferences);
+  get defaultCarrier(): Carrier | null {
+    return getDefaultCarrier(this.effectiveCarrierPreferences);
   }
 
   get allowedPaymentMethods(): OrderPaymentMethod[] {
@@ -2158,14 +2117,6 @@ export class OrdersStore {
         (normalized.length >= 7 && entryDigits.endsWith(normalized.slice(-10)))
       );
     });
-  }
-
-  updateCarrierPreferences(prefs: CarrierPreferences): void {
-    this.carrierPreferences = {
-      enabledIds: [...prefs.enabledIds],
-      favoriteId: prefs.favoriteId,
-    };
-    saveCarrierPreferences(this.businessId, this.carrierPreferences);
   }
 
   // -------------------------------------------------------------------------

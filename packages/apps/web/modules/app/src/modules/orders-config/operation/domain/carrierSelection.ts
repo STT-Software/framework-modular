@@ -1,3 +1,4 @@
+import type { CarrierConfig } from "../../types";
 import { CARRIERS, type Carrier } from "./carrierDirectory";
 
 export interface CarrierPreferences {
@@ -12,93 +13,31 @@ export const DEFAULT_CARRIER_PREFERENCES: CarrierPreferences = {
   favoriteId: "coordinadora",
 };
 
-function storageKey(businessId: string): string {
-  return `necto.pedidos.carriers.${businessId || "default"}`;
-}
-
-function normalizePreferences(
-  raw: Partial<CarrierPreferences> | null | undefined,
+export function carrierPreferencesFromPolicy(
+  policy: { hasOwnCourier: boolean; carriers: readonly CarrierConfig[] } | null,
 ): CarrierPreferences {
-  const hasExplicitEnabled = Array.isArray(raw?.enabledIds);
-  const enabledIds = hasExplicitEnabled
-    ? Array.from(
-        new Set(
-          raw.enabledIds!.filter(
-            (id): id is string =>
-              typeof id === "string" && VALID_CARRIER_IDS.has(id),
-          ),
-        ),
-      )
-    : [...DEFAULT_CARRIER_PREFERENCES.enabledIds];
+  if (!policy) return { enabledIds: [], favoriteId: null };
 
-  let favoriteId: string | null;
-  if (raw?.favoriteId === null) {
-    favoriteId = null;
-  } else if (
-    typeof raw?.favoriteId === "string" &&
-    VALID_CARRIER_IDS.has(raw.favoriteId) &&
-    enabledIds.includes(raw.favoriteId)
-  ) {
-    favoriteId = raw.favoriteId;
-  } else if (raw?.favoriteId === undefined) {
-    favoriteId =
-      DEFAULT_CARRIER_PREFERENCES.favoriteId &&
-      enabledIds.includes(DEFAULT_CARRIER_PREFERENCES.favoriteId)
-        ? DEFAULT_CARRIER_PREFERENCES.favoriteId
-        : null;
-  } else {
-    favoriteId = null;
-  }
-
+  const enabled = policy.carriers.filter(carrier => carrier.enabled && VALID_CARRIER_IDS.has(carrier.id));
+  const ids = new Set<string>(enabled.map(carrier => carrier.id));
+  if (policy.hasOwnCourier) ids.add("propio");
   return {
-    enabledIds,
-    favoriteId,
+    enabledIds: CARRIERS.filter(carrier => ids.has(carrier.id)).map(carrier => carrier.id),
+    favoriteId: enabled.find(carrier => carrier.isDefault)?.id ?? null,
   };
 }
 
-export function loadCarrierPreferences(businessId: string): CarrierPreferences {
-  if (typeof window === "undefined") {
-    return {
-      enabledIds: [...DEFAULT_CARRIER_PREFERENCES.enabledIds],
-      favoriteId: DEFAULT_CARRIER_PREFERENCES.favoriteId,
-    };
-  }
-
-  try {
-    const serialized = window.localStorage.getItem(storageKey(businessId));
-    if (!serialized) {
-      return {
-        enabledIds: [...DEFAULT_CARRIER_PREFERENCES.enabledIds],
-        favoriteId: DEFAULT_CARRIER_PREFERENCES.favoriteId,
-      };
-    }
-    const parsed = JSON.parse(serialized) as Partial<CarrierPreferences>;
-    return normalizePreferences(parsed);
-  } catch {
-    return {
-      enabledIds: [...DEFAULT_CARRIER_PREFERENCES.enabledIds],
-      favoriteId: DEFAULT_CARRIER_PREFERENCES.favoriteId,
-    };
-  }
-}
-
-export function saveCarrierPreferences(
-  businessId: string,
-  prefs: CarrierPreferences,
-): void {
-  if (typeof window === "undefined") return;
-  try {
-    const normalized = normalizePreferences(prefs);
-    window.localStorage.setItem(storageKey(businessId), JSON.stringify(normalized));
-  } catch {
-    // Ignore storage quota or private-mode restrictions.
-  }
+function normalizePreferences(prefs: CarrierPreferences): CarrierPreferences {
+  const enabledIds = [...new Set(prefs.enabledIds.filter(id => VALID_CARRIER_IDS.has(id)))];
+  return {
+    enabledIds,
+    favoriteId: prefs.favoriteId && enabledIds.includes(prefs.favoriteId) ? prefs.favoriteId : null,
+  };
 }
 
 export function getEnabledCarriers(prefs: CarrierPreferences): Carrier[] {
   const enabledSet = new Set(prefs.enabledIds);
-  const filtered = CARRIERS.filter((carrier) => enabledSet.has(carrier.id));
-  return filtered.length > 0 ? filtered : [...CARRIERS];
+  return CARRIERS.filter(carrier => enabledSet.has(carrier.id));
 }
 
 export function getFavoriteCarrier(prefs: CarrierPreferences): Carrier | null {
@@ -107,11 +46,8 @@ export function getFavoriteCarrier(prefs: CarrierPreferences): Carrier | null {
   return CARRIERS.find((carrier) => carrier.id === prefs.favoriteId) ?? null;
 }
 
-export function getDefaultCarrier(prefs: CarrierPreferences): Carrier {
-  const favorite = getFavoriteCarrier(prefs);
-  if (favorite) return favorite;
-  const enabled = getEnabledCarriers(prefs);
-  return enabled[0] ?? CARRIERS[0];
+export function getDefaultCarrier(prefs: CarrierPreferences): Carrier | null {
+  return getFavoriteCarrier(prefs) ?? getEnabledCarriers(prefs)[0] ?? null;
 }
 
 export function toggleCarrierEnabled(

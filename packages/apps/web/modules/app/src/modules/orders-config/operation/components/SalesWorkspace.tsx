@@ -315,8 +315,8 @@ export const SalesWorkspace = observer(({
       {section === "carriers" && (
         <CarriersPage
           store={pickupStore}
-          carrierPreferences={ordersStore.effectiveCarrierPreferences}
-          onUpdateCarrierPreferences={(prefs) => ordersStore.updateCarrierPreferences(prefs)}
+          ordersStore={ordersStore}
+          configurationPath={isAdmin ? `/business/pedidos/${businessId}/fulfillment` : undefined}
         />
       )}
 

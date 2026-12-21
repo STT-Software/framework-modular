@@ -28,7 +28,7 @@ import {
 import { Button } from "@/elements/ui/button";
 import type { OrderOperatorStage } from "../../types";
 import { canAccessPedidosSection } from "../sections";
-import { CARRIERS, carrierByName } from "../domain/carrierDirectory";
+import { carrierByName } from "../domain/carrierDirectory";
 import {
   INCIDENT_STATUS_LABELS,
   incidentStatusClass,
@@ -512,13 +512,7 @@ export const OrderDetailModal = observer(
         return { ...item, state: "hecho" };
       });
 
-    const availableCarrierOptions = Array.from(
-      new Set([
-        ...ordersStore.enabledCarriers.map((c) => c.name),
-        ...CARRIERS.map((c) => c.name),
-        ...(liveOrder.carrier ? [liveOrder.carrier] : []),
-      ]),
-    );
+    const availableCarrierOptions = ordersStore.enabledCarriers.map(carrier => carrier.name);
 
     const logisticsDirty =
       carrierDraft.trim() !== (liveOrder.carrier ?? "") ||
@@ -1013,7 +1007,7 @@ export const OrderDetailModal = observer(
                               (e.target as HTMLInputElement).blur();
                             }
                           }}
-                          placeholder="Ej. Coordinadora, Envía o Javier Moto 04"
+                          placeholder="Elige una transportadora o escribe el mensajero"
                           className="mt-1 h-10 w-full rounded-xl border border-gray-300 bg-white px-3 text-xs text-ink-body outline-none placeholder:text-gray-400 focus:border-brand-300 focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
                         />
                         <datalist id={datalistId}>

@@ -27,7 +27,7 @@ import {
 import { Button } from "@/elements/ui/button";
 import type { OrderOperatorStage } from "../../types";
 import { canAccessPedidosSection } from "../sections";
-import { carrierByName } from "../domain/carrierDirectory";
+import { carrierByName, carrierLabel, trackingLabel } from "../domain/carrierDirectory";
 import {
   INCIDENT_STATUS_LABELS,
   incidentStatusClass,
@@ -451,8 +451,10 @@ export const OrderDetailModal = observer(
         at: guideStageEvent?.at ?? guideTrailAudit?.at,
         operator: guideStageEvent?.operator ?? guideTrailAudit?.operator,
         detail: liveOrder.trackingNumber
-          ? `Guía ${liveOrder.trackingNumber}`
-          : liveOrder.carrier || undefined,
+          ? trackingLabel(liveOrder.trackingNumber)
+          : liveOrder.carrier
+            ? carrierLabel(liveOrder.carrier)
+            : undefined,
       },
       {
         id: "delivered",
@@ -775,7 +777,7 @@ export const OrderDetailModal = observer(
                       {liveOrder.modality === "delivery" && liveOrder.carrier ? (
                         <CarrierLogo
                           carrier={carrierByName(liveOrder.carrier)}
-                          name={liveOrder.carrier}
+                          name={carrierLabel(liveOrder.carrier)}
                           size="md"
                         />
                       ) : (
@@ -787,7 +789,7 @@ export const OrderDetailModal = observer(
                     </div>
                     <div className="mt-1 max-w-full truncate text-xs font-bold text-ink-body dark:text-white">
                       {liveOrder.modality === "delivery"
-                        ? liveOrder.carrier || "Sin asignar"
+                        ? carrierLabel(liveOrder.carrier || "Sin asignar")
                         : MODALITY_LABELS[liveOrder.modality]}
                     </div>
                     <div className="mt-0.5 max-w-full truncate text-[11px] text-gray-500 dark:text-gray-400">
@@ -795,7 +797,7 @@ export const OrderDetailModal = observer(
                         ? liveOrder.courierName
                           ? `Mensajero: ${liveOrder.courierName}`
                           : liveOrder.trackingNumber
-                            ? `Guía ${liveOrder.trackingNumber}`
+                            ? trackingLabel(liveOrder.trackingNumber)
                             : "Sin guía aún"
                         : liveOrder.modality === "onsite"
                           ? liveOrder.table || "Consumo en sitio"
@@ -1571,7 +1573,7 @@ export const OrderDetailModal = observer(
                       Transportadora
                     </div>
                     <div className="mt-0.5 font-semibold text-ink-body dark:text-white">
-                      {liveOrder.carrier || "No aplica"}
+                      {carrierLabel(liveOrder.carrier || "No aplica")}
                     </div>
                   </div>
                   <div>
@@ -1761,15 +1763,15 @@ export const OrderDetailModal = observer(
                             <div className="flex items-center gap-2">
                               <CarrierLogo
                                 carrier={carrierByName(inc.carrier)}
-                                name={inc.carrier}
+                                name={carrierLabel(inc.carrier)}
                                 size="sm"
                               />
                               <div>
                                 <div className="text-xs font-bold text-ink-body dark:text-white">
-                                  {inc.carrier}
+                                  {carrierLabel(inc.carrier)}
                                 </div>
                                 <div className="font-mono text-[11px] text-gray-400">
-                                  Guía {inc.trackingNumber}
+                                  {trackingLabel(inc.trackingNumber)}
                                 </div>
                               </div>
                             </div>

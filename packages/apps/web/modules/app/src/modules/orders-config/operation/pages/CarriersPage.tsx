@@ -397,14 +397,14 @@ export const CarriersPage = observer(({
   return (
     <div className="flex w-full min-w-0 flex-col gap-5 font-sans">
       <PageMeta
-        title="Transportadoras"
+        title="Envíos y recolecciones"
         description="Recolecciones de tus pedidos con cada transportadora"
       />
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#190088] lg:text-title-md dark:text-white">
-            Transportadoras
+            Envíos y recolecciones
           </h1>
           <p className="mt-1 max-w-2xl text-theme-sm font-light text-[#212121]/70 dark:text-white/60">
             En este módulo podrás gestionar las recolecciones de tus pedidos con cada transportadora.

@@ -2,10 +2,10 @@ import { BellIcon, ChartBarIcon, ChatBubbleLeftIcon, ClipboardDocumentListIcon, 
 import type { OrderOperatorStage } from "../types";
 
 export const salesSections = [
-  { id: "conversations", name: "Conversaciones", group: "Operación", Icon: ChatBubbleLeftIcon },
   { id: "orders", name: "Pedidos", group: "Operación", Icon: ClipboardDocumentListIcon },
-  { id: "incidents", name: "Novedades", group: "Operación", Icon: BellIcon },
-  { id: "carriers", name: "Transportadoras", group: "Operación", Icon: TruckIcon },
+  { id: "incidents", name: "Novedades de entrega", group: "Operación", Icon: BellIcon },
+  { id: "carriers", name: "Envíos y recolecciones", group: "Operación", Icon: TruckIcon },
+  { id: "conversations", name: "Conversaciones", group: "Operación", Icon: ChatBubbleLeftIcon },
   { id: "catalog", name: "Catálogo", group: "Comercial", Icon: CubeIcon },
   { id: "analytics", name: "Analítica", group: "Comercial", Icon: ChartBarIcon },
   { id: "operators", name: "Operadores", group: "Administración", Icon: UsersIcon },

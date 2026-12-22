@@ -101,7 +101,7 @@ export function CancelOrderModal({
               <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                 {isBulk
                   ? "Los pedidos seleccionados pasarán al estado Cancelado."
-                  : `El pedido de ${order?.customerName ?? "cliente"} pasará a Finalizadas como Cancelado.`}
+                  : `El pedido de ${order?.customerName ?? "cliente"} pasará a Historial como Cancelado.`}
               </p>
             </div>
           </div>

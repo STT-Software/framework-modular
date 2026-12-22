@@ -1,3 +1,9 @@
+import { useState } from "react";
+import { ArrowUpRightIcon } from "@heroicons/react/24/outline";
+import { Skeleton } from "@/components/skeleton";
+import { OrderSearch } from "./OrderSearch";
+import { assignedTasks, orderStage, stageToListGroup } from "../domain/orderNavigation";
+import type { Order } from "../domain/order";
 import {
   Badge,
   CardHeading,
@@ -41,8 +47,14 @@ const confirmationLabels: Record<ConfirmationMode, string> = {
   agent: "Agente",
 };
 
-/** «Inicio» de Pedidos: el mismo tablero de Turnos (cabecera, cifras del día y tarjetas) con los datos reales del módulo. */
-export function OperationDashboard({ view, operatorCount, operators, isAdmin, onOpenOrders, onOpenIncidents, onOpenOperators }: {
+export function OperationDashboard({
+  view, operatorCount, operators, isAdmin, orders, loadError, onOpenOrders, onOpenList, onSearch,
+  onOpenIncidents, onOpenOperators,
+}: {
+  orders?: Order[];
+  loadError: string | null;
+  onOpenList: (query: string) => void;
+  onSearch: (query: string) => void;
   view: PedidosOperatorView;
   operatorCount: number;
   operators: OrderOperator[];
@@ -51,6 +63,13 @@ export function OperationDashboard({ view, operatorCount, operators, isAdmin, on
   onOpenIncidents?: () => void;
   onOpenOperators?: () => void;
 }) {
+  const [query, setQuery] = useState("");
+  const tasks = assignedTasks(isAdmin, view.operator.stages);
+  const counts = new Map<string, number>();
+  for (const order of orders ?? []) {
+    const stage = orderStage(order);
+    counts.set(stage, (counts.get(stage) ?? 0) + 1);
+  }
   const assignedSet = new Set(view.operator.stages);
   const open = view.schedule.openNow;
   const modalities = view.modalities.map(modality => modalityLabels[modality]).join(" · ");
@@ -59,17 +78,13 @@ export function OperationDashboard({ view, operatorCount, operators, isAdmin, on
     <>
       <PageHeading
         eyebrow="PEDIDOS · TU OPERACIÓN"
-        title={isAdmin ? "Cada pedido, una buena conexión." : "Tu jornada de pedidos."}
-        description={
-          isAdmin
-            ? `Sigue la confirmación, preparación y despacho de los pedidos de ${view.business.name}.`
-            : "Este resumen corresponde únicamente a las etapas que te asignaron."
-        }
+        title={tasks.length === 2 && tasks[0]?.role === "dispatch" ? "Tu turno de despacho" : "Tu jornada de pedidos"}
+        description={view.business.name + (open === true ? " · Abierto ahora" : open === false ? " · Fuera de horario" : "")}
         actions={
           <>
             {onOpenIncidents ? (
               <button type="button" className="nd-secondary" onClick={onOpenIncidents}>
-                Ver novedades
+                Novedades de entrega
               </button>
             ) : null}
             {onOpenOrders ? (
@@ -81,6 +96,36 @@ export function OperationDashboard({ view, operatorCount, operators, isAdmin, on
         }
       />
       <div id="nd-content">
+        <div className="mb-5 space-y-4">
+          <OrderSearch value={query} onChange={setQuery} onSubmit={onSearch} />
+          {loadError && <p role="alert" className="text-sm text-error-600 dark:text-error-400">{loadError}</p>}
+          {orders ? (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
+              {tasks.map(task => (
+                <button key={task.stage} type="button"
+                  className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-left text-sm text-ink-body transition-colors hover:border-brand-500 sm:flex-wrap dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                  onClick={() => {
+                    const group = stageToListGroup(task.stage);
+                    onOpenList(group === "in_transit" ? "grupo=in_transit" : `grupo=${group}&etapa=${task.stage}`);
+                  }}>
+                  <strong className="text-2xl tabular-nums text-ink-title dark:text-white">{counts.get(task.stage) ?? 0}</strong>
+                  <span className="flex-1 sm:order-last sm:basis-full">{task.label}</span>
+                  <ArrowUpRightIcon className="ml-auto size-4 text-gray-500" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          ) : !loadError && <Skeleton width="100%" height={100} radius={16} />}
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="nd-secondary" onClick={() => onOpenList("grupo=scheduled")}>
+              Programados {orders && ("(" + (counts.get("scheduled") ?? 0) + ")")}
+            </button>
+            <button type="button" className="nd-secondary" onClick={() => onOpenList("grupo=closed")}>
+              Historial {orders && ("(" + ((counts.get("delivered") ?? 0) + (counts.get("cancelled") ?? 0)) + ")")}
+            </button>
+          </div>
+        </div>
+        <details>
+          <summary className="mb-4 cursor-pointer py-3 text-sm font-bold text-ink-title dark:text-white">Estado del negocio y etapas</summary>
         <div className="nd-control-top">
           <section className="nd-now-card">
             <div className="nd-now-copy">
@@ -135,13 +180,6 @@ export function OperationDashboard({ view, operatorCount, operators, isAdmin, on
         <SectionHeading
           title="Las etapas de tu operación"
           description={isAdmin ? "Un espacio propio para cada parte del pedido." : "Solo las etapas que puedes atender."}
-          right={
-            onOpenOrders ? (
-              <button type="button" className="nd-text-button" onClick={onOpenOrders}>
-                Ver pedidos
-              </button>
-            ) : undefined
-          }
         />
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14, marginBottom: 18 }}>
           {ALL_OPERATOR_STAGES.filter(stage => isAdmin || assignedSet.has(stage)).map(stage => (
@@ -158,6 +196,7 @@ export function OperationDashboard({ view, operatorCount, operators, isAdmin, on
             </section>
           ))}
         </div>
+        </details>
         <div className="nd-two-columns">
           <section className="nd-card">
             {isAdmin ? (

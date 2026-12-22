@@ -44,6 +44,14 @@ export const CARRIERS: Carrier[] = [
   },
 ];
 
+export function carrierLabel(name: string) {
+  return name === "own_courier" ? "Envío propio" : name;
+}
+
+export function trackingLabel(tracking: string) {
+  return tracking.startsWith("SIN-GUIA-") ? "Sin guía" : "Guía " + tracking;
+}
+
 const normalizeName = (s: string) =>
   s
     .normalize("NFD")

@@ -14,7 +14,9 @@
 
 El administrador entra al asistente desde «Mis módulos». El operador entra con el código enviado a su correo y aterriza en el inicio de Pedidos. El servidor consulta su asignación en cada petición para confirmar el acceso y hacer cumplir sus etapas autorizadas. [Acceso por correo](../business-access/README.md)
 
-La navegación lateral mantiene **Inicio** independiente. Después presenta **Operación** (Conversaciones, Pedidos, Novedades y Transportadoras), **Comercial** (Catálogo y Analítica) y **Administración** (Negocios y Operadores). Usa Heroicons y el mismo orden en escritorio, móvil y el desplegable contraído del módulo. Cada perfil ve sus opciones autorizadas, sin grupos vacíos; **Negocios** conserva el acceso al selector de negocios. Las tres secciones se pueden contraer por separado y conservan su estado al navegar, recargar o alternar entre la barra expandida y el menú contraído.
+La navegación lateral mantiene **Inicio** independiente. Después presenta **Operación** (Pedidos, Novedades de entrega, Envíos y recolecciones y Conversaciones), **Comercial** (Seguimiento de ventas, Catálogo y Analítica) y **Administración** (Negocios y Operadores). Usa Heroicons y el mismo orden en escritorio, móvil y el desplegable contraído del módulo. Cada perfil ve sus opciones autorizadas, sin grupos vacíos; **Negocios** conserva el acceso al selector de negocios y **Seguimiento de ventas** enlaza directo a `conversations?vista=seguimiento`. Las tres secciones se pueden contraer por separado y conservan su estado al navegar, recargar o alternar entre la barra expandida y el menú contraído.
+
+En **Inicio**, el operador cuenta con un buscador directo de pedidos en todos los estados, contadores clicables limitados a sus etapas asignadas (con accesos a Programados e Historial) y el resumen de configuración y etapas plegado por defecto para evitar saturación visual. Quienes solo tienen la etapa de Despacho entran a Pedidos directamente en la lista de «Listos para despacho».
 
 ## Configuración y equipo
 
@@ -93,7 +95,7 @@ Gestión de pedidos actualiza al entrar, al recuperar el foco y la conexión (`o
 
 En el detalle, **Mensajes y chat** muestra a administración y a los operadores con Confirmación hasta ocho respuestas y avisos recientes del hilo del contacto, del más reciente al más antiguo. El contador refleja esa lista. El código distingue los mensajes vinculados al pedido. Se excluyen los avisos de otros pedidos, las notas internas y los mensajes entrantes. «Abrir chat local» abre el hilo completo o permite iniciarlo. Los mensajes se guardan en MongoDB sin envío a WhatsApp ni a otros canales de Meta. Novedades conserva el recuento de unidades recuperadas y enviadas por intento de entrega.
 
-En Lista, el CSV superior incluye el grupo y el subfiltro activos. Novedades conserva los parámetros `estado` (repetible) y `orden` al recargar. El tablero y las tablas se desplazan dentro de su contenedor.
+En Gestión de pedidos, el buscador consulta todos los estados (activos, programados e historial) por cliente, código con o sin guiones, teléfono, guía, transportadora (incluido «Envío propio»), mensajero y productos, guardando el término en el estado de navegación sin escribir datos del cliente en la URL. El selector alterna entre **Tablero** (`vista=tablero`, compatible con `inicio`/`kanban`) y **Lista** (`vista=lista`, con grupo **Historial**, subfiltros por etapa en la URL y diseño responsivo por contenedor por debajo de 980 px). Abrir y cerrar el detalle de un pedido desde la lista conserva la búsqueda, los filtros y la posición mediante el historial del navegador. Las etiquetas internas (`own_courier`, `SIN-GUIA-*`) se muestran como «Envío propio» y «Sin guía». En Lista, el CSV superior incluye el grupo y el subfiltro activos. Novedades de entrega conserva los parámetros `estado` (repetible) y `orden` al recargar. El tablero y las tablas se desplazan dentro de su contenedor.
 
 ## Código y API
 

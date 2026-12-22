@@ -1,6 +1,6 @@
 import { observer } from "mobx-react-lite";
 import { useEffect, useMemo } from "react";
-import { BuildingOfficeIcon, Squares2X2Icon } from "@heroicons/react/24/outline";
+import { BuildingOfficeIcon, Squares2X2Icon, ViewColumnsIcon } from "@heroicons/react/24/outline";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { adminAccessStore } from "@/modules/business-access/public";
 import { BusinessAppShell, Empty, type NavItem } from "@/modules/business-dashboard/public";
@@ -16,7 +16,7 @@ import { pedidosOperationStore as store } from "../stores/operation.store";
 const PedidosOperationPage = observer(() => {
   const { businessId = "", section, id } = useParams();
   const navigate = useNavigate();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
   useEffect(() => {
     void store.load(businessId);
     return () => store.reset();
@@ -48,14 +48,14 @@ const PedidosOperationPage = observer(() => {
   }, [ordersStore]);
 
   useEffect(() => {
-    if (!ordersStore || (section !== "orders" && section !== "carriers")) return;
+    if (!ordersStore || (section !== "orders" && section !== "dashboard" && section !== "carriers")) return;
     const refresh = () => {
       if (!document.hidden && !ordersStore.loading) void ordersStore.loadFromServer();
     };
     if (ordersStore.loaded) refresh();
     window.addEventListener("focus", refresh);
     window.addEventListener("online", refresh);
-    const timer = section === "orders" ? window.setInterval(refresh, 15000) : undefined;
+    const timer = section !== "carriers" ? window.setInterval(refresh, 15000) : undefined;
     return () => {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("online", refresh);
@@ -86,17 +86,28 @@ const PedidosOperationPage = observer(() => {
   const authorizedSalesSections = salesSections.filter(item =>
     canAccessPedidosSection(item.id, store.isAdmin, operatorStages),
   );
-  const title = authorized ? (selected?.name ?? "Inicio de Pedidos") : "Acceso restringido";
+  const params = new URLSearchParams(search);
+  const salesTracking = section === "conversations" && ["seguimiento", "pipeline"].includes(params.get("vista") ?? "");
+  const title = !authorized ? "Acceso restringido" : salesTracking ? "Seguimiento de ventas" : selected?.name ?? "Inicio";
+  const dispatchOnly = !store.isAdmin && operatorStages.length === 1 && operatorStages[0] === "dispatch";
+  const ordersPath = base + "/orders";
+  const ordersEntry = dispatchOnly ? ordersPath + "?vista=lista&grupo=preparing&etapa=ready" : ordersPath;
+  const searchScope = businessId + ":" + view.operator.id;
   const sectionNav: NavItem[] = authorizedSalesSections.map(item => ({
-    to: base + "/" + item.id,
+    to: item.id === "orders" ? ordersEntry : base + "/" + item.id,
     label: item.name,
     icon: <item.Icon className="size-5" aria-hidden="true" />,
     group: item.group,
-    current: item === selected,
+    current: item === selected && !salesTracking,
   }));
   const nav: NavItem[] = [
     { to: base + "/dashboard", label: "Inicio", icon: <Squares2X2Icon className="size-5" aria-hidden="true" />, current: !selected },
-    ...sectionNav.filter(item => item.group !== "Administración"),
+    ...sectionNav.filter(item => item.group === "Operación"),
+    ...(authorizedSalesSections.some(item => item.id === "conversations") ? [{
+      to: base + "/conversations?vista=seguimiento", label: "Seguimiento de ventas",
+      icon: <ViewColumnsIcon className="size-5" aria-hidden="true" />, group: "Comercial", current: salesTracking,
+    }] : []),
+    ...sectionNav.filter(item => item.group === "Comercial"),
     { to: "/business/access", label: "Negocios", icon: <BuildingOfficeIcon className="size-5" aria-hidden="true" />, group: "Administración" },
     ...sectionNav.filter(item => item.group === "Administración"),
   ];
@@ -117,7 +128,7 @@ const PedidosOperationPage = observer(() => {
       businessesLink={{ to: "/business/access", label: "Negocios" }}
       logoTo={base + "/dashboard"}
       person={{ name: view.operator.name, email: view.operator.email, roleLabel: store.isAdmin ? "Administrador del negocio" : "Operador · Pedidos", isAdmin: store.isAdmin }}
-      crumbs={[{ label: "Pedidos", href: base + "/dashboard" }, { label: title }]}
+      crumbs={selected ? [{ label: "Inicio", href: base + "/dashboard" }, { label: title }] : [{ label: title }]}
       settingsTo={store.isAdmin ? `/business/pedidos/${businessId}/profile` : undefined}
       onSignOut={() => void signOut()} documentTitle={title}>
       {!authorized ? (
@@ -137,7 +148,11 @@ const PedidosOperationPage = observer(() => {
         />
       ) : !selected ? (
         <OperationDashboard view={operationView} operatorCount={store.operatorCount} operators={store.operators} isAdmin={store.isAdmin}
-          onOpenOrders={() => navigate(base + "/orders")}
+          orders={ordersStore.loaded ? ordersStore.orders : undefined}
+          loadError={ordersStore.error}
+          onOpenOrders={() => navigate(ordersEntry)}
+          onOpenList={query => navigate(ordersPath + "?vista=lista&" + query)}
+          onSearch={orderQuery => navigate(ordersPath, { state: { searchScope, orderQuery } })}
           onOpenIncidents={canOpenIncidents ? () => navigate(base + "/incidents") : undefined}
           onOpenOperators={store.isAdmin ? () => navigate(base + "/operators") : undefined} />
       ) : team ? (
@@ -147,6 +162,21 @@ const PedidosOperationPage = observer(() => {
           <SalesWorkspace key={businessId + ":" + view.operator.id} view={operationView} isAdmin={store.isAdmin} operators={store.operators} ordersStore={ordersStore} serverContext={serverContext} section={selected.id} detailId={id}
             openSection={(target, detail) => {
               const path = base + "/" + target + (detail ? "/" + encodeURIComponent(detail) : "");
+              if (target === "orders" && section === "orders") {
+                if (!detail && state?.returnToOrders && state?.searchScope === searchScope) {
+                  navigate(-1);
+                  return;
+                }
+                const next = new URLSearchParams(search);
+                next.delete("detalle");
+                const fromList = Boolean(detail && !id && !params.has("detalle"));
+                navigate({ pathname: path, search: next.toString() }, {
+                  replace: !fromList,
+                  preventScrollReset: true,
+                  state: { ...state, searchScope, returnToOrders: fromList || Boolean(detail && state?.returnToOrders) },
+                });
+                return;
+              }
               navigate(target === "incidents" && section === target ? path + search : path);
             }}>
             {null}

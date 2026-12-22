@@ -1,3 +1,4 @@
+import { carrierLabel } from "../domain/carrierDirectory";
 import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
@@ -366,8 +367,8 @@ export const OrderCard = observer(
             {order.carrier && order.modality === "delivery" && (
               <span className="truncate text-[10.5px] font-medium text-gray-500 dark:text-gray-400">
                 {order.courierName
-                  ? `${order.carrier} · ${order.courierName}`
-                  : order.carrier}
+                  ? `${carrierLabel(order.carrier)} · ${order.courierName}`
+                  : carrierLabel(order.carrier)}
               </span>
             )}
             {order.modality === "onsite" && order.table && (

@@ -12,7 +12,7 @@ import {
     XMarkIcon,
 } from "@heroicons/react/24/outline";
 
-import { carrierByName } from "../domain/carrierDirectory";
+import { carrierByName, carrierLabel, trackingLabel } from "../domain/carrierDirectory";
 import { CarrierLogo } from "./CarrierLogo";
 import {
     INCIDENT_STATUS_LABELS,
@@ -193,15 +193,15 @@ export const IncidentDialog = ({
                   <div className="flex items-center gap-2">
                     <CarrierLogo
                       carrier={carrierByName(incident.carrier)}
-                      name={incident.carrier}
+                      name={carrierLabel(incident.carrier)}
                       size="sm"
                     />
                     <span className="truncate text-[10.5px] font-bold text-ink-body dark:text-gray-100">
-                      {incident.carrier}
+                      {carrierLabel(incident.carrier)}
                     </span>
                   </div>
                   <div className="mt-1 truncate font-mono text-[10px] text-gray-400">
-                    Guía {incident.trackingNumber}
+                    {trackingLabel(incident.trackingNumber)}
                   </div>
                 </SummaryCard>
               </div>

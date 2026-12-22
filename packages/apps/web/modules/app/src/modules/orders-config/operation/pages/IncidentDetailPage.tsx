@@ -31,7 +31,7 @@ import {
   type Incident,
   type ResolutionInput,
 } from "../domain/incidentDomain";
-import { carrierByName } from "../domain/carrierDirectory";
+import { carrierByName, carrierLabel, trackingLabel } from "../domain/carrierDirectory";
 import { CarrierLogo } from "../components/CarrierLogo";
 import { IncidentDialog } from "../components/IncidentDialog";
 
@@ -171,8 +171,8 @@ export const IncidentDetailPage = observer(
     return (
       <>
         <PageMeta
-          title={`Guía #${trackingNumber}`}
-          description={`Historial de novedades de la guía ${trackingNumber}`}
+          title={`Novedades de entrega · ${orderCode}`}
+          description={`Historial del pedido ${orderCode}`}
         />
 
         <div className="flex flex-col gap-5 font-sans">
@@ -187,8 +187,8 @@ export const IncidentDetailPage = observer(
                 Volver a novedades
               </button>
 
-              <h1 className="font-mono text-2xl font-bold tracking-tight text-ink-title dark:text-white">
-                Guía #{trackingNumber}
+              <h1 className="break-words text-2xl font-bold tracking-tight text-ink-title dark:text-white">
+                {latest.customer} · {orderCode}
               </h1>
 
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-theme-xs text-gray-500 dark:text-gray-400">
@@ -209,14 +209,7 @@ export const IncidentDetailPage = observer(
                 </span>
 
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="font-medium text-gray-400 dark:text-gray-500">Id:</span>
-                  <span className="font-mono font-semibold text-ink-body dark:text-gray-200">
-                    {latest.id}
-                  </span>
-                  <span className="text-gray-300 dark:text-gray-700">·</span>
-                  <span className="font-mono font-semibold text-ink-body dark:text-gray-200">
-                    Orden #{orderCode}
-                  </span>
+                  {trackingLabel(trackingNumber)}
                 </span>
               </div>
             </div>
@@ -278,9 +271,9 @@ export const IncidentDetailPage = observer(
               title="Transportadora"
               icon={<TruckIcon className="size-4.5" aria-hidden="true" />}
             >
-              <CarrierLogo carrier={carrierInfo} name={latest.carrier} size="md" />
+              <CarrierLogo carrier={carrierInfo} name={carrierLabel(latest.carrier)} size="md" />
               <p className="mt-2 truncate text-theme-sm font-bold text-ink-body dark:text-white">
-                {latest.carrier}
+                {carrierLabel(latest.carrier)}
               </p>
             </TarjetaResumen>
 
@@ -319,7 +312,7 @@ export const IncidentDetailPage = observer(
             <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3.5 dark:border-gray-800">
               <div>
                 <h2 className="text-theme-sm font-bold text-ink-title dark:text-white">
-                  Historial de novedades de la guía
+                  Historial de novedades de entrega
                 </h2>
                 <p className="text-[11px] text-gray-500 dark:text-gray-400">
                   Ordenadas desde la más reciente hasta la primera reportada por la transportadora.

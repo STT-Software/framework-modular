@@ -280,6 +280,7 @@ export const SalesWorkspace = observer(({
               operatorName={view.operator.name}
               isAdmin={isAdmin}
               canCollectCash={canCollectCash}
+              searchScope={businessId + ":" + view.operator.id}
               selected={detailId ?? ""}
               setSelected={(id) => openSection("orders", id || undefined)}
               ordersStore={ordersStore}

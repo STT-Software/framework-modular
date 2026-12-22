@@ -28,7 +28,7 @@ import {
 } from "../domain/incidentDomain";
 import { IncidentDialog } from "../components/IncidentDialog";
 import { CarrierLogo } from "../components/CarrierLogo";
-import { carrierByName } from "../domain/carrierDirectory";
+import { carrierByName, carrierLabel, trackingLabel } from "../domain/carrierDirectory";
 
 export interface IncidentsPageProps {
   store: IncidentStore;
@@ -131,7 +131,7 @@ export const IncidentsPage = observer(({
   return (
     <>
       <PageMeta
-        title="Gestión de novedades"
+        title="Novedades de entrega"
         description="Da solución a las novedades presentadas con tus pedidos"
       />
 
@@ -139,7 +139,7 @@ export const IncidentsPage = observer(({
 
         <header>
           <h1 className="text-2xl font-bold tracking-tight text-ink-title dark:text-white">
-            Gestión de novedades
+            Novedades de entrega
           </h1>
           <p className="mt-1 text-theme-xs text-gray-500 dark:text-gray-400">
             En este panel puedes dar solución a las novedades presentadas con tus pedidos.
@@ -322,14 +322,14 @@ export const IncidentsPage = observer(({
                     <div className="flex items-center gap-2">
                       <CarrierLogo
                         carrier={carrierByName(n.carrier)}
-                        name={n.carrier}
+                        name={carrierLabel(n.carrier)}
                         size="sm"
                       />
                       <div className="min-w-0">
                         <div className="text-theme-xs font-bold text-ink-body dark:text-gray-100">
-                          {n.carrier}
+                          {carrierLabel(n.carrier)}
                         </div>
-                        <div className="font-mono text-[10.5px] text-gray-400">Guía {n.trackingNumber}</div>
+                        <div className="font-mono text-[10.5px] text-gray-400">{trackingLabel(n.trackingNumber)}</div>
                       </div>
                     </div>
                   </td>

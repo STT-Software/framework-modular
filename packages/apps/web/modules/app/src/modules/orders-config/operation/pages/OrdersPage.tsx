@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import {
   ArrowDownTrayIcon,
   ArrowLeftIcon,
@@ -13,7 +13,6 @@ import {
   EllipsisHorizontalIcon,
   ExclamationTriangleIcon,
   FunnelIcon,
-  MagnifyingGlassIcon,
   PencilIcon,
   PlusIcon,
   TrashIcon,
@@ -50,9 +49,11 @@ import {
   exportOrdersToCsv,
   OrdersListView,
   groupListOrders,
-  type SubFilterId,
-  type ListGroupId,
 } from "../components/OrdersListView";
+import { OrderSearch } from "../components/OrderSearch";
+import {
+  orderMatcher, orderStage, readListFilters, stageToListGroup, type ListGroupId, type SubFilterId,
+} from "../domain/orderNavigation";
 import { ScheduledOrdersModal } from "../components/ScheduledOrdersModal";
 import { ScheduleOrderModal } from "../components/ScheduleOrderModal";
 
@@ -62,6 +63,7 @@ export interface OrdersPageProps {
   businessName: string;
   businessId?: string;
   operatorName: string;
+  searchScope: string;
   isAdmin?: boolean;
   canCollectCash?: boolean;
   selected: string;
@@ -96,23 +98,14 @@ function stageToNotificationEvent(stage: OrderStage): OrderNotificationEventType
   }
 }
 
-function stageToListGroup(stageId: string): ListGroupId {
-  if (stageId === "scheduled") return "scheduled";
-  if (stageId === "delivered" || stageId === "cancelled") return "closed";
-  if (stageId === "in_transit") return "in_transit";
-  if (stageId === "new" || stageId === "confirmed") return "to_prepare";
-  return "preparing";
-}
-
 type ViewMode = "kanban" | "lista";
 type PaymentFilter = "all" | "paid" | "pending";
-type SortDirection = "desc" | "asc";
 
 const VIEW_STORAGE_KEY = "necto.pedidosVista";
 
 function parseViewParam(param: string | null): ViewMode | null {
   if (param === "lista") return "lista";
-  if (param === "inicio" || param === "kanban") return "kanban";
+  if (param === "inicio" || param === "kanban" || param === "tablero") return "kanban";
   return null;
 }
 
@@ -151,6 +144,7 @@ export const OrdersPage = observer(
     businessName,
     businessId,
     operatorName,
+    searchScope,
     isAdmin = true,
     canCollectCash: canCollectCashProp,
     selected,
@@ -167,30 +161,49 @@ export const OrdersPage = observer(
   }: OrdersPageProps) => {
     const [searchParams, setSearchParams] = useSearchParams();
 
-    // Initialize filters from URL search params > localStorage
-    const [viewMode, setViewMode] = useState<ViewMode>(() => {
-      return parseViewParam(searchParams.get("vista")) ?? readStoredView();
-    });
-    const [selectedStages, setSelectedStages] = useState<string[]>(() => {
-      const raw = searchParams.get("estado");
-      return raw ? raw.split(",").filter(Boolean) : [];
-    });
-    const [subFilter, setSubFilter] = useState<SubFilterId>("all");
-    const [activeGroup, selectGroup] = useState<ListGroupId>(() => {
-      const raw = searchParams.get("estado");
-      const first = raw?.split(",").filter(Boolean)[0];
-      return first ? stageToListGroup(first) : "to_prepare";
-    });
-    const setActiveGroup = (group: ListGroupId) => {
-      selectGroup(group);
-      setSubFilter("all");
-    };
-    const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>(() =>
-      parsePaymentParam(searchParams.get("pago")),
+    const { state } = useLocation();
+    const [preferredView] = useState(readStoredView);
+    const viewMode = parseViewParam(searchParams.get("vista")) ?? preferredView;
+    const { stages: selectedStages, group: activeGroup, subFilter } = useMemo(
+      () => readListFilters(searchParams), [searchParams],
     );
-    const [sortDir, setSortDir] = useState<SortDirection>("desc");
-    const [searchQuery, setSearchQuery] = useState("");
-    const [searchExpanded, setSearchExpanded] = useState(false);
+    const paymentFilter = parsePaymentParam(searchParams.get("pago"));
+    const sortDir = searchParams.get("orden") === "asc" ? "asc" : "desc";
+    // Keep customer data out of URLs and shared preferences.
+    const searchQuery: string = state?.searchScope === searchScope && typeof state.orderQuery === "string"
+      ? state.orderQuery : "";
+    const searching = Boolean(searchQuery.trim());
+
+    function updateFilters(patch: Record<string, string | null>, query = searchQuery) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("focus");
+      for (const [key, value] of Object.entries(patch)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      if (!next.has("vista")) next.set("vista", viewMode === "kanban" ? "tablero" : "lista");
+      setSearchParams(next, {
+        replace: true, preventScrollReset: true,
+        state: { ...state, searchScope, orderQuery: query },
+      });
+    }
+
+    function setViewMode(view: ViewMode) {
+      try {
+        window.localStorage.setItem(VIEW_STORAGE_KEY, view);
+      } catch {
+        // The route still works without storage.
+      }
+      updateFilters({ vista: view === "kanban" ? "tablero" : "lista" });
+    }
+
+    function setSubFilter(filter: SubFilterId) {
+      updateFilters({ etapa: filter === "all" ? null : filter, grupo: activeGroup });
+    }
+
+    function setPaymentFilter(payment: PaymentFilter) {
+      updateFilters({ pago: payment === "all" ? null : payment === "paid" ? "pagados" : "pendientes" });
+    }
 
     // Dropdowns & menus
     const [filtersMenuOpen, setFiltersMenuOpen] = useState(false);
@@ -226,7 +239,6 @@ export const OrdersPage = observer(
       message: string;
     } | null>(null);
     const toastTimerRef = useRef<number | null>(null);
-    const lastWrittenQueryRef = useRef<string | null>(null);
 
     const showToast = (
       message: string,
@@ -246,98 +258,38 @@ export const OrdersPage = observer(
       };
     }, []);
 
-    // React to external searchParams changes (?vista=, ?pago=, ?estado=, ?detalle=, ?focus=)
-    const serializedSearchParams = searchParams.toString();
+    const detail = searchParams.get("detalle");
+    const focus = searchParams.get("focus");
+    const detailTarget =
+      detail && !selected
+        ? (ordersStore.byId(detail) ?? ordersStore.byCode(detail))
+        : undefined;
+    const focusTarget = focus
+      ? (ordersStore.byId(focus) ?? ordersStore.byCode(focus))
+      : undefined;
+
     useEffect(() => {
-      const isSelfWrite = lastWrittenQueryRef.current === serializedSearchParams;
-      if (isSelfWrite) {
-        lastWrittenQueryRef.current = null;
-      }
+      if (detailTarget) setSelected(detailTarget.id);
+    }, [detailTarget?.id, setSelected]);
 
-      if (!isSelfWrite) {
-        const parsedView = parseViewParam(searchParams.get("vista"));
-        if (parsedView && parsedView !== viewMode) {
-          setViewMode(parsedView);
-        }
-
-        const rawPago = searchParams.get("pago");
-        if (rawPago !== null) {
-          const parsedPago = parsePaymentParam(rawPago);
-          if (parsedPago !== paymentFilter) setPaymentFilter(parsedPago);
-        } else if (paymentFilter !== "all") {
-          setPaymentFilter("all");
-        }
-
-        const rawEstado = searchParams.get("estado");
-        const nextStages = rawEstado ? rawEstado.split(",").filter(Boolean) : [];
-        if (nextStages.join(",") !== selectedStages.join(",")) {
-          setSelectedStages(nextStages);
-          if (nextStages.length > 0) {
-            setActiveGroup(stageToListGroup(nextStages[0]));
-          }
-        }
-      }
-
-      const detalleParam = searchParams.get("detalle");
-      if (detalleParam) {
-        const found =
-          ordersStore.byId(detalleParam) ?? ordersStore.byCode(detalleParam);
-        if (found && selected !== found.id) {
-          setSelected(found.id);
-        }
-      }
-
-      const focusParam = searchParams.get("focus");
-      if (focusParam) {
-        const found =
-          ordersStore.byId(focusParam) ?? ordersStore.byCode(focusParam);
-        if (found) {
-          setFocusedOrderId(found.id);
-          if (found.stage === "delivered" || found.stage === "cancelled") {
-            setViewMode("lista");
-            setActiveGroup("closed");
-          } else if (found.scheduledFor) {
-            setViewMode("lista");
-            setActiveGroup("scheduled");
-          }
-          window.setTimeout(() => {
-            setFocusedOrderId((curr) => (curr === found.id ? null : curr));
-          }, 2600);
-        }
+    useEffect(() => {
+      if (!focusTarget) return;
+      setFocusedOrderId(focusTarget.id);
+      const group = stageToListGroup(orderStage(focusTarget));
+      if (group === "closed" || group === "scheduled" || viewMode === "lista") {
+        updateFilters({ vista: "lista", grupo: group, etapa: null }, "");
+      } else {
+        updateFilters({}, "");
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [serializedSearchParams]);
+    }, [focusTarget?.id]);
 
-    // Sync view & filters to URL search params + localStorage
     useEffect(() => {
-      try {
-        window.localStorage.setItem(VIEW_STORAGE_KEY, viewMode);
-      } catch {
-        // Ignore private-mode storage errors
-      }
+      if (!focusedOrderId) return;
+      const timer = window.setTimeout(() => setFocusedOrderId(null), 2600);
+      return () => window.clearTimeout(timer);
+    }, [focusedOrderId]);
 
-      const next = new URLSearchParams(searchParams);
-      next.set("vista", viewMode === "kanban" ? "inicio" : "lista");
-      if (selectedStages.length > 0) {
-        next.set("estado", selectedStages.join(","));
-      } else {
-        next.delete("estado");
-      }
-      if (paymentFilter !== "all") {
-        next.set("pago", paymentFilter === "paid" ? "pagados" : "pendientes");
-      } else {
-        next.delete("pago");
-      }
-
-      const nextQuery = next.toString();
-      if (nextQuery !== searchParams.toString()) {
-        lastWrittenQueryRef.current = nextQuery;
-        setSearchParams(next, { replace: true });
-      }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [viewMode, selectedStages, paymentFilter]);
-
-    // Close dropdowns on outside click
     useEffect(() => {
       if (!filtersMenuOpen && !openColMenuId) return;
       const handleOutside = (e: MouseEvent) => {
@@ -402,46 +354,27 @@ export const OrdersPage = observer(
 
     // Filter and sort orders
     const filteredAllOrders = useMemo(() => {
-      const q = searchQuery.trim().toLowerCase();
+      const matches = orderMatcher(searchQuery);
       const filtered = ordersStore.orders.filter((order) => {
-        if (selectedStages.length > 0) {
-          const isOrderScheduled =
-            Boolean(order.scheduledFor) &&
-            order.stage !== "delivered" &&
-            order.stage !== "cancelled";
-          const matchesScheduled =
-            isOrderScheduled && selectedStages.includes("scheduled");
-          const matchesStage =
-            !isOrderScheduled && selectedStages.includes(order.stage);
-          if (!matchesScheduled && !matchesStage) {
-            return false;
-          }
-        }
+        if (searching) return matches(order);
+        if (selectedStages.length && !selectedStages.includes(orderStage(order))) return false;
         if (paymentFilter === "paid" && !order.paid) return false;
         if (paymentFilter === "pending" && order.paid) return false;
-        if (!q) return true;
-        return (
-          order.code.toLowerCase().includes(q) ||
-          order.customerName.toLowerCase().includes(q) ||
-          order.customerPhone.toLowerCase().includes(q) ||
-          (order.trackingNumber?.toLowerCase().includes(q) ?? false) ||
-          (order.carrier?.toLowerCase().includes(q) ?? false) ||
-          (order.courierName?.toLowerCase().includes(q) ?? false) ||
-          order.items.some((i) => i.name.toLowerCase().includes(q))
-        );
+        return true;
       });
 
       return filtered.slice().sort((a, b) => {
         const cmp = a.createdAt.localeCompare(b.createdAt);
         return sortDir === "desc" ? -cmp : cmp;
       });
-    }, [ordersStore.orders, selectedStages, paymentFilter, searchQuery, sortDir]);
+    }, [ordersStore.orders, selectedStages, paymentFilter, searchQuery, searching, sortDir]);
 
     const grouped = useMemo(() => groupListOrders(filteredAllOrders), [filteredAllOrders]);
     const visibleListOrders = useMemo(() => {
+      if (searching) return filteredAllOrders;
       const current = grouped[activeGroup];
       return subFilter === "all" ? current : current.filter(order => order.stage === subFilter);
-    }, [grouped, activeGroup, subFilter]);
+    }, [grouped, activeGroup, subFilter, searching, filteredAllOrders]);
 
     const filteredActiveOrders = useMemo(
       () =>
@@ -470,47 +403,26 @@ export const OrdersPage = observer(
     const activeFilterCount =
       selectedStages.length + (paymentFilter !== "all" ? 1 : 0);
 
-    const hasActiveFilters =
-      selectedStages.length > 0 ||
-      paymentFilter !== "all" ||
-      searchQuery.trim().length > 0;
-
     const resetFilters = () => {
-      setSelectedStages([]);
-      setPaymentFilter("all");
-      setSearchQuery("");
-      setSearchExpanded(false);
+      updateFilters({ estado: null, pago: null, etapa: null });
       setFiltersMenuOpen(false);
     };
 
-    const toggleStageFilter = (stageId: string) => {
-      setSelectedStages((prev) => {
-        const exists = prev.includes(stageId);
-        const next = exists
-          ? prev.filter((id) => id !== stageId)
-          : [...prev, stageId];
-
-        // Sync OrdersListView activeGroup immediately so selecting any stage
-        // ("En camino", "Programados", "Finalizadas", etc.) shows matching rows
-        if (!exists) {
-          setActiveGroup(stageToListGroup(stageId));
-        } else if (next.length > 0) {
-          setActiveGroup(stageToListGroup(next[next.length - 1]));
-        }
-        return next;
+    function toggleStageFilter(stage: string) {
+      const next = selectedStages.includes(stage)
+        ? selectedStages.filter(id => id !== stage) : [...selectedStages, stage];
+      const group = next.length ? stageToListGroup(next[next.length - 1]) : activeGroup;
+      const requiresList = group === "scheduled" || group === "closed";
+      updateFilters({
+        estado: next.join(","), grupo: group, etapa: null,
+        ...(requiresList && next.length ? { vista: "lista" } : {}),
       });
-    };
+    }
 
-    const handleListGroupChange = (nextGroup: ListGroupId) => {
-      setActiveGroup(nextGroup);
-      // Clear toolbar stage filters if they belong to a different group so tabs never fight
-      if (
-        selectedStages.length > 0 &&
-        !selectedStages.some((stageId) => stageToListGroup(stageId) === nextGroup)
-      ) {
-        setSelectedStages([]);
-      }
-    };
+    function handleListGroupChange(group: ListGroupId) {
+      const keepStages = selectedStages.some(stage => stageToListGroup(stage) === group);
+      updateFilters({ vista: "lista", grupo: group, etapa: null, estado: keepStages ? selectedStages.join(",") : null });
+    }
 
     // Order actions
     const handleTogglePaid = async (order: Order) => {
@@ -642,13 +554,13 @@ export const OrdersPage = observer(
 
     const handleDownloadCsv = () => {
       const target =
-        viewMode === "kanban" ? filteredActiveOrders : visibleListOrders;
+        !searching && viewMode === "kanban" ? filteredActiveOrders : visibleListOrders;
       if (target.length === 0) {
         showToast("No hay pedidos visibles para exportar.", "error");
         return;
       }
       const mode =
-        viewMode === "lista" && activeGroup === "preparing"
+        !searching && viewMode === "lista" && activeGroup === "preparing"
           ? "guides"
           : "orders";
       const filename = exportOrdersToCsv(target, ordersStore.columns, mode);
@@ -669,19 +581,15 @@ export const OrdersPage = observer(
       selectedStages.every((s) => s === "scheduled");
 
     return (
-      <div className="min-w-0 flex flex-col gap-4 font-sans">
+      <div className="flex min-w-0 flex-col gap-3 font-sans sm:gap-4">
         {/* Header */}
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-ink-title dark:text-white">
               Gestión de pedidos
             </h1>
-            <p className="mt-0.5 text-theme-xs text-gray-500 dark:text-gray-400">
-              Administra el tablero operativo, seguimiento de entregas y pedidos programados de{" "}
-              <strong className="font-semibold text-ink-body dark:text-gray-200">
-                {businessName}
-              </strong>
-              .
+            <p className="mt-0.5 hidden text-theme-xs text-gray-500 sm:block dark:text-gray-400">
+              {businessName} · Busca en todos los estados o elige una vista.
             </p>
           </div>
 
@@ -699,20 +607,17 @@ export const OrdersPage = observer(
               <span>Actualizar</span>
             </button>
 
-            {/* Purple Programados pill ONLY when scheduledOrders.length > 0 */}
-            {scheduledCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setScheduledListOpen(true)}
-                className="inline-flex h-10 items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3.5 text-xs font-semibold text-violet-700 shadow-theme-xs transition-colors hover:bg-violet-100 cursor-pointer dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25"
-              >
-                <CalendarDaysIcon className="size-4 text-violet-600 dark:text-violet-300" />
-                <span>Programados</span>
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-600 px-1.5 text-[10.5px] font-bold text-white tabular-nums">
-                  {scheduledCount}
-                </span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setScheduledListOpen(true)}
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3.5 text-xs font-semibold text-violet-700 shadow-theme-xs transition-colors hover:bg-violet-100 cursor-pointer dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25"
+            >
+              <CalendarDaysIcon className="size-4 text-violet-600 dark:text-violet-300" />
+              <span>Programados</span>
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-600 px-1.5 text-[10.5px] font-bold text-white tabular-nums">
+                {scheduledCount}
+              </span>
+            </button>
 
             {canCreateOrder && (
               <Button
@@ -760,9 +665,9 @@ export const OrdersPage = observer(
           </div>
         )}
 
-        {/* Compact StockFlow Toolbar */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* View Toggle: Inicio (Kanban) / Lista */}
+        <OrderSearch value={searchQuery} onChange={query => updateFilters({}, query)} />
+        <div className="relative flex flex-wrap items-center gap-2">
+          {!searching && (<>
           <div className="necto-view-switcher inline-flex items-center gap-1 rounded-xl border border-gray-200/80 bg-gray-100/90 p-1 dark:border-gray-800 dark:bg-gray-900">
             <button
               type="button"
@@ -775,7 +680,7 @@ export const OrdersPage = observer(
               }`}
             >
               <GridIcon className="size-3.5" />
-              Inicio
+              Tablero
             </button>
             <button
               type="button"
@@ -792,69 +697,8 @@ export const OrdersPage = observer(
             </button>
           </div>
 
-          {/* Expandable Search */}
-          <div
-            className={`relative flex items-center transition-all duration-200 ${
-              searchExpanded || searchQuery ? "w-64 sm:w-72" : "w-10"
-            }`}
-          >
-            {searchExpanded || searchQuery ? (
-              <div className="relative w-full">
-                <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="text"
-                  autoFocus
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onBlur={() => {
-                    if (!searchQuery.trim()) setSearchExpanded(false);
-                  }}
-                  placeholder="Buscar cliente, código, guía…"
-                  className="h-10 w-full rounded-xl border border-gray-200 bg-white pl-9 pr-8 text-xs text-ink-body shadow-theme-xs outline-none focus:border-brand-300 focus:ring-2 focus:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    aria-label="Limpiar búsqueda"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setSearchExpanded(false);
-                    }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
-                  >
-                    <XMarkIcon className="size-3.5" />
-                  </button>
-                )}
-              </div>
-            ) : (
-              <button
-                type="button"
-                aria-label="Buscar pedidos"
-                title="Buscar pedidos"
-                onClick={() => setSearchExpanded(true)}
-                className="flex size-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 shadow-theme-xs transition-colors hover:bg-gray-50 cursor-pointer dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
-              >
-                <MagnifyingGlassIcon className="size-4" />
-              </button>
-            )}
-          </div>
-
-          {/* Refresh / Reset Filters */}
-          <button
-            type="button"
-            title="Restablecer filtros y refrescar"
-            aria-label="Restablecer filtros"
-            onClick={() => {
-              resetFilters();
-              void handleRefreshFromServer();
-            }}
-            className="flex size-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 shadow-theme-xs transition-colors hover:bg-gray-50 cursor-pointer dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
-          >
-            <ArrowPathIcon className="size-4" />
-          </button>
-
           {/* Unified Estados & Pago Filter Dropdown */}
-          <div ref={filtersDropdownRef} className="relative">
+          <div ref={filtersDropdownRef} className="sm:relative">
             <button
               type="button"
               onClick={() => setFiltersMenuOpen((v) => !v)}
@@ -866,7 +710,7 @@ export const OrdersPage = observer(
               }`}
             >
               <FunnelIcon className="size-3.5" />
-              <span>Estados</span>
+              <span>Filtros</span>
               {activeFilterCount > 0 && (
                 <span className="inline-flex size-4 items-center justify-center rounded-full bg-brand-500 text-[10px] font-bold text-white">
                   {activeFilterCount}
@@ -875,7 +719,7 @@ export const OrdersPage = observer(
             </button>
 
             {filtersMenuOpen && (
-              <div className="absolute left-0 top-11 z-40 w-64 rounded-2xl border border-gray-200 bg-white p-2.5 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+              <div className="absolute left-0 top-full z-40 mt-1 w-64 max-w-full sm:max-w-none rounded-2xl border border-gray-200 bg-white p-2.5 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
                 <div className="mb-1.5 flex items-center justify-between px-1.5 pt-0.5">
                   <span className="text-[10.5px] font-bold uppercase tracking-wider text-gray-400">
                     Filtrar por etapa
@@ -884,8 +728,7 @@ export const OrdersPage = observer(
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedStages([]);
-                        setPaymentFilter("all");
+                        resetFilters();
                       }}
                       className="text-[11px] font-semibold text-brand-600 hover:underline cursor-pointer dark:text-brand-400"
                     >
@@ -961,10 +804,11 @@ export const OrdersPage = observer(
             )}
           </div>
 
+          </>)}
           {/* Sort asc/desc toggle */}
           <button
             type="button"
-            onClick={() => setSortDir((d) => (d === "desc" ? "asc" : "desc"))}
+            onClick={() => updateFilters({ orden: sortDir === "desc" ? "asc" : null })}
             title={
               sortDir === "desc"
                 ? "Ordenar: más antiguos primero"
@@ -977,7 +821,7 @@ export const OrdersPage = observer(
             ) : (
               <BarsArrowUpIcon className="size-4 text-gray-500" />
             )}
-            <span className="hidden sm:inline">
+            <span>
               {sortDir === "desc" ? "Más recientes" : "Más antiguos"}
             </span>
           </button>
@@ -990,12 +834,12 @@ export const OrdersPage = observer(
             className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 shadow-theme-xs transition-colors hover:bg-gray-50 cursor-pointer dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
           >
             <ArrowDownTrayIcon className="size-4 text-gray-500" />
-            <span className="hidden sm:inline">CSV</span>
+            <span>CSV</span>
           </button>
 
           {/* Right-aligned contextual actions: + Nueva columna (admin only in Kanban) + Incidents shortcut */}
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {viewMode === "kanban" && isAdmin && (
+            {!searching && viewMode === "kanban" && isAdmin && (
               <button
                 type="button"
                 disabled={boardBusy}
@@ -1033,7 +877,7 @@ export const OrdersPage = observer(
         </div>
 
         {/* Active filter chips */}
-        {hasActiveFilters && (
+        {!searching && activeFilterCount > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             {selectedStages.map((stageId) => {
               const label =
@@ -1070,20 +914,6 @@ export const OrdersPage = observer(
               </span>
             )}
 
-            {searchQuery.trim() && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-100 px-2.5 py-0.5 text-[11px] font-semibold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                Búsqueda: «{searchQuery.trim()}»
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  aria-label="Quitar búsqueda"
-                  className="cursor-pointer"
-                >
-                  <XMarkIcon className="size-3" />
-                </button>
-              </span>
-            )}
-
             <button
               type="button"
               onClick={resetFilters}
@@ -1095,7 +925,7 @@ export const OrdersPage = observer(
         )}
 
         {/* Main Workspace: Kanban vs Lista */}
-        {viewMode === "kanban" ? (
+        {!searching && viewMode === "kanban" ? (
           visibleKanbanColumns.length === 0 ? (
             /* Explanatory empty state when filtering only closed or scheduled stages in Kanban */
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-16 text-center shadow-theme-xs dark:border-gray-700 dark:bg-gray-900">
@@ -1118,8 +948,7 @@ export const OrdersPage = observer(
                   size="sm"
                   startIcon={<ListIcon className="size-4" />}
                   onClick={() => {
-                    setActiveGroup(onlyScheduledFiltered ? "scheduled" : "closed");
-                    setViewMode("lista");
+                    handleListGroupChange(onlyScheduledFiltered ? "scheduled" : "closed");
                   }}
                 >
                   Ver en Lista / Historial
@@ -1364,6 +1193,7 @@ export const OrdersPage = observer(
           )
         ) : (
           <OrdersListView
+            searching={searching}
             grouped={grouped}
             visibleOrders={visibleListOrders}
             subFilter={subFilter}
@@ -1472,15 +1302,7 @@ export const OrdersPage = observer(
           ordersStore={ordersStore}
           incidentsStore={incidentsStore}
           conversationsStore={conversationsStore}
-          onClose={() => {
-            setSelected("");
-            if (searchParams.has("detalle")) {
-              const next = new URLSearchParams(searchParams);
-              next.delete("detalle");
-              lastWrittenQueryRef.current = next.toString();
-              setSearchParams(next, { replace: true });
-            }
-          }}
+          onClose={() => setSelected("")}
           onOpenChat={onOpenChat}
           onOpenDeliveryIncident={
             canReportIncident ? (o) => setIncidentTarget(o) : undefined

@@ -21,7 +21,7 @@ import {
 } from "@heroicons/react/24/outline";
 import type { OrderOperatorStage } from "../../types";
 import { buildCsv, downloadCsv, ymdLocal } from "../csv";
-import { carrierByName } from "../domain/carrierDirectory";
+import { carrierByName, carrierLabel, trackingLabel } from "../domain/carrierDirectory";
 import {
   canOperatorMoveTo,
   CHANNEL_LABELS,
@@ -37,21 +37,9 @@ import {
 } from "../domain/order";
 import { CarrierLogo } from "./CarrierLogo";
 
-export type ListGroupId =
-  | "to_prepare"
-  | "preparing"
-  | "in_transit"
-  | "scheduled"
-  | "closed";
-
-export type SubFilterId =
-  | "all"
-  | "new"
-  | "confirmed"
-  | "preparing"
-  | "ready"
-  | "delivered"
-  | "cancelled";
+import { useTick } from "@/hooks/useTick";
+import { orderStage, stageToListGroup, type ListGroupId, type SubFilterId } from "../domain/orderNavigation";
+import "./orders-list.css";
 
 export function groupListOrders(orders: Order[]) {
   const buckets: Record<ListGroupId, Order[]> = {
@@ -68,6 +56,7 @@ export function groupListOrders(orders: Order[]) {
 }
 
 export interface OrdersListViewProps {
+  searching?: boolean;
   grouped: Record<ListGroupId, Order[]>;
   visibleOrders: Order[];
   subFilter: SubFilterId;
@@ -103,20 +92,8 @@ const CONTEXTUAL_COLUMN_HEADERS: Record<ListGroupId, string> = {
   closed: "Resultado y motivo",
 };
 
-function isScheduledOrder(order: Order): boolean {
-  return (
-    Boolean(order.scheduledFor) &&
-    order.stage !== "delivered" &&
-    order.stage !== "cancelled"
-  );
-}
-
 export function resolveOrderListGroup(order: Order): ListGroupId {
-  if (order.stage === "delivered" || order.stage === "cancelled") return "closed";
-  if (isScheduledOrder(order)) return "scheduled";
-  if (order.stage === "new" || order.stage === "confirmed") return "to_prepare";
-  if (order.stage === "in_transit") return "in_transit";
-  return "preparing";
+  return stageToListGroup(orderStage(order));
 }
 
 function resolveNextStage(order: Order, columns: OrderColumn[]): OrderStage | null {
@@ -257,6 +234,7 @@ const MENU_ESTIMATED_HEIGHT = 310;
 
 export const OrdersListView = observer(
   ({
+    searching = false,
     grouped,
     visibleOrders,
     subFilter,
@@ -285,7 +263,7 @@ export const OrdersListView = observer(
   }: OrdersListViewProps) => {
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [portalMenu, setPortalMenu] = useState<PortalMenuState | null>(null);
-    const [now, setNow] = useState<Date>(() => new Date());
+    const now = new Date(useTick());
     const portalMenuRef = useRef<HTMLDivElement>(null);
 
     const defaultOpAction = allowedStages.includes("confirmation");
@@ -293,16 +271,10 @@ export const OrdersListView = observer(
     const canScheduleAction = canScheduleProp ?? defaultOpAction;
     const canReportIncidentAction = canReportIncidentProp ?? allowedStages.includes("dispatch");
 
-    // 1-second live SLA ticker
-    useEffect(() => {
-      const interval = window.setInterval(() => setNow(new Date()), 1000);
-      return () => window.clearInterval(interval);
-    }, []);
-
     useEffect(() => {
       setSelectedIds([]);
       setPortalMenu(null);
-    }, [activeGroup]);
+    }, [activeGroup, searching]);
 
     // Close portal menu on Escape, outside click, scroll (any container), or resize
     useEffect(() => {
@@ -320,7 +292,10 @@ export const OrdersListView = observer(
       const handleKeyDown = (event: KeyboardEvent) => {
         if (event.key === "Escape") setPortalMenu(null);
       };
-      const handleClose = () => setPortalMenu(null);
+      const handleClose = (event: Event) => {
+        if (event.type === "scroll" && (event.target === portalMenuRef.current || window.innerWidth < 768)) return;
+        setPortalMenu(null);
+      };
 
       document.addEventListener("mousedown", handleMouseDown);
       document.addEventListener("keydown", handleKeyDown);
@@ -454,7 +429,7 @@ export const OrdersListView = observer(
       .map((o) => o.id);
 
     const handleBulkExport = () => {
-      const mode = activeGroup === "preparing" ? "guides" : "orders";
+      const mode = !searching && activeGroup === "preparing" ? "guides" : "orders";
       const filename = exportOrdersToCsv(selectedOrders, columns, mode);
       onExportSuccess?.(
         mode === "guides"
@@ -468,7 +443,7 @@ export const OrdersListView = observer(
       { id: "preparing", label: "En preparación", count: grouped.preparing.length },
       { id: "in_transit", label: "En camino", count: grouped.in_transit.length },
       { id: "scheduled", label: "Programados", count: grouped.scheduled.length },
-      { id: "closed", label: "Finalizadas", count: grouped.closed.length },
+      { id: "closed", label: "Historial", count: grouped.closed.length },
     ];
 
     const menuOrder = portalMenu
@@ -477,12 +452,17 @@ export const OrdersListView = observer(
 
     return (
       <div className="space-y-3 pb-16">
-        {/* Top group tabs */}
+        {/* Group navigation and result count */}
         <div className="flex flex-wrap items-center justify-between gap-3">
+          {searching ? (
+            <span role="status" className="text-sm font-semibold text-ink-title dark:text-white">
+              {visibleOrders.length} {visibleOrders.length === 1 ? "resultado" : "resultados"} · Todos los estados
+            </span>
+          ) : (
           <div
             role="tablist"
             aria-label="Grupos de pedidos"
-            className="necto-view-switcher flex flex-wrap items-center gap-1.5 rounded-2xl border border-gray-200/80 bg-gray-50/80 p-1.5 dark:border-gray-800 dark:bg-gray-900/70"
+            className="necto-view-switcher flex flex-wrap items-center gap-1 rounded-2xl border border-gray-200/80 bg-gray-50/80 p-1.5 dark:border-gray-800 dark:bg-gray-900/70"
           >
             {groupTabs.map((tab) => {
               const active = activeGroup === tab.id;
@@ -513,16 +493,17 @@ export const OrdersListView = observer(
               );
             })}
           </div>
+          )}
 
           {/* Summary bar */}
-          <div className="flex items-center gap-3 rounded-xl border border-gray-200/80 bg-white px-3.5 py-2 text-xs shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-            <span className="text-gray-500 dark:text-gray-400">
+          <div className="flex items-center gap-3 text-xs sm:rounded-xl sm:border sm:border-gray-200/80 sm:px-3.5 sm:py-2 sm:dark:border-gray-800">
+            {!searching && <span className="text-gray-500 dark:text-gray-400">
               <strong className="font-bold text-ink-body dark:text-white">
                 {visibleOrders.length}
               </strong>{" "}
               {visibleOrders.length === 1 ? "pedido" : "pedidos"}
-            </span>
-            <span className="h-3.5 w-px bg-gray-200 dark:bg-gray-700" />
+            </span>}
+            {!searching && <span className="h-3.5 w-px bg-gray-200 dark:bg-gray-700" />}
             <span className="text-gray-500 dark:text-gray-400">
               Valor:{" "}
               <strong className="font-bold tabular-nums text-ink-title dark:text-brand-400">
@@ -533,8 +514,8 @@ export const OrdersListView = observer(
         </div>
 
         {/* Sub-filter chips */}
-        {subChips.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
+        {!searching && subChips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1">
             {subChips.map((chip) => {
               const active = subFilter === chip.id;
               return (
@@ -563,7 +544,7 @@ export const OrdersListView = observer(
 
         {/* Full StockFlow Table */}
         <div className="overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-theme-xs dark:border-gray-800 dark:bg-gray-900">
-          <div className="overflow-x-auto">
+          <div className="orders-list-container overflow-x-auto">
             <table className="w-full min-w-[980px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/80 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:border-gray-800 dark:bg-gray-950/50 dark:text-gray-400">
@@ -576,12 +557,12 @@ export const OrdersListView = observer(
                       className="size-4 rounded border-gray-300 accent-brand-500 cursor-pointer"
                     />
                   </th>
-                  <th className="px-3 py-3">N. Orden</th>
+                  <th className="px-3 py-3">Pedido</th>
                   <th className="px-3 py-3">Producto</th>
                   <th className="px-3 py-3">Fecha</th>
                   <th className="px-3 py-3">Comprador</th>
                   <th className="px-3 py-3">
-                    {CONTEXTUAL_COLUMN_HEADERS[activeGroup]}
+                    {searching ? "Estado" : CONTEXTUAL_COLUMN_HEADERS[activeGroup]}
                   </th>
                   <th className="px-3 py-3">Modalidad / Pago</th>
                   <th className="px-3 py-3 text-right">Valor</th>
@@ -596,7 +577,7 @@ export const OrdersListView = observer(
                       colSpan={9}
                       className="px-6 py-12 text-center text-sm text-gray-500 dark:text-gray-400"
                     >
-                      No hay pedidos en esta sección con los filtros actuales.
+                      {searching ? "No hay coincidencias. Prueba con otro nombre, código o teléfono." : "No hay pedidos en esta sección con los filtros actuales."}
                     </td>
                   </tr>
                 ) : (
@@ -604,7 +585,8 @@ export const OrdersListView = observer(
                     const isSelected = selectedIds.includes(order.id);
                     const isClosed =
                       order.stage === "delivered" || order.stage === "cancelled";
-                    const isScheduled = isScheduledOrder(order);
+                    const rowGroup = resolveOrderListGroup(order);
+                    const isScheduled = rowGroup === "scheduled";
                     const carrierObj = order.carrier
                       ? carrierByName(order.carrier)
                       : undefined;
@@ -649,10 +631,23 @@ export const OrdersListView = observer(
 
                         {/* 2. N. Orden + Live SLA timer */}
                         <td className="px-3 py-3">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-bold text-ink-title dark:text-brand-400">
-                              {order.code}
+                          <button type="button" className="order-mobile-summary" onClick={event => {
+                            event.stopPropagation();
+                            onSelect(order);
+                          }}>
+                            <strong className="text-sm text-ink-body dark:text-white">{order.customerName}</strong>
+                            <span className="text-xs font-semibold text-ink-title dark:text-brand-400">
+                              {order.code} · {isScheduled ? "Programado" : resolveStageLabel(order.stage, columns)}
                             </span>
+                            <span className="text-xs text-gray-600 dark:text-gray-300">
+                              {isScheduled ? formatDateTimeShort(order.scheduledFor) : MODALITY_LABELS[order.modality]} · {formatCOP(order.total)}
+                            </span>
+                            {order.urgent && !isClosed && <span className="font-bold text-error-600 dark:text-error-400">Urgente</span>}
+                          </button>
+                          <div className="order-desktop-summary flex items-center gap-1.5">
+                            <button type="button" className="cursor-pointer font-mono font-bold text-ink-title hover:underline dark:text-brand-400">
+                              {order.code}
+                            </button>
                             {order.urgent && !isClosed && (
                               <span
                                 title="SLA Urgente"
@@ -663,7 +658,7 @@ export const OrdersListView = observer(
                               </span>
                             )}
                           </div>
-                          <div className="mt-1 font-mono text-[10.5px] tabular-nums">
+                          <div className="order-desktop-summary mt-1 font-mono text-[10.5px] tabular-nums">
                             {isClosed ? (
                               <span className="text-gray-400 dark:text-gray-500">
                                 {resolveStageLabel(order.stage, columns)}
@@ -722,7 +717,7 @@ export const OrdersListView = observer(
 
                         {/* 6. Contextual column */}
                         <td className="px-3 py-3">
-                          {activeGroup === "to_prepare" && (
+                          {rowGroup === "to_prepare" && (
                             <div className="max-w-[200px]">
                               <div className="flex items-center gap-1.5">
                                 <span
@@ -743,14 +738,14 @@ export const OrdersListView = observer(
                             </div>
                           )}
 
-                          {activeGroup === "preparing" && (
+                          {rowGroup === "preparing" && (
                             <div className="max-w-[200px]">
                               <div className="font-semibold text-ink-body dark:text-gray-100">
                                 {resolveStageLabel(order.stage, columns)}
                               </div>
                               <div className="mt-0.5 truncate text-[11px] text-gray-500 dark:text-gray-400">
                                 {order.modality === "delivery"
-                                  ? order.carrier || "Transportadora por asignar"
+                                  ? carrierLabel(order.carrier || "Transportadora por asignar")
                                   : order.modality === "onsite"
                                     ? order.table || "Consumo en sitio"
                                     : "Retiro en mostrador"}
@@ -758,28 +753,28 @@ export const OrdersListView = observer(
                             </div>
                           )}
 
-                          {activeGroup === "in_transit" && (
+                          {rowGroup === "in_transit" && (
                             <div className="flex items-center gap-2">
                               <CarrierLogo
                                 carrier={carrierObj}
-                                name={order.carrier}
+                                name={order.carrier ? carrierLabel(order.carrier) : undefined}
                                 size="sm"
                               />
                               <div className="min-w-0">
                                 <div className="truncate font-semibold text-ink-body dark:text-gray-100">
-                                  {order.carrier || "Sin asignar"}
+                                  {carrierLabel(order.carrier || "Sin asignar")}
                                   {order.courierName ? ` · ${order.courierName}` : ""}
                                 </div>
                                 <div className="truncate font-mono text-[10.5px] text-gray-500 dark:text-gray-400">
                                   {order.trackingNumber
-                                    ? `Guía ${order.trackingNumber}`
+                                    ? trackingLabel(order.trackingNumber)
                                     : "Sin guía registrada"}
                                 </div>
                               </div>
                             </div>
                           )}
 
-                          {activeGroup === "scheduled" && (
+                          {rowGroup === "scheduled" && (
                             <div>
                               <div className="font-semibold capitalize text-ink-body dark:text-gray-100">
                                 {formatDateTimeShort(order.scheduledFor)}
@@ -790,7 +785,7 @@ export const OrdersListView = observer(
                             </div>
                           )}
 
-                          {activeGroup === "closed" && (
+                          {rowGroup === "closed" && (
                             <div className="max-w-[220px]">
                               {order.stage === "delivered" ? (
                                 <>
@@ -899,7 +894,7 @@ export const OrdersListView = observer(
                             aria-label={`Más acciones para ${order.code}`}
                             aria-expanded={portalMenu?.orderId === order.id}
                             onClick={(e) => handleToggleRowMenu(e, order.id)}
-                            className="inline-flex size-8 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 cursor-pointer dark:hover:bg-gray-800 dark:hover:text-white"
+                            className="inline-flex size-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 cursor-pointer dark:hover:bg-gray-800 dark:hover:text-white"
                           >
                             <EllipsisHorizontalIcon className="size-4" />
                           </button>
@@ -922,7 +917,7 @@ export const OrdersListView = observer(
               const isClosed =
                 menuOrder.stage === "delivered" ||
                 menuOrder.stage === "cancelled";
-              const isScheduled = isScheduledOrder(menuOrder);
+              const isScheduled = orderStage(menuOrder) === "scheduled";
               const nextStage = resolveNextStage(menuOrder, columns);
               const nextLabel = nextStage
                 ? resolveStageLabel(nextStage, columns)
@@ -946,9 +941,11 @@ export const OrdersListView = observer(
                     bottom: portalMenu.bottom,
                     left: portalMenu.left,
                     width: MENU_WIDTH,
+                    maxHeight: "min(50dvh, 360px)",
+                    overflowY: "auto",
                     zIndex: 9999,
                   }}
-                  className="rounded-xl border border-gray-200 bg-white p-1.5 shadow-theme-xl dark:border-gray-700 dark:bg-gray-900"
+                  className="orders-action-menu rounded-xl border border-gray-200 bg-white p-1.5 shadow-theme-xl dark:border-gray-700 dark:bg-gray-900"
                 >
                   {isScheduled ? (canScheduleAction && (
                     <button
@@ -1116,7 +1113,7 @@ export const OrdersListView = observer(
             >
               <ArrowDownTrayIcon className="size-3.5" />
               <span>
-                {activeGroup === "preparing"
+                {!searching && activeGroup === "preparing"
                   ? "Descargar CSV (guías)"
                   : "Descargar CSV"}
               </span>

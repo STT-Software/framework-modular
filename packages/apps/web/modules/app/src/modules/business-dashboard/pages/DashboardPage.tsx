@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { WorkspaceAnnouncementBanner } from "@/components/configuration/WorkspaceAnnouncementBanner";
-import { adminAccessStore } from "@/modules/business-access";
+import { adminAccessStore, SessionRefreshNotice } from "@/modules/business-access";
 import { categoryLabel } from "@/modules/businesses";
 import type { DashboardModuleView } from "../api/dashboardApi";
 import { AppDialog } from "../components/AppDialog";
@@ -44,6 +44,9 @@ const DashboardPage = observer(() => {
         </p>
       </section>
     );
+  }
+  if (store.status === "error" && store.refreshError) {
+    return <SessionRefreshNotice error={store.refreshError} onRetry={() => void store.load(businessId)} />;
   }
   if (store.status !== "ready" || !state) {
     return (

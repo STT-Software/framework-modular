@@ -1,5 +1,5 @@
 import { makeAutoObservable, runInAction } from "mobx";
-import { AccessError, adminAccessStore } from "@/modules/business-access";
+import { AccessError, SessionRefreshError, adminAccessStore } from "@/modules/business-access";
 import { turnosApi } from "../../api/turnosApi";
 import type { EffectiveRules, OperatorViewId, QueueAutomation, QueueColor, QueueField, QueueMode, TurnosQueue, TurnosState } from "../../types";
 import { readLiveEvents } from "../api/liveEvents";
@@ -38,6 +38,7 @@ const asQueueInfo = (queue: TurnosQueue): QueueInfo => ({
  * petición, y si la persona pierde el acceso con la pantalla abierta, el canal en vivo lo avisa (`access.revoked`).
  */
 class OperationStore {
+  refreshError: SessionRefreshError | null = null;
   status: OperationStatus = "loading";
   /** Por qué no se puede entrar, cuando el servidor lo dice (`operator-not-operable`...). */
   deniedReason: string | null = null;
@@ -71,6 +72,7 @@ class OperationStore {
     return this.queues.find((queue) => queue.id === id);
   }
   async load(businessId: string): Promise<void> {
+    this.refreshError = null;
     if (this.businessId === businessId && this.status === "ready") return;
     this.stopLive();
     this.status = "loading";
@@ -120,6 +122,7 @@ class OperationStore {
     this.queues = config.queues.map(asQueueInfo);
   }
   reset(): void {
+    this.refreshError = null;
     this.stopLive();
     this.status = "loading";
     this.businessId = "";
@@ -159,7 +162,10 @@ class OperationStore {
       else if (error instanceof AccessError && (error.kind === "not-found" || error.kind === "forbidden")) {
         this.status = "denied";
         this.deniedReason = (error as { code?: string | null }).code ?? null;
-      } else this.status = "error";
+      } else {
+        this.status = "error";
+        this.refreshError = error instanceof SessionRefreshError ? error : null;
+      }
     });
   }
   // --- La conexión en vivo -------------------------------------------------------------------------------------------------

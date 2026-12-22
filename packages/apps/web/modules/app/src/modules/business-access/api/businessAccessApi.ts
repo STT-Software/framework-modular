@@ -40,6 +40,23 @@ export class AccessError extends Error {
   }
 }
 
+/** Transient failure of session/refresh. The deadline is shared by concurrent callers. */
+export class SessionRefreshError extends AccessError {
+  constructor(error: AccessError, readonly retryAt = 0) {
+    super(error.kind, error.status, error.message, error.retryAfterSeconds);
+  }
+}
+
+function retryAfter(value: string | null): number | null {
+  if (!value) return null;
+  if (/^\d+$/.test(value)) {
+    const seconds = Number(value);
+    return Number.isSafeInteger(Date.now() + seconds * 1000) ? seconds : null;
+  }
+  const date = value.endsWith(" GMT") ? Date.parse(value) : NaN;
+  return Number.isFinite(date) ? Math.max(0, Math.ceil((date - Date.now()) / 1000)) : null;
+}
+
 /** Un negocio que la persona administra ahora mismo (el servidor solo devuelve los autorizados). */
 export interface AdministeredBusiness {
   id: string;
@@ -143,10 +160,47 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
   if (!response.ok) {
     const { message, code } = (body as ErrorBody | null) ?? {};
     const text = Array.isArray(message) ? message.join(", ") : (message ?? response.statusText);
-    const retry = Number(response.headers.get("Retry-After"));
-    throw new AccessError(kindOf(response.status, path, code), response.status, text, Number.isFinite(retry) && retry > 0 ? retry : null);
+    const retry = retryAfter(response.headers.get("Retry-After"));
+    throw new AccessError(kindOf(response.status, path, code), response.status, text, retry);
   }
   return body as T;
+}
+
+const retryKey = "necto:business-access:refresh-retry-at";
+let retryAt = 0;
+let pendingRefresh: Promise<SessionGrant> | null = null;
+
+function setRetryAt(deadline: number) {
+  retryAt = deadline;
+  try {
+    if (deadline) sessionStorage.setItem(retryKey, String(deadline));
+    else sessionStorage.removeItem(retryKey);
+  } catch { /* Keep the in-memory deadline when browser storage is unavailable. */ }
+}
+
+async function refreshSession(): Promise<SessionGrant> {
+  if (pendingRefresh) return pendingRefresh;
+  try {
+    retryAt = Number(sessionStorage.getItem(retryKey)) || retryAt;
+  } catch { /* The in-memory deadline still applies. */ }
+  const remaining = Math.ceil((retryAt - Date.now()) / 1000);
+  if (remaining > 0) {
+    throw new SessionRefreshError(new AccessError("rate-limited", 429, "Wait before refreshing", remaining), retryAt);
+  }
+  if (retryAt) setRetryAt(0);
+  pendingRefresh = request<SessionGrant>("/business-access/session/refresh", { method: "POST" })
+    .catch((error: unknown) => {
+      if (!(error instanceof AccessError)) throw error;
+      if (error.kind === "rate-limited") {
+        const deadline = error.retryAfterSeconds ? Date.now() + error.retryAfterSeconds * 1000 : 0;
+        setRetryAt(deadline);
+        throw new SessionRefreshError(error, deadline);
+      }
+      if (error.kind === "network" || error.kind === "timeout") throw new SessionRefreshError(error);
+      throw error;
+    })
+    .finally(() => { pendingRefresh = null; });
+  return pendingRefresh;
 }
 
 export const businessAccessApi = {
@@ -171,9 +225,7 @@ export const businessAccessApi = {
     return request<SessionInfo>("/business-access/session");
   },
   /** Continúa con la sesión de este navegador: token nuevo y negocios autorizados en este momento. */
-  refresh(): Promise<SessionGrant> {
-    return request<SessionGrant>("/business-access/session/refresh", { method: "POST" });
-  },
+  refresh: refreshSession,
   /** Cierra la sesión en el servidor y borra la cookie. Sirve para cerrar sesión y para olvidar el dispositivo. */
   signOut(): Promise<void> {
     return request<void>("/business-access/session", { method: "DELETE" });

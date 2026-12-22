@@ -1,3 +1,4 @@
 export { accessErrorMessage, adminAccessStore } from "./stores/adminAccess.store";
-export { AccessError, businessAccessApi } from "./api/businessAccessApi";
+export { AccessError, SessionRefreshError, businessAccessApi } from "./api/businessAccessApi";
 export type { AccessErrorKind, AccessGrant, AccessRole, AdministeredBusiness } from "./api/businessAccessApi";
+export { SessionRefreshNotice } from "./components/SessionRefreshNotice";

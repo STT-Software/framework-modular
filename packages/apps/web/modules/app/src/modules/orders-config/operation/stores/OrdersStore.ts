@@ -109,7 +109,9 @@ export interface DeliveryFailureInputPayload {
   evidence?: string;
 }
 
-export interface TogglePaidOptions {
+export interface PaymentOptions {
+  action?: "charge" | "reversal" | "refund";
+  expectedVersion?: number;
   receivedAmount?: number;
   paymentMethod?: OrderPaymentMethod;
   cashCustodian?: string;
@@ -133,7 +135,7 @@ interface PendingPaymentVerification {
   idempotencyKey: string;
   expectedVersion: number;
   targetPaid: boolean;
-  options?: TogglePaidOptions;
+  options?: PaymentOptions;
 }
 
 const UNCERTAIN_PAYMENT_MESSAGE =
@@ -235,6 +237,11 @@ function translateForbiddenError(error: PedidosOperationApiError): string {
 
 function translateTransitionError(error: PedidosOperationApiError): string {
   const msg = error.message.toLowerCase();
+  if (msg.includes("requires reconciliation")) {
+    return "Los movimientos de Caja no coinciden con el pedido. Revisa el historial antes de continuar.";
+  }
+  if (msg.includes("already paid")) return "Este pedido ya está pagado. Actualiza para ver el comprobante.";
+  if (msg.includes("no pending refund")) return "El pedido ya no tiene un reembolso pendiente. Actualiza el historial.";
   if (msg.includes("prepayment")) {
     return "Este negocio exige pago confirmado antes de iniciar la preparación.";
   }
@@ -261,6 +268,7 @@ function translateTransitionError(error: PedidosOperationApiError): string {
 
 function translateValidationError(error: PedidosOperationApiError): string {
   const fields = error.fields;
+  if (fields.note?.length) return "Escribe el motivo del movimiento (máximo 300 caracteres).";
   if (fields.receivedAmount?.length) {
     return "El monto recibido debe ser mayor o igual al total del pedido.";
   }
@@ -584,6 +592,20 @@ export class OrdersStore {
     this.orders = orders;
   }
 
+  private async loadCreationReceipt(order: Order): Promise<void> {
+    if (!this.serverContext || !order.paid || !this.actorCanCollectCash) return;
+    const { role } = this.serverContext;
+    try {
+      const entries = await this.runWithToken(token => this.api.listJournal(token, this.businessId, role, order.id));
+      runInAction(() => {
+        if (!this.actorCanCollectCash || !this.byId(order.id)) return;
+        for (const entry of entries) this.prependJournalEntry(entry);
+      });
+    } catch {
+      // The next workspace refresh also retrieves the journal. The sale is already confirmed.
+    }
+  }
+
   private prependJournalEntry(entry?: PaymentJournalEntry): void {
     if (!entry) return;
     if (this.paymentJournal.some((existing) => existing.id === entry.id)) return;
@@ -831,6 +853,7 @@ export class OrdersStore {
         this.replaceOrder(order);
         this.finishCreation();
       });
+      void this.loadCreationReceipt(order);
       return { ok: true, order };
     } catch (error) {
       runInAction(() => { this.creationStatus = "unknown"; });
@@ -951,6 +974,7 @@ export class OrdersStore {
             });
           }
         });
+        void this.loadCreationReceipt(created);
         return { ok: true, order: created };
       } catch (error) {
         if (isUncertainMutationError(error) || (error instanceof PedidosOperationApiError &&
@@ -1241,7 +1265,8 @@ export class OrdersStore {
         this.applyWorkspaceState(workspace, previousBoardVersion);
       });
       const refreshed = workspace.orders.find((candidate) => candidate.id === orderId);
-      if (refreshed && refreshed.paid === pending.targetPaid) {
+      if (refreshed && refreshed.paid === pending.targetPaid &&
+          (pending.options?.action !== "refund" || refreshed.cancellation?.refundStatus === "refunded")) {
         return { status: "confirmed", order: refreshed };
       }
       return { status: "unchanged", order: refreshed };
@@ -1250,16 +1275,28 @@ export class OrdersStore {
     }
   }
 
-  async togglePaid(
+  async recordPayment(
     orderId: string,
     operatorName: string,
-    options?: TogglePaidOptions,
+    options?: PaymentOptions,
   ): Promise<OrderMutationResult> {
     const order = this.byId(orderId);
     if (!order) {
       return { ok: false, error: "El pedido ya no existe." };
     }
 
+    const action = options?.action ?? "charge";
+    const nextPaid = action === "charge";
+    if (options?.expectedVersion !== undefined && options.expectedVersion !== order.version) {
+      return { ok: false, error: "El pedido cambió. Cierra y revisa sus movimientos antes de continuar." };
+    }
+    if (action === "refund" ? order.cancellation?.refundStatus !== "pending" || !order.paid
+      : order.stage === "cancelled" || order.stage === "delivered" || order.paid === nextPaid) {
+      return { ok: false, error: "Este movimiento ya no corresponde al estado del pedido." };
+    }
+    if (!nextPaid && !options?.note?.trim()) {
+      return { ok: false, error: "Escribe el motivo del movimiento." };
+    }
     if (this.serverContext) {
       if (this.inFlightPaymentOrderIds.has(orderId)) {
         return { ok: false, uncertain: true, error: UNCERTAIN_PAYMENT_MESSAGE };
@@ -1269,7 +1306,9 @@ export class OrdersStore {
       const isRetry = Boolean(
         existingPending && existingPending.expectedVersion === order.version,
       );
-      const nextPaid = isRetry ? existingPending!.targetPaid : !order.paid;
+      if (isRetry && (existingPending!.options?.action ?? "charge") !== action) {
+        return { ok: false, uncertain: true, error: UNCERTAIN_PAYMENT_MESSAGE };
+      }
       const effectiveOptions = isRetry ? existingPending!.options : options;
       const idempotencyKey = isRetry
         ? existingPending!.idempotencyKey
@@ -1295,6 +1334,7 @@ export class OrdersStore {
             {
               expectedVersion: order.version,
               paid: nextPaid,
+              ...(action === "refund" ? { refund: true } : {}),
               ...(effectiveOptions?.paymentMethod
                 ? { paymentMethod: effectiveOptions.paymentMethod }
                 : {}),
@@ -1313,6 +1353,7 @@ export class OrdersStore {
           this.pendingPaymentVerifications.delete(orderId);
           this.replaceOrder(result.order);
           this.prependJournalEntry(result.journalEntry);
+          if (this.loading) void this.loadFromServer();
         });
         return { ok: true, order: result.order, journalEntry: result.journalEntry };
       } catch (error) {
@@ -1324,12 +1365,16 @@ export class OrdersStore {
           if (reconciled.status === "confirmed") {
             return { ok: true, order: reconciled.order };
           }
+          if (!nextPaid) {
+            return {
+              ok: false, uncertain: true,
+              error: "No se confirmó la salida de Caja. Actualiza los movimientos antes de continuar. No vuelvas a entregar dinero.",
+            };
+          }
           if (reconciled.status === "unchanged") {
             return {
               ok: false,
-              error: nextPaid
-                ? "No pudimos registrar el cobro en el servidor. El pedido sigue pendiente."
-                : "No pudimos revertir el cobro en el servidor. El pago sigue registrado.",
+              error: "No pudimos registrar el cobro en el servidor. El pedido sigue pendiente.",
             };
           }
           return {
@@ -1353,13 +1398,14 @@ export class OrdersStore {
     const nowIso = new Date().toISOString();
     const actor = operatorName.trim() || "Operador";
     runInAction(() => {
-      order.paid = !order.paid;
+      order.paid = nextPaid;
+      if (action === "refund" && order.cancellation) order.cancellation.refundStatus = "refunded";
       order.version += 1;
       order.updatedAt = nowIso;
       order.operatorTrail.push({
         id: makeId("aud"),
         operator: actor,
-        action: order.paid ? "Marcado como pagado" : "Marcado como pendiente de pago",
+        action: nextPaid ? "Pago registrado" : action === "refund" ? "Reembolso registrado" : "Cobro revertido",
         at: nowIso,
       });
       this.persistOrders();
@@ -1801,6 +1847,7 @@ export class OrdersStore {
         runInAction(() => {
           this.replaceOrder(result.order);
           this.prependJournalEntry(result.journalEntry);
+          if (this.loading) void this.loadFromServer();
         });
         return { ok: true, order: result.order, journalEntry: result.journalEntry };
       } catch (error) {

@@ -827,6 +827,7 @@ describe('PedidosOperationService', () => {
     const sUnpaid = await operation.recordPayment(admin, secondOrder.id, {
       expectedVersion: sTransit.version,
       paid: false,
+      note: 'Wrong order',
     });
 
     await assert.rejects(
@@ -842,6 +843,70 @@ describe('PedidosOperationService', () => {
 
 describe('Pedidos operator authorization and creation receipts', () => {
   const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+
+  it('refuses a second charge with a fresh key or no key and requires a reason to correct it', async () => {
+    const { operation, journal } = setupOperation();
+    const order = await operation.createOrder(admin, sampleCreateCommand({ paid: true, paidWith: 30000 }));
+    const version = order.version;
+    const charge = { expectedVersion: version, paid: true };
+    await assert.rejects(operation.recordPayment(admin, order.id, charge), InvalidOrderTransitionError);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...charge, receivedAmount: 30000 }, 'another-key'),
+      InvalidOrderTransitionError);
+    const correction = { expectedVersion: version, paid: false, note: '  ' };
+    await assert.rejects(operation.recordPayment(admin, order.id, correction), InvalidPedidosDataError);
+    assert.equal(journal.items.length, 1);
+    const reversed = await operation.recordPayment(admin, order.id, { ...correction, note: ' Wrong order ' });
+    assert.equal(reversed.journalEntry.outflow, 'reversal');
+    assert.equal(reversed.journalEntry.reason, 'Wrong order');
+    assert.equal(reversed.journalEntry.originalReference, journal.items[0].reference);
+    assert.equal(reversed.journalEntry.balanceAfter, order.total);
+    await operation.recordPayment(admin, order.id, { ...charge, expectedVersion: reversed.order.version });
+    assert.deepEqual(journal.items.map(e => e.direction), ['in', 'out', 'in']);
+    assert.equal(journal.items.reduce((sum, e) => sum + (e.direction === 'in' ? 1 : -1) * e.netAmount, 0), order.total);
+  });
+
+  it('only Cash may settle a paid cancellation once, even with concurrent retries', async () => {
+    const { operation, journal, service } = setupOperation();
+    const email = 'staff@example.test';
+    await service.createOperator(BOSS, BUSINESS_ID, { name: 'Staff', email, stages: ['confirmation'], canCollectCash: false });
+    const operator = { ...admin, email, role: 'operator' as const };
+    const order = await operation.createOrder(admin, sampleCreateCommand({ paid: true, paidWith: 30000 }));
+    const input = { expectedVersion: order.version, paid: false, refund: true, note: 'Customer refunded' };
+    await assert.rejects(operation.recordPayment(admin, order.id, input), InvalidOrderTransitionError);
+    const cancelled = await operation.cancelOrder(admin, order.id, { expectedVersion: order.version, cause: 'customer_request' });
+    const refund = { ...input, expectedVersion: cancelled.version };
+    await assert.rejects(operation.recordPayment(operator, order.id, refund), PedidosOperationForbiddenError);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...refund, refund: false }), InvalidOrderTransitionError);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...refund, note: ' ' }), InvalidPedidosDataError);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...refund, receivedAmount: 50 }), InvalidPedidosDataError);
+    const run = () => operation.recordPayment(admin, order.id, refund, 'refund-key');
+    const [result, replay] = await Promise.all([run(), run()]);
+    assert.deepEqual(result, replay);
+    assert.equal(result.order.stage, 'cancelled');
+    assert.equal(result.order.cancellation?.refundStatus, 'refunded');
+    assert.equal(result.order.paid, false);
+    assert.equal(result.journalEntry.originalReference, journal.items[0].reference);
+    assert.equal(result.journalEntry.outflow, 'refund');
+    assert.equal(result.journalEntry.actorEmail, BOSS);
+    assert.equal(result.journalEntry.balanceAfter, 0);
+    assert.equal(result.journalEntry.netAmount, order.total);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...refund, note: 'Other' }, 'refund-key'),
+      PedidosIdempotencyConflictError);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...refund, expectedVersion: result.order.version },
+      'other-refund-key'), InvalidOrderTransitionError);
+    assert.deepEqual(journal.items.map(e => [e.direction, e.netAmount]), [['in', order.total], ['out', order.total]]);
+    assert.deepEqual((await operation.getOrder(operator, order.id)).journal, []);
+  });
+
+  it('blocks outflows against a historically duplicated receipt until reconciled', async () => {
+    const { operation, journal } = setupOperation();
+    const order = await operation.createOrder(admin, sampleCreateCommand({ paid: true }));
+    journal.items.push({ ...journal.items[0], reference: 'COB-0002' });
+    await assert.rejects(operation.recordPayment(admin, order.id, {
+      expectedVersion: order.version, paid: false, note: 'Incorrect entry',
+    }), /requires reconciliation/);
+    assert.equal(journal.items.length, 2);
+  });
 
   it('filters journals and checks stage permissions for every operator role', async () => {
     const { service, operation, clock } = setupOperation();
@@ -901,7 +966,8 @@ describe('Pedidos operator authorization and creation receipts', () => {
       const command = { expectedVersion: order.version, receivedAmount: 30000 };
       const execute = () => action === 'delivery'
         ? operation.closeDelivery(admin, order.id, command, 'test-close')
-        : operation.recordPayment(admin, order.id, { ...command, paid: action === 'payment' }, 'test-payment');
+        : operation.recordPayment(admin, order.id, action === 'payment'
+          ? { ...command, paid: true } : { expectedVersion: order.version, paid: false, note: 'Wrong order' }, 'test-payment');
       const insert = journal.insert.bind(journal);
       journal.insert = async () => { throw new Error('Append failed'); };
       await assert.rejects(execute(), /Append failed/);

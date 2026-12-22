@@ -51,6 +51,18 @@ Los precios, cargos, flete y efectivo admiten hasta dos decimales. «Paga con» 
 - **Columnas compartidas del tablero Kanban.** Administración y operadores reciben `boardLayout` al cargar la operación. Hasta el primer cambio se muestran las cinco columnas del perfil activo. Solo Administración puede crear, renombrar, cambiar colores, mover o eliminar columnas personalizadas y editar o mover las cinco obligatorias. Se admiten hasta 15 en total, con nombres de 1 a 40 caracteres únicos sin distinguir mayúsculas ni tildes. El orden es visual y las columnas adicionales no crean etapas de pedido. Cada cambio envía el diseño completo y su versión a `PUT /pedidos/businesses/:businessId/operation/:role/board-layout`. Ante un conflicto se recarga el tablero para revisarlo antes de reintentar. Las otras sesiones ven el cambio al recargar. Las preferencias anteriores del navegador se ignoran y no se importan.
 - **Integraciones pendientes.** La integración productiva con WhatsApp, Messenger, Instagram, modelos de IA, StockFlow y la pasarela de pagos sigue pendiente.
 
+### Caja y reembolsos
+
+En Gestión de pedidos, el administrador y los operadores con permiso de Caja pueden registrar el cobro completo desde la tarjeta, la lista o el detalle. El detalle muestra los movimientos, su responsable, el comprobante y el neto del pedido. Un cierre de entrega que ya estaba pagado aporta cero al neto.
+
+- **Registrar cobro** confirma el importe recibido. Si el pedido ya está pagado, Caja rechaza un segundo ingreso.
+- **Revertir cobro** corrige un registro erróneo en un pedido abierto. Escribe el motivo. Se conserva el ingreso, se agrega una salida vinculada al comprobante y el pedido vuelve a quedar pendiente de pago.
+- **Reembolsos pendientes** aparece cuando hay pedidos cancelados que se pagaron, incluso por una entrega fallida. Abre el pedido, comprueba la devolución al cliente y elige **Registrar reembolso**. Escribe el motivo y confirma. El registro descuenta el total del pedido sin incluir el cambio entregado, cierra el pendiente y mantiene el pedido cancelado. La salida de dinero es independiente del retorno de productos.
+
+El registro es manual y total. El sistema no envía dinero al cliente ni procesa devoluciones parciales. Ante un fallo de conexión, revisa el historial antes de continuar y evita entregar el dinero otra vez. Si el neto histórico y el pedido discrepan, revisa los comprobantes con Administración. Los movimientos anteriores se conservan.
+
+La comprobación local con Chromium, la API y MongoDB cubrió cobro, intento duplicado, reversión y nuevo cobro, cancelación desde el detalle y reembolso desde la lista. En móvil se verificaron la pérdida de respuesta al guardar la salida y los permisos con y sin Caja. Dos solicitudes simultáneas desde Administración y Caja dejaron una sola salida vinculada al cobro original.
+
 ### Recuperar un pedido manual
 
 En «Nuevo pedido», si se pierde la respuesta al registrar una venta pagada o pendiente, pulsa **Verificar pedido** antes de volver a cobrar. La consulta recupera el comprobante si el servidor guardó el pedido. Si la consulta falla, vuelve a verificar. Si el servidor aún no encuentra la venta, revisa el formulario y vuelve a registrarla. Se reutiliza la clave del intento anterior por si la solicitud inicial llega con retraso.

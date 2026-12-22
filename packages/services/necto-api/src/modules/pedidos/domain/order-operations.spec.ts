@@ -477,7 +477,7 @@ describe('Pedidos order domain operations', () => {
 
     const { order: unpaidOrder, journalEntry: revEntry } = recordOrderPayment(
       paidOrder,
-      { paid: false },
+      { paid: false, note: 'Wrong order' },
       ADMIN,
       'COB-0002',
       NOW,

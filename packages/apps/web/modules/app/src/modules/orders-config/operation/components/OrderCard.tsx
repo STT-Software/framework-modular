@@ -1,5 +1,7 @@
 import { carrierLabel } from "../domain/carrierDirectory";
 import { useEffect, useRef, useState } from "react";
+import { cashActionLabel } from "./OrderCash";
+import { paymentStatusLabel } from "../domain/order";
 import { observer } from "mobx-react-lite";
 import {
   ArrowPathIcon,
@@ -43,7 +45,7 @@ export interface OrderCardProps {
   canSchedule?: boolean;
   canReportIncident?: boolean;
   onSelect: (order: Order) => void;
-  onTogglePaid: (order: Order) => void;
+  onPayment?: (order: Order) => void;
   onAdvance: (order: Order, nextStage: OrderStage) => void;
   onSchedule: (order: Order) => void;
   onReportIncident: (order: Order) => void;
@@ -86,7 +88,7 @@ export const OrderCard = observer(
     canSchedule: canScheduleProp,
     canReportIncident: canReportIncidentProp,
     onSelect,
-    onTogglePaid,
+    onPayment,
     onAdvance,
     onSchedule,
     onReportIncident,
@@ -206,16 +208,15 @@ export const OrderCard = observer(
 
             <button
               type="button"
+              disabled={!onPayment || isClosed}
               onClick={(e) => {
                 e.stopPropagation();
-                onTogglePaid(order);
+                onPayment?.(order);
               }}
               title={
                 verifyingPayment
                   ? "Verificando si el cobro ya quedó registrado en Caja. Pulsa para comprobar sin cobrar de nuevo."
-                  : order.paid
-                    ? "Marcar como pendiente de pago"
-                    : "Marcar como pagado"
+                  : (onPayment && cashActionLabel(order)) || paymentStatusLabel(order)
               }
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer ${
                 verifyingPayment
@@ -232,7 +233,7 @@ export const OrderCard = observer(
               ) : (
                 <ClockIcon className="size-3 shrink-0" />
               )}
-              {verifyingPayment ? "Verificando pago" : order.paid ? "Pagado" : "Pendiente"}
+              {verifyingPayment ? "Verificando pago" : (onPayment && cashActionLabel(order)) || paymentStatusLabel(order)}
             </button>
 
             {order.urgent && !isClosed && (

@@ -50,6 +50,7 @@ import {
   canActorCollectCash,
   canActorHandleStage,
   cancelOrder as cancelOrderDomain,
+  checkPaymentJournal,
   closeOrderDelivery,
   createOrder as createOrderDomain,
   mapConfigPaymentMethodsToOrderMethods,
@@ -364,7 +365,7 @@ export class PedidosOperationService {
           order.createdAt,
           { key, fingerprint: order.idempotencyFingerprint ?? fingerprintOf({ action: 'create_order', orderId: order.id }) },
         );
-        await this.journal.insert({ ...journalEntry!, orderVersion: 1 });
+        await this.journal.insert({ ...journalEntry, orderVersion: 1 });
       }
     }
     if (order.modality === 'delivery' && order.address) {
@@ -535,6 +536,7 @@ export class PedidosOperationService {
 
         // Validate business rules before allocating a sequential receipt reference.
         closeOrderDelivery(current, command, scope.actor, 'COB-0000', now, idempotencyMeta);
+        if (!current.paid) checkPaymentJournal(current, await this.journal.findByOrderId(scope.business.id, current.id));
 
         const reference = await this.journal.nextReference(scope.business.id);
         const { order: nextOrder, journalEntry } = closeOrderDelivery(
@@ -558,11 +560,11 @@ export class PedidosOperationService {
     orderId: string,
     command: RecordPaymentCommand,
     rawIdempotencyKey?: string,
-  ): Promise<{ order: PedidosOrder; journalEntry?: PedidosPaymentJournalEntry }> {
+  ): Promise<{ order: PedidosOrder; journalEntry: PedidosPaymentJournalEntry }> {
     const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
     const fingerprint = idempotencyKey
       ? fingerprintOf({
-          action: 'record_payment',
+          action: command.refund ? 'record_refund' : 'record_payment',
           orderId,
           paid: command.paid,
           paymentMethod: command.paymentMethod ?? null,
@@ -595,21 +597,13 @@ export class PedidosOperationService {
         const idempotencyMeta = idempotencyKey ? { key: idempotencyKey, fingerprint: fingerprint! } : undefined;
 
         const preview = recordOrderPayment(current, command, scope.actor, 'COB-0000', now, idempotencyMeta);
-        let nextOrder = preview.order;
-        let journalEntry = preview.journalEntry;
-
-        if (journalEntry) {
-          const reference = await this.journal.nextReference(scope.business.id);
-          const computed = recordOrderPayment(current, command, scope.actor, reference, now, idempotencyMeta);
-          nextOrder = computed.order;
-          journalEntry = computed.journalEntry;
-        }
-
-        const savedOrder = await this.commitOrder(nextOrder, command.expectedVersion);
-        if (!journalEntry) {
-          return { order: savedOrder };
-        }
-        const savedEntry = await this.journal.insert(journalEntry);
+        const entries = await this.journal.findByOrderId(scope.business.id, current.id);
+        const originalReference = checkPaymentJournal(current, entries);
+        const reference = await this.journal.nextReference(scope.business.id);
+        const savedOrder = await this.commitOrder(preview.order, command.expectedVersion);
+        const savedEntry = await this.journal.insert({
+          ...preview.journalEntry, reference, ...(originalReference ? { originalReference } : {}),
+        });
         return { order: savedOrder, journalEntry: savedEntry };
       });
     });

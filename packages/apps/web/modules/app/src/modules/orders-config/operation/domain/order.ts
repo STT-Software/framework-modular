@@ -38,7 +38,7 @@ export type ReturnStatus =
   | "partial_return"
   | "lost_or_destroyed";
 
-export type RefundStatus = "none" | "pending";
+export type RefundStatus = "none" | "pending" | "refunded";
 
 export type OrderDeliveryFailureMotive =
   | "no_answer"
@@ -95,6 +95,9 @@ export interface PaymentJournalEntry {
   orderCode: string;
   orderVersion: number;
   direction: "in" | "out";
+  outflow?: "reversal" | "refund";
+  originalReference?: string;
+  reason?: string;
   instrument: OrderPaymentMethod;
   currency: string;
   expectedAmount: number;
@@ -317,8 +320,16 @@ export const RETURN_STATUS_LABELS: Record<ReturnStatus, string> = {
   lost_or_destroyed: "Perdido o dañado",
 };
 
+export function paymentStatusLabel(order: Order): string {
+  if (order.cancellation?.refundStatus === "pending") return "Reembolso pendiente";
+  if (order.cancellation?.refundStatus === "refunded") return "Reembolsado";
+  if (order.stage === "cancelled") return "Sin cobro";
+  return order.paid ? "Pagado" : "Pendiente";
+}
+
 export const REFUND_STATUS_LABELS: Record<RefundStatus, string> = {
   none: "Sin reembolso",
+  refunded: "Reembolsado",
   pending: "Reembolso pendiente de revisión",
 };
 

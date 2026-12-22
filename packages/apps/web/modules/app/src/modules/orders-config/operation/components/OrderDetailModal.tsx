@@ -1,8 +1,9 @@
+import { OrderCashModal, cashActionLabel, CashHistory } from "./OrderCash";
+import { paymentStatusLabel } from "../domain/order";
 import { moneyDifference } from "../domain/money";
 import { useEffect, useState } from "react";
 import { observer } from "mobx-react-lite";
 import {
-  ArrowPathIcon,
   ArrowRightIcon,
   ArrowTopRightOnSquareIcon,
   BanknotesIcon,
@@ -85,6 +86,14 @@ function resolveStageLabel(stage: OrderStage, columns: OrderColumn[]): string {
   return columns.find((col) => col.id === stage)?.label ?? STAGE_LABELS[stage] ?? stage;
 }
 
+function auditActionLabel(action: string): string {
+  if (action === "Recorded full refund") return "Reembolso registrado";
+  if (action === "Reversed payment") return "Cobro revertido";
+  if (action.startsWith("Recorded payment (")) return "Cobro registrado";
+  if (action.startsWith("Resolved delivery incident")) return "Novedad de entrega solucionada " + action.split(" ")[3];
+  return action;
+}
+
 function resolveNextStage(order: Order, columns: OrderColumn[]): OrderStage | null {
   let next = nextStageFor(order.stage, columns);
   if (next === "in_transit" && order.modality !== "delivery") {
@@ -157,6 +166,7 @@ export const OrderDetailModal = observer(
     const [timelineExpanded, setTimelineExpanded] = useState(false);
     const [copyNotice, setCopyNotice] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
+    const [cashTarget, setCashTarget] = useState<Order | null>(null);
     const [actionBusy, setActionBusy] = useState(false);
     const [now, setNow] = useState(() => new Date());
 
@@ -179,6 +189,7 @@ export const OrderDetailModal = observer(
         setCopyNotice(null);
         setActionError(null);
         setActionBusy(false);
+        setCashTarget(null);
       }
     }, [open, liveOrder?.id]);
 
@@ -241,6 +252,9 @@ export const OrderDetailModal = observer(
         tone: "error",
         text: "Política activa: debes confirmar el pago antes de pasar este pedido a preparación.",
       });
+    }
+    if (liveOrder.cancellation?.refundStatus === "pending") {
+      alerts.push({ id: "refund", tone: "amber", text: "Caja debe verificar y registrar el reembolso al cliente." });
     }
     if (!liveOrder.paid && liveOrder.stage !== "cancelled") {
       alerts.push({
@@ -349,30 +363,17 @@ export const OrderDetailModal = observer(
       }
     };
 
-    const handleTogglePaid = async () => {
-      if (readOnly || actionBusy || !canEditLogistics || isClosed) return;
-      if (!effectiveCanCollectCash) {
-        setActionError("Requiere permiso de caja otorgado por el administrador.");
-        return;
-      }
-      setActionError(null);
-      setActionBusy(true);
-      try {
-        const res = await ordersStore.togglePaid(liveOrder.id, operatorName);
-        if (!res.ok) {
-          setActionError(res.error ?? "No se pudo actualizar el estado de pago.");
-          return;
-        }
-        if (conversationsStore) {
-          const updated = res.order ?? ordersStore.byId(liveOrder.id);
-          if (updated?.paid) {
-            conversationsStore.notifyOrderEvent(updated, "paid");
-          }
-        }
-      } finally {
-        setActionBusy(false);
-      }
-    };
+    const cashLabel = cashActionLabel(liveOrder);
+    const cashControl = (
+      <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+        <span className="font-semibold">{paymentStatusLabel(liveOrder)}</span>
+        {!readOnly && effectiveCanCollectCash && cashLabel && (
+          <Button size="sm" variant="outline" disabled={actionBusy} onClick={() => setCashTarget(liveOrder)}>
+            {ordersStore.isVerifyingPayment(liveOrder.id) ? "Verificando pago" : cashLabel}
+          </Button>
+        )}
+      </div>
+    );
 
     const handleActivateScheduled = async () => {
       if (actionBusy || !canSchedule) return;
@@ -615,6 +616,16 @@ export const OrderDetailModal = observer(
             </nav>
           </header>
 
+          {cashTarget && effectiveCanCollectCash && !readOnly && (
+            <OrderCashModal
+              order={cashTarget} store={ordersStore} operatorName={operatorName}
+              onClose={() => setCashTarget(null)}
+              onSuccess={updated => {
+                setActionError(null);
+                if (updated.paid) conversationsStore?.notifyOrderEvent(updated, "paid");
+              }}
+            />
+          )}
           {/* Body */}
           <div className="min-h-0 flex-1 overflow-y-auto p-6">
             {actionError && (
@@ -692,40 +703,7 @@ export const OrderDetailModal = observer(
                       <span className="text-xs font-bold text-ink-body dark:text-white">
                         {PAYMENT_METHOD_LABELS[liveOrder.paymentMethod]}
                       </span>
-                      <button
-                        type="button"
-                        disabled={
-                          readOnly ||
-                          actionBusy ||
-                          liveOrder.stage === "cancelled" ||
-                          !effectiveCanCollectCash
-                        }
-                        title={
-                          !effectiveCanCollectCash
-                            ? "Requiere permiso de caja otorgado por el administrador."
-                            : ordersStore.isVerifyingPayment(liveOrder.id)
-                              ? "Verificando si el cobro ya quedó registrado en Caja. Pulsa para comprobar sin cobrar de nuevo."
-                              : undefined
-                        }
-                        onClick={() => void handleTogglePaid()}
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors ${
-                          readOnly || !effectiveCanCollectCash
-                            ? "cursor-not-allowed opacity-70"
-                            : "cursor-pointer"
-                        } ${
-                          ordersStore.isVerifyingPayment(liveOrder.id)
-                            ? "bg-sky-100 text-sky-700 hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300"
-                            : liveOrder.paid
-                              ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300"
-                              : "bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-300"
-                        }`}
-                      >
-                        {ordersStore.isVerifyingPayment(liveOrder.id)
-                          ? "Verificando pago"
-                          : liveOrder.paid
-                            ? "Pagado"
-                            : "Pendiente"}
-                      </button>
+                      {cashControl}
                     </div>
                     <div className="mt-0.5 text-[11px] font-bold tabular-nums text-brand-600 dark:text-brand-400">
                       {formatCOP(liveOrder.total)}
@@ -1090,6 +1068,10 @@ export const OrderDetailModal = observer(
                   </div>
                 )}
 
+                {effectiveCanCollectCash && (
+                  <CashHistory entries={ordersStore.paymentJournal.filter(entry => entry.orderId === liveOrder.id)} />
+                )}
+
                 {/* Structured cancellation card in Summary */}
                 {liveOrder.cancellation && (
                   <div className="rounded-2xl border border-error-200/90 bg-error-50/70 p-4 text-xs dark:border-error-500/30 dark:bg-error-500/10">
@@ -1097,9 +1079,9 @@ export const OrderDetailModal = observer(
                       <span className="font-bold text-error-700 dark:text-error-300">
                         Cancelación · {CANCELLATION_CAUSE_LABELS[liveOrder.cancellation.cause]}
                       </span>
-                      {liveOrder.cancellation.refundStatus === "pending" && (
+                      {liveOrder.cancellation.refundStatus !== "none" && (
                         <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
-                          {REFUND_STATUS_LABELS.pending}
+                          {REFUND_STATUS_LABELS[liveOrder.cancellation.refundStatus]}
                         </span>
                       )}
                     </div>
@@ -1251,67 +1233,19 @@ export const OrderDetailModal = observer(
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={
-                          readOnly ||
-                          actionBusy ||
-                          liveOrder.stage === "cancelled" ||
-                          !effectiveCanCollectCash
-                        }
-                        title={
-                          !effectiveCanCollectCash
-                            ? "Requiere permiso de caja otorgado por el administrador."
-                            : undefined
-                        }
-                        onClick={() => void handleTogglePaid()}
-                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                          readOnly || !effectiveCanCollectCash
-                            ? "cursor-not-allowed opacity-70"
-                            : "cursor-pointer"
-                        } ${
-                          ordersStore.isVerifyingPayment(liveOrder.id)
-                            ? "bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-500/15 dark:text-sky-300"
-                            : liveOrder.paid
-                              ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300"
-                              : "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
-                        }`}
-                      >
-                        {ordersStore.isVerifyingPayment(liveOrder.id) ? (
-                          <ArrowPathIcon className="size-3.5 animate-spin" />
-                        ) : liveOrder.paid ? (
-                          <CheckCircleIcon className="size-3.5" />
-                        ) : (
-                          <ClockIcon className="size-3.5" />
-                        )}
-                        {ordersStore.isVerifyingPayment(liveOrder.id)
-                          ? "Verificando pago"
-                          : liveOrder.paid
-                            ? "Pagado"
-                            : "Pendiente de pago"}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleCopy(paymentLink, "Enlace copiado")
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-                      >
-                        <ClipboardDocumentIcon className="size-3.5" />
-                        Enlace
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleCopy(paymentMessage, "Mensaje copiado")
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-                      >
-                        <ClipboardDocumentIcon className="size-3.5" />
-                        Copiar mensaje de cobro
-                      </button>
+                      {cashControl}
+                      {!liveOrder.paid && !isClosed && (
+                        <>
+                          <Button size="sm" variant="outline" onClick={() => void handleCopy(paymentLink, "Enlace copiado")}>
+                            <ClipboardDocumentIcon className="size-3.5" />
+                            Enlace
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => void handleCopy(paymentMessage, "Mensaje copiado")}>
+                            <ClipboardDocumentIcon className="size-3.5" />
+                            Copiar mensaje de cobro
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </div>
                   {!readOnly && !effectiveCanCollectCash && liveOrder.stage !== "cancelled" && (
@@ -1402,9 +1336,9 @@ export const OrderDetailModal = observer(
                           <strong>
                             Cancelación ({CANCELLATION_CAUSE_LABELS[liveOrder.cancellation.cause]})
                           </strong>
-                          {liveOrder.cancellation.refundStatus === "pending" && (
+                          {liveOrder.cancellation.refundStatus !== "none" && (
                             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
-                              {REFUND_STATUS_LABELS.pending}
+                              {REFUND_STATUS_LABELS[liveOrder.cancellation.refundStatus]}
                             </span>
                           )}
                         </div>
@@ -1440,9 +1374,7 @@ export const OrderDetailModal = observer(
                           </span>
                           <div>
                             <div className="font-semibold text-ink-body dark:text-white">
-                              {entry.action.startsWith("Resolved delivery incident")
-                                ? "Novedad de entrega solucionada " + entry.action.split(" ")[3]
-                                : entry.action}
+                              {auditActionLabel(entry.action)}
                             </div>
                             <div className="text-[11px] text-gray-500 dark:text-gray-400">
                               Por {entry.operator}
@@ -1881,6 +1813,10 @@ export const OrderDetailModal = observer(
                   </div>
                 )}
 
+                {effectiveCanCollectCash && (
+                  <CashHistory entries={ordersStore.paymentJournal.filter(entry => entry.orderId === liveOrder.id)} />
+                )}
+
                 {/* Structured cancellation card in Summary */}
                 {liveOrder.cancellation && (
                   <div className="rounded-2xl border border-error-200/90 bg-error-50/70 p-4 text-xs dark:border-error-500/30 dark:bg-error-500/10">
@@ -1888,9 +1824,9 @@ export const OrderDetailModal = observer(
                       <span className="font-bold text-error-700 dark:text-error-300">
                         Cancelación · {CANCELLATION_CAUSE_LABELS[liveOrder.cancellation.cause]}
                       </span>
-                      {liveOrder.cancellation.refundStatus === "pending" && (
+                      {liveOrder.cancellation.refundStatus !== "none" && (
                         <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
-                          {REFUND_STATUS_LABELS.pending}
+                          {REFUND_STATUS_LABELS[liveOrder.cancellation.refundStatus]}
                         </span>
                       )}
                     </div>

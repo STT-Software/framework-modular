@@ -339,6 +339,7 @@ export interface CloseDeliveryPayload {
 }
 
 export interface RecordPaymentPayload {
+  refund?: boolean;
   expectedVersion: number;
   paid: boolean;
   paymentMethod?: OrderPaymentMethod;

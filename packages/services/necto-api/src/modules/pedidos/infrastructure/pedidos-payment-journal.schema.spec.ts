@@ -58,7 +58,7 @@ describe('PedidosPaymentJournalSchema validation', () => {
     const chargeDoc = new JournalModel({ ...charged.journalEntry });
     await chargeDoc.validate();
 
-    const reversed = recordOrderPayment(charged.order, { paid: false }, ADMIN, 'COB-0002', now);
+    const reversed = recordOrderPayment(charged.order, { paid: false, note: 'Wrong order' }, ADMIN, 'COB-0002', now);
     assert.ok(reversed.journalEntry);
     assert.equal(reversed.journalEntry.idempotencyFingerprint, '');
     const reversalDoc = new JournalModel({ ...reversed.journalEntry });

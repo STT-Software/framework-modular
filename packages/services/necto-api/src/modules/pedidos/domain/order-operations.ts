@@ -150,6 +150,7 @@ export interface CloseOrderDeliveryInput {
 }
 
 export interface RecordOrderPaymentInput {
+  refund?: boolean;
   paid: boolean;
   paymentMethod?: string;
   receivedAmount?: number;
@@ -1083,10 +1084,20 @@ export function closeOrderDelivery(
   return { order: nextOrder, journalEntry };
 }
 
-/**
- * Records or toggles payment status on a non-cancelled order.
- * Validates cash/COD received amount when provided and emits a payment journal entry on payment state change.
- */
+/** Refuse to compound historical discrepancies or compensate a payment without its receipt. */
+export function checkPaymentJournal(order: PedidosOrder, entries: PedidosPaymentJournalEntry[]): string | undefined {
+  const net = entries.reduce((sum, entry) =>
+    sum + (entry.direction === 'in' ? 1 : -1) * toCents(entry.netAmount), 0);
+  const latest = entries.reduce<PedidosPaymentJournalEntry | undefined>((last, entry) =>
+    !last || entry.orderVersion > last.orderVersion ? entry : last, undefined);
+  if (net !== (order.paid ? toCents(order.total) : 0) ||
+      (order.paid && (latest?.direction !== 'in' || toCents(latest.netAmount) !== net))) {
+    throw new InvalidOrderTransitionError('Payment journal requires reconciliation');
+  }
+  return order.paid ? latest?.reference : undefined;
+}
+
+/** A charge, correction or full refund always appends exactly one movement. */
 export function recordOrderPayment(
   order: PedidosOrder,
   input: RecordOrderPaymentInput,
@@ -1095,12 +1106,29 @@ export function recordOrderPayment(
   now: Date,
   idempotency?: IdempotencyMeta,
   ids: OrderIdGenerator = randomUUID,
-): { order: PedidosOrder; journalEntry?: PedidosPaymentJournalEntry } {
-  if (order.stage === 'cancelled') {
+): { order: PedidosOrder; journalEntry: PedidosPaymentJournalEntry } {
+  requireCashPermission(actor, 'Recording payment requires explicit cash permission');
+  if (input.refund) {
+    if (input.paid || order.stage !== 'cancelled' || order.cancellation?.refundStatus !== 'pending' || !order.paid) {
+      throw new InvalidOrderTransitionError('No pending refund on this order');
+    }
+  } else if (order.stage === 'cancelled') {
     throw new InvalidOrderTransitionError('Cannot record payment on a cancelled order');
+  } else if (order.paid === input.paid) {
+    throw new InvalidOrderTransitionError(order.paid ? 'Order is already paid' : 'Order has no payment to reverse');
+  } else if (order.stage === 'delivered' && !input.paid) {
+    throw new InvalidOrderTransitionError('Cannot reverse payment on a delivered order');
   }
 
-  requireCashPermission(actor, 'Recording payment requires explicit cash permission');
+  const reason = optionalTrimmed(input.note);
+  if (!input.paid) {
+    if (!reason || reason.length > 300) {
+      throw new InvalidPedidosDataError({ note: ['A reason of up to 300 characters is required'] });
+    }
+    if (input.receivedAmount != null || (input.paymentMethod && input.paymentMethod !== order.paymentMethod)) {
+      throw new InvalidPedidosDataError({ paymentMethod: ['Outflows must use the original payment amount and method'] });
+    }
+  }
 
   const effectiveMethod = (input.paymentMethod ?? order.paymentMethod) as OrderPaymentMethod;
   if (!(ORDER_PAYMENT_METHODS as readonly string[]).includes(effectiveMethod)) {
@@ -1112,11 +1140,10 @@ export function recordOrderPayment(
   const total = roundMoney(order.total);
   const receivedAmount = validateReceivedAmount(input.receivedAmount, input.paid ? total : 0);
   const cashCustodian = optionalTrimmed(input.cashCustodian) ?? actor.name;
-  const noteSuffix = optionalTrimmed(input.note) ? ` (${optionalTrimmed(input.note)})` : '';
+  const noteSuffix = reason ? ` (${reason})` : '';
 
   if (input.paid) {
     const changeAmount = moneyDifference(receivedAmount, total);
-    const shouldEmitJournal = !order.paid || input.receivedAmount !== undefined;
 
     const nextOrder: PedidosOrder = {
       ...order,
@@ -1130,10 +1157,6 @@ export function recordOrderPayment(
       ],
       updatedAt: now,
     };
-
-    if (!shouldEmitJournal) {
-      return { order: nextOrder };
-    }
 
     const journalEntry: PedidosPaymentJournalEntry = {
       id: ids(),
@@ -1168,17 +1191,15 @@ export function recordOrderPayment(
     total,
     paymentMethod: effectiveMethod,
     paid: false,
+    ...(input.refund && order.cancellation
+      ? { cancellation: { ...order.cancellation, refundStatus: 'refunded' as const } } : {}),
     operatorTrail: [
       ...order.operatorTrail,
-      buildTrailEntry(ids, actor, `Marked order as unpaid${noteSuffix}`, now),
+      buildTrailEntry(ids, actor, input.refund ? 'Recorded full refund' : 'Reversed payment', now),
     ],
     updatedAt: now,
   };
   delete nextOrder.paidWith;
-
-  if (!order.paid) {
-    return { order: nextOrder };
-  }
 
   const journalEntry: PedidosPaymentJournalEntry = {
     id: ids(),
@@ -1188,13 +1209,15 @@ export function recordOrderPayment(
     orderCode: order.code,
     orderVersion: order.version + 1,
     direction: 'out',
+    outflow: input.refund ? 'refund' : 'reversal',
+    reason,
     instrument: effectiveMethod,
     currency: order.currency,
     expectedAmount: total,
     receivedAmount: 0,
     changeAmount: 0,
     netAmount: total,
-    balanceAfter: total,
+    balanceAfter: input.refund ? 0 : total,
     recipientName: order.customerName,
     actorName: actor.name,
     actorEmail: actor.email,

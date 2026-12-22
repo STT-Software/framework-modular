@@ -37,7 +37,7 @@ import {
   type ConversationStatus,
   type CrmStageId,
 } from "../../domain/conversationsDomain";
-import { formatCOP, STAGE_LABELS, type Order } from "../../domain/order";
+import { formatCOP, paymentStatusLabel, STAGE_LABELS, type Order } from "../../domain/order";
 import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
 import { Modal } from "../Dialog";
@@ -1024,7 +1024,7 @@ export const SupportHistoryView = observer(
                             : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
                         )}
                       >
-                        {detailActiveOrder.paid ? "Pagado" : "Pago pendiente"}
+                        {paymentStatusLabel(detailActiveOrder)}
                       </span>
                     </div>
                   </div>

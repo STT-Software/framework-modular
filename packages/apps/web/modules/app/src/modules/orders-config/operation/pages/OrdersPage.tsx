@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { OrderCashModal, RefundQueue } from "../components/OrderCash";
 import { observer } from "mobx-react-lite";
 import { useLocation, useSearchParams } from "react-router";
 import {
@@ -222,6 +223,7 @@ export const OrdersPage = observer(
     const [scheduledListOpen, setScheduledListOpen] = useState(false);
     const [scheduleTarget, setScheduleTarget] = useState<Order | null>(null);
     const [incidentTarget, setIncidentTarget] = useState<Order | null>(null);
+    const [cashTarget, setCashTarget] = useState<Order | null>(null);
     const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
     const [bulkCancelIds, setBulkCancelIds] = useState<string[]>([]);
     const [deliverTarget, setDeliverTarget] = useState<Order | null>(null);
@@ -359,7 +361,7 @@ export const OrdersPage = observer(
         if (searching) return matches(order);
         if (selectedStages.length && !selectedStages.includes(orderStage(order))) return false;
         if (paymentFilter === "paid" && !order.paid) return false;
-        if (paymentFilter === "pending" && order.paid) return false;
+        if (paymentFilter === "pending" && (order.paid || order.stage === "cancelled")) return false;
         return true;
       });
 
@@ -425,28 +427,6 @@ export const OrdersPage = observer(
     }
 
     // Order actions
-    const handleTogglePaid = async (order: Order) => {
-      if (!effectiveCanCollectCash) {
-        showToast("Requiere permiso de caja otorgado por el administrador.", "error");
-        return;
-      }
-      const res = await ordersStore.togglePaid(order.id, operatorName);
-      if (!res.ok) {
-        showToast(
-          res.error ?? "No se pudo actualizar el estado de pago.",
-          res.uncertain ? "info" : "error",
-        );
-        return;
-      }
-      const updated = res.order ?? ordersStore.byId(order.id);
-      if (updated?.paid) {
-        conversationsStore?.notifyOrderEvent(updated, "paid");
-        showToast(`Pago registrado para ${order.code}.`);
-      } else {
-        showToast(`${order.code} marcado como pendiente de pago.`);
-      }
-    };
-
     const handleAdvanceOrder = async (order: Order, nextStage: OrderStage) => {
       if (nextStage === "delivered") {
         setDeliverTarget(order);
@@ -594,6 +574,7 @@ export const OrdersPage = observer(
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {effectiveCanCollectCash && <RefundQueue store={ordersStore} onSelect={setSelected} />}
             {/* Subtle server refresh button */}
             <button
               type="button"
@@ -1155,7 +1136,7 @@ export const OrdersPage = observer(
                             canSchedule={canSchedule}
                             canReportIncident={canReportIncident}
                             onSelect={(o) => setSelected(o.id)}
-                            onTogglePaid={handleTogglePaid}
+                            onPayment={effectiveCanCollectCash ? setCashTarget : undefined}
                             onAdvance={handleAdvanceOrder}
                             onSchedule={(o) => setScheduleTarget(o)}
                             onReportIncident={(o) => setIncidentTarget(o)}
@@ -1210,7 +1191,7 @@ export const OrdersPage = observer(
             canReportIncident={canReportIncident}
             isVerifyingPayment={(orderId) => ordersStore.isVerifyingPayment(orderId)}
             onSelect={(o) => setSelected(o.id)}
-            onTogglePaid={(o) => void handleTogglePaid(o)}
+            onPayment={effectiveCanCollectCash ? setCashTarget : undefined}
             onAdvance={(o, next) => void handleAdvanceOrder(o, next)}
             onActivateScheduled={(o) => {
               void ordersStore.activateScheduledOrder(o.id, operatorName).then((res) => {
@@ -1264,6 +1245,16 @@ export const OrdersPage = observer(
         )}
 
         {/* Modals */}
+        {cashTarget && effectiveCanCollectCash && (
+          <OrderCashModal
+            order={cashTarget} store={ordersStore} operatorName={operatorName}
+            onClose={() => setCashTarget(null)}
+            onSuccess={updated => {
+              if (updated.paid) conversationsStore?.notifyOrderEvent(updated, "paid");
+              showToast(`Movimiento registrado en Caja para ${updated.code}.`);
+            }}
+          />
+        )}
         <CreateOrderModal
           open={canCreateOrder && createModalOpen}
           isAdmin={isAdmin}

@@ -36,7 +36,7 @@ import {
   type PipelineStageId,
   type PipelineStageMeta,
 } from "../../domain/conversationsDomain";
-import { formatCOP, STAGE_LABELS, type Order } from "../../domain/order";
+import { formatCOP, paymentStatusLabel, STAGE_LABELS, type Order } from "../../domain/order";
 import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
 
@@ -235,7 +235,7 @@ function PipelineCard({
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-zinc-200 pt-2 dark:border-gray-700">
           {activeOrder && <>
             <dt>Pedido</dt><dd>#{activeOrder.code} · {formatCOP(activeOrder.total)}</dd>
-            <dt>Pago</dt><dd>{activeOrder.paid ? "Pagado" : "Pendiente"}</dd>
+            <dt>Pago</dt><dd>{paymentStatusLabel(activeOrder)}</dd>
             <dt>Estado</dt><dd>{STAGE_LABELS[activeOrder.stage] ?? activeOrder.stage}</dd>
           </>}
           <dt>Intención</dt><dd>{intentionMeta.label}</dd>

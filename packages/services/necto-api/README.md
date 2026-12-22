@@ -1152,7 +1152,8 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 
 | Método | Ruta relativa | Qué hace |
 |--------|---------------|----------|
-| `GET` | `/` | Estado operativo completo (`business`, `actor` con `canCollectCash`, `configVersion`, `configReady`, `modalities`, `onSiteMode`, `fulfillment`, `payments`, `sla`, `policy` efectiva desde `publishedSnapshot` cuando existe, `orders`, `addresses`, `journal`). |
+| `GET` | `/` | Estado operativo completo (`business`, `actor` con `canCollectCash`, `configVersion`, `configReady`, `modalities`, `onSiteMode`, `fulfillment`, `payments`, `sla`, `policy` efectiva desde `publishedSnapshot` cuando existe, `orders`, `addresses`, `journal` y `boardLayout` para administradores y operadores). Si `boardLayout` es `null`, se usa el perfil activo con versión 0. |
+| `PUT` | `/board-layout` | Solo Administración. Recibe `{ expectedVersion, columns }` y devuelve `{ version, columns }`. Guarda el diseño completo por negocio en `pedidos_board_layouts`, independiente del borrador y de la publicación. La creación requiere versión 0. Cada escritura incrementa la versión y registra `updatedBy` y `updatedAt`. Una versión obsoleta devuelve `409 concurrent-change` y exige recargar antes de reintentar. Un operador recibe `403 pedidos-operation-forbidden`. |
 | `GET` | `/pickups` | Devuelve `{ pickups, schedules }` del negocio. Ambas listas empiezan vacías. |
 | `POST` | `/pickups` | Crea una eventual (`kind: "occasional"`, `status: "scheduled"`). Admite `Idempotency-Key` con las mismas reglas que la creación de pedidos. |
 | `PATCH` | `/pickups/:pickupId/status` | Cambia el estado de una eventual con `{ status, note? }` y devuelve la recolección actualizada. |

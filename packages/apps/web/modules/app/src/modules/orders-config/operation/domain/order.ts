@@ -418,6 +418,9 @@ export function nextStageFor(
   columns: OrderColumn[],
 ): OrderStage | null {
   if (stage === "delivered" || stage === "cancelled") return null;
+  // Visual board order must not change the server's fulfillment workflow.
+  const standard = DEFAULT_ACTIVE_COLUMNS.findIndex(column => column.id === stage);
+  if (standard >= 0) return DEFAULT_ACTIVE_COLUMNS[standard + 1]?.id ?? "delivered";
   const index = columns.findIndex((column) => column.id === stage);
   if (index === -1) return columns[0]?.id ?? "delivered";
   if (index < columns.length - 1) return columns[index + 1].id;

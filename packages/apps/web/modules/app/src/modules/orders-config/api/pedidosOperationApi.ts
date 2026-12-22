@@ -27,6 +27,7 @@ import type {
   Order,
   OrderAddress,
   OrderCancellation,
+  OrderColumn,
   OrderChannel,
   OrderDeliveryAttempt,
   OrderDeliveryFailureMotive,
@@ -165,7 +166,13 @@ interface ApiOperationPolicyResponse {
   usingPublishedSnapshot: boolean;
 }
 
+export interface OrderBoardLayout {
+  version: number;
+  columns: OrderColumn[];
+}
+
 interface ApiWorkspaceResponse {
+  boardLayout: OrderBoardLayout | null;
   business: {
     id: string;
     name: string;
@@ -248,6 +255,7 @@ export interface PedidosOperationPolicy {
 }
 
 export interface PedidosOperationWorkspace {
+  boardLayout: OrderBoardLayout | null;
   business: ApiWorkspaceResponse["business"];
   actor: {
     id?: string;
@@ -434,6 +442,7 @@ function mapPolicy(raw?: ApiOperationPolicyResponse | null): PedidosOperationPol
 
 function mapWorkspace(raw: ApiWorkspaceResponse): PedidosOperationWorkspace {
   return {
+    boardLayout: raw.boardLayout ?? null,
     business: raw.business,
     actor: {
       ...raw.actor,
@@ -560,6 +569,12 @@ export interface PedidosOperationApi {
     businessId: string,
     role: PedidosOperationRole,
   ): Promise<PedidosOperationWorkspace>;
+  saveBoardLayout(
+    token: string,
+    businessId: string,
+    role: PedidosOperationRole,
+    input: { expectedVersion: number; columns: OrderColumn[] },
+  ): Promise<OrderBoardLayout>;
   listOrders(
     token: string,
     businessId: string,
@@ -652,6 +667,8 @@ export interface PedidosOperationApi {
 export const pedidosOperationApi: PedidosOperationApi = {
   getWorkspace: async (token, businessId, role) =>
     mapWorkspace(await call<ApiWorkspaceResponse>(root(businessId, role), token)),
+  saveBoardLayout: (token, businessId, role, input) =>
+    call<OrderBoardLayout>(`${root(businessId, role)}/board-layout`, token, { method: "PUT", json: input }),
 
   listOrders: async (token, businessId, role) =>
     (await call<ApiOrderResponse[]>(`${root(businessId, role)}/orders`, token)).map(mapOrder),

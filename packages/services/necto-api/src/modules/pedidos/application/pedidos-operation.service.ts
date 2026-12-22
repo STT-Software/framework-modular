@@ -1,3 +1,4 @@
+import { PedidosBoardLayoutRepository, validateBoardLayout, type OrderBoardColumn, type OrderBoardLayout } from '../domain/board-layout';
 import { openOrderIncident, projectIncident, requireAttempt, resolveOrderIncident, type ResolveIncidentInput } from '../domain/order-incidents';
 import { Injectable, Optional } from '@nestjs/common';
 import { normalizeEmail } from '../../../platform/text/normalize';
@@ -145,6 +146,7 @@ export interface PedidosOperationPolicy {
 }
 
 export interface PedidosWorkspaceState {
+  boardLayout: OrderBoardLayout | null;
   business: {
     id: string;
     name: string;
@@ -226,20 +228,31 @@ export class PedidosOperationService {
     private readonly clock: Clock,
     private readonly writes: PedidosWrites,
     private readonly transactions: PedidosTransactions,
+    private readonly boardLayouts: PedidosBoardLayoutRepository,
     @Optional() private readonly profiles?: AdministeredBusinessProfiles,
     @Optional() private readonly scheduleReader?: BusinessScheduleReader,
   ) {}
 
+  saveBoardLayout(caller: PedidosOperationCaller, expectedVersion: number, columns: OrderBoardColumn[]) {
+    return this.writes.run(caller.businessId, async () => {
+      if (caller.role !== 'admin') throw new PedidosOperationForbiddenError();
+      const { actor, business } = await this.resolveScope(caller);
+      return this.boardLayouts.save(business.id, expectedVersion, validateBoardLayout(columns), actor.email, this.clock.now());
+    });
+  }
+
   async listWorkspace(caller: PedidosOperationCaller): Promise<PedidosWorkspaceState> {
     const scope = await this.resolveScope(caller);
-    const [orders, addresses, journal] = await Promise.all([
+    const [orders, addresses, journal, boardLayout] = await Promise.all([
       this.orders.findByBusinessId(scope.business.id),
       this.addresses.findByBusinessId(scope.business.id),
       canActorCollectCash(scope.actor) ? this.journal.findByBusinessId(scope.business.id) : [],
+      this.boardLayouts.get(scope.business.id),
     ]);
     return {
       business: scope.business,
       actor: scope.actor,
+      boardLayout,
       configVersion: scope.policy.version,
       configReady: scope.config.readyAt !== null || scope.config.publishedSnapshot !== null,
       modalities: [...scope.active.modalities],

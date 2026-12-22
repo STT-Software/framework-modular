@@ -656,6 +656,13 @@ export const OrdersPage = observer(
     };
 
     const scheduledCount = ordersStore.scheduledOrders.length;
+    const boardBusy = ordersStore.savingBoardLayout || ordersStore.loading;
+    const moveColumn = async (column: OrderColumn, direction: "left" | "right") => {
+      setOpenColMenuId(null);
+      const result = await ordersStore.moveColumn(column.id, direction);
+      if (result.ok) showToast(`Columna «${column.label}» movida.`);
+      else showToast(result.error ?? "No se pudo mover la columna.", "error");
+    };
     const isScrollableKanban = visibleKanbanColumns.length > 5;
     const onlyScheduledFiltered =
       selectedStages.length > 0 &&
@@ -991,6 +998,7 @@ export const OrdersPage = observer(
             {viewMode === "kanban" && isAdmin && (
               <button
                 type="button"
+                disabled={boardBusy}
                 onClick={() => setColumnModal({ open: true, mode: "create" })}
                 className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-dashed border-gray-300 bg-white px-3 text-xs font-semibold text-gray-700 transition-colors hover:border-brand-400 hover:bg-brand-25 hover:text-brand-600 cursor-pointer dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-brand-500"
               >
@@ -1129,7 +1137,7 @@ export const OrdersPage = observer(
                   : `${kanbanGridClass(visibleKanbanColumns.length)} items-start pb-4`
               }
             >
-              {visibleKanbanColumns.map((column, colIdx, visibleCols) => {
+              {visibleKanbanColumns.map(column => {
                 const colOrders = filteredActiveOrders.filter(
                   (order) => order.stage === column.id,
                 );
@@ -1194,6 +1202,7 @@ export const OrdersPage = observer(
                         >
                           <button
                             type="button"
+                            disabled={boardBusy}
                             aria-label={`Opciones de columna ${column.label}`}
                             onClick={() =>
                               setOpenColMenuId((prev) =>
@@ -1205,7 +1214,7 @@ export const OrdersPage = observer(
                             <EllipsisHorizontalIcon className="size-4" />
                           </button>
 
-                          {openColMenuId === column.id && (
+                          {!boardBusy && openColMenuId === column.id && (
                             <div
                               role="menu"
                               className="absolute right-0 top-8 z-40 w-48 rounded-xl border border-gray-200 bg-white p-1 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900"
@@ -1233,10 +1242,7 @@ export const OrdersPage = observer(
                                 type="button"
                                 role="menuitem"
                                 disabled={realIdx <= 0}
-                                onClick={() => {
-                                  setOpenColMenuId(null);
-                                  ordersStore.moveColumn(column.id, "left");
-                                }}
+                                onClick={() => void moveColumn(column, "left")}
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer dark:text-gray-200 dark:hover:bg-gray-800"
                               >
                                 <ArrowLeftIcon className="size-3.5 text-gray-400" />
@@ -1246,15 +1252,8 @@ export const OrdersPage = observer(
                               <button
                                 type="button"
                                 role="menuitem"
-                                disabled={
-                                  realIdx >= ordersStore.columns.length - 1 ||
-                                  (colIdx === visibleCols.length - 1 &&
-                                    realIdx >= ordersStore.columns.length - 1)
-                                }
-                                onClick={() => {
-                                  setOpenColMenuId(null);
-                                  ordersStore.moveColumn(column.id, "right");
-                                }}
+                                disabled={realIdx >= ordersStore.columns.length - 1}
+                                onClick={() => void moveColumn(column, "right")}
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer dark:text-gray-200 dark:hover:bg-gray-800"
                               >
                                 <ArrowRightIcon className="size-3.5 text-gray-400" />
@@ -1267,11 +1266,9 @@ export const OrdersPage = observer(
                                   <button
                                     type="button"
                                     role="menuitem"
-                                    onClick={() => {
+                                    onClick={async () => {
                                       setOpenColMenuId(null);
-                                      const res = ordersStore.deleteColumn(
-                                        column.id,
-                                      );
+                                      const res = await ordersStore.deleteColumn(column.id);
                                       if (!res.ok) {
                                         showToast(
                                           res.error ?? "No se pudo eliminar.",
@@ -1355,6 +1352,7 @@ export const OrdersPage = observer(
               {isScrollableKanban && isAdmin && (
                 <button
                   type="button"
+                  disabled={boardBusy}
                   onClick={() => setColumnModal({ open: true, mode: "create" })}
                   className="flex h-14 w-56 shrink-0 items-center justify-center gap-2 rounded-2xl border border-dashed border-gray-300 bg-white/70 px-4 text-xs font-bold text-gray-600 transition-colors hover:border-brand-400 hover:bg-brand-25 hover:text-brand-600 cursor-pointer dark:border-gray-700 dark:bg-gray-900/50 dark:text-gray-300 dark:hover:border-brand-500"
                 >
@@ -1640,25 +1638,26 @@ export const OrdersPage = observer(
 
         <ColumnFormModal
           open={isAdmin && columnModal.open}
+          saving={ordersStore.savingBoardLayout}
           mode={columnModal.mode}
           initialLabel={columnModal.initialLabel}
           initialColor={columnModal.initialColor}
           onClose={() => setColumnModal((prev) => ({ ...prev, open: false }))}
-          onSubmit={(label, color) => {
+          onSubmit={async (label, color) => {
             if (!isAdmin) {
               return { ok: false, error: "Solo el administrador puede modificar columnas del tablero." };
             }
-            if (columnModal.mode === "create") {
-              const res = ordersStore.addColumn(label, color);
-              if (res.ok) showToast(`Columna «${label}» creada.`);
-              return res;
+            const creating = columnModal.mode === "create";
+            const res = creating
+              ? await ordersStore.addColumn(label, color)
+              : await ordersStore.renameColumn(columnModal.columnId ?? "", label, color);
+            if (res.ok) {
+              showToast(creating ? `Columna «${label}» creada.` : `Columna «${label}» actualizada.`);
+            } else if (res.conflict) {
+              setColumnModal(prev => ({ ...prev, open: false }));
+              showToast(res.error ?? "Revisa las columnas actualizadas antes de reintentar.", "error");
             }
-            if (columnModal.columnId) {
-              const res = ordersStore.renameColumn(columnModal.columnId, label);
-              if (res.ok) showToast(`Columna renombrada a «${label}».`);
-              return res;
-            }
-            return { ok: false, error: "Columna no encontrada." };
+            return res;
           }}
         />
       </div>

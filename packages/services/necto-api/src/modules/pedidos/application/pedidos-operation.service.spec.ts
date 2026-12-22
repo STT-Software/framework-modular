@@ -217,6 +217,7 @@ function setupOperation() {
         }
       },
     },
+    base.boardLayouts,
     base.profiles,
     base.scheduleReader,
   );

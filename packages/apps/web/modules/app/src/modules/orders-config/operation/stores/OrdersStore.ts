@@ -13,6 +13,7 @@ import {
   makeIdempotencyKey,
   PedidosOperationApiError,
   type PedidosOperationApi,
+  type PedidosOperationWorkspace,
   type PedidosOperationPolicy,
   type PedidosOperationRole,
 } from "../../api/pedidosOperationApi";
@@ -189,44 +190,10 @@ function writeStorage(key: string, value: unknown): void {
   }
 }
 
-function columnsStorageKey(businessId: string): string {
-  return `necto.pedidos.columns.${businessId || "default"}`;
-}
+type ColumnResult = { ok: boolean; error?: string; conflict?: boolean };
 
-/**
- * Updates only the locally stored Kanban column labels to match a business profile
- * without instantiating a full `OrdersStore` or seeding operational data.
- */
-export function applyProfileLabelsToStoredColumns(
-  businessId: string,
-  profile: OrdersProfileId,
-): void {
-  const key = columnsStorageKey(businessId);
-  const stored = readStorage<OrderColumn[]>(key);
-  const columns =
-    Array.isArray(stored) && stored.length > 0
-      ? stored.map((col) => ({ ...col }))
-      : DEFAULT_ACTIVE_COLUMNS.map((col) => ({ ...col }));
-
-  const stageLabels = getProfilePreset(profile).stageLabels;
-  let changed = false;
-  for (const column of columns) {
-    if (!column.isDefault) continue;
-    if (
-      column.id === "preparing" ||
-      column.id === "ready" ||
-      column.id === "in_transit"
-    ) {
-      const nextLabel = stageLabels[column.id];
-      if (nextLabel && column.label !== nextLabel) {
-        column.label = nextLabel;
-        changed = true;
-      }
-    }
-  }
-  if (changed || !Array.isArray(stored) || stored.length === 0) {
-    writeStorage(key, columns);
-  }
+function columnKey(label: string): string {
+  return label.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
 function isBackendStage(stage: OrderStage): stage is DefaultOrderStage {
@@ -366,6 +333,9 @@ function translateOperationError(error: unknown): string {
 export class OrdersStore {
   orders: Order[] = [];
   columns: OrderColumn[] = [];
+  boardLayoutVersion = 0;
+  savingBoardLayout = false;
+  private boardProfile: OrdersProfileId;
   savedAddresses: SavedCustomerAddress[] = [];
   paymentJournal: PaymentJournalEntry[] = [];
   policy: PedidosOperationPolicy | null = null;
@@ -389,6 +359,7 @@ export class OrdersStore {
   ) {
     this.businessId = businessId || "default";
     this.serverContext = serverContext;
+    this.boardProfile = profile ?? readActiveBusinessProfile(this.businessId);
     this.actorCanCollectCash = !serverContext || serverContext.role === "admin";
 
     makeAutoObservable<
@@ -405,7 +376,7 @@ export class OrdersStore {
     });
 
     this.load();
-    this.applyProfileLabels(profile ?? readActiveBusinessProfile(this.businessId));
+    this.applyProfileLabels(this.boardProfile);
   }
 
   get isServerBacked(): boolean {
@@ -417,25 +388,14 @@ export class OrdersStore {
   }
 
   applyProfileLabels(profile: OrdersProfileId): void {
-    const stageLabels = getProfilePreset(profile).stageLabels;
-    let changed = false;
-    for (const column of this.columns) {
-      if (!column.isDefault) continue;
-      if (
-        column.id === "preparing" ||
-        column.id === "ready" ||
-        column.id === "in_transit"
-      ) {
-        const nextLabel = stageLabels[column.id];
-        if (nextLabel && column.label !== nextLabel) {
-          column.label = nextLabel;
-          changed = true;
-        }
-      }
-    }
-    if (changed) {
-      this.persistColumns();
-    }
+    this.boardProfile = profile;
+    if (this.boardLayoutVersion !== 0) return;
+    const labels = getProfilePreset(profile).stageLabels;
+    this.columns = this.columns.map(column => {
+      const { id } = column;
+      if (id !== "preparing" && id !== "ready" && id !== "in_transit") return column;
+      return { ...column, label: labels[id] ?? column.label };
+    });
   }
 
   isVerifyingPayment(orderId: string): boolean {
@@ -460,10 +420,6 @@ export class OrdersStore {
 
   private get ordersKey(): string {
     return `necto.pedidos.orders.${this.businessId}`;
-  }
-
-  private get columnsKey(): string {
-    return columnsStorageKey(this.businessId);
   }
 
   private get addressesKey(): string {
@@ -497,15 +453,7 @@ export class OrdersStore {
   }
 
   private load(): void {
-    const storedColumns = readStorage<OrderColumn[]>(this.columnsKey);
-    this.columns =
-      Array.isArray(storedColumns) && storedColumns.length > 0
-        ? storedColumns
-        : DEFAULT_ACTIVE_COLUMNS.map((col) => ({ ...col }));
-
-    if (!Array.isArray(storedColumns) || storedColumns.length === 0) {
-      writeStorage(this.columnsKey, this.columns);
-    }
+    this.columns = DEFAULT_ACTIVE_COLUMNS.map(column => ({ ...column }));
 
     if (this.serverContext) {
       this.orders = [];
@@ -531,6 +479,26 @@ export class OrdersStore {
     this.paymentJournal = [];
   }
 
+  private applyWorkspaceState(workspace: PedidosOperationWorkspace, previousBoardVersion: number): void {
+    const layout = workspace.boardLayout;
+    // A GET that started before a successful PUT must not roll the board back.
+    if (this.boardLayoutVersion === previousBoardVersion || (layout && layout.version > this.boardLayoutVersion)) {
+      this.boardLayoutVersion = layout?.version ?? 0;
+      this.columns = layout?.columns ?? DEFAULT_ACTIVE_COLUMNS.map(column => ({ ...column }));
+      if (!layout) this.applyProfileLabels(workspace.policy?.profile ?? this.boardProfile);
+    }
+    this.orders = workspace.orders;
+    this.savedAddresses = workspace.addresses;
+    this.paymentJournal = workspace.journal;
+    this.policy = workspace.policy ?? null;
+    this.actorCanCollectCash =
+      workspace.actor.role === "admin" || Boolean(workspace.actor.canCollectCash);
+    this.actorStages = [...workspace.actor.stages];
+    this.pendingPaymentVerifications.clear();
+    this.loaded = true;
+    this.error = null;
+  }
+
   async loadFromServer(): Promise<void> {
     if (!this.serverContext) {
       runInAction(() => {
@@ -547,21 +515,13 @@ export class OrdersStore {
 
     try {
       const role = this.serverContext.role;
+      const previousBoardVersion = this.boardLayoutVersion;
       const workspace = await this.runWithToken((token) =>
         this.api.getWorkspace(token, this.businessId, role),
       );
       if (requestId !== this.loadRequestId) return;
       runInAction(() => {
-        this.orders = workspace.orders;
-        this.savedAddresses = workspace.addresses;
-        this.paymentJournal = workspace.journal;
-        this.policy = workspace.policy ?? null;
-        this.actorCanCollectCash =
-          workspace.actor.role === "admin" || Boolean(workspace.actor.canCollectCash);
-        this.actorStages = [...workspace.actor.stages];
-        this.pendingPaymentVerifications.clear();
-        this.loaded = true;
-        this.error = null;
+        this.applyWorkspaceState(workspace, previousBoardVersion);
       });
     } catch (error) {
       if (requestId !== this.loadRequestId) return;
@@ -580,10 +540,6 @@ export class OrdersStore {
   private persistOrders(): void {
     if (this.serverContext) return;
     writeStorage(this.ordersKey, this.orders);
-  }
-
-  private persistColumns(): void {
-    writeStorage(this.columnsKey, this.columns);
   }
 
   private persistAddresses(): void {
@@ -1200,20 +1156,12 @@ export class OrdersStore {
     if (!this.serverContext) return { status: "unreachable" };
     const role = this.serverContext.role;
     try {
+      const previousBoardVersion = this.boardLayoutVersion;
       const workspace = await this.runWithToken((token) =>
         this.api.getWorkspace(token, this.businessId, role),
       );
       runInAction(() => {
-        this.orders = workspace.orders;
-        this.savedAddresses = workspace.addresses;
-        this.paymentJournal = workspace.journal;
-        this.policy = workspace.policy ?? null;
-        this.actorCanCollectCash =
-          workspace.actor.role === "admin" || Boolean(workspace.actor.canCollectCash);
-        this.actorStages = [...workspace.actor.stages];
-        this.pendingPaymentVerifications.clear();
-        this.loaded = true;
-        this.error = null;
+        this.applyWorkspaceState(workspace, previousBoardVersion);
       });
       const refreshed = workspace.orders.find((candidate) => candidate.id === orderId);
       if (refreshed && refreshed.paid === pending.targetPaid) {
@@ -1937,91 +1885,103 @@ export class OrdersStore {
   // Board column management (local UI preferences)
   // -------------------------------------------------------------------------
 
-  addColumn(label: string, color?: string): { ok: boolean; error?: string } {
+  private async saveColumns(columns: OrderColumn[]): Promise<ColumnResult> {
+    if (!this.serverContext) {
+      this.columns = columns;
+      return { ok: true };
+    }
+    const { role } = this.serverContext;
+    if (role !== "admin") return { ok: false, error: "Solo el administrador puede modificar las columnas." };
+    if (this.savingBoardLayout || this.loading) return { ok: false, error: "El tablero se está actualizando." };
+    const expectedVersion = this.boardLayoutVersion;
+    this.savingBoardLayout = true;
+    try {
+      const layout = await this.runWithToken(token =>
+        this.api.saveBoardLayout(token, this.businessId, role, { expectedVersion, columns }),
+      );
+      runInAction(() => {
+        if (layout.version < this.boardLayoutVersion) return;
+        this.columns = layout.columns;
+        this.boardLayoutVersion = layout.version;
+      });
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof AccessError && error.status === 409) {
+        await this.loadFromServer();
+        return {
+          ok: false,
+          conflict: true,
+          error: this.error || this.loading
+            ? "El tablero cambió. Recarga la página y revisa las columnas antes de reintentar."
+            : "El tablero cambió en otra sesión. Revisa las columnas actualizadas antes de reintentar.",
+        };
+      }
+      if (error instanceof AccessError && error.status === 403) {
+        return { ok: false, error: "No tienes permiso para cambiar las columnas del tablero." };
+      }
+      return { ok: false, error: translateOperationError(error) };
+    } finally {
+      runInAction(() => { this.savingBoardLayout = false; });
+    }
+  }
+
+  private validateColumn(label: string, color: string, id?: string): string | null {
+    const key = columnKey(label);
+    if (!key || [...label].length > 40) return "El nombre debe tener entre 1 y 40 caracteres.";
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) return "Selecciona un color válido.";
+    if (this.columns.some(column => column.id !== id && columnKey(column.label) === key)) {
+      return "Ya existe una columna con ese nombre.";
+    }
+    return null;
+  }
+
+  async addColumn(label: string, color?: string): Promise<ColumnResult> {
+    if (this.columns.length >= 15) return { ok: false, error: "El tablero admite hasta 15 columnas." };
     const clean = label.trim();
-    if (!clean) {
-      return { ok: false, error: "Escribe un nombre para la columna." };
-    }
-    if (
-      this.columns.some(
-        (col) => col.label.trim().toLowerCase() === clean.toLowerCase(),
-      )
-    ) {
-      return { ok: false, error: "Ya existe una columna con ese nombre." };
-    }
-
-    const slug = clean
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_|_$/g, "");
-    const id = `col_${slug || "etapa"}_${Date.now().toString(36).slice(-4)}`;
-    const chosenColor =
-      color?.trim() ||
-      CUSTOM_COLUMN_COLORS[this.columns.length % CUSTOM_COLUMN_COLORS.length];
-
-    this.columns = [...this.columns, {
-      id,
+    const chosenColor = color?.trim() ?? CUSTOM_COLUMN_COLORS[this.columns.length % CUSTOM_COLUMN_COLORS.length];
+    const error = this.validateColumn(clean, chosenColor);
+    if (error) return { ok: false, error };
+    return this.saveColumns([...this.columns, {
+      id: makeId("col").replace("col-", "col_"),
       label: clean,
       color: chosenColor,
       isDefault: false,
-    }];
-    this.persistColumns();
-    return { ok: true };
+    }]);
   }
 
-  renameColumn(
-    columnId: string,
-    label: string,
-  ): { ok: boolean; error?: string } {
+  async renameColumn(columnId: string, label: string, color?: string): Promise<ColumnResult> {
+    const column = this.columns.find(col => col.id === columnId);
+    if (!column) return { ok: false, error: "La columna ya no existe." };
     const clean = label.trim();
-    if (!clean) {
-      return { ok: false, error: "El nombre de la columna no puede quedar vacío." };
-    }
-    const column = this.columns.find((col) => col.id === columnId);
-    if (!column) {
-      return { ok: false, error: "La columna ya no existe." };
-    }
-    if (
-      this.columns.some(
-        (col) =>
-          col.id !== columnId &&
-          col.label.trim().toLowerCase() === clean.toLowerCase(),
-      )
-    ) {
-      return { ok: false, error: "Ya existe otra columna con ese nombre." };
-    }
-
-    this.columns = this.columns.map(col => col.id === columnId ? { ...col, label: clean } : col);
-    this.persistColumns();
-    return { ok: true };
+    const chosenColor = color?.trim() ?? column.color;
+    const error = this.validateColumn(clean, chosenColor, columnId);
+    if (error) return { ok: false, error };
+    return this.saveColumns(this.columns.map(col =>
+      col.id === columnId ? { ...col, label: clean, color: chosenColor } : col,
+    ));
   }
 
-  moveColumn(columnId: string, direction: "left" | "right"): void {
-    const index = this.columns.findIndex((col) => col.id === columnId);
-    if (index === -1) return;
+  async moveColumn(columnId: string, direction: "left" | "right"): Promise<ColumnResult> {
+    const index = this.columns.findIndex(col => col.id === columnId);
     const target = direction === "left" ? index - 1 : index + 1;
-    if (target < 0 || target >= this.columns.length) return;
-
+    if (index < 0 || target < 0 || target >= this.columns.length) {
+      return { ok: false, error: "No se puede mover la columna en esa dirección." };
+    }
     const updated = [...this.columns];
     const [moved] = updated.splice(index, 1);
     updated.splice(target, 0, moved);
-    this.columns = updated;
-    this.persistColumns();
+    return this.saveColumns(updated);
   }
 
-  deleteColumn(columnId: string): { ok: boolean; error?: string } {
-    const column = this.columns.find((col) => col.id === columnId);
-    if (!column) {
-      return { ok: false, error: "La columna ya no existe." };
-    }
+  async deleteColumn(columnId: string): Promise<ColumnResult> {
+    const column = this.columns.find(col => col.id === columnId);
+    if (!column) return { ok: false, error: "La columna ya no existe." };
     if (column.isDefault) {
-      return {
-        ok: false,
-        error: "Las columnas predeterminadas del flujo no se pueden eliminar.",
-      };
+      return { ok: false, error: "Las columnas predeterminadas del flujo no se pueden eliminar." };
     }
+
+    const remaining = this.columns.filter(col => col.id !== columnId);
+    if (this.serverContext) return this.saveColumns(remaining);
 
     const nowIso = new Date().toISOString();
     let movedAny = false;
@@ -2039,8 +1999,7 @@ export class OrdersStore {
       }
     }
 
-    this.columns = this.columns.filter((col) => col.id !== columnId);
-    this.persistColumns();
+    this.columns = remaining;
     if (movedAny) {
       this.persistOrders();
     }

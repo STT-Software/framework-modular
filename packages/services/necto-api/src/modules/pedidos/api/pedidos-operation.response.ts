@@ -181,6 +181,7 @@ export function toPedidosWorkspaceResponse(workspace: PedidosWorkspaceState) {
       stages: [...workspace.actor.stages],
       canCollectCash: workspace.actor.canCollectCash,
     },
+    boardLayout: workspace.boardLayout,
     configVersion: workspace.configVersion,
     configReady: workspace.configReady,
     modalities: [...workspace.modalities],

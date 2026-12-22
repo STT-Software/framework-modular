@@ -130,13 +130,13 @@ describe("Server-backed catalog", () => {
   });
 });
 
-it("replaces the columns array on creation and rename", () => {
+it("replaces the columns array on creation and rename", async () => {
   const store = new OrdersStore("column-test");
   const original = store.columns;
-  expect(store.addColumn("Custom").ok).toBe(true);
+  expect((await store.addColumn("Custom")).ok).toBe(true);
   const added = store.columns;
   expect(added).not.toBe(original);
-  expect(store.renameColumn(added[added.length - 1].id, "Renamed").ok).toBe(true);
+  expect((await store.renameColumn(added[added.length - 1].id, "Renamed")).ok).toBe(true);
   expect(store.columns).not.toBe(added);
   expect(added[added.length - 1].label).toBe("Custom");
 });

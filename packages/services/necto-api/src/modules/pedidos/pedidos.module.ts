@@ -35,6 +35,8 @@ import { PICKUP_MODEL, SCHEDULE_MODEL, PickupSchema, PickupScheduleSchema } from
 import { PedidosController } from './api/pedidos.controller';
 import { PedidosConfigurationService } from './application/pedidos-configuration.service';
 import { PedidosConfigurationStore } from './application/pedidos-configuration.store';
+import { PedidosBoardLayoutRepository } from './domain/board-layout';
+import { BOARD_LAYOUT_MODEL, BoardLayoutSchema, MongoPedidosBoardLayoutRepository } from './infrastructure/mongo-pedidos-board-layout.repository';
 import { PedidosOperationService } from './application/pedidos-operation.service';
 import { PedidosOperatorAccessSource } from './application/pedidos-operator-access.source';
 import { PedidosOperatorService } from './application/pedidos-operator.service';
@@ -78,6 +80,7 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
       { name: PedidosCatalogFileRecord.name, schema: PedidosCatalogFileSchema },
       { name: PedidosCatalogRecord.name, schema: PedidosCatalogSchema },
       { name: PedidosConfigurationRecord.name, schema: PedidosConfigurationSchema },
+      { name: BOARD_LAYOUT_MODEL, schema: BoardLayoutSchema },
       { name: PICKUP_MODEL, schema: PickupSchema },
       { name: SCHEDULE_MODEL, schema: PickupScheduleSchema },
       { name: PedidosOrderRecord.name, schema: PedidosOrderSchema },
@@ -109,6 +112,7 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
     PedidosConfigurationService,
     PedidosOperatorService,
     PedidosWrites,
+    { provide: PedidosBoardLayoutRepository, useClass: MongoPedidosBoardLayoutRepository },
     PedidosOperationService,
     PedidosOperatorAccessSource,
     PedidosSetupStatusSource,

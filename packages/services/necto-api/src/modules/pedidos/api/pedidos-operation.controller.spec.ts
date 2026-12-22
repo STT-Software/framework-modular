@@ -81,6 +81,7 @@ describe('PedidosOperationController routes and guards', () => {
       'POST orders/:orderId/delivery-failures',
       'POST orders/:orderId/payment',
       'PUT addresses',
+      'PUT board-layout',
     ]);
   });
 });

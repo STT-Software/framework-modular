@@ -72,13 +72,12 @@ export const BusinessDirectory = observer(({ onCreate }: BusinessDirectoryProps)
   const noMatches = store.state === "ready" && store.total === 0 && store.hasFilters;
   const filtersDisabled = !loaded || noBusinesses;
   const shown = store.items.length;
-  const total = store.count ?? store.total;
 
   return (
     <section className="ws-directory" aria-labelledby="ws-directory-title">
       <header className="ws-directory-header">
         <h2 id="ws-directory-title">
-          Todos los negocios <span className="ws-directory-count">{total}</span>
+          {store.hasFilters ? "Negocios filtrados" : "Todos los negocios"} <span className="ws-directory-count">{store.total}</span>
         </h2>
         {store.hasFilters && (
           <button type="button" className="ws-directory-clear" onClick={clearFilters}>

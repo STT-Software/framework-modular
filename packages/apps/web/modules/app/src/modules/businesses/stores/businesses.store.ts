@@ -72,6 +72,11 @@ export class BusinessesStore {
     try {
       const result = await this.api.list(this.filters, this.page, PAGE_SIZE);
       if (request !== this.requestId) return;
+      const lastPage = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
+      if (this.page > lastPage) {
+        runInAction(() => { this.page = lastPage; });
+        return this.load();
+      }
       runInAction(() => {
         this.items = result.items;
         this.total = result.total;
@@ -149,7 +154,16 @@ export class BusinessesStore {
 
   /** Replaces a business that changed (paused, resumed...) in both the directory list and switcher slice. */
   replace(updated: Business): void {
-    this.items = this.items.map((item) => (item.id === updated.id ? updated : item));
+    const leavesFilter = this.filters.status && this.filters.status !== updated.status;
+    if (leavesFilter && this.items.some(item => item.id === updated.id)) {
+      this.items = this.items.filter(item => item.id !== updated.id);
+      this.total = Math.max(0, this.total - 1);
+    } else {
+      this.items = this.items.map(item => item.id === updated.id ? updated : item);
+    }
+    // A business updated from the switcher can also enter the current result set.
+    if (this.hasFilters || this.state === "loading") void this.load();
+    if (this.switcherState === "loading") void this.loadSwitcher(true);
     this.switcherItems = this.switcherItems.map((item) => (item.id === updated.id ? updated : item));
   }
 

@@ -332,3 +332,48 @@ describe("BusinessesStore · remove()", () => {
     expect(store.total).toBe(12);
   });
 });
+
+describe("BusinessesStore · status-filtered directory", () => {
+  it.each([["active", "paused"], ["paused", "active"]] as const)(
+    "removes a %s business when changed to %s and restores it when changed back",
+    async (before, after) => {
+      const { store, api } = setup();
+      let business = makeBusiness({ status: before });
+      api.list.mockImplementation(async filters => {
+        const matches = !filters.status || filters.status === business.status;
+        return makePage(matches ? [business] : []);
+      });
+      await store.loadSwitcher();
+      store.setFilters({ status: before, category: "gastronomy", q: "oliva" });
+      await vi.waitFor(() => expect(store.state).toBe("ready"));
+
+      business = { ...business, status: after };
+      store.replace(business);
+      await vi.waitFor(() => expect(store.total).toBe(0));
+      expect(store.items).toEqual([]);
+      expect(store.count).toBe(1);
+      expect(store.switcherItems[0].status).toBe(after);
+
+      business = { ...business, status: before };
+      store.replace(business);
+      await vi.waitFor(() => expect(store.total).toBe(1));
+      expect(store.items).toEqual([business]);
+      expect(store.filters).toEqual({ status: before, category: "gastronomy", q: "oliva" });
+    },
+  );
+
+  it("returns to the last valid page when its final business leaves the filter", async () => {
+    const { store, api } = setup();
+    const business = makeBusiness();
+    store.filters.status = "active";
+    store.page = 2;
+    api.list.mockResolvedValueOnce(makePage([business], 13, 2, 12));
+    await store.load();
+    const remaining = Array.from({ length: 12 }, (_, i) => makeBusiness({ id: String(i) }));
+    api.list.mockImplementation(async (_filters, page) => makePage(page === 1 ? remaining : [], 12, page, 12));
+    store.replace({ ...business, status: "paused" });
+    await vi.waitFor(() => expect(store.page).toBe(1));
+    expect(store.total).toBe(12);
+    expect(store.items).toEqual(remaining);
+  });
+});

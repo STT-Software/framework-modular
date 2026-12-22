@@ -446,6 +446,19 @@ export const CreateOrderModal = observer(
       setExtraAmount("");
     };
 
+    const checking = ordersStore.creationStatus === "checking";
+    const needsVerification = checking || ordersStore.creationStatus === "unknown";
+    const verifyCreation = async () => {
+      setError(null);
+      const result = await ordersStore.verifyOrderCreation();
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setCreatedOrder(result.order);
+      onOrderCreated?.(result.order);
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
       if (submitting) return;
@@ -553,7 +566,7 @@ export const CreateOrderModal = observer(
         );
 
         if (!res.ok) {
-          setError(res.error);
+          if (ordersStore.creationStatus !== "unknown") setError(res.error);
           return;
         }
 
@@ -608,9 +621,9 @@ export const CreateOrderModal = observer(
       <>
         <Modal
           isOpen={open}
-          onClose={onClose}
-          label={createdOrder ? `Comprobante ${createdOrder.code}` : "Nuevo pedido"}
-          className="w-[min(96vw,68rem)] overflow-hidden p-0"
+          onClose={() => { if (!submitting && !checking) onClose(); }}
+          label={createdOrder ? `Comprobante ${createdOrder.code}` : needsVerification ? "Verificar pedido" : "Nuevo pedido"}
+          className={needsVerification ? "w-[min(94vw,30rem)] p-0" : "w-[min(96vw,68rem)] overflow-hidden p-0"}
         >
           {createdOrder ? (
             /* Post-creation Editorial 2-Column NECTO Comprobante */
@@ -949,6 +962,24 @@ export const CreateOrderModal = observer(
                 </div>
               </footer>
             </div>
+          ) : needsVerification ? (
+            <div className="space-y-4 p-6 text-sm text-ink-body dark:text-gray-100">
+              <h2 className="text-xl font-bold text-necto dark:text-white">Pedido por verificar</h2>
+              <p role="status">
+                No recibimos la confirmación. El pedido y su cobro podrían estar registrados.
+                Verifica el pedido antes de volver a cobrar.
+              </p>
+              {!ordersStore.creationKeyPersisted && (
+                <p>Verifica antes de recargar o salir del módulo. El navegador no pudo guardar el intento.</p>
+              )}
+              {error && <p role="alert" className="text-error-600 dark:text-error-400">{error}</p>}
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="outline" disabled={checking} onClick={onClose}>Cerrar</Button>
+                <Button variant="primary" disabled={checking} onClick={() => void verifyCreation()}>
+                  {checking ? "Verificando…" : "Verificar pedido"}
+                </Button>
+              </div>
+            </div>
           ) : (
             /* Editorial 2-Column Creation Form */
             <form onSubmit={handleSubmit} className="flex max-h-[90dvh] flex-col">
@@ -1001,6 +1032,7 @@ export const CreateOrderModal = observer(
                     <button
                       type="button"
                       onClick={onClose}
+                      disabled={submitting}
                       aria-label="Cerrar"
                       className="flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 cursor-pointer dark:hover:bg-gray-800 dark:hover:text-white"
                     >

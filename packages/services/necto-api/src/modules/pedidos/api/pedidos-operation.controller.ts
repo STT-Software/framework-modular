@@ -140,6 +140,17 @@ export class PedidosOperationController {
     return toPedidosOrderResponse(order);
   }
 
+  @Get('orders/creation-status')
+  async verifyOrderCreation(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: OperationRole,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    const order = await this.operation.verifyOrderCreation(this.caller(request, businessId, role), idempotencyKey);
+    return { order: order ? toPedidosOrderResponse(order) : null };
+  }
+
   @Get('orders/:orderId')
   async getOrder(
     @Req() request: AdminRequest,

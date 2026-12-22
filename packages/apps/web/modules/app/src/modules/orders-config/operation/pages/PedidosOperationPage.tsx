@@ -35,7 +35,7 @@ const PedidosOperationPage = observer(() => {
 
   const ordersStore = useMemo(() => {
     if (!readyBusinessId) return null;
-    return new OrdersStore(readyBusinessId, readyProfile, serverContext);
+    return new OrdersStore(readyBusinessId, readyProfile, { ...serverContext, actorId: readyOperatorId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readyBusinessId, serverContext]);
 

@@ -78,6 +78,7 @@ const CUSTOM_COLUMN_COLORS = [
 
 export interface OrdersStoreServerContext {
   role: PedidosOperationRole;
+  actorId?: string;
   getToken?: () => string | null;
   withToken?: <T>(call: (token: string) => Promise<T>) => Promise<T>;
   api?: PedidosOperationApi;
@@ -138,7 +139,7 @@ interface PendingPaymentVerification {
 const UNCERTAIN_PAYMENT_MESSAGE =
   "No recibimos confirmación del servidor. El pago puede estar ya registrado; estamos verificando su estado antes de cobrar de nuevo.";
 
-function isUncertainPaymentError(error: unknown): boolean {
+function isUncertainMutationError(error: unknown): boolean {
   if (error instanceof PedidosOperationApiError) {
     return (
       error.kind === "network" ||
@@ -346,6 +347,9 @@ export class OrdersStore {
   error: string | null = null;
   loaded = false;
   pendingPaymentVerifications = new Map<string, PendingPaymentVerification>();
+  creationStatus: "sending" | "unknown" | "checking" | "retry" | null = null;
+  creationKeyPersisted = false;
+  private creationKey: string | null = null;
 
   private readonly businessId: string;
   private readonly serverContext?: OrdersStoreServerContext;
@@ -361,6 +365,18 @@ export class OrdersStore {
     this.serverContext = serverContext;
     this.boardProfile = profile ?? readActiveBusinessProfile(this.businessId);
     this.actorCanCollectCash = !serverContext || serverContext.role === "admin";
+    if (serverContext) {
+      try {
+        const key = sessionStorage.getItem(this.creationStorageKey);
+        if (key && /^[a-zA-Z0-9_-]{8,64}$/.test(key)) {
+          this.creationKey = key;
+          this.creationKeyPersisted = true;
+          this.creationStatus = "unknown";
+        }
+      } catch {
+        // The active store still protects retries when storage is unavailable.
+      }
+    }
 
     makeAutoObservable<
       OrdersStore,
@@ -778,6 +794,50 @@ export class OrdersStore {
   // Order mutations
   // -------------------------------------------------------------------------
 
+  private get creationStorageKey(): string {
+    return `pedidos:manual-order:${this.businessId}:${this.serverContext?.role}:${this.serverContext?.actorId ?? ""}`;
+  }
+
+  private finishCreation(): void {
+    try {
+      if (sessionStorage.getItem(this.creationStorageKey) === this.creationKey) {
+        sessionStorage.removeItem(this.creationStorageKey);
+      }
+    } catch {
+      // An unavailable session store must not turn a confirmed sale into a failure.
+    }
+    this.creationKey = null;
+    this.creationKeyPersisted = false;
+    this.creationStatus = null;
+  }
+
+  async verifyOrderCreation(): Promise<CreateOrderResult> {
+    const key = this.creationKey;
+    if (!key || !this.serverContext || this.creationStatus !== "unknown") {
+      return { ok: false, error: "No hay un pedido pendiente de verificación." };
+    }
+    const { role } = this.serverContext;
+    this.creationStatus = "checking";
+    try {
+      const order = await this.runWithToken(token =>
+        this.api.verifyOrderCreation(token, this.businessId, role, key),
+      );
+      if (!order) {
+        // A delayed original request may still arrive. Reuse its key even after a negative lookup.
+        runInAction(() => { this.creationStatus = "retry"; });
+        return { ok: false, error: "No encontramos el pedido. Revisa los datos y vuelve a registrarlo. Se conservará el mismo intento." };
+      }
+      runInAction(() => {
+        this.replaceOrder(order);
+        this.finishCreation();
+      });
+      return { ok: true, order };
+    } catch (error) {
+      runInAction(() => { this.creationStatus = "unknown"; });
+      return { ok: false, error: translateOperationError(error) };
+    }
+  }
+
   async createOrder(
     input: CreateOrderInput,
     operatorName: string,
@@ -821,9 +881,19 @@ export class OrdersStore {
           amount: roundMoney(charge.amount),
         }));
 
-      runInAction(() => {
-        this.saving = true;
-      });
+      if (this.creationStatus && this.creationStatus !== "retry") {
+        return { ok: false, error: "Verifica el pedido anterior antes de registrar otro." };
+      }
+      const key = this.creationKey ?? makeIdempotencyKey("ord");
+      this.creationKey = key;
+      this.creationStatus = "sending";
+      this.saving = true;
+      try {
+        sessionStorage.setItem(this.creationStorageKey, key);
+        this.creationKeyPersisted = true;
+      } catch {
+        // Keep the key in memory for this workspace.
+      }
       try {
         const created = await this.runWithToken((token) =>
           this.api.createOrder(
@@ -864,12 +934,13 @@ export class OrdersStore {
               notes: input.notes?.trim() || undefined,
               confirmOnCreate: Boolean(input.confirmOnCreate),
             },
-            makeIdempotencyKey("ord"),
+            key,
           ),
         );
 
         runInAction(() => {
           this.replaceOrder(created);
+          this.finishCreation();
           if (cleanAddress && created.customerPhone && input.saveAddressToCrm !== false) {
             this.upsertLocalAddressRecord({
               id: makeId("addr"),
@@ -882,6 +953,12 @@ export class OrdersStore {
         });
         return { ok: true, order: created };
       } catch (error) {
+        if (isUncertainMutationError(error) || (error instanceof PedidosOperationApiError &&
+            (error.status === 408 || error.code === "idempotency-key-reused"))) {
+          runInAction(() => { this.creationStatus = "unknown"; });
+          return { ok: false, error: "El pedido pudo haberse registrado. Verifica su estado antes de continuar." };
+        }
+        this.finishCreation();
         return this.handleServerMutationError(error);
       } finally {
         runInAction(() => {
@@ -1239,7 +1316,7 @@ export class OrdersStore {
         });
         return { ok: true, order: result.order, journalEntry: result.journalEntry };
       } catch (error) {
-        if (isUncertainPaymentError(error)) {
+        if (isUncertainMutationError(error)) {
           runInAction(() => {
             this.pendingPaymentVerifications.set(orderId, pendingRecord);
           });

@@ -914,6 +914,35 @@ describe('Pedidos operator authorization and creation receipts', () => {
     });
   }
 
+  it('checks a manual creation without writing, scoped to business and current confirmation access', async () => {
+    const { operation, service, orders, journal } = setupOperation();
+    const email = 'confirmation@example.test';
+    const caller = { email, businessId: BUSINESS_ID, role: 'operator' as const };
+    const key = 'check-creation-01';
+    const config = await service.createOperator(BOSS, BUSINESS_ID, {
+      name: 'Operator', email, stages: ['confirmation'], canCollectCash: true,
+    });
+    await assert.rejects(operation.verifyOrderCreation(caller), InvalidPedidosDataError);
+    await assert.rejects(operation.verifyOrderCreation(caller, 'bad'), InvalidPedidosDataError);
+    assert.equal(await operation.verifyOrderCreation(caller, key), null);
+    const input = sampleCreateCommand({ paid: true, paidWith: 30000 });
+    const [created, found] = await Promise.all([
+      operation.createOrder(caller, input, key),
+      operation.verifyOrderCreation(caller, key),
+    ]);
+    assert.deepEqual(found, created);
+    assert.deepEqual(await operation.verifyOrderCreation(caller, key), created);
+    assert.equal(await operation.verifyOrderCreation({
+      email: OTHER_BOSS, businessId: OTHER_BUSINESS_ID, role: 'admin',
+    }, key), null);
+    await service.updateOperator(BOSS, BUSINESS_ID, config.created!.id, {
+      name: 'Operator', email, stages: ['preparation'],
+    });
+    await assert.rejects(operation.verifyOrderCreation(caller, key), PedidosOperationForbiddenError);
+    assert.equal(orders.items.size, 1);
+    assert.equal(journal.items.length, 1);
+  });
+
   it('creates one authorized receipt, recovers a failed append and rechecks permissions on retries', async () => {
     const { service, operation, journal, orders } = setupOperation();
     const email = 'cashier@example.test';

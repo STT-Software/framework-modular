@@ -70,6 +70,7 @@ describe('PedidosOperationController routes and guards', () => {
       'GET journal',
       'GET orders',
       'GET orders/:orderId',
+      'GET orders/creation-status',
       'PATCH incidents/:incidentId/open',
       'PATCH orders/:orderId/logistics',
       'PATCH orders/:orderId/schedule',

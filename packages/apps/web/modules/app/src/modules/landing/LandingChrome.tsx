@@ -60,7 +60,11 @@ export function LandingHeader() {
           aria-expanded={menuOpen}
           aria-controls="landing-navigation"
           aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
-          onClick={() => setMenuOpen(!menuOpen)}
+          onClick={(event) => {
+            // Pointer activation can leave keyboard focus outside the header in WebKit.
+            event.currentTarget.focus({ preventScroll: true });
+            setMenuOpen(!menuOpen);
+          }}
         >
           {menuOpen ? <XMarkIcon aria-hidden="true" /> : <Bars3Icon aria-hidden="true" />}
         </button>

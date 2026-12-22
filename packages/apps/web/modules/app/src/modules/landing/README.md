@@ -58,7 +58,7 @@ En `#como-funciona` se muestran los tres pasos de «Cómo empezar» en una lista
 
 ## Prueba manual
 
-1. Abrir la portada y resolver el aviso de cookies. Comprobar el menú móvil, cerrar con Escape y comprobar el foco en el botón de apertura.
+1. Abrir la portada y resolver el aviso de cookies. En WebKit, Chromium y Firefox, abrir el menú con un toque a 390 × 820 px y con un clic a 768 × 820 px. Pulsar Escape de inmediato y comprobar que el menú se cierra y que el botón «Abrir menú» tiene el foco. Repetir al abrir con Enter y al pulsar Escape desde un enlace del menú.
 2. Comenzar sin selección. Añadir Agendamiento en la portada y comprobar que solo se dibuja su conexión. Pulsar «Probar módulos», reservar a las 14:00 y abrir «Ver en Citas». Confirmar la hora y comprobar que Citas sigue fuera de la propuesta.
 3. Mover la rueda en ambos sentidos, pulsar «Ver mi plan» durante el desplazamiento y comprobar que se detiene en el configurador. Volver al inicio, revisar el cierre y recorrer con las flechas las pestañas de la plataforma. Con movimiento reducido, comprobar que la portada no se fija y los módulos se pueden añadir y quitar.
 4. Abrir y cerrar la solicitud de demo sin enviar correo. Elegir un módulo en la propuesta, recargar y revisar la selección. «Ingresar» debe abrir `/acceso`.

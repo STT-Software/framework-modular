@@ -14,6 +14,8 @@ import { DashboardSection, base } from "./DashboardSection";
 import { DisplaySection } from "./DisplaySection";
 import { QueuesSection } from "./QueuesSection";
 import { SurveysSection } from "./SurveysSection";
+import { WorkdaySection, WorkdayBanner } from "./WorkdaySection";
+import { StatisticsSection } from "./StatisticsSection";
 import { TeamSection } from "./TeamSection";
 import { TicketsSection } from "./TicketsSection";
 const VIEW_ICON: Record<OperatorViewId, IconName> = { home: "grid", "my-turns": "tickets", "create-turn": "plus", queues: "queue", surveys: "star" };
@@ -26,7 +28,9 @@ const TITLES: Record<string, string> = {
   queues: "Filas",
   board: "Fila",
   surveys: "Encuestas",
+  statistics: "Estadísticas",
   team: "Operadores",
+  workday: "Cierre de jornada",
   display: "Pantalla de sala",
 };
 /** Por qué la persona no puede entrar, dicho sin dar más detalle del necesario. */
@@ -99,7 +103,11 @@ const OperationPage = observer(() => {
         count: view === "queues" ? store.queues.length : undefined,
       };
     }),
-    ...(admin ? [{ to: base(businessId, "team"), label: "Operadores", icon: "users" as IconName, current: section === "team" }] : []),
+    ...(admin ? [
+      { to: base(businessId, "statistics"), label: "Estadísticas", icon: "activity" as IconName, current: section === "statistics" },
+      { to: base(businessId, "workday"), label: "Cierre de jornada", icon: "clock" as IconName, current: section === "workday" },
+      { to: base(businessId, "team"), label: "Operadores", icon: "users" as IconName, current: section === "team" },
+    ] : []),
   ];
   const content = !known ? null : !allowed ? <NotAllowed first={firstSection} businessId={businessId} /> : <Section section={section} id={id} />;
   return (
@@ -120,7 +128,7 @@ const OperationPage = observer(() => {
       onSignOut={() => void signOut()}
       documentTitle={TITLES[section] ?? "Turnos"}
     >
-      {content ?? <Navigate to={base(businessId, firstSection ?? "dashboard")} replace />}
+      {allowed && section !== "workday" ? <WorkdayBanner section={section}>{content}</WorkdayBanner> : content ?? <Navigate to={base(businessId, firstSection ?? "dashboard")} replace />}
     </BusinessAppShell>
   );
 });
@@ -133,13 +141,17 @@ function Section({ section, id }: { section: string; id: string | undefined }) {
     case "queues":
       return <QueuesSection />;
     case "board":
-      return <BoardSection queueId={id} />;
+      return <BoardSection key={id} queueId={id} />;
     case "create":
       return <CreateSection />;
     case "created":
       return <CreatedSection ticketId={id} />;
     case "surveys":
       return <SurveysSection />;
+    case "statistics":
+      return <StatisticsSection />;
+    case "workday":
+      return <WorkdaySection />;
     case "team":
       return <TeamSection />;
     case "display":

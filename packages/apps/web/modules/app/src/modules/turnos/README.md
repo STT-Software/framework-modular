@@ -77,12 +77,66 @@ Referencia `necto-dashboard-turnos` (sin sus controles de demostración). Es la 
 | `create` / `created/:id` | `create-turn` · administrador | Elegir fila, datos del cliente y campos adicionales de la fila; `clientRequestId` evita turnos dobles. |
 | `queues` / `board/:id` | `queues` · administrador | Estado de cada fila; tablero esperando / atendiendo / listos con llamar, completar y «no asistió». El administrador crea, edita, pausa y elimina filas. |
 | `surveys` | `surveys` · administrador | Satisfacción real (sin respuestas, «—»); el administrador configura la encuesta. |
+| `workday` (Cierre de jornada) | solo administrador | Resumen por fila, confirmación de cancelaciones, reapertura e historial de los últimos 20 cierres. |
+| `statistics` (Estadísticas) | solo administrador | Indicadores, demanda por hora o día, distribución por estado, desglose por fila y operador, comparación y descarga CSV. |
 | `team` · `display` | solo administrador | Operadores (vistas, filas y estado). Ajustes y vista previa de la pantalla de sala. |
 | `display/room` | solo administrador | Pantalla de sala independiente que se actualiza con cada llamado. |
 
 - **En vivo:** `operation.store` abre el canal SSE con `fetch` y el token; cada evento vuelve a leer lo que muestra la pantalla. `access.updated` relee vistas y filas; `access.revoked` cierra la pantalla con un aviso.
 - Una sección sin permiso muestra «Un espacio a tu medida» (el servidor además la rechaza). El administrador también atiende, con su propia identidad.
 - [Encuesta pública](#encuesta-pública) · [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#operación-de-turnos-módulo-turnos)
+
+## Estadísticas de turnos
+
+Desde **Estadísticas**, elige una fila o todas y un período de hasta 92 días. Se cuentan los turnos según la fecha de emisión en la zona horaria del negocio. El período anterior abarca el mismo número de días completos justo antes del seleccionado. Si el período incluye hoy, los resultados de hoy siguen cambiando con la operación.
+
+- **Inasistencia** divide los ausentes entre los llamados. El cambio se expresa en puntos porcentuales. La espera va de la emisión al llamado y la atención se mide desde el llamado hasta completar el turno. Un guion indica que faltan datos para calcular el indicador.
+- **Demanda de turnos** permite alternar entre horas locales acumuladas y días. Selecciona una barra para leer ambos valores. **Operadores** atribuye cada turno a quien lo llamó. Los turnos sin llamado solo aparecen en el desglose por fila.
+- **Exportar CSV** descarga el detalle del período seleccionado y respeta la fila elegida. Puede incluir datos de contacto de los clientes. Si cualquiera de los dos períodos supera 20 000 turnos, acorta el intervalo para obtener una comparación completa.
+
+## Atención independiente por fila
+
+Cada persona puede atender un turno en cada fila al mismo tiempo. Por ejemplo, puedes dejar un turno en **Atendiendo** en Recogida y llamar a alguien en Caja. Al volver a Recogida seguirás viendo tu turno. Completar, cancelar o marcar una ausencia solo afecta a la fila de ese turno. En modo automático, cada fila tiene su propio control de avance.
+
+El tablero consulta `tickets/current?queueId=…` para la fila abierta. Inicio muestra el total de turnos en atención del negocio para el administrador y el total propio para el operador. La tabla del equipo cuenta todas las atenciones activas de cada persona. Si un operador pierde acceso a una fila, el turno de esa fila vuelve a su posición de espera y los de las demás filas autorizadas siguen en atención.
+
+## Seguimiento del turno
+
+La integración con el proveedor está pendiente. Consulta la [guía para configurar WhatsApp Cloud API](../../../../../../../../docs/turnos-whatsapp.md).
+
+En **Mis turnos → Ver detalle**, en el botón de detalle de una tarjeta del tablero y en la confirmación de un turno nuevo se muestra **Seguimiento por WhatsApp**. Requiere acceso a **Mis turnos** y a la fila. La posición cuenta a quienes siguen esperando. La espera incluye también el tiempo que queda de la atención en curso y puede cambiar al mover las tarjetas o al llamar a otra persona.
+
+- **Simular aviso** registra la vista previa en **Avisos simulados**. La vista previa cambia con los eventos del tablero y se actualiza cada 30 segundos durante la espera. La simulación funciona incluso sin teléfono y nunca contacta al cliente.
+- El historial muestra hasta diez avisos recientes, incluidos los automáticos de creación, cercanía, siguiente turno, llamado y rellamado. Los avisos son temporales. El historial operativo del turno se conserva por separado.
+- **Crear enlace privado** habilita **Copiar enlace** y **Ver como cliente**. Cada enlace dura 24 horas y permite consultar un único turno sin iniciar sesión. Quien tenga el enlace puede abrirlo. En desarrollo, un enlace a localhost solo funciona en el mismo equipo.
+- La ruta `/turnos/seguimiento#…` conserva la clave en el fragmento del enlace. La web consulta el estado cada 15 segundos mientras el turno esté abierto y permite actualizarlo de inmediato. Al completar, cancelar o registrar una ausencia, muestra el resultado y deja de consultar.
+
+## Transiciones del tablero
+
+En ambos modos, las tarjetas se desplazan entre **Esperando**, **Atendiendo** y **Listos hoy** cuando cambia su estado. Los cambios en vivo conservan la búsqueda y el tablero abierto. El contador de cada columna y los códigos del panel automático se animan al cambiar. Si activas la reducción de movimiento en el dispositivo, los cambios son inmediatos.
+
+En modo manual, al soltar una tarjeta o usar los controles de la tarjeta ves su nueva posición mientras el servidor confirma la acción. Si la rechaza, el tablero recupera la posición confirmada y muestra el motivo.
+
+## Tablero de una fila automática
+
+Abre **Filas → Gestionar fila** y elige **Automático**. Al pulsar **Iniciar atención automática**, se llama a la primera persona por orden de llegada. El panel muestra a quién atiendes, quién sigue y el tiempo transcurrido desde el primer llamado. El reloj cambia de color al superar el promedio de atención de la fila.
+
+- **Completar** inicia una cuenta regresiva de cinco segundos si quedan personas esperando. Puedes adelantarla con **Llamar ahora** o cancelarla con **Pausar**.
+- **Pausar** conserva el turno actual y permite **Reanudar**. **Detener** requiere volver a iniciar. Ninguna de las dos acciones impide que entren clientes. Si terminas el turno en pausa o con la sesión detenida, se respeta ese estado.
+- **Volver a llamar** repite el aviso en la sala y deja registro en el historial. **Ya llegó** detiene los avisos de ese turno. Solo el operador decide si pulsa **No asistió**.
+- **Esperando clientes** significa que la fila se vació y la siguiente persona será llamada al llegar. La sesión se conserva al cambiar de fila o recargar. Los plazos se comprueban mientras haya una pestaña de operación de Turnos conectada y se revisan al reconectar. Detén la sesión al terminar la jornada.
+
+En **Filas → Opciones → Editar fila → Atención automática**, el administrador configura la pausa entre turnos (0 a 120 segundos), la espera por llamado (0 desactiva el temporizador, 5 a 600 segundos lo activa), el máximo de rellamados (0 a 5), el sonido del tablero, el avance por ausencia y la llamada al llegar a una fila vacía. Los valores iniciales son cinco segundos entre turnos, dos rellamados disponibles y el temporizador de presentación desactivado. La sala tiene sus propios ajustes de audio.
+
+## Tablero de una fila manual
+
+En **Filas**, abre una fila en modo **Manual**. El administrador y los operadores que tengan acceso a la fila y las vistas **Filas** y **Mis turnos** pueden mover sus tarjetas. Arrastra la tarjeta con el ratón o mantenla pulsada un momento en una pantalla táctil.
+
+- Dentro de **Esperando**, una línea indica dónde quedará el turno al soltarlo. También puedes usar los botones **Subir** y **Bajar** con el teclado. Borra la búsqueda para reordenar la fila completa.
+- De **Esperando** a **Atendiendo** llamas a la persona. Si ya estás atendiendo a alguien en **esa misma fila**, termina esa atención antes de llamar a otra persona allí.
+- De **Atendiendo** a **Listos hoy** completas tu turno actual. Soltar fuera del tablero o en otro destino no cambia el turno.
+
+El orden se guarda al soltar y se refleja en **Llamar siguiente** y en la pantalla de sala. El evento `ticket.moved` actualiza los demás tableros. El código, la hora de llegada y el historial del turno se conservan. En modo **Automático** se atiende por llegada y el arrastre queda desactivado. Al volver a **Manual** se recupera el orden de los turnos que siguen esperando.
 
 ## Pantalla de sala
 
@@ -93,6 +147,6 @@ En **Inicio** de Turnos abre **Pantalla de sala** y luego **Configurar pantalla*
 - Los ajustes de nombre, mensaje, cantidad de llamados y permiso de sonido son comunes. Cada pestaña puede silenciar sus avisos u ocultar nombres de forma independiente.
 
 - `operation/display/` implementa la referencia local `necto-display-turnos.html` con Elements, DM Sans y los gráficos del inicio de sesión. El reloj usa la zona horaria del negocio. Las animaciones respetan la preferencia de movimiento reducido.
-- La tarjeta muestra el llamado más reciente que sigue en atención y su fila. Los siguientes cinco turnos se ordenan por llegada entre las filas elegidas. Los llamados anteriores se muestran de cuatro en cuatro y cambian cada ocho segundos si hay más.
+- La tarjeta muestra el llamado más reciente que sigue en atención y su fila. Los cinco siguientes respetan el orden de cada fila. Mover un turno en una fila manual conserva las posiciones de las otras filas en la pantalla compartida. Los llamados anteriores se muestran de cuatro en cuatro y cambian cada ocho segundos si hay más.
 - **F** alterna la pantalla completa. **S** activa o silencia los avisos si el administrador los permite. El primer gesto habilita el audio del navegador. El menú cambia el tema y permite ocultar nombres en esa pestaña dentro de los permisos guardados.
 - `useRoomDisplay` consulta la proyección de sala y escucha los avisos SSE con `view=display`. Vuelve a consultar cada 30 segundos con canal activo y cada 5 segundos al perderlo. Si se apaga la pantalla o se revoca la sesión, retira los turnos. El panel de gestión conserva su vista previa aunque la sala esté apagada.

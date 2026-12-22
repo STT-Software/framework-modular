@@ -4,12 +4,15 @@ import { map, type Observable } from 'rxjs';
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { OperatesModule, type AdminRequest } from '../../business-access/public';
 import type { TurnosScope } from '../application/turnos-access.service';
+import { TurnosWorkdayService } from '../application/turnos-workday.service';
 import { TurnosInsightsService } from '../application/turnos-insights.service';
+import { TurnosAutomaticService } from '../application/turnos-automatic.service';
 import { TurnosStreamService } from '../application/turnos-stream.service';
 import { TurnosSurveyService } from '../application/turnos-survey.service';
 import { TurnosTicketService } from '../application/turnos-ticket.service';
+import { TurnosTrackingService } from '../application/turnos-tracking.service';
 import { TURNOS_MODULE_ID } from '../domain/catalog';
-import { ActivityQueryDto, CancelTicketDto, CreateTicketDto, RangeQueryDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
+import { ActivityQueryDto, AutomaticDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
 import {
   queueSummary,
   toActivityResponse,
@@ -42,17 +45,27 @@ export class TurnosOperationController {
     private readonly insights: TurnosInsightsService,
     private readonly surveys: TurnosSurveyService,
     private readonly stream: TurnosStreamService,
+    private readonly automatic: TurnosAutomaticService,
+    private readonly tracking: TurnosTrackingService,
+    private readonly workdays: TurnosWorkdayService,
   ) {}
-  /** "Inicio": the numbers of their queues, what they did, the state of each queue, and the turn they have in attention. */
+  @Get('workday/status')
+  @RequiresView('home', 'my-turns', 'create-turn', 'queues', 'surveys')
+  workdayStatus(@Scope() scope: TurnosScope) {
+    return this.workdays.status(scope);
+  }
+
+  /** "Inicio": queue metrics, activity and a summary of the operator's active calls. */
   @Get('home')
   @RequiresView('home')
   async home(@Scope() scope: TurnosScope, @Query() query: RangeQueryDto) {
-    const [overview, current, activity] = await Promise.all([
+    const [overview, attending, activity] = await Promise.all([
       this.insights.overview(scope, rangeOf(query)),
-      this.tickets.current(scope),
+      this.tickets.attending(scope),
       this.insights.activity(scope, 10),
     ]);
-    return { ...toOverviewResponse(overview), current: current ? toTicketResponse(current) : null, activity: toActivityResponse(activity) };
+    const [current] = attending;
+    return { ...toOverviewResponse(overview), current: current ? toTicketResponse(current) : null, currentCount: attending.length, activity: toActivityResponse(activity) };
   }
   @Get('activity')
   @RequiresView('home')
@@ -86,7 +99,7 @@ export class TurnosOperationController {
     response.status(created ? 201 : 200);
     return { created, ticket: toTicketResponse(ticket) };
   }
-  /** Calls the next turn of the queue (the one that arrived first). 409 `operator-busy` while they still have one in attention. */
+  /** Calls the first turn in the queue. 409 `operator-busy` while they still have one in this queue. */
   @Post('queues/:queueId/call-next')
   @HttpCode(200)
   @RequiresView('my-turns')
@@ -99,17 +112,51 @@ export class TurnosOperationController {
   async list(@Scope() scope: TurnosScope, @Query() query: TicketListQueryDto) {
     return toTicketPage(await this.tickets.list(scope, { ...rangeOf(query), queueId: query.queueId, statuses: query.status, search: query.search, mine: query.mine, order: query.order, page: query.page, pageSize: query.pageSize }));
   }
-  /** The turn they have in attention right now (`ticket: null` when none). */
+  /** Their current turn in this queue, or their latest active call across permitted queues. */
   @Get('tickets/current')
   @RequiresView('my-turns', 'home')
-  async current(@Scope() scope: TurnosScope) {
-    const ticket = await this.tickets.current(scope);
+  async current(@Scope() scope: TurnosScope, @Query('queueId') queueId?: string) {
+    const ticket = await this.tickets.current(scope, queueId);
     return { ticket: ticket ? toTicketResponse(ticket, { detail: true }) : null };
+  }
+  @Get('tickets/:ticketId/tracking')
+  @RequiresView('my-turns')
+  viewTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.view(scope, ticketId);
+  }
+  @Post('tickets/:ticketId/tracking/simulate')
+  @HttpCode(200)
+  @RequiresView('my-turns')
+  simulateTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.simulate(scope, ticketId);
+  }
+  @Post('tickets/:ticketId/tracking/link')
+  @HttpCode(200)
+  @RequiresView('my-turns')
+  linkTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.link(scope, ticketId);
   }
   @Get('tickets/:ticketId')
   @RequiresView('my-turns')
   async get(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
     return { ticket: toTicketResponse(await this.tickets.get(scope, ticketId), { detail: true }) };
+  }
+  @Get('automatic')
+  @RequiresView('my-turns')
+  async automaticSessions(@Scope() scope: TurnosScope) {
+    return this.automatic.list(scope);
+  }
+  @Post('queues/:queueId/automatic')
+  @HttpCode(200)
+  @RequiresView('my-turns')
+  async automaticControl(@Scope() scope: TurnosScope, @Param('queueId') queueId: string, @Body() dto: AutomaticDto) {
+    return this.automatic.control(scope, queueId, dto.action, dto.ticketId);
+  }
+  @Post('tickets/:ticketId/move')
+  @HttpCode(200)
+  @RequiresView('my-turns')
+  async move(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string, @Body() dto: MoveTicketDto) {
+    return this.tickets.move(scope, ticketId, dto.beforeTicketId);
   }
   /** Calls a waiting turn. A repeated call by the same operator answers `applied: false`; another operator's turn is 409. */
   @Post('tickets/:ticketId/call')

@@ -209,6 +209,8 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
     { id: "create", label: "Crear turno", to: `${baseTurnos}/create`, icon: "plus" },
     { id: "queues", label: "Filas", to: `${baseTurnos}/queues`, icon: "queue" },
     { id: "surveys", label: "Encuestas", to: `${baseTurnos}/surveys`, icon: "star" },
+    { id: "workday", label: "Cierre de jornada", to: `${baseTurnos}/workday`, icon: "clock" },
+    { id: "statistics", label: "Estadísticas", to: `${baseTurnos}/statistics`, icon: "activity" },
     { id: "team", label: "Operadores", to: `${baseTurnos}/team`, icon: "users" },
   ];
 

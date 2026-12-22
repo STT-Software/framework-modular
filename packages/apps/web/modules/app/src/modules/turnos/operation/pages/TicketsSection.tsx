@@ -4,11 +4,12 @@ import { useNavigate } from "react-router";
 import { useDebounce } from "@/hooks/useDebounce";
 import { AppDialog, Badge, Empty, Icon, InfoBox, PageHeading, initials } from "@/modules/business-dashboard/public";
 import { operationApi } from "../api/operationApi";
+import { TicketTracking } from "../components/TicketTracking";
 import { customerName, statusColor, statusText, waitOf } from "../format";
 import { useAct } from "../hooks/useAct";
 import { useRemote } from "../hooks/useRemote";
 import { operationStore } from "../stores/operation.store";
-import { TICKET_STATUSES, type Ticket } from "../types";
+import { TICKET_STATUSES, type Ticket, type TicketEventType } from "../types";
 import { base } from "./DashboardSection";
 const PAGE = 20;
 /** «Mis turnos»: los turnos de las filas de la persona, con búsqueda y filtros que resuelve el servidor. */
@@ -236,6 +237,7 @@ export const TicketDetail = observer(({ ticketId, onClose }: { ticketId: string 
             </div>
             <Badge color={statusColor(ticket.status)}>{statusText(ticket.status)}</Badge>
           </div>
+          <TicketTracking key={ticket.id} ticket={ticket} />
           <dl className="nd-business-data">
             {[
               ["Teléfono", ticket.customer.phone ?? "Sin registrar"],
@@ -282,9 +284,10 @@ export const TicketDetail = observer(({ ticketId, onClose }: { ticketId: string 
     </AppDialog>
   );
 });
-const EVENT_TEXT: Record<string, string> = {
+const EVENT_TEXT: Record<TicketEventType, string> = {
   created: "Turno creado",
   called: "Pasó a atención",
+  recalled: "Se volvió a llamar al turno",
   completed: "Atención completada",
   cancelled: "Turno cancelado",
   "no-show": "La persona no asistió",

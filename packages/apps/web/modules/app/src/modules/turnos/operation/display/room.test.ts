@@ -11,6 +11,7 @@ function call(second: number): RoomCall {
     queueName: "Asesoría",
     customer: null,
     calledAt: new Date(second * 1000).toISOString(),
+    recallCount: 0,
     status: "attending",
   };
 }
@@ -33,6 +34,15 @@ describe("waiting room", () => {
     expect(shouldAnnounce(call(2).calledAt, call(2))).toBe(false);
     expect(shouldAnnounce(call(2).calledAt, call(1))).toBe(false);
     expect(shouldAnnounce(call(2).calledAt, null)).toBe(false);
+  });
+
+  it("announces a repeat for the same turn once, without replay on refresh or reconnect", () => {
+    const first = call(1);
+    const repeat = { ...first, calledAt: call(6).calledAt, recallCount: 1 };
+    expect(shouldAnnounce(first.calledAt, repeat)).toBe(true);
+    expect(shouldAnnounce(repeat.calledAt, repeat)).toBe(false);
+    expect(shouldAnnounce(undefined, repeat)).toBe(false);
+    expect(shouldAnnounce(repeat.calledAt, first)).toBe(false);
   });
 
   it("rotates four calls at a time with no duplicates on the last page", () => {

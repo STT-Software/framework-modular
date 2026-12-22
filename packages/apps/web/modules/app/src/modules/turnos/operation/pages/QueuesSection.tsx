@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { AppDialog, Badge, Empty, Icon, PageHeading, QueueDot, Toggle } from "@/modules/business-dashboard/public";
 import { operationApi } from "../api/operationApi";
 import { DeleteQueueDialog } from "../components/DeleteQueueDialog";
+import { sessionLabels } from "../components/AutomaticPanel";
 import { QueueEditor } from "../components/QueueEditor";
 import { useAct } from "../hooks/useAct";
 import { useRemote } from "../hooks/useRemote";
@@ -28,6 +29,7 @@ export const QueuesSection = observer(() => {
   const [deleting, setDeleting] = useState<string | null>(null);
   const board = useRemote(() => store.run((token, role, businessId) => operationApi.board(token, role, businessId)), []);
   const attending = useRemote(() => store.run((token, role, businessId) => operationApi.tickets(token, role, businessId, { status: ["attending"], pageSize: 100 })), [], store.can("my-turns"));
+  const automatic = useRemote(() => store.run(operationApi.automatic), [], store.can("my-turns") && store.queues.some(q => q.mode === "auto"));
   const entries = new Map((board.data ?? []).map((entry) => [entry.queue.id, entry]));
   const serving = new Map<string, Ticket>((attending.data?.items ?? []).map((ticket) => [ticket.queue.id, ticket]));
   const queues = store.queues.filter((queue) => queue.name.toLowerCase().includes(search.toLowerCase()));
@@ -63,6 +65,7 @@ export const QueuesSection = observer(() => {
             const waiting = entry?.waiting ?? 0;
             const health = healthOf(entry);
             const current = serving.get(queue.id);
+            const session = automatic.data?.sessions.find(s => s.queueId === queue.id);
             return (
               <article key={queue.id} className="nd-card nd-queue-card">
                 <div className="nd-queue-card-top">
@@ -81,6 +84,7 @@ export const QueuesSection = observer(() => {
                 <div className="nd-queue-tags">
                   <Badge color="purple">{`Prefijo ${queue.effective.prefix || "numérico"}`}</Badge>
                   <Badge color={queue.mode === "auto" ? "orange" : ""}>{queue.mode === "auto" ? "Automático" : "Manual"}</Badge>
+                  {queue.mode === "auto" && automatic.data && <Badge>{`Mi atención · ${sessionLabels[session?.state ?? "stopped"]}`}</Badge>}
                   <Badge color="blue">{`${queue.averageMinutes} min / atención`}</Badge>
                   <Badge color="orange">{`Urgente ≥ ${queue.effective.urgentMinutes} min`}</Badge>
                   <Badge>{`Ocupada ${queue.effective.busyLimit} / Llena ${queue.effective.fullLimit}`}</Badge>
@@ -100,7 +104,9 @@ export const QueuesSection = observer(() => {
                 </div>
                 <div className="nd-serving-line">
                   <span>Atendiendo</span>
-                  <strong>{current ? `${current.code} · ${current.customer.name ?? "Sin nombre"}` : (entry?.attending ?? 0) > 0 ? "Un turno en atención" : "Nadie en atención"}</strong>
+                  <strong>{entry && entry.attending > 1
+                    ? `${entry.attending} turnos en atención`
+                    : current ? `${current.code} · ${current.customer.name ?? "Sin nombre"}` : entry?.attending ? "Un turno en atención" : "Nadie en atención"}</strong>
                 </div>
                 {store.isAdmin ? (
                   <div className="nd-queue-active-row">

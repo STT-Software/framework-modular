@@ -1,6 +1,6 @@
 import { FIELD_TYPES, LIMITS, OPERATOR_STATUSES, OPERATOR_VIEWS, PREFIX_MODES, QUEUE_COLORS, QUEUE_MODES, QUEUE_STATUSES, ROOM_NAME_DISPLAYS, ROOM_SCREEN_MODES, SETUP_STEPS, TICKET_STATUSES, TURNOS_PROFILES } from '../domain/catalog';
 import { RANGE_PRESETS } from '../domain/range';
-import type { Queue, TurnosConfiguration } from '../domain/configuration';
+import { DEFAULT_AUTOMATION, type Queue, type TurnosConfiguration } from '../domain/configuration';
 import { effectiveOf, ticketExample } from '../domain/rules';
 import type { OperatorView } from '../application/turnos-operator.service';
 import type { TurnosState } from '../application/turnos-configuration.service';
@@ -11,6 +11,7 @@ function queueResponse(queue: Queue, config: TurnosConfiguration) {
     name: queue.name,
     color: queue.color,
     mode: queue.mode,
+    automation: { ...(queue.automation ?? DEFAULT_AUTOMATION) },
     averageMinutes: queue.averageMinutes,
     /** "custom" when the person created it, otherwise the id of the profile that suggested it. */
     source: queue.source,

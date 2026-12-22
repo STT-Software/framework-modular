@@ -1,4 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { DEFAULT_AUTOMATION, type QueueAutomation } from '../domain/configuration';
 import { FIELD_TYPES, OPERATOR_STATUSES, OPERATOR_VIEWS, PREFIX_MODES, QUEUE_COLORS, QUEUE_MODES, QUEUE_STATUSES, ROOM_NAME_DISPLAYS, ROOM_SCREEN_MODES, type RoomScreenMode, SETUP_STEPS, TURNOS_PROFILE_IDS } from '../domain/catalog';
 
 @Schema({ _id: false })
@@ -31,6 +32,24 @@ export class QueueFieldRecord {
   options: string[];
 }
 const QueueFieldSchema = SchemaFactory.createForClass(QueueFieldRecord);
+
+@Schema({ _id: false })
+class QueueAutomationRecord implements QueueAutomation {
+  @Prop({ type: Number, required: true })
+  delaySeconds: number;
+  @Prop({ type: Number, required: true })
+  recallSeconds: number;
+  @Prop({ type: Number, required: true })
+  maxRecalls: number;
+  @Prop({ type: Boolean, required: true })
+  advanceOnNoShow: boolean;
+  @Prop({ type: Boolean, required: true })
+  callOnArrival: boolean;
+  @Prop({ type: Boolean, required: true })
+  playSound: boolean;
+}
+const QueueAutomationSchema = SchemaFactory.createForClass(QueueAutomationRecord);
+
 @Schema({ _id: false })
 export class QueueRecord {
   @Prop({ type: String, required: true })
@@ -44,6 +63,9 @@ export class QueueRecord {
 
   @Prop({ type: String, required: true, enum: QUEUE_MODES })
   mode: string;
+
+  @Prop({ type: QueueAutomationSchema, default: () => ({ ...DEFAULT_AUTOMATION }) })
+  automation?: QueueAutomationRecord;
 
   @Prop({ type: Number, required: true })
   averageMinutes: number;

@@ -45,6 +45,9 @@ describe('who may reach each route of the operation of Turnos', () => {
     const views = viewsOf(TurnosOperationController);
     assert.deepEqual(Object.keys(views).filter((route) => !views[route]), [], 'a route without a view would let any operator in');
     assert.deepEqual(views, {
+      'GET workday/status': ['home', 'my-turns', 'create-turn', 'queues', 'surveys'],
+      'GET automatic': ['my-turns'],
+      'POST queues/:queueId/automatic': ['my-turns'],
       'GET home': ['home'],
       'GET activity': ['home'],
       'GET queues': ['queues'],
@@ -55,7 +58,11 @@ describe('who may reach each route of the operation of Turnos', () => {
       'GET tickets': ['my-turns'],
       'GET tickets/current': ['my-turns', 'home'],
       'GET tickets/:ticketId': ['my-turns'],
+      'GET tickets/:ticketId/tracking': ['my-turns'],
+      'POST tickets/:ticketId/tracking/link': ['my-turns'],
+      'POST tickets/:ticketId/tracking/simulate': ['my-turns'],
       'POST tickets/:ticketId/call': ['my-turns'],
+      'POST tickets/:ticketId/move': ['my-turns'],
       'POST tickets/:ticketId/complete': ['my-turns'],
       'POST tickets/:ticketId/cancel': ['my-turns'],
       'POST tickets/:ticketId/no-show': ['my-turns'],
@@ -72,10 +79,12 @@ describe('who may reach each route of the operation of Turnos', () => {
   it('the administrator side reads, configures and can attend like an operator, with the same routes for turns', () => {
     assert.deepEqual(routesOf(TurnosInsightsController), [
       'GET activity',
+      'GET automatic',
       'GET events',
       'GET overview',
       'GET queues',
       'GET room-screen',
+      'GET statistics',
       'GET surveys/config',
       'GET surveys/responses',
       'GET surveys/summary',
@@ -83,7 +92,11 @@ describe('who may reach each route of the operation of Turnos', () => {
       'GET tickets',
       'GET tickets.csv',
       'GET tickets/:ticketId',
+      'GET tickets/:ticketId/tracking',
       'GET tickets/current',
+      'GET workday',
+      'GET workday/status',
+      'POST queues/:queueId/automatic',
       'POST queues/:queueId/call-next',
       'POST queues/:queueId/pause',
       'POST queues/:queueId/resume',
@@ -91,7 +104,11 @@ describe('who may reach each route of the operation of Turnos', () => {
       'POST tickets/:ticketId/call',
       'POST tickets/:ticketId/cancel',
       'POST tickets/:ticketId/complete',
+      'POST tickets/:ticketId/move',
       'POST tickets/:ticketId/no-show',
+      'POST tickets/:ticketId/tracking/link',
+      'POST tickets/:ticketId/tracking/simulate',
+      'POST workday',
       'PUT room-screen',
       'PUT surveys/config',
     ]);
@@ -108,6 +125,28 @@ describe('who may reach each route of the operation of Turnos', () => {
 });
 
 describe('what the operation API shows', () => {
+  it('reports the latest active call and count on home and the requested queue on both current routes', async () => {
+    const world = await operationWorld();
+    const { ticketService, insights, surveys, settings, clock, caja, recogida, issue } = world;
+    const operation = new TurnosOperationController(ticketService, insights, surveys, null as never, world.automatic, null as never, null as never);
+    const admin = new TurnosInsightsController(insights, ticketService, surveys, settings, null as never, world.automatic, null as never, null as never);
+    const laura = await world.operator(LAURA);
+    const boss = await world.admin();
+    const [a, b, own] = [await issue(caja.id), await issue(recogida.id), await issue(recogida.id)];
+    assert.equal((await operation.home(laura, {})).currentCount, 0);
+    await ticketService.call(laura, a.id);
+    clock.advance(1000);
+    await ticketService.call(laura, b.id);
+    await ticketService.call(boss, own.id);
+    const home = await operation.home(laura, {});
+    assert.deepEqual([home.currentCount, home.current?.id], [2, b.id]);
+    assert.equal((await operation.current(laura, caja.id)).ticket?.id, a.id);
+    assert.equal((await operation.current(laura)).ticket?.id, b.id);
+    assert.equal((await admin.current(boss, caja.id)).ticket, null);
+    assert.equal((await admin.current(boss, recogida.id)).ticket?.id, own.id);
+    const reduced = await operation.home({ ...laura, queueIds: [caja.id] }, {});
+    assert.deepEqual([reduced.currentCount, reduced.current?.id], [1, a.id]);
+  });
   it('a turn with its customer, answers, times and who attended it; the history only when one turn is opened', async () => {
     const world = await operationWorld();
     const ticket = await world.issue(world.recogida.id, { customerName: 'Ana', note: 'Rápido' });
@@ -116,7 +155,8 @@ describe('what the operation API shows', () => {
     world.clock.advance(120_000);
     const done = await world.ticketService.complete(laura, ticket.id);
     const brief = toTicketResponse(done.ticket);
-    assert.deepEqual(Object.keys(brief).sort(), ['answers', 'attendedBy', 'calledAt', 'cancelReason', 'code', 'createdAt', 'createdBy', 'customer', 'finishedAt', 'id', 'note', 'queue', 'serviceMinutes', 'status', 'waitMinutes']);
+    assert.deepEqual(Object.keys(brief).sort(), ['answers', 'attendedBy', 'calledAt', 'cancelReason', 'code', 'createdAt', 'createdBy', 'customer', 'finishedAt', 'id', 'lastCalledAt', 'note', 'queue', 'recallCount', 'serviceMinutes', 'status', 'waitMinutes']);
+    assert.deepEqual([brief.lastCalledAt, brief.recallCount], [brief.calledAt, 0]);
     assert.deepEqual([brief.code, brief.status, brief.queue, brief.attendedBy?.name, brief.waitMinutes, brief.serviceMinutes], ['R-001', 'completed', { id: world.recogida.id, name: 'Recogida de pedidos' }, 'Laura Gómez', 0, 2]);
     const detail = toTicketResponse(done.ticket, { detail: true });
     assert.deepEqual(detail.events?.map((event) => event.type), ['created', 'called', 'completed']);

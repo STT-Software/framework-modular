@@ -9,7 +9,7 @@ export interface TicketActor {
   name: string;
 }
 /** `released`: the operator who was attending it lost the access, so the turn went back to the line in its place. */
-export type TicketEventType = 'created' | 'called' | 'completed' | 'cancelled' | 'no-show' | 'released';
+export type TicketEventType = 'created' | 'called' | 'recalled' | 'completed' | 'cancelled' | 'no-show' | 'released';
 export interface TicketEvent {
   type: TicketEventType;
   at: Date;
@@ -37,7 +37,7 @@ export interface Ticket {
   prefix: string;
   number: number;
   code: string;
-  /** Position of arrival inside its numbering scope; with the creation time it fixes the order turns are called in. */
+  /** Position of arrival inside its numbering scope. It never changes when a manual queue is reordered. */
   seq: number;
   status: TicketStatus;
   customer: TicketCustomer;
@@ -48,6 +48,10 @@ export interface Ticket {
   /** The operator who called it, and when. Kept after the turn ends. */
   attendedBy: TicketActor | null;
   calledAt: Date | null;
+  /** The latest announcement. Repeating a call never changes the start of service (calledAt). */
+  lastCalledAt: Date | null;
+  /** Manual and automatic repeats since the turn entered attention. */
+  recallCount: number;
   /** When it ended (completed, cancelled or absent). */
   finishedAt: Date | null;
   cancelReason: string | null;

@@ -14,7 +14,8 @@ import { TurnosAccessService } from './application/turnos-access.service';
 import { TurnosInsightsService } from './application/turnos-insights.service';
 import { TurnosRealtimeHub } from './application/turnos-realtime.hub';
 import { TurnosSettingsService } from './application/turnos-settings.service';
-import { TurnosStreamService } from './application/turnos-stream.service';
+import { TurnosAutomaticService } from './application/turnos-automatic.service';
+import { AutomaticRepository, type AutomaticSession, type SessionKey } from './domain/automatic';
 import { TurnosSurveyService } from './application/turnos-survey.service';
 import { TurnosTicketService } from './application/turnos-ticket.service';
 import { InMemorySurveyRepository, InMemoryTicketRepository } from './operation-fakes.spec';
@@ -146,6 +147,22 @@ export class RecordingTransport extends MailTransport {
     return { messageId: `<test-${this.sent.length}@necto.test>` };
   }
 }
+export class MemoryAutomaticRepository implements AutomaticRepository {
+  readonly rows = new Map<string, AutomaticSession>();
+  private key(key: SessionKey) { return JSON.stringify([key.businessId, key.operatorId, key.queueId]); }
+  async get(key: SessionKey) { return this.rows.get(this.key(key)) ?? null; }
+  async list(businessId: string, operatorId: string) {
+    return [...this.rows.values()].filter(s => s.businessId === businessId && s.operatorId === operatorId);
+  }
+  async save(session: AutomaticSession) { this.rows.set(this.key(session), session); }
+  async clearQueue(businessId: string, queueId: string) {
+    for (const [key, s] of this.rows) if (s.businessId === businessId && s.queueId === queueId) this.rows.delete(key);
+  }
+  async revoke(businessId: string, operatorId: string, allowed: string[]) {
+    for (const s of await this.list(businessId, operatorId)) if (!allowed.includes(s.queueId)) this.rows.delete(this.key(s));
+  }
+  transaction<T>(work: () => Promise<T>) { return work(); }
+}
 /** The pieces of Turnos wired with in-memory repositories, over a directory of businesses and a clock. */
 export function buildTurnos(directory: FakeBusinessDirectory, clock: Clock, registry: { register: () => void } | { register: (source: never) => void } = { register: () => undefined }) {
   const repository = new InMemoryTurnosConfigurationRepository();
@@ -155,14 +172,16 @@ export function buildTurnos(directory: FakeBusinessDirectory, clock: Clock, regi
   const hub = new TurnosRealtimeHub();
   const store = new TurnosConfigurationStore(repository, clock);
   const surveys = new TurnosSurveyService(surveyRepository, transport, directory, hub, clock, { get: () => 'http://localhost:6020' } as unknown as ConfigService, store);
-  const ticketService = new TurnosTicketService(tickets, store, clock, hub, surveys);
+  const sessions = new MemoryAutomaticRepository();
+  const ticketService = new TurnosTicketService(tickets, store, clock, hub, surveys, sessions);
+  const automatic = new TurnosAutomaticService(sessions, tickets, ticketService, hub, clock, { lock: async () => ({ closedDay: null }) } as never);
   const access = new TurnosAccessService(store, directory, clock);
   const service = new TurnosConfigurationService(store, directory, ticketService, hub, clock);
   const operators = new TurnosOperatorService(access);
   const insights = new TurnosInsightsService(tickets, ticketService, clock);
   const settings = new TurnosSettingsService(store, hub, clock);
   const source = new TurnosOperatorAccessSource(repository, registry as never);
-  return { repository, tickets, surveyRepository, transport, hub, store, surveys, ticketService, access, service, operators, insights, settings, source };
+  return { repository, tickets, automatic, sessions, surveyRepository, transport, hub, store, surveys, ticketService, access, service, operators, insights, settings, source };
 }
 /** Everything Turnos needs, with in-memory pieces: a business of Ana with Turnos, and another one of Luis. */
 export function setupTurnos() {

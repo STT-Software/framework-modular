@@ -2,12 +2,12 @@ import { observer } from "mobx-react-lite";
 import { useMemo, useState } from "react";
 import { Cog6ToothIcon } from "@heroicons/react/24/outline";
 import { useNavigate } from "react-router";
-import { ActivityList, AppDialog, Badge, CardHeading, Empty, Icon, InfoBox, LineChart, PageHeading, QueueDot, SectionHeading, Stat, activityText, initials, toastStore } from "@/modules/business-dashboard/public";
+import { ActivityList, AppDialog, Badge, CardHeading, Empty, Icon, InfoBox, LineChart, PageHeading, QueueDot, SectionHeading, Stat, activityText, initials } from "@/modules/business-dashboard/public";
 import { RoomLink } from "../display/RoomLink";
 import { operationApi } from "../api/operationApi";
 import { useRemote } from "../hooks/useRemote";
 import { minutes } from "../format";
-import { operationErrorMessage } from "../messages";
+import { useReport } from "../hooks/useReport";
 import { operationStore } from "../stores/operation.store";
 import type { BoardEntry, TeamMember } from "../types";
 export const base = (businessId: string, section = "dashboard") => `/business/app/${businessId}/turnos/${section}`;
@@ -26,6 +26,7 @@ export const DashboardSection = observer(() => {
   const entries = data?.queues ?? [];
   const waiting = entries.reduce((sum, entry) => sum + entry.waiting, 0);
   const current = admin ? (attending.data?.items[0] ?? null) : (data?.current ?? null);
+  const currentCount = (admin ? attending.data?.total : data?.currentCount) ?? (current ? 1 : 0);
   const volume = useMemo(() => {
     const hourly = data?.hourly ?? [];
     const first = hourly.findIndex((item) => item.created > 0);
@@ -33,20 +34,7 @@ export const DashboardSection = observer(() => {
     const slice = hourly.slice(from, Math.min(24, Math.max(from + 6, new Date().getHours() + 1)));
     return { values: slice.map((item) => item.created), labels: slice.map((item) => `${String(item.hour).padStart(2, "0")}:00`) };
   }, [data]);
-  const exportReport = async () => {
-    try {
-      const blob = await store.run((token, _role, businessId) => operationApi.report(token, businessId, { range: "today" }));
-      const link = document.createElement("a");
-      const url = URL.createObjectURL(blob);
-      link.href = url;
-      link.download = `turnos-${new Date().toISOString().slice(0, 10)}.csv`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toastStore.announce("Reporte descargado con los turnos de hoy.");
-    } catch (error) {
-      toastStore.announce(operationErrorMessage(error));
-    }
-  };
+  const { download, exporting } = useReport();
   const rating = surveys.data?.overall.average ?? null;
   const responses = surveys.data?.overall.responses ?? 0;
   const businessId = store.businessId;
@@ -60,7 +48,7 @@ export const DashboardSection = observer(() => {
           <>
             {admin ? (
               <>
-                <button type="button" className="nd-secondary" onClick={() => void exportReport()}>
+                <button type="button" className="nd-secondary" disabled={exporting} onClick={() => void download({ range: "today" })}>
                   Exportar reporte
                 </button>
                 {store.config?.roomScreen.mode === "per-queue" ? (
@@ -101,16 +89,18 @@ export const DashboardSection = observer(() => {
           <section className="nd-now-card">
             <div className="nd-now-copy">
               <span className="nd-eyebrow">ATENDIENDO AHORA</span>
-              <h2>{current ? current.code : "Todo en orden"}</h2>
-              <p>{current ? `${current.queue.name} · ${current.customer.name ?? "Sin nombre"}` : "No hay turnos en atención en este momento."}</p>
+              <h2>{currentCount > 1 ? `${currentCount} turnos` : current?.code ?? "Todo en orden"}</h2>
+              <p>{currentCount > 1
+                ? admin ? "Consulta el detalle de cada atención en Filas." : "Estás atendiendo en varias filas a la vez."
+                : current ? `${current.queue.name} · ${current.customer.name ?? "Sin nombre"}` : "No hay turnos en atención en este momento."}</p>
               <div style={{ marginTop: 15 }}>
                 <Badge color="purple">{`${store.queues.length} filas disponibles`}</Badge>
               </div>
             </div>
             <div className="nd-now-ticket" aria-hidden="true">
               <Icon name="tickets" />
-              <strong>{current ? current.code : "Necto"}</strong>
-              <small>Una conexión a la vez.</small>
+              <strong>{currentCount > 1 ? currentCount : current?.code ?? "Necto"}</strong>
+              <small>{currentCount > 1 ? "En atención" : "Turnos"}</small>
             </div>
           </section>
           <div className="nd-control-stats">
@@ -250,7 +240,7 @@ export function TeamTable({ members }: { members: TeamMember[] }) {
                 </div>
               </td>
               <td>
-                <Badge color="purple">{member.current ? "1" : "0"}</Badge>
+                <Badge color="purple">{String(member.currentCount)}</Badge>
               </td>
               <td>
                 <Badge color="green">{String(member.completed)}</Badge>

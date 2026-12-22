@@ -9,7 +9,8 @@
     "dev": "nest start --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p scripts/tsconfig.json",
     "test": "node --import tsx --test --test-reporter=spec \"src/**/*.spec.ts\" \"scripts/**/*.spec.ts\"",
-    "migrate:phones": "node --import tsx scripts/normalize-onboarding-phones.ts"
+    "migrate:phones": "node --import tsx scripts/normalize-onboarding-phones.ts",
+    "migrate:turnos-queues": "node --import tsx scripts/turnos-queue-index.ts"
   },
   "engines": {
     "node": ">=22.0.0"

@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { AppDialog, Badge, Field, Icon, QUEUE_HEX, Toggle } from "@/modules/business-dashboard/public";
 import { turnosApi } from "../../api/turnosApi";
 import { firstIssue, turnosErrorMessage } from "../../messages";
-import type { FieldType, QueueColor, QueueMode, TurnosQueue } from "../../types";
+import { AutomationFields } from "../../components/AutomationFields";
+import { automationProblem } from "../../validation";
+import { DEFAULT_AUTOMATION, type QueueAutomation, type FieldType, type QueueColor, type QueueMode, type TurnosQueue } from "../../types";
 import { operationStore } from "../stores/operation.store";
 import { toastStore } from "@/modules/business-dashboard/public";
 import { TurnosError } from "../../api/turnosApi";
@@ -31,6 +33,7 @@ export function QueueEditor({ queueId, open, onClose }: { queueId: string | null
   const queue: TurnosQueue | undefined = queueId ? config?.queues.find((item) => item.id === queueId) : undefined;
   const [name, setName] = useState("");
   const [mode, setMode] = useState<QueueMode>("auto");
+  const [automation, setAutomation] = useState<QueueAutomation>(DEFAULT_AUTOMATION);
   const [average, setAverage] = useState("15");
   const [color, setColor] = useState<QueueColor>("orange");
   const [prefix, setPrefix] = useState("");
@@ -44,6 +47,7 @@ export function QueueEditor({ queueId, open, onClose }: { queueId: string | null
     if (!open) return;
     setName(queue?.name ?? "");
     setMode(queue?.mode ?? "auto");
+    setAutomation(queue?.automation ?? DEFAULT_AUTOMATION);
     setAverage(String(queue?.averageMinutes ?? 15));
     setColor(queue?.color ?? "orange");
     setPrefix(queue?.overrides.prefix ?? "");
@@ -62,6 +66,7 @@ export function QueueEditor({ queueId, open, onClose }: { queueId: string | null
     const minutes = Number(average);
     if (trimmed.length < limits.queueName.min) return setError(`Escribe un nombre de al menos ${limits.queueName.min} caracteres.`);
     if (!Number.isInteger(minutes) || minutes < limits.averageMinutes.min || minutes > limits.averageMinutes.max) return setError(`El tiempo promedio debe estar entre ${limits.averageMinutes.min} y ${limits.averageMinutes.max} minutos.`);
+    if (mode === "auto" && automationProblem(automation)) return setError(automationProblem(automation));
     const labels = new Set<string>();
     for (const field of fields) {
       if (field.label.trim().length < limits.fieldLabel.min) return setError("Cada campo adicional necesita un nombre.");
@@ -76,6 +81,7 @@ export function QueueEditor({ queueId, open, onClose }: { queueId: string | null
       name: trimmed,
       mode,
       averageMinutes: minutes,
+      ...(mode === "auto" ? { automation } : {}),
       color,
       overrides: { prefix: prefix.trim() === "" ? null : prefix.trim(), urgentMinutes: number(urgent), busyLimit: number(busyLimit), fullLimit: number(fullLimit) },
       fields: fields.map((field) => ({
@@ -129,6 +135,7 @@ export function QueueEditor({ queueId, open, onClose }: { queueId: string | null
           </div>
         </Field>
       </div>
+      {mode === "auto" && <AutomationFields value={automation} onChange={setAutomation} />}
       <fieldset style={{ border: 0, padding: 0, margin: "0 0 22px" }}>
         <legend style={{ fontSize: 13 }}>Color de la fila</legend>
         <div className="nd-color-options">

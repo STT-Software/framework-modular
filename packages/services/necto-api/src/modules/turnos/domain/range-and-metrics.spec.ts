@@ -28,6 +28,8 @@ function ticket(extra: Partial<Ticket> & Pick<Ticket, 'id'>): Ticket {
     createdBy: { operatorId: 'o1', name: 'Laura' },
     attendedBy: null,
     calledAt: null,
+    lastCalledAt: null,
+    recallCount: 0,
     finishedAt: null,
     cancelReason: null,
     events: [],
@@ -148,6 +150,16 @@ describe('what is counted', () => {
     assert.deepEqual([byId.o1.attended, byId.o1.completed, byId.o1.averageServiceMinutes, byId.o1.current?.code], [3, 2, 15, 'C-009']);
     assert.deepEqual([byId.o2.attended, byId.o2.averageServiceMinutes, byId.o2.status], [0, null, 'inactive']);
     assert.deepEqual([byId.gone.attended, byId.gone.completed], [1, 1], 'a person who was removed but worked still adds up');
+    assert.equal(byId.o2.currentCount, 0);
+  });
+  it('counts all current queues for one person even when called before the report range', () => {
+    const attendedBy = { operatorId: 'admin:boss@example.com', name: 'Ana' };
+    const newer = ticket({ id: 'new', queueId: 'q1', status: 'attending', calledAt: at('2026-03-03T23:59:00Z'), attendedBy });
+    const older = ticket({ id: 'old', queueId: 'q2', status: 'attending', calledAt: at('2026-03-03T23:58:00Z'), attendedBy });
+    const [member] = teamPerformance([], [], [newer, older]);
+    assert.equal(member.currentCount, 2);
+    assert.equal(member.current?.ticketId, newer.id);
+    assert.equal(member.attended, 0);
   });
 });
 describe('numbers and the report', () => {

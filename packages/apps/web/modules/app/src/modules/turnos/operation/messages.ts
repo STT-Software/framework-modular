@@ -3,9 +3,17 @@ import { TurnosError } from "../api/turnosApi";
 import { turnosErrorMessage, translateIssue } from "../messages";
 /** Los códigos estables del servidor para la operación, dichos a la persona en español. */
 const BY_CODE: Record<string, string> = {
+  "workday-closed": "La jornada está cerrada. Un administrador puede reabrirla hoy.",
+  "workday-attending": "Termina las atenciones en curso antes de cerrar la jornada.",
+  "workday-changed": "La jornada cambió. Revisa los datos actualizados y vuelve a confirmar.",
+  "workday-waiting": "Confirma la cancelación de los turnos en espera para cerrar.",
   "queue-paused": "Esta fila está en pausa y no recibe turnos nuevos.",
-  "operator-busy": "Ya tienes un turno en atención. Termínalo antes de llamar a otro.",
+  "auto-queue-required": "La fila ya no está en modo automático.",
+  "recall-limit-reached": "Se alcanzó el límite de rellamados de esta fila.",
+  "recall-not-due": "Ya se actualizó el llamado. Revisa el turno actual.",
+  "operator-busy": "Ya estás atendiendo un turno en esta fila. Termínalo antes de llamar a otro aquí.",
   "queue-empty": "No hay personas esperando en esta fila.",
+  "manual-queue-required": "La fila está en modo automático. Se respeta el orden de llegada.",
   "not-next-in-line": "Esta fila atiende por orden de llegada: este turno todavía no es el siguiente.",
   "ticket-already-taken": "Otra persona del equipo ya llamó a este turno.",
   "invalid-ticket-state": "El turno ya cambió de estado. Se actualizó la pantalla.",

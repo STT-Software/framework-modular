@@ -1,5 +1,6 @@
+import { AUTOMATIC_ACTIONS, type AutomaticAction } from '../../application/turnos-automatic.service';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 /*
  * Like the configuration DTOs, these only check the SHAPE of what arrives. The rules (lengths, types of each extra field, required
  * answers, ranges of dates...) live in the domain, which reports every problem by field.
@@ -31,6 +32,19 @@ export class CreateTicketDto {
   @MaxLength(100)
   clientRequestId?: string | null;
 }
+export class AutomaticDto {
+  @IsIn(AUTOMATIC_ACTIONS)
+  action: AutomaticAction;
+  @ValidateIf((value, id) => id !== undefined || ['arrived', 'recall'].includes(value.action))
+  @IsUUID('4')
+  ticketId?: string;
+}
+export class MoveTicketDto {
+  /** Explicit null moves to the end. Omitting the field must never change the line. */
+  @ValidateIf((_, value) => value !== null)
+  @IsUUID('4')
+  beforeTicketId: string | null;
+}
 export class CancelTicketDto {
   @IsOptional()
   @IsString({ message: 'reason must be text' })
@@ -55,11 +69,13 @@ export class RangeQueryDto {
   @MaxLength(10)
   to?: string;
 }
-export class TicketListQueryDto extends RangeQueryDto {
+export class StatisticsQueryDto extends RangeQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
   queueId?: string;
+}
+export class TicketListQueryDto extends StatisticsQueryDto {
   /** One or several (comma separated): waiting, attending, completed, cancelled, no-show. */
   @IsOptional()
   @Transform(toList)
@@ -188,4 +204,14 @@ export class SurveyAnswerDto {
   @IsString({ message: 'comment must be text' })
   @MaxLength(2000)
   comment?: string | null;
+}
+
+export class WorkdayActionDto {
+  @IsIn(['close', 'reopen'])
+  action: 'close' | 'reopen';
+  @IsString()
+  @MaxLength(64)
+  review: string;
+  @IsBoolean()
+  cancelWaiting: boolean;
 }

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+export { newLinkToken as newSurveyToken, hashLinkToken as hashSurveyToken } from './private-link';
 import { localDayKey } from './local-day';
 import { TurnosInvalidError } from './errors';
 import { isRecord, Issues } from './issues';
@@ -41,13 +41,6 @@ export interface SurveyInvitation {
   tokenHash: string;
   delivery: { email: DeliveryState; whatsapp: DeliveryState };
   response: SurveyResponse | null;
-}
-export function newSurveyToken(): { token: string; hash: string } {
-  const token = randomBytes(32).toString('base64url');
-  return { token, hash: hashSurveyToken(token) };
-}
-export function hashSurveyToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
 }
 export interface SurveyAnswerInput {
   rating: number;

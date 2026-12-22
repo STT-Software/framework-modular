@@ -4,13 +4,16 @@ import { filter, map, type Observable } from 'rxjs';
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { RequiresBusinessModule, type AdminRequest } from '../../business-access/public';
 import type { TurnosScope } from '../application/turnos-access.service';
+import { TurnosWorkdayService } from '../application/turnos-workday.service';
 import { TurnosInsightsService } from '../application/turnos-insights.service';
 import { TurnosSettingsService } from '../application/turnos-settings.service';
+import { TurnosAutomaticService } from '../application/turnos-automatic.service';
 import { TurnosStreamService } from '../application/turnos-stream.service';
 import { TurnosSurveyService } from '../application/turnos-survey.service';
 import { TurnosTicketService } from '../application/turnos-ticket.service';
+import { TurnosTrackingService } from '../application/turnos-tracking.service';
 import { TURNOS_MODULE_ID } from '../domain/catalog';
-import { ActivityQueryDto, CancelTicketDto, CreateTicketDto, RangeQueryDto, RoomScreenDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
+import { WorkdayActionDto, ActivityQueryDto, AutomaticDto, CancelTicketDto, CreateTicketDto, MoveTicketDto, RangeQueryDto, RoomScreenDto, StatisticsQueryDto, SurveyConfigDto, SurveyQueryDto, TicketListQueryDto } from './dto/operation.dto';
 import {
   queueSummary,
   toActivityResponse,
@@ -46,10 +49,31 @@ export class TurnosInsightsController {
     private readonly surveys: TurnosSurveyService,
     private readonly settings: TurnosSettingsService,
     private readonly stream: TurnosStreamService,
+    private readonly automatic: TurnosAutomaticService,
+    private readonly tracking: TurnosTrackingService,
+    private readonly workdays: TurnosWorkdayService,
   ) {}
+  @Get('workday/status')
+  workdayStatus(@Scope() scope: TurnosScope) {
+    return this.workdays.status(scope);
+  }
+  @Get('workday')
+  workday(@Scope() scope: TurnosScope) {
+    return this.workdays.preview(scope);
+  }
+  @Post('workday')
+  @HttpCode(200)
+  changeWorkday(@Scope() scope: TurnosScope, @Body() body: WorkdayActionDto) {
+    return this.workdays.change(scope, body);
+  }
+
   @Get('overview')
   async overview(@Scope() scope: TurnosScope, @Query() query: RangeQueryDto) {
     return toOverviewResponse(await this.insights.overview(scope, rangeOf(query)));
+  }
+  @Get('statistics')
+  statistics(@Scope() scope: TurnosScope, @Query() query: StatisticsQueryDto) {
+    return this.insights.statistics(scope, { ...rangeOf(query), queueId: query.queueId });
   }
   /** What each operator did in the range: turns attended, completed, absent, cancelled and average attention time. */
   @Get('team')
@@ -92,10 +116,10 @@ export class TurnosInsightsController {
     // The BOM makes spreadsheets read the accents as UTF-8.
     return new StreamableFile(Buffer.from(`\uFEFF${report.csv}`, 'utf8'));
   }
-  /** The turn the administrator has in attention right now (`ticket: null` when none). */
+  /** The administrator's current turn in this queue, or their latest active call. */
   @Get('tickets/current')
-  async current(@Scope() scope: TurnosScope) {
-    const ticket = await this.tickets.current(scope);
+  async current(@Scope() scope: TurnosScope, @Query('queueId') queueId?: string) {
+    const ticket = await this.tickets.current(scope, queueId);
     return { ticket: ticket ? toTicketResponse(ticket, { detail: true }) : null };
   }
   /** The administrator can also attend: creating, calling and completing turns are attributed to them, under their own identity. */
@@ -109,6 +133,20 @@ export class TurnosInsightsController {
   @HttpCode(200)
   async callNext(@Scope() scope: TurnosScope, @Param('queueId') queueId: string) {
     return toOutcomeResponse(await this.tickets.callNext(scope, queueId));
+  }
+  @Get('automatic')
+  async automaticSessions(@Scope() scope: TurnosScope) {
+    return this.automatic.list(scope);
+  }
+  @Post('queues/:queueId/automatic')
+  @HttpCode(200)
+  async automaticControl(@Scope() scope: TurnosScope, @Param('queueId') queueId: string, @Body() dto: AutomaticDto) {
+    return this.automatic.control(scope, queueId, dto.action, dto.ticketId);
+  }
+  @Post('tickets/:ticketId/move')
+  @HttpCode(200)
+  async move(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string, @Body() dto: MoveTicketDto) {
+    return this.tickets.move(scope, ticketId, dto.beforeTicketId);
   }
   @Post('tickets/:ticketId/call')
   @HttpCode(200)
@@ -129,6 +167,20 @@ export class TurnosInsightsController {
   @HttpCode(200)
   async noShow(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
     return toOutcomeResponse(await this.tickets.noShow(scope, ticketId));
+  }
+  @Get('tickets/:ticketId/tracking')
+  viewTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.view(scope, ticketId);
+  }
+  @Post('tickets/:ticketId/tracking/simulate')
+  @HttpCode(200)
+  simulateTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.simulate(scope, ticketId);
+  }
+  @Post('tickets/:ticketId/tracking/link')
+  @HttpCode(200)
+  linkTracking(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
+    return this.tracking.link(scope, ticketId);
   }
   @Get('tickets/:ticketId')
   async get(@Scope() scope: TurnosScope, @Param('ticketId') ticketId: string) {
@@ -168,7 +220,7 @@ export class TurnosInsightsController {
   /** Live updates of the whole business (Server-Sent Events); see the operator route for the events. */
   @Sse('events')
   events(@Scope() scope: TurnosScope, @Req() request: AdminRequest, @Query('view') view?: string, @Query('queueId') queueId?: string): Observable<MessageEvent> {
-    const stream = this.stream.open({ role: 'admin', businessId: scope.businessId, email: scope.email, sessionId: request.adminSession!.id });
+    const stream = this.stream.open({ role: 'admin', businessId: scope.businessId, email: scope.email, sessionId: request.adminSession!.id }, view !== 'display');
     // The display only needs invalidations. Never stream customer records into the room.
     if (view !== 'display') return stream.pipe(map(toEventItem));
     return stream.pipe(

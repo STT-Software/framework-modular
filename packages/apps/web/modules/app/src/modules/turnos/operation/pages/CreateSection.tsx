@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { Badge, Empty, Field, Icon, InfoBox, PageHeading, QueueDot } from "@/modules/business-dashboard/public";
 import type { QueueField } from "../../types";
 import { operationApi } from "../api/operationApi";
+import { TicketTracking } from "../components/TicketTracking";
 import { customerName, newRequestId } from "../format";
 import { useRemote } from "../hooks/useRemote";
 import { operationErrorMessage } from "../messages";
@@ -271,6 +272,7 @@ export const CreatedSection = observer(({ ticketId }: { ticketId: string | undef
                 </dl>
                 <Badge color="purple">{`Creado por ${ticket.createdBy.name}`}</Badge>
               </div>
+              <TicketTracking key={ticket.id} ticket={ticket} />
               <footer className="nd-success-actions">
                 <button type="button" className="nd-primary" onClick={() => navigate(base(store.businessId, "create"))}>
                   Crear otro turno

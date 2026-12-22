@@ -3,6 +3,22 @@
 export type TurnosProfileId = "clinic" | "restaurant" | "bank" | "salon" | "custom";
 export type QueueColor = "orange" | "purple" | "blue" | "green" | "pink" | "amber";
 export type QueueMode = "auto" | "manual";
+export interface QueueAutomation {
+  delaySeconds: number;
+  recallSeconds: number;
+  maxRecalls: number;
+  advanceOnNoShow: boolean;
+  callOnArrival: boolean;
+  playSound: boolean;
+}
+export const DEFAULT_AUTOMATION: Readonly<QueueAutomation> = {
+  delaySeconds: 5,
+  recallSeconds: 0,
+  maxRecalls: 2,
+  advanceOnNoShow: true,
+  callOnArrival: true,
+  playSound: true,
+};
 export type PrefixMode = "initial" | "fixed" | "none";
 export type TurnosStep = "profile" | "queues" | "rules" | "operators" | "review";
 
@@ -40,6 +56,7 @@ export interface TurnosQueue {
   name: string;
   color: QueueColor;
   mode: QueueMode;
+  automation: QueueAutomation;
   averageMinutes: number;
   /** "custom" si la creó la persona; si no, el perfil que la sugirió. */
   source: "custom" | TurnosProfileId;
@@ -160,6 +177,7 @@ export interface OperatorView {
     name: string;
     color: QueueColor;
     mode: QueueMode;
+    automation: QueueAutomation;
     averageMinutes: number;
     status: "active" | "paused";
     fields: QueueField[];
@@ -172,6 +190,7 @@ export interface OperatorView {
 export interface QueueForm {
   name: string;
   mode: QueueMode;
+  automation: QueueAutomation;
   averageMinutes: string;
   color: QueueColor;
   prefix: string;

@@ -4,8 +4,11 @@ import { useNavigate } from "react-router";
 import { Badge, Empty, Icon, InfoBox, PageHeading, toastStore } from "@/modules/business-dashboard/public";
 import { turnosApi } from "../../api/turnosApi";
 import type { QueueMode, TurnosQueue } from "../../types";
-import { operationApi } from "../api/operationApi";
-import { customerName, waitOf } from "../format";
+import { loadQueueBoard, operationApi, type AutomaticAction } from "../api/operationApi";
+import { AutomaticPanel } from "../components/AutomaticPanel";
+import { previewChange, type BoardChange } from "../components/boardMoves";
+import { TicketBoard } from "../components/TicketBoard";
+import { customerName } from "../format";
 import { useAct } from "../hooks/useAct";
 import { useRemote } from "../hooks/useRemote";
 import { operationErrorMessage } from "../messages";
@@ -29,21 +32,21 @@ export const BoardSection = observer(({ queueId }: { queueId: string | undefined
   const store = operationStore;
   const navigate = useNavigate();
   const { act, busy } = useAct();
+  const [changingMode, setChangingMode] = useState(false);
   const [search, setSearch] = useState("");
   const [detailId, setDetailId] = useState<string | null>(null);
   const queue = queueId ? store.queueById(queueId) : undefined;
   const canWork = store.can("my-turns");
-  const open = useRemote(
-    () => store.run((token, role, businessId) => operationApi.tickets(token, role, businessId, { queueId, status: ["waiting", "attending"], order: "arrival", pageSize: 100 })),
-    [queueId],
+  const [pending, setPending] = useState<{ change?: BoardChange; revision: number } | null>(null);
+  const revision = store.revision;
+  const board = useRemote(
+    async () => queue && {
+      ...await store.run((token, role, businessId) => loadQueueBoard(token, role, businessId, queue.id, queue.mode)),
+      revision,
+    },
+    [queueId, queue?.mode],
     Boolean(queue) && canWork,
   );
-  const done = useRemote(
-    () => store.run((token, role, businessId) => operationApi.tickets(token, role, businessId, { queueId, status: ["completed"], range: "today", pageSize: 40 })),
-    [queueId],
-    Boolean(queue) && canWork,
-  );
-  const mine = useRemote(() => store.run((token, role, businessId) => operationApi.current(token, role, businessId)), [], Boolean(queue) && canWork);
   if (!queue || !queueId) {
     return (
       <>
@@ -62,29 +65,62 @@ export const BoardSection = observer(({ queueId }: { queueId: string | undefined
       </>
     );
   }
-  const waiting = (open.data?.items ?? []).filter((ticket) => ticket.status === "waiting");
-  const attending = (open.data?.items ?? []).filter((ticket) => ticket.status === "attending");
-  const current = mine.data && mine.data.queue.id === queue.id ? mine.data : null;
-  const elsewhere = mine.data && mine.data.queue.id !== queue.id ? mine.data : null;
+  const data = board.data;
+  // Keep the preview until a read started after the mutation succeeds, even during a live refresh.
+  const saving = pending && data && !board.error && data.revision <= pending.revision ? pending : null;
+  const change = saving?.change;
+  const cards = data && change ? previewChange(data, change) : data;
+  const waiting = cards?.waiting ?? [];
+  const current = change?.type === "call"
+    ? cards?.attending.find(ticket => ticket.id === change.id) ?? null
+    : change?.type === "complete" ? null : data?.current ?? null;
+  const session = data?.automatic?.sessions.find(item => item.queueId === queueId);
+  const updating = busy || !!saving || changingMode;
+  const disabled = updating || data?.mode !== queue.mode || !!board.error;
   const next = waiting[0];
   const paused = queue.status === "paused";
-  const match = (ticket: Ticket) => `${ticket.code} ${customerName(ticket)}`.toLowerCase().includes(search.toLowerCase());
-  const refresh = () => {
-    open.reload();
-    done.reload();
-    mine.reload();
-  };
-  const call = (ticket: Ticket) => void act(() => store.run((token, role, businessId) => operationApi.act(token, role, businessId, ticket.id, "call")), (result) => `${result.ticket.code} pasó a atención.`).then(refresh);
-  const callNext = () =>
-    void act(() => store.run((token, role, businessId) => operationApi.callNext(token, role, businessId, queue.id)), (result) => `${result.ticket.code} pasó a atención.`).then(refresh);
-  const finish = (ticket: Ticket, action: "complete" | "no-show") =>
-    void act(
+  function sync(request: Promise<unknown>, preview?: BoardChange) {
+    setPending({ change: preview, revision: Infinity });
+    void request.then(result => {
+      if (result === null) {
+        setPending(null);
+        board.reload();
+      } else {
+        // useAct schedules a single refresh together with the live event.
+        setPending({ change: preview, revision: store.revision });
+      }
+    });
+  }
+  const control = (action: AutomaticAction) => sync(act(() => store.run((token, role, businessId) =>
+    operationApi.control(token, role, businessId, queue.id, action, action === "recall" || action === "arrived" ? current?.id : undefined),
+  )));
+  const call = (ticket: Ticket) => sync(
+    act(() => store.run((token, role, businessId) => operationApi.act(token, role, businessId, ticket.id, "call")),
+      (result) => `${result.ticket.code} pasó a atención.`),
+    { type: "call", id: ticket.id },
+  );
+  const callNext = () => sync(
+    act(() => store.run((token, role, businessId) => operationApi.callNext(token, role, businessId, queue.id)),
+      (result) => `${result.ticket.code} pasó a atención.`),
+  );
+  const finish = (ticket: Ticket, action: "complete" | "no-show") => sync(
+    act(
       () => store.run((token, role, businessId) => operationApi.act(token, role, businessId, ticket.id, action)),
       (result) => (action === "no-show" ? `${result.ticket.code} quedó como ausente.` : result.next ? `Turno completado. ${result.next.code} pasó a atención.` : "Turno completado."),
-    ).then(refresh);
+    ),
+    action === "complete" && queue.mode === "manual" ? { type: "complete", id: ticket.id } : undefined,
+  );
+  const move = (ticket: Ticket, beforeTicketId: string | null) => sync(
+    act(
+      () => store.run((token, role, businessId) => operationApi.move(token, role, businessId, ticket.id, beforeTicketId)),
+      (result) => { if (result.moved) return `${ticket.code} cambió de posición en la fila.`; },
+    ),
+    { type: "move", id: ticket.id, beforeTicketId },
+  );
   const setMode = async (mode: QueueMode) => {
     const source = store.config?.queues.find((item) => item.id === queue.id);
-    if (!source || source.mode === mode) return;
+    if (!source || source.mode === mode || updating) return;
+    setChangingMode(true);
     try {
       const state = await store.run((token) => turnosApi.updateQueue(token, store.businessId, queue.id, bodyWith(source, mode)));
       store.applyConfig(state);
@@ -92,6 +128,8 @@ export const BoardSection = observer(({ queueId }: { queueId: string | undefined
       toastStore.announce("Modo de atención actualizado.");
     } catch (error) {
       toastStore.announce(operationErrorMessage(error));
+    } finally {
+      setChangingMode(false);
     }
   };
   return (
@@ -114,6 +152,11 @@ export const BoardSection = observer(({ queueId }: { queueId: string | undefined
         }
       />
       <div id="nd-content">
+        {canWork && board.error && (
+          <InfoBox title="No pudimos actualizar la fila">
+            {board.error} <button type="button" className="nd-secondary" onClick={board.reload}>Reintentar</button>
+          </InfoBox>
+        )}
         <div className="nd-board-meta">
           <Badge color="purple">{`Prefijo ${queue.effective.prefix || "numérico"}`}</Badge>
           <Badge color={queue.mode === "auto" ? "orange" : ""}>{queue.mode === "auto" ? "Atención automática" : "Atención manual"}</Badge>
@@ -121,10 +164,10 @@ export const BoardSection = observer(({ queueId }: { queueId: string | undefined
           <Badge color="orange">{`Urgente desde ${queue.effective.urgentMinutes} min`}</Badge>
           {store.isAdmin ? (
             <div className="nd-segmented" role="group" aria-label={`Modo de atención de ${queue.name}`}>
-              <button type="button" aria-pressed={queue.mode === "auto"} onClick={() => void setMode("auto")}>
+              <button type="button" disabled={updating} aria-pressed={queue.mode === "auto"} onClick={() => void setMode("auto")}>
                 Automático
               </button>
-              <button type="button" aria-pressed={queue.mode === "manual"} onClick={() => void setMode("manual")}>
+              <button type="button" disabled={updating} aria-pressed={queue.mode === "manual"} onClick={() => void setMode("manual")}>
                 Manual
               </button>
             </div>
@@ -134,80 +177,56 @@ export const BoardSection = observer(({ queueId }: { queueId: string | undefined
           <InfoBox title="Solo el resumen">Tu perfil puede ver el estado de esta fila, pero no incluye la vista «Mis turnos» para atender a las personas.</InfoBox>
         ) : (
           <>
-            <div className={`nd-operation-bar ${queue.mode === "auto" ? "is-auto" : ""}`}>
+            {queue.mode === "auto" ? (
+              <AutomaticPanel queue={queue} session={session} serverTime={data?.automatic?.serverTime}
+                current={current} next={next} disabled={disabled} control={control} finish={finish} live={store.live} />
+            ) : (
+            <div className="nd-operation-bar">
               <div>
-                <h3>{current ? `Atendiendo ${current.code} · ${customerName(current)}` : elsewhere ? `Tienes ${elsewhere.code} en atención` : "Sin turno en atención"}</h3>
+                <h3>{current ? `Atendiendo ${current.code} · ${customerName(current)}` : "Sin turno en atención"}</h3>
                 <p>
-                  {elsewhere
-                    ? `Está en la fila ${elsewhere.queue.name}. Termínalo antes de llamar a otra persona.`
-                    : queue.mode === "auto"
-                      ? "Al completar una atención, se llama al siguiente turno por orden de llegada."
-                      : next
-                        ? `Siguiente en fila: ${next.code}`
-                        : "No hay personas esperando."}
+                  {next
+                      ? `Siguiente en fila: ${next.code}`
+                      : "No hay personas esperando."}
                 </p>
               </div>
               <div className="nd-row-actions">
-                {!current && !elsewhere && next ? (
-                  <button type="button" className="nd-primary" disabled={busy} onClick={callNext}>
-                    {queue.mode === "auto" ? "Iniciar atención automática" : "Llamar siguiente"}
+                {!current && next ? (
+                  <button type="button" className="nd-primary" disabled={disabled} onClick={callNext}>
+                    Llamar siguiente
                   </button>
                 ) : null}
                 {current ? (
                   <>
-                    <button type="button" className="nd-primary" disabled={busy} onClick={() => finish(current, "complete")}>
+                    <button type="button" className="nd-primary" disabled={disabled} onClick={() => finish(current, "complete")}>
                       Terminar turno
                     </button>
-                    <button type="button" className="nd-secondary" disabled={busy} onClick={() => finish(current, "no-show")}>
+                    <button type="button" className="nd-secondary" disabled={disabled} onClick={() => finish(current, "no-show")}>
                       No asistió
                     </button>
                   </>
                 ) : null}
-                {elsewhere ? (
-                  <button type="button" className="nd-secondary" onClick={() => navigate(base(store.businessId, `board/${elsewhere.queue.id}`))}>
-                    Ir a esa fila
-                  </button>
-                ) : null}
               </div>
             </div>
+            )}
             <div className="nd-input-search" style={{ marginBottom: 22 }}>
               <Icon name="search" />
               <input type="search" aria-label="Buscar en esta fila" placeholder="Buscar por nombre o número de turno" value={search} onChange={(event) => setSearch(event.target.value)} />
             </div>
-            <div className="nd-kanban">
-              <Column label="ESPERANDO" empty="Nadie esperando" tickets={waiting.filter(match)}>
-                {(ticket, index) => {
-                  const urgent = waitOf(ticket) >= queue.effective.urgentMinutes;
-                  const head = waiting[0]?.id === ticket.id;
-                  const canCall = !current && !elsewhere && (queue.mode === "manual" || head);
-                  return (
-                    <Card key={ticket.id} ticket={ticket} urgent={urgent} onDetail={() => setDetailId(ticket.id)}>
-                      {canCall ? (
-                        <button type="button" className="nd-primary" disabled={busy || index < 0} onClick={() => call(ticket)}>
-                          Atender
-                        </button>
-                      ) : null}
-                    </Card>
-                  );
-                }}
-              </Column>
-              <Column label="ATENDIENDO" empty="Nadie en atención" tickets={attending.filter(match)}>
-                {(ticket) => (
-                  <Card key={ticket.id} ticket={ticket} serving onDetail={() => setDetailId(ticket.id)}>
-                    {current?.id === ticket.id ? (
-                      <button type="button" className="nd-primary" disabled={busy} onClick={() => finish(ticket, "complete")}>
-                        Completar
-                      </button>
-                    ) : (
-                      <small>{ticket.attendedBy ? `Con ${ticket.attendedBy.name}` : ""}</small>
-                    )}
-                  </Card>
-                )}
-              </Column>
-              <Column label="LISTOS HOY" empty="Aún no hay turnos completados" tickets={(done.data?.items ?? []).filter(match)}>
-                {(ticket) => <Card key={ticket.id} ticket={ticket} finished onDetail={() => setDetailId(ticket.id)} />}
-              </Column>
-            </div>
+            <TicketBoard
+              manual={queue.mode === "manual"}
+              waiting={waiting}
+              attending={cards?.attending ?? []}
+              completed={cards?.completed ?? []}
+              currentId={current?.id ?? null}
+              urgentMinutes={queue.effective.urgentMinutes}
+              search={search}
+              busy={disabled}
+              onDetail={setDetailId}
+              onCall={call}
+              onComplete={(ticket) => finish(ticket, "complete")}
+              onMove={move}
+            />
           </>
         )}
       </div>
@@ -215,37 +234,3 @@ export const BoardSection = observer(({ queueId }: { queueId: string | undefined
     </>
   );
 });
-function Column({ label, empty, tickets, children }: { label: string; empty: string; tickets: Ticket[]; children: (ticket: Ticket, index: number) => React.ReactNode }) {
-  return (
-    <section className="nd-kanban-column" aria-label={label}>
-      <header>
-        {label}
-        <span>{tickets.length}</span>
-      </header>
-      <div>{tickets.length ? tickets.map(children) : <div className="nd-column-empty">{empty}</div>}</div>
-    </section>
-  );
-}
-function Card({ ticket, urgent, serving, finished, onDetail, children }: { ticket: Ticket; urgent?: boolean; serving?: boolean; finished?: boolean; onDetail: () => void; children?: React.ReactNode }) {
-  return (
-    <article className={`nd-ticket-card${serving ? " is-serving" : urgent ? " is-urgent" : ""}`}>
-      <header>
-        <strong>{ticket.code}</strong>
-        <button type="button" className="nd-icon-button" aria-label={`Detalle del turno ${ticket.code}`} onClick={onDetail}>
-          <Icon name="more" />
-        </button>
-      </header>
-      <p>{customerName(ticket)}</p>
-      {urgent ? (
-        <small>
-          <Badge color="orange">{`Espera prioritaria · ${waitOf(ticket)} min`}</Badge>
-        </small>
-      ) : null}
-      <div className="nd-ticket-footer">
-        <Badge>{ticket.createdBy.name}</Badge>
-        <small>{finished ? "Atención finalizada" : `${Math.round(ticket.waitMinutes ?? waitOf(ticket))} min de espera`}</small>
-      </div>
-      {children}
-    </article>
-  );
-}

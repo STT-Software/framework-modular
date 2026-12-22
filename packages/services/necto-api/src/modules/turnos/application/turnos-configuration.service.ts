@@ -148,12 +148,17 @@ export class TurnosConfigurationService {
 
   /**
    * Tells the live connections that the configuration changed, and each operator whose permissions changed (so their open session reads
-   * the new ones). An operator who can no longer hold the turn they were attending gives it back to the line.
+   * the new ones). Any active turns in queues the operator can no longer attend go back to their lines.
    */
   private async announce(before: TurnosConfiguration, after: TurnosConfiguration): Promise<void> {
     if (before.version === after.version) return;
     const at = this.clock.now();
     const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    for (const queue of before.queues) {
+      const automatic = after.queues.some(q => q.id === queue.id && q.mode === 'auto');
+      if (queue.mode === 'auto' && !automatic) await this.tickets.clearAutomation(after.businessId, queue.id);
+      if (queue.mode === 'manual' && automatic) await this.tickets.retainManualCalls(after.businessId, queue.id);
+    }
     const touched = new Set<string>();
     for (const operator of before.operators) {
       const current = after.operators.find((candidate) => candidate.id === operator.id);

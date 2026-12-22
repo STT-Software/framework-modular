@@ -3,6 +3,7 @@ import { Observable } from 'rxjs';
 import { BusinessAccessChecks } from '../../business-access/public';
 import { TURNOS_MODULE_ID, type OperatorViewId } from '../domain/catalog';
 import { canUse, reaches, TurnosAccessService, type TurnosScope } from './turnos-access.service';
+import { TurnosAutomaticService } from './turnos-automatic.service';
 import { TurnosRealtimeHub, type TurnosEvent } from './turnos-realtime.hub';
 /** Who opened the stream: from the token and the route, already checked once by the guards. */
 export interface StreamIdentity {
@@ -37,8 +38,9 @@ export class TurnosStreamService {
     private readonly hub: TurnosRealtimeHub,
     private readonly access: TurnosAccessService,
     private readonly checks: BusinessAccessChecks,
+    private readonly automatic?: TurnosAutomaticService,
   ) {}
-  open(identity: StreamIdentity): Observable<StreamItem> {
+  open(identity: StreamIdentity, operate = true): Observable<StreamItem> {
     return new Observable<StreamItem>((subscriber) => {
       let scope: TurnosScope | null = null;
       let validatedAt = 0;
@@ -67,6 +69,24 @@ export class TurnosStreamService {
           return false;
         }
       };
+      // An authenticated work tab keeps every active queue running, including while viewing another board.
+      // No timer lives in the display or survives closing the last work tab.
+      let wake: ReturnType<typeof setTimeout> | undefined;
+      const schedule = (delay = 0) => {
+        const automatic = this.automatic;
+        if (closed || !operate || !automatic) return;
+        clearTimeout(wake);
+        wake = setTimeout(() => {
+          chain = chain.then(async () => {
+            if (closed || !scope) return;
+            const wait = await automatic.schedule(scope, async () => {
+              if (closed || !(await validate())) return null;
+              return closed ? null : scope;
+            });
+            if (wait !== null) schedule(wait);
+          }).catch(() => schedule(2000));
+        }, delay);
+      };
       const summary = () => ({
         role: scope!.role,
         queueIds: scope!.queueIds,
@@ -80,10 +100,13 @@ export class TurnosStreamService {
           if (await validate()) subscriber.next({ name: 'access.updated', scope: summary() });
           return;
         }
-        if (Date.now() - validatedAt > this.revalidateMs && !(await validate())) return;
+        if ((event.type === 'config.updated' || Date.now() - validatedAt > this.revalidateMs) && !(await validate())) return;
         if (closed || !scope) return;
         const item = visibleItem(scope, event);
-        if (item) subscriber.next(item);
+        if (item) {
+          subscriber.next(item);
+          if (['automatic.updated', 'ticket.created', 'ticket.released', 'config.updated'].includes(event.type)) schedule();
+        }
       };
       const unsubscribe = this.hub.subscribe(identity.businessId, (event) => {
         chain = chain.then(() => handle(event)).catch(() => undefined);
@@ -92,15 +115,16 @@ export class TurnosStreamService {
         chain = chain
           .then(async () => {
             if (closed) return;
-            if (await validate()) subscriber.next({ name: 'ping' });
+            if (await validate()) { subscriber.next({ name: 'ping' }); schedule(); }
           })
           .catch(() => undefined);
       }, this.heartbeatMs);
       void validate().then((valid) => {
-        if (valid && !closed) subscriber.next({ name: 'ready', scope: summary() });
+        if (valid && !closed) { subscriber.next({ name: 'ready', scope: summary() }); schedule(); }
       });
       return () => {
         closed = true;
+        clearTimeout(wake);
         clearInterval(heartbeat);
         unsubscribe();
       };
@@ -111,8 +135,9 @@ export class TurnosStreamService {
 export function visibleItem(scope: TurnosScope, event: TurnosEvent): StreamItem | null {
   const admin = scope.role === 'admin';
   const sees = (views: OperatorViewId[]) => admin || canUse(scope, ...views);
+  if (event.type === 'automatic.updated' && event.operatorId !== scope.actor.operatorId) return null;
   if (event.type === 'room-screen.updated') return admin ? { name: event.type, event } : null;
-  if (event.type === 'config.updated') return { name: event.type, event };
+  if (event.type === 'config.updated' || event.type === 'workday.updated') return { name: event.type, event };
   if (event.type === 'survey.answered') return event.queueId !== null && reaches(scope, event.queueId) && sees(['surveys']) ? { name: event.type, event } : null;
   if (event.queueId === null || !reaches(scope, event.queueId) || !sees(TICKET_VIEWS)) return null;
   return { name: event.type, event, withTicket: admin || canUse(scope, 'my-turns', 'create-turn') };

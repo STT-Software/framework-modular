@@ -1,5 +1,5 @@
 import type { OperatorBody, QueueBody, RulesBody } from "./api/turnosApi";
-import type { EffectiveRules, OperatorForm, QueueForm, RulesForm, TurnosLimits, TurnosOperator, TurnosQueue, TurnosRules } from "./types";
+import type { EffectiveRules, OperatorForm, QueueAutomation, QueueForm, RulesForm, TurnosLimits, TurnosOperator, TurnosQueue, TurnosRules } from "./types";
 
 /**
  * Las mismas reglas que valida el servidor (que sigue siendo quien decide), para avisar al escribir sin esperar la respuesta.
@@ -51,6 +51,13 @@ export function overridesOf(form: QueueForm): TurnosQueue["overrides"] {
   };
 }
 
+export function automationProblem({ delaySeconds, recallSeconds, maxRecalls }: QueueAutomation): string {
+  if (!inRange(delaySeconds, 0, 120)) return "El tiempo antes del siguiente llamado debe ser un número entero de 0 a 120 segundos.";
+  if (recallSeconds !== 0 && !inRange(recallSeconds, 5, 600)) return "La espera por llamado debe ser de 5 a 600 segundos enteros. Usa 0 para desactivar el temporizador.";
+  if (!inRange(maxRecalls, 0, 5)) return "La cantidad de rellamados debe ser un número entero de 0 a 5.";
+  return "";
+}
+
 export function queueProblem(form: QueueForm, context: { rules: TurnosRules; queues: TurnosQueue[]; selfId: string | null; limits: TurnosLimits }): string {
   const { limits } = context;
   const name = form.name.trim();
@@ -60,6 +67,10 @@ export function queueProblem(form: QueueForm, context: { rules: TurnosRules; que
   const average = wholeOrNull(form.averageMinutes);
   if (!inRange(average, limits.averageMinutes.min, limits.averageMinutes.max)) {
     return `El tiempo promedio debe ser un número entero entre ${limits.averageMinutes.min} y ${limits.averageMinutes.max} minutos.`;
+  }
+  if (form.mode === "auto") {
+    const problem = automationProblem(form.automation);
+    if (problem) return problem;
   }
   const own = overridesOf(form);
   if (own.prefix && !prefixOk(own.prefix, limits)) return `Usa de ${limits.prefix.min} a ${limits.prefix.max} letras o números para el prefijo.`;
@@ -123,6 +134,7 @@ export function queueBody(form: QueueForm): QueueBody {
   return {
     name: form.name.trim(),
     mode: form.mode,
+    ...(form.mode === "auto" ? { automation: form.automation } : {}),
     averageMinutes: Number(form.averageMinutes),
     color: form.color,
     overrides: { prefix: own.prefix, urgentMinutes: own.urgentMinutes, busyLimit: own.busyLimit, fullLimit: own.fullLimit },

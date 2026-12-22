@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
+import type { QueueAutomation } from '../../domain/configuration';
 import { LIMITS, SETUP_STEPS, TURNOS_PROFILE_IDS, type SetupStep, type TurnosProfileId } from '../../domain/catalog';
 
 /*
@@ -59,6 +60,21 @@ export class QueueFieldDto {
   @IsString({ each: true, message: 'every option must be text' })
   options?: string[] | null;
 }
+export class QueueAutomationDto implements QueueAutomation {
+  @IsInt()
+  delaySeconds: number;
+  @IsInt()
+  recallSeconds: number;
+  @IsInt()
+  maxRecalls: number;
+  @IsBoolean()
+  advanceOnNoShow: boolean;
+  @IsBoolean()
+  callOnArrival: boolean;
+  @IsBoolean()
+  playSound: boolean;
+}
+
 export class QueueDto {
   @IsString({ message: 'name must be text' })
   @MaxLength(200)
@@ -70,6 +86,12 @@ export class QueueDto {
 
   @IsString({ message: 'mode must be text' })
   mode: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => QueueAutomationDto)
+  automation?: QueueAutomationDto;
 
   @IsInt({ message: 'averageMinutes must be a whole number' })
   averageMinutes: number;

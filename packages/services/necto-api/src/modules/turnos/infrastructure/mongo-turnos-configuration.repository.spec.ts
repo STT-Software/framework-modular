@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import mongoose, { type Model } from 'mongoose';
+import { DEFAULT_AUTOMATION } from '../domain/configuration';
 import { addOperator, addQueue, ensureSeeded, newConfiguration, removeQueue, updateQueue } from '../domain/operations';
 import { TurnosConfigurationRecord, TurnosConfigurationSchema } from './turnos-configuration.schema';
 import { MongoTurnosConfigurationRepository } from './mongo-turnos-configuration.repository';
@@ -45,6 +46,15 @@ describe('MongoTurnosConfigurationRepository (real MongoDB)', { skip: URI ? fals
     await repository.insert(config);
     const read = await repository.find(id);
     assert.deepEqual(read, config);
+  });
+
+  it('persists custom automation and defaults older queues without a migration', async () => {
+    const id = newId();
+    const config = fresh(id);
+    const automation = { ...DEFAULT_AUTOMATION, delaySeconds: 0, recallSeconds: 15, maxRecalls: 3, advanceOnNoShow: false };
+    await repository.insert(updateQueue(config, config.queues[0].id, { name: 'Consultas', mode: 'auto', averageMinutes: 14, automation }, NOW));
+    await model.collection.updateOne({ businessId: id }, { $unset: { 'queues.1.automation': 1 } });
+    assert.deepEqual((await repository.find(id))?.queues.map(queue => queue.automation), [automation, DEFAULT_AUTOMATION]);
   });
 
   it('persists independent screens and keeps earlier settings on one shared screen', async () => {

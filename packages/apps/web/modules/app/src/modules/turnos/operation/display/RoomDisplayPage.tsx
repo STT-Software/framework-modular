@@ -70,7 +70,7 @@ function Board({ screen, sound, night, hideNames, toggleNames }: BoardProps) {
     return () => document.removeEventListener("visibilitychange", sync);
   }, []);
   const { business, settings, upcoming, calls, current } = screen;
-  const callKey = current ? current.ticketId + current.calledAt : "idle";
+  const callKey = current ? `${current.ticketId}:${current.calledAt}:${current.recallCount}` : "idle";
   return (
     <div className={`nt-room ${night ? "night" : ""} ${active ? "running" : ""}`}>
       <header className="mast">
@@ -91,7 +91,7 @@ function Board({ screen, sound, night, hideNames, toggleNames }: BoardProps) {
           <div className="focus" key={callKey}>
             <h2>
               {current && <Equalizer />}
-              {current ? "Llamando ahora" : "En espera"}
+              {current ? (current.recallCount > 0 ? "Nuevo llamado" : "Llamando ahora") : "En espera"}
             </h2>
             <strong className={current && current.code.length > 7 ? "number long-code" : "number"}>{current?.code ?? "—"}</strong>
             {!hideNames && current?.customer && <span className="guest">{current.customer}</span>}

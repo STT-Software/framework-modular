@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { validationExceptionFactory } from '../../../../platform/errors/validation-exception.factory';
+import { MoveTicketDto } from './operation.dto';
+import { DEFAULT_AUTOMATION } from '../../domain/configuration';
 import { ChangeProfileDto, DeleteQueueDto, OperatorDto, ProgressDto, QueueDto, RulesDto } from './turnos.dto';
 
 /** Runs the same validation the API runs (the global ValidationPipe options) and returns the problems by field. */
@@ -14,6 +16,15 @@ async function check<T extends object>(type: new () => T, body: Record<string, u
 }
 
 describe('Turnos request bodies (shape only; the rules are the domain\'s)', () => {
+  it('requires a ticket ID or an explicit null to move a waiting turn', async () => {
+    for (const beforeTicketId of ['63c5cd0c-31bd-49b8-8bf5-c68a59fce18a', null]) {
+      assert.deepEqual((await check(MoveTicketDto, { beforeTicketId })).errors, []);
+    }
+    for (const body of [{}, { beforeTicketId: '' }, { beforeTicketId: 1 }, { beforeTicketId: null, queueId: 'another' }]) {
+      assert.ok((await check(MoveTicketDto, body)).errors.length);
+    }
+  });
+
   it('profile: a known profile and an optional flag', async () => {
     assert.deepEqual((await check(ChangeProfileDto, { profile: 'bank' })).errors, []);
     assert.deepEqual((await check(ChangeProfileDto, { profile: 'bank', addSuggestedQueues: true })).errors, []);
@@ -30,6 +41,17 @@ describe('Turnos request bodies (shape only; the rules are the domain\'s)', () =
     assert.ok((await check(QueueDto, { name: 'Caja', mode: 'auto', averageMinutes: '10' })).fields.averageMinutes);
     assert.ok((await check(QueueDto, { name: 'Caja', mode: 'auto', averageMinutes: 10.5 })).fields.averageMinutes);
     assert.ok((await check(QueueDto, { name: 'Caja', mode: 'auto', averageMinutes: 10, overrides: { busyLimit: 'x' } })).fields['overrides.busyLimit']);
+  });
+
+  it('requires a complete, typed set of automation settings when supplied', async () => {
+    const input = { name: 'Caja', mode: 'auto', averageMinutes: 10 };
+    assert.deepEqual((await check(QueueDto, { ...input, automation: DEFAULT_AUTOMATION })).errors, []);
+    for (const automation of [
+      null, [], { delaySeconds: 5 }, { ...DEFAULT_AUTOMATION, playSound: 'yes' },
+      { ...DEFAULT_AUTOMATION, maxRecalls: 1.5 }, { ...DEFAULT_AUTOMATION, autoNoShow: true },
+    ]) {
+      assert.ok((await check(QueueDto, { ...input, automation })).errors.length, JSON.stringify(automation));
+    }
   });
 
   it('refuses fields nobody should send: an id, a source, the business, or unknown own values', async () => {

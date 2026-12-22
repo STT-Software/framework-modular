@@ -4,6 +4,7 @@ import { RequestMethod } from '@nestjs/common';
 import { AuthenticationGuard } from '../../../platform/security/authentication.guard';
 import { BusinessAdminGuard, BusinessModuleGuard, OperatorModuleGuard } from '../../business-access/api/business-admin.guards';
 import { BUSINESS_ID, setupTurnos } from '../fakes.spec';
+import { DEFAULT_AUTOMATION } from '../domain/configuration';
 import { TurnosOperatorController } from './turnos-operator.controller';
 import { TurnosController } from './turnos.controller';
 import { toOperatorResponse, toTurnosResponse } from './turnos.response';
@@ -55,6 +56,19 @@ describe('who may reach each route of Turnos', () => {
 });
 
 describe('what the API shows', () => {
+  it('shows the saved settings to the administrator and to the assigned operator', async () => {
+    const { service, operators } = setupTurnos();
+    const automation = { ...DEFAULT_AUTOMATION, delaySeconds: 0, recallSeconds: 15, callOnArrival: false };
+    const state = await service.createQueue(BUSINESS_ID, { name: 'Pedidos rápidos', mode: 'auto', averageMinutes: 5, automation });
+    const admin = toTurnosResponse(state);
+    const id = admin.created!.id;
+    assert.deepEqual(admin.queues.find(queue => queue.id === id)?.automation, automation);
+    assert.deepEqual(admin.queues[0].automation, DEFAULT_AUTOMATION);
+    await service.createOperator(BUSINESS_ID, { name: 'Laura', email: 'laura@x.co', queueIds: [id], status: 'active' });
+    const response = toOperatorResponse(await operators.view('laura@x.co', BUSINESS_ID));
+    assert.deepEqual(response.queues.map(queue => queue.automation), [automation]);
+  });
+
   it('shows each queue with what it really uses, whether its own or inherited, and an example ticket', async () => {
     const { service } = setupTurnos();
     await service.saveRules(BUSINESS_ID, { prefixMode: 'fixed', fixedPrefix: 't', dailyReset: false, urgentMinutes: 12, busyLimit: 4, fullLimit: 8 });

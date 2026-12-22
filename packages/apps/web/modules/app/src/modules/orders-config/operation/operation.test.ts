@@ -222,6 +222,7 @@ function makeMockOperationApi(
     getWorkspace: vi.fn<PedidosOperationApi["getWorkspace"]>().mockResolvedValue(initialWorkspace),
     listOrders: vi.fn<PedidosOperationApi["listOrders"]>().mockResolvedValue(initialWorkspace.orders),
     getOrder: vi.fn<PedidosOperationApi["getOrder"]>(),
+    verifyOrderCreation: vi.fn<PedidosOperationApi["verifyOrderCreation"]>(),
     createOrder: vi.fn<PedidosOperationApi["createOrder"]>(),
     transitionOrder: vi.fn<PedidosOperationApi["transitionOrder"]>(),
     updateLogistics: vi.fn<PedidosOperationApi["updateLogistics"]>(),
@@ -1452,6 +1453,84 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
   });
 });
 
+
+describe("manual order confirmation", () => {
+  const input = {
+    customerName: "Laura", customerPhone: "3001234567", modality: "pickup", paymentMethod: "cash",
+    items: [{ name: "Coffee", quantity: 1, unitPrice: 15000.15 }],
+  } as const;
+  const lost = new PedidosOperationApiError("network", null, "Lost response");
+
+  it.each([true, false])("recovers the original receipt across reloads without posting again (paid=%s)", async paid => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => memory.set(key, value),
+      removeItem: (key: string) => memory.delete(key),
+    });
+    try {
+      const { api } = makeMockOperationApi();
+      const open = (business = "shop", actorId = "admin") => new OrdersStore(business, undefined, {
+        api, role: "admin", actorId, withToken: call => call("token"),
+      });
+      const store = open();
+      const order = makeServerOrder({ paid });
+      api.createOrder.mockRejectedValueOnce(lost).mockResolvedValueOnce(order);
+      const draft = { ...input, items: [...input.items], paid };
+      const first = store.createOrder(draft, "Test");
+      expect((await store.createOrder(draft, "Test")).ok).toBe(false);
+      expect((await first).ok).toBe(false);
+      const key = api.createOrder.mock.calls[0][4];
+      expect([...memory.values()]).toEqual([key]);
+      expect(open("other").creationStatus).toBeNull();
+      expect(open("shop", "other").creationStatus).toBeNull();
+      const restored = open();
+      await restored.loadFromServer();
+      expect(restored.creationStatus).toBe("unknown");
+      expect((await restored.createOrder(draft, "Test")).ok).toBe(false);
+      api.verifyOrderCreation.mockRejectedValueOnce(lost).mockResolvedValueOnce(order);
+      expect((await restored.verifyOrderCreation()).ok).toBe(false);
+      expect(restored.creationStatus).toBe("unknown");
+      expect(await restored.verifyOrderCreation()).toEqual({ ok: true, order });
+      expect(api.verifyOrderCreation).toHaveBeenCalledWith("token", "shop", "admin", key);
+      expect(api.createOrder).toHaveBeenCalledTimes(1);
+      expect(memory.size).toBe(0);
+      expect(restored.byId(order.id)?.code).toBe(order.code);
+      await restored.createOrder(draft, "Test");
+      expect(api.createOrder.mock.calls[1][4]).not.toBe(key);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("protects token refresh and delayed requests with one key even without session storage", async () => {
+    const { api } = makeMockOperationApi();
+    const store = new OrdersStore("retry", undefined, {
+      api, role: "admin", withToken: call => call("first").catch(() => call("renewed")),
+    });
+    const draft = { ...input, items: [...input.items] };
+    api.createOrder.mockRejectedValueOnce(lost)
+      .mockRejectedValueOnce(new PedidosOperationApiError("server", 503, "Unavailable"))
+      .mockResolvedValueOnce(makeServerOrder());
+    await store.createOrder(draft, "Test");
+    expect(store.creationStatus).toBe("unknown");
+    api.verifyOrderCreation.mockResolvedValueOnce(null);
+    await store.verifyOrderCreation();
+    expect(store.creationStatus).toBe("retry");
+    expect((await store.createOrder(draft, "Test")).ok).toBe(true);
+    expect(api.createOrder.mock.calls).toHaveLength(3);
+    expect(new Set(api.createOrder.mock.calls.map(call => call[4])).size).toBe(1);
+    expect(store.creationStatus).toBeNull();
+  });
+
+  it("allows immediate correction of a definitive validation rejection", async () => {
+    const { api } = makeMockOperationApi();
+    const store = new OrdersStore("invalid", undefined, { api, role: "admin", withToken: call => call("token") });
+    api.createOrder.mockRejectedValueOnce(new PedidosOperationApiError("validation", 400, "Invalid order"));
+    await store.createOrder({ ...input, items: [...input.items] }, "Test");
+    expect(store.creationStatus).toBeNull();
+  });
+});
 
 describe("operator permission enforcement", () => {
   it("creates orders with large local placeholders while preserving supported image URLs", async () => {

@@ -586,6 +586,12 @@ export interface PedidosOperationApi {
     role: PedidosOperationRole,
     orderId: string,
   ): Promise<OrderWithJournalResponse>;
+  verifyOrderCreation(
+    token: string,
+    businessId: string,
+    role: PedidosOperationRole,
+    idempotencyKey: string,
+  ): Promise<Order | null>;
   createOrder(
     token: string,
     businessId: string,
@@ -679,6 +685,13 @@ export const pedidosOperationApi: PedidosOperationApi = {
       token,
     );
     return { order: mapOrder(raw.order), journal: raw.journal };
+  },
+
+  verifyOrderCreation: async (token, businessId, role, idempotencyKey) => {
+    const { order } = await call<{ order: ApiOrderResponse | null }>(
+      `${root(businessId, role)}/orders/creation-status`, token, { idempotencyKey },
+    );
+    return order === null ? null : mapOrder(order);
   },
 
   createOrder: async (token, businessId, role, payload, idempotencyKey) =>

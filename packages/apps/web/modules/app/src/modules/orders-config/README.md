@@ -51,6 +51,12 @@ Los precios, cargos, flete y efectivo admiten hasta dos decimales. «Paga con» 
 - **Columnas compartidas del tablero Kanban.** Administración y operadores reciben `boardLayout` al cargar la operación. Hasta el primer cambio se muestran las cinco columnas del perfil activo. Solo Administración puede crear, renombrar, cambiar colores, mover o eliminar columnas personalizadas y editar o mover las cinco obligatorias. Se admiten hasta 15 en total, con nombres de 1 a 40 caracteres únicos sin distinguir mayúsculas ni tildes. El orden es visual y las columnas adicionales no crean etapas de pedido. Cada cambio envía el diseño completo y su versión a `PUT /pedidos/businesses/:businessId/operation/:role/board-layout`. Ante un conflicto se recarga el tablero para revisarlo antes de reintentar. Las otras sesiones ven el cambio al recargar. Las preferencias anteriores del navegador se ignoran y no se importan.
 - **Integraciones pendientes.** La integración productiva con WhatsApp, Messenger, Instagram, modelos de IA, StockFlow y la pasarela de pagos sigue pendiente.
 
+### Recuperar un pedido manual
+
+En «Nuevo pedido», si se pierde la respuesta al registrar una venta pagada o pendiente, pulsa **Verificar pedido** antes de volver a cobrar. La consulta recupera el comprobante si el servidor guardó el pedido. Si la consulta falla, vuelve a verificar. Si el servidor aún no encuentra la venta, revisa el formulario y vuelve a registrarla. Se reutiliza la clave del intento anterior por si la solicitud inicial llega con retraso.
+
+Al cerrar el formulario o recargar la misma pestaña, vuelve a abrir «Nuevo pedido» para verificar. La pestaña conserva únicamente la clave de la operación por negocio, rol y operador en `sessionStorage`. Tras una recarga tendrás que rellenar el formulario si el pedido nunca llegó al servidor. Si el navegador bloquea el almacenamiento, verifica antes de recargar o salir del módulo. Una venta confirmada libera la clave para poder registrar otra compra idéntica.
+
 ### Pedidos programados
 
 `ScheduledOrdersWorker` revisa los vencimientos en `necto-api` cada 10 segundos, incluso con todas las pestañas cerradas. Al activarse, el pedido sale de Programados y aparece en Nuevo. La cuenta atrás es informativa. Si llega a cero, se muestra «Pendiente de activación» hasta recibir el estado del servidor. Gestión de pedidos lo consulta cada 15 segundos con la pestaña visible, al recuperar el foco o la conexión y al pulsar Actualizar.

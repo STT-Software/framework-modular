@@ -282,6 +282,17 @@ export class PedidosOperationService {
     return { order, journal };
   }
 
+  async verifyOrderCreation(caller: PedidosOperationCaller, rawKey?: string): Promise<PedidosOrder | null> {
+    const key = normalizeIdempotencyKey(rawKey);
+    if (!key) throw new InvalidPedidosDataError({ 'idempotency-key': ['Idempotency-Key is required'] });
+    // Wait for any creation already queued here, without replaying its side effects.
+    return this.writes.run(caller.businessId, async () => {
+      const { actor, business } = await this.resolveScope(caller);
+      requireActorStage(actor, 'confirmation', 'Confirmation permission is required to verify an order');
+      return this.orders.findByIdempotencyKey(business.id, key);
+    });
+  }
+
   async createOrder(
     caller: PedidosOperationCaller,
     input: CreateOrderCommand,

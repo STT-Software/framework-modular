@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Estado del proyecto al 2026-12-22.** `origin/integration` está en `5f4dc30` (PR #85). Verifica el estado vigente con `git log`, `git status` y los archivos del proyecto.
+> **Estado del proyecto al 2026-12-22.** `origin/integration` está en `d7d061a` (PR #87). Verifica el estado vigente con `git log`, `git status` y los archivos del proyecto.
 
 ## Índice
 
@@ -104,6 +104,8 @@ Las pestañas operativas de Pedidos usan un marco compacto. Su barra lateral dej
 **Conversaciones de Pedidos**. La bandeja y el panel rápido cargan los hilos del negocio desde `/pedidos/businesses/:businessId/operation/:role/conversations`. El administrador y los operadores con Confirmación pueden responder, registrar notas y gestionar el seguimiento. Solo el administrador cambia la configuración o el interruptor de respuesta automática. `pedidos_conversations` y `pedidos_conversation_configs` guardan el estado. No se precargan hilos ni se importan datos antiguos del navegador. El simulador permite iniciar un hilo con teléfono y canal o enviar otro mensaje al mismo contacto. Las respuestas son locales, sin proveedores externos ni claves de IA, y en consultas de pago ofrecen únicamente los medios habilitados en la política publicada del negocio (o indican dónde verificarlos si no hay medios activos).
 
 **Catálogo y tienda de Pedidos** en `feature/pedidos-catalogo-persistido`. El negocio empieza sin productos. Solo «Cargar productos de ejemplo» añade ejemplos al borrador. `pedidos_catalogs` guarda el borrador y la publicación con versiones independientes. `pedidos_catalog_files` guarda las imágenes. La tienda solo sirve archivos vinculados a productos publicados disponibles. No se recuperan borradores ni fotos del almacenamiento local. Ver [contrato](../packages/services/necto-api/README.md#borrador-y-fotos-del-catálogo) y [uso](../packages/apps/web/modules/app/src/modules/orders-config/README.md#publicación-y-compra).
+
+**Creación manual de Pedidos** en `fix/pedidos-reintento-creacion-manual`. Cuando falta la confirmación, «Verificar pedido» consulta `GET /pedidos/businesses/:businessId/operation/:role/orders/creation-status` con la clave original. Si no se encuentra el pedido, el siguiente envío conserva esa clave. La misma pestaña puede recuperar el comprobante tras recargar sin guardar datos del comprador. Ver [recuperación de pedidos manuales](../packages/apps/web/modules/app/src/modules/orders-config/README.md#recuperar-un-pedido-manual).
 
 **Confirmación de la tienda pública**. Si se pierde la respuesta de `POST /pedidos/storefront/:businessId/orders`, «Verificar pedido» reutiliza la clave incluso tras recargar la pestaña y reconstruir el carrito en otro orden. La pestaña guarda la clave, una huella SHA-256 y las versiones originales por negocio. Si falla el almacenamiento o la huella, el reintento queda en memoria. El comprador debe descartar explícitamente el intento para enviar otra compra. Ver [confirmación de la compra](../packages/apps/web/modules/app/src/modules/orders-config/README.md#confirmación-de-la-compra).
 

@@ -1163,6 +1163,7 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 | `GET` | `/orders` | Lista los pedidos del negocio ordenados por actualización reciente. |
 | `POST` | `/orders` | Crea un pedido recalculando totales en el servidor, validando modalidades, medios de pago permitidos, monto mínimo, tarifas de envío y política fuera de horario (`409 pedidos-out-of-hours` cuando `outOfHoursPolicy === "reject"` sin programación), y asignando código secuencial (`P-001…`). Acepta `Idempotency-Key` (`8..64` caracteres `A-Za-z0-9_-`); con misma clave y mismo cuerpo devuelve el mismo pedido; con distinto cuerpo responde `409 idempotency-key-reused`. Si es domicilio con dirección, actualiza `pedidos_customer_addresses`. |
 | `GET` | `/orders/:orderId` | Devuelve `{ order, journal }` del pedido solicitado. |
+| `GET` | `/orders/creation-status` | Administración o Confirmación. Exige la cabecera `Idempotency-Key` de la creación manual. Devuelve `{ order }` con el pedido vigente del negocio o `{ order: null }` si aún no figura. No escribe, no registra cobros y omite el libro y las claves internas. Una clave ausente o inválida devuelve 400. |
 | `PATCH` | `/orders/:orderId/stage` | Transiciona la etapa (`expectedVersion`, `toStage`, `note?`) aplicando la máquina de estados por modalidad, `requirePrepaymentBeforePrep` (al pasar de `confirmed` a `preparing`) y permisos de etapa del actor. |
 | `PATCH` | `/orders/:orderId/logistics` | Actualiza o limpia `carrier`, `courierName` y `trackingNumber` (`expectedVersion`). |
 | `PATCH` | `/orders/:orderId/schedule` | Programa un pedido a una fecha futura (`scheduledFor` ISO-8601) o lo activa en `new` (`scheduledFor: null`) con `expectedVersion`. |
@@ -1182,6 +1183,10 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 - **Precisión de Caja.** La API y MongoDB conservan importes numéricos en la moneda del negocio. Pedidos redondea cada precio unitario, cargo, flete e importe recibido a dos decimales antes de operar en centavos enteros. El mínimo de compra y el umbral de envío gratis se comparan con productos más cargos, antes del flete. En la creación pagada, el cobro y el cierre, un centavo de menos devuelve `400` sin modificar el pedido ni registrar un asiento. Para un total de `75000.45`, recibir `75000.50` deja `changeAmount: 0.05`. Los cobros y cierres normalizan también los totales antiguos con residuos de coma flotante.
 - **Transacciones de Caja.** El alta pagada, el cierre de entrega, el cobro y la reversión ejecutan las escrituras de pedido, contadores, dirección y asiento en la misma sesión de MongoDB. `MongoPedidosTransactions` utiliza `Connection.transaction` y la propagación automática de sesión de Mongoose. Se necesita un conjunto de réplicas o un clúster compatible. El entorno local utiliza `rs0` con un nodo. [Arranque local](../../../docs/ai-context.md#8-levantar-y-verificar-todo-runbook)
 - **Serialización por negocio:** las escrituras se coordinan por `businessId` (`PedidosWrites`) para mantener consistentes numeración, idempotencia y cierres de entrega.
+
+#### Verificación de la creación manual
+
+Si se pierde la respuesta de `POST /orders`, consultar `GET /orders/creation-status` con la misma clave. La consulta espera las escrituras ya encoladas para ese negocio en esta instancia. Una respuesta vacía todavía permite que llegue la solicitud original. Al repetir el alta se debe conservar la clave. El mismo contenido recupera el pedido y un contenido distinto con una clave ya utilizada produce `409 idempotency-key-reused`. En ese caso, volver a consultar. La lectura usa el índice existente del negocio y la clave.
 
 #### Activación de pedidos programados
 

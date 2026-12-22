@@ -28,7 +28,7 @@ Los permisos de acción se derivan del rol y de las etapas vigentes del actor, s
 
 | Acción | Acceso |
 | --- | --- |
-| Crear, confirmar, programar o activar pedidos | Administrador o Confirmación. |
+| Crear, confirmar, programar o activar pedidos manualmente | Administrador o Confirmación. |
 | Cancelar pedidos | Administrador o Confirmación, respetando `cancellationLimit`; en camino, solo administrador. |
 | Editar logística y registrar novedades de entrega | Administrador o Despacho; cancelar una entrega en camino sigue reservado al administrador. |
 | Consultar, abrir y solucionar novedades | Administrador, Confirmación o Despacho. |
@@ -47,6 +47,12 @@ Los precios, cargos, flete y efectivo admiten hasta dos decimales. «Paga con» 
 - **RBAC por sección y permiso de caja:** [`operation/sections.ts`](operation/sections.ts) (`canAccessPedidosSection`) filtra la navegación lateral y protege las rutas directas con una vista de «Acceso restringido» según rol y etapas (`admin`, `confirmation`, `preparation`, `dispatch`). La gestión de columnas personalizadas del tablero Kanban es exclusiva de administradores, y el registro de pagos o cierre de entrega con cobro pendiente exige permiso de caja (`admin` o `canCollectCash`), mostrando `authorizedBy` y `cashCustodian` en el comprobante.
 - **Integridad operativa y seguridad:** cada mutación envía `expectedVersion` (recargando ante `409 stale-order`), las operaciones críticas (`POST /orders`, `POST /close-delivery`, `POST /payment`) envían `Idempotency-Key`, y nunca se almacenan claves API de modelos de IA en el navegador (`ConversationsStore` depura cualquier `apiKey` heredada de `localStorage`). Se eliminó el archivo sin uso `SettingsPage.tsx`.
 - **Aún local / simulado en navegador:** las preferencias visuales de columnas del tablero conservan su estado en `localStorage` por negocio. La integración productiva con WhatsApp, Messenger, Instagram, modelos de IA, StockFlow y la pasarela de pagos sigue pendiente.
+
+### Pedidos programados
+
+`ScheduledOrdersWorker` revisa los vencimientos en `necto-api` cada 10 segundos, incluso con todas las pestañas cerradas. Al activarse, el pedido sale de Programados y aparece en Nuevo. La cuenta atrás es informativa. Si llega a cero, se muestra «Pendiente de activación» hasta recibir el estado del servidor. Gestión de pedidos lo consulta cada 15 segundos con la pestaña visible, al recuperar el foco o la conexión y al pulsar Actualizar.
+
+El administrador y los operadores con Confirmación pueden adelantarlo con **Activar ahora**. Solo esta acción manual envía `PATCH /orders/:orderId/schedule` con `scheduledFor: null` y la versión actual. [Reglas de activación](../../../../../../../services/necto-api/README.md#activación-de-pedidos-programados)
 
 ### Novedades de entrega
 

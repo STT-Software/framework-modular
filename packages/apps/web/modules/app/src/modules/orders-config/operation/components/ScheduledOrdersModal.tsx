@@ -37,7 +37,7 @@ function formatCountdown(iso: string | null | undefined, now: Date): string {
   const target = new Date(iso).getTime();
   if (Number.isNaN(target)) return "—";
   const diffSec = Math.floor((target - now.getTime()) / 1000);
-  if (diffSec <= 0) return "Activando…";
+  if (target <= now.getTime()) return "Pendiente de activación";
 
   const days = Math.floor(diffSec / 86400);
   const hours = Math.floor((diffSec % 86400) / 3600);

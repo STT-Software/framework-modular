@@ -1,4 +1,5 @@
 import { PipelineAutomationWorker } from './application/pipeline-automation.worker';
+import { ScheduledOrdersWorker } from './application/scheduled-orders.worker';
 import { AgendamientoModule } from '../agendamiento/public';
 import { PipelineAppointmentsService } from './application/pipeline-appointments.service';
 import { PipelineAppointmentsRepository } from './domain/pipeline-appointments';
@@ -88,6 +89,7 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
   controllers: [PedidosConversationsController, PedidosCatalogController, StorefrontController, PedidosController, PedidosOperatorController, PedidosOperationController, PedidosPickupsController],
   providers: [
     PipelineAutomationWorker,
+    ScheduledOrdersWorker,
     PipelineAppointmentsService,
     { provide: PipelineAppointmentsRepository, useClass: MongoPipelineAppointmentsRepository },
     PedidosConversationsService,

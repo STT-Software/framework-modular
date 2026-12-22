@@ -1,11 +1,20 @@
 import type { IncidentOrder } from './order-incidents';
 import type { PedidosOrder } from './order';
 
+export interface ScheduledOrderRef {
+  businessId: string;
+  id: string;
+  scheduledFor: Date;
+}
+
+export const SCHEDULED_BATCH_SIZE = 50;
+
 /** Persistence port for operational Pedidos orders, isolated by `businessId`. */
 export abstract class PedidosOrderRepository {
   /** Atomically allocates the next sequential code for the business (e.g. `P-001`). */
   abstract nextOrderCode(businessId: string): Promise<string>;
   abstract findByBusinessId(businessId: string): Promise<PedidosOrder[]>;
+  abstract findDueScheduled(now: Date, limit?: number, after?: ScheduledOrderRef): Promise<ScheduledOrderRef[]>;
   abstract findWithIncidents(businessId: string): Promise<IncidentOrder[]>;
   abstract findByIncidentId(businessId: string, incidentId: string): Promise<PedidosOrder | null>;
   abstract findById(businessId: string, orderId: string): Promise<PedidosOrder | null>;

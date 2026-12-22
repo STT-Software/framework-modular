@@ -732,6 +732,26 @@ export function updateOrderLogistics(
   return next;
 }
 
+const SCHEDULER: OrderActor = {
+  id: 'scheduler',
+  name: 'Sistema',
+  email: 'scheduler@necto.invalid',
+  role: 'admin',
+  stages: ['confirmation'],
+  canCollectCash: false,
+};
+
+export function activateDueScheduledOrder(
+  order: PedidosOrder,
+  now: Date,
+  ids: OrderIdGenerator = randomUUID,
+): PedidosOrder | null {
+  if (!order.scheduledFor || !(order.scheduledFor.getTime() <= now.getTime()) ||
+      isTerminalOrderStage(order.stage) || order.stage === 'in_transit') return null;
+
+  return scheduleOrActivateOrder(order, null, SCHEDULER, now, ids);
+}
+
 /**
  * Schedules a non-terminal, non-in-transit order to a future date (resetting stage to `new`),
  * or activates a scheduled order (`scheduledFor = null`, stage `new`).

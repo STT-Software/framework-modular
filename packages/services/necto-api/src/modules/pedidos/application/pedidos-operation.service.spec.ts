@@ -31,7 +31,8 @@ import type {
   PedidosPaymentJournalEntry,
 } from '../domain/order';
 import { PedidosAddressRepository } from '../domain/pedidos-address.repository';
-import { PedidosOrderRepository } from '../domain/pedidos-order.repository';
+import { ScheduledOrdersWorker } from './scheduled-orders.worker';
+import { PedidosOrderRepository, SCHEDULED_BATCH_SIZE, type ScheduledOrderRef } from '../domain/pedidos-order.repository';
 import { PedidosPaymentJournalRepository } from '../domain/pedidos-payment-journal.repository';
 import type { Pickup, RecurringPickup } from '../domain/pickup';
 import type { PedidosPickupRepository } from '../domain/pedidos-pickup.repository';
@@ -75,6 +76,18 @@ class InMemoryPedidosOrderRepository extends PedidosOrderRepository {
       .filter((order) => order.businessId === businessId)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .map((order) => structuredClone(order));
+  }
+
+  async findDueScheduled(now: Date, limit = SCHEDULED_BATCH_SIZE, after?: ScheduledOrderRef) {
+    const compare = (a: ScheduledOrderRef, b: ScheduledOrderRef) =>
+      a.scheduledFor.getTime() - b.scheduledFor.getTime() || a.id.localeCompare(b.id);
+    return [...this.items.values()]
+      .flatMap(({ businessId, id, scheduledFor, stage }) =>
+        scheduledFor && scheduledFor <= now && !['delivered', 'cancelled', 'in_transit'].includes(stage)
+          ? [{ businessId, id, scheduledFor }] : [])
+      .filter(order => !after || compare(order, after) > 0)
+      .sort(compare)
+      .slice(0, Math.max(0, limit));
   }
 
   async findWithIncidents(businessId: string) {
@@ -220,6 +233,79 @@ function sampleCreateCommand(overrides: Partial<CreateOrderCommand> = {}): Creat
     ...overrides,
   };
 }
+
+describe('ScheduledOrdersWorker', () => {
+  async function setupScheduled() {
+    const { operation, orders, directory, writes, clock } = setupOperation();
+    const worker = new ScheduledOrdersWorker(orders, directory, writes, clock);
+    const caller = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+    const scheduledFor = new Date(clock.now().getTime() + 1000).toISOString();
+    const order = await operation.createOrder(caller, sampleCreateCommand({ scheduledFor }));
+    return { worker, orders, directory, clock, order };
+  }
+
+  it('waits for the deadline and activates once across overlapping and repeated ticks', async () => {
+    const { worker, orders, clock, order } = await setupScheduled();
+    await worker.tick();
+    assert.deepEqual(await orders.findById(BUSINESS_ID, order.id), order);
+    clock.advance(1000);
+    await Promise.all([worker.tick(), worker.tick()]);
+    await worker.tick();
+    const saved = await orders.findById(BUSINESS_ID, order.id);
+    assert.ok(saved);
+    assert.equal(saved.version, order.version + 1);
+    assert.equal(saved.scheduledFor, null);
+    assert.equal(saved.stage, 'new');
+    assert.equal(saved.statusHistory.length, order.statusHistory.length + 1);
+    assert.equal(saved.operatorTrail.length, order.operatorTrail.length + 1);
+  });
+
+  it('leaves paused, deleted and disabled businesses untouched until eligible', async () => {
+    const { worker, orders, directory, clock, order } = await setupScheduled();
+    clock.advance(2000);
+    directory.set(aBusiness({ status: 'paused' }));
+    await worker.tick();
+    directory.businesses.delete(BUSINESS_ID);
+    await worker.tick();
+    directory.set(aBusiness({ modules: [] }));
+    await worker.tick();
+    assert.deepEqual(await orders.findById(BUSINESS_ID, order.id), order);
+    directory.set(aBusiness());
+    await worker.tick();
+    assert.equal((await orders.findById(BUSINESS_ID, order.id))?.scheduledFor, null);
+  });
+
+  it('rechecks a rescheduled order and continues after an individual failure', async () => {
+    const { worker, orders, clock, order } = await setupScheduled();
+    clock.advance(3000);
+    await orders.insert({ ...order, id: 'failed', scheduledFor: new Date(clock.now().getTime() - 1000) });
+    await orders.insert({ ...order, id: 'last', scheduledFor: clock.now() });
+    const read = orders.findById.bind(orders);
+    const later = new Date(clock.now().getTime() + 1000);
+    orders.findById = async (businessId, id) => {
+      if (id === 'failed') throw new Error('Failed to read order');
+      if (id === order.id) await orders.replace({ ...order, scheduledFor: later }, order.version);
+      return read(businessId, id);
+    };
+    await worker.tick();
+    assert.deepEqual((await read(BUSINESS_ID, order.id))?.scheduledFor, later);
+    assert.equal((await read(BUSINESS_ID, 'last'))?.scheduledFor, null);
+  });
+
+  it('advances past a full batch of paused orders with the same deadline', async () => {
+    const { worker, orders, directory, clock, order } = await setupScheduled();
+    directory.set(aBusiness({ id: OTHER_BUSINESS_ID, status: 'paused' }));
+    for (let i = 0; i < SCHEDULED_BATCH_SIZE; i++) {
+      await orders.insert({ ...order, id: String(i), businessId: OTHER_BUSINESS_ID });
+    }
+    clock.advance(2000);
+    await orders.replace({ ...order, scheduledFor: clock.now() }, order.version);
+    await worker.tick();
+    assert.ok((await orders.findById(BUSINESS_ID, order.id))?.scheduledFor);
+    await worker.tick();
+    assert.equal((await orders.findById(BUSINESS_ID, order.id))?.scheduledFor, null);
+  });
+});
 
 describe('StorefrontService', () => {
   it('recovers the original receipt across item order and version changes without accepting a different purchase', async () => {

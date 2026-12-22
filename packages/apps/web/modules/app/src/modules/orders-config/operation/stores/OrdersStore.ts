@@ -38,7 +38,7 @@ import {
   canOperatorMoveTo,
   DEFAULT_ACTIVE_COLUMNS,
   formatCOP,
-  nextStageFor,
+  nextOrderStage,
   STAGE_LABELS,
   type CancellationCause,
   type CreateOrderInput,
@@ -89,7 +89,7 @@ export interface DeliverOrderOptions {
   receivedAmount?: number;
   cashCustodian?: string;
   note?: string;
-  markPaid?: boolean;
+  expectedVersion?: number;
 }
 
 export interface CancelOrderInputPayload {
@@ -252,7 +252,7 @@ function translateTransitionError(error: PedidosOperationApiError): string {
     return "Para devolver un pedido en camino a Listo debes reportar una novedad de entrega.";
   }
   if (msg.includes("delivery closing")) {
-    return "Los pedidos a domicilio en camino deben cerrarse desde Confirmar entrega.";
+    return "Usa Confirmar entrega para generar el comprobante.";
   }
   if (msg.includes("only delivery orders")) {
     return "Solo los pedidos a domicilio pasan por la etapa En camino.";
@@ -1137,6 +1137,10 @@ export class OrdersStore {
       return { ok: false, error: "El pedido ya no existe." };
     }
 
+    if (toStage === "delivered") {
+      return { ok: false, error: "Usa Confirmar entrega para generar el comprobante." };
+    }
+
     if (allowedStages && !canOperatorMoveTo(toStage, allowedStages)) {
       return {
         ok: false,
@@ -1181,48 +1185,48 @@ export class OrdersStore {
 
     const nowIso = new Date().toISOString();
     const actor = operatorName.trim() || "Operador";
+    this.applyLocalStage(order, toStage, actor, nowIso);
+    this.persistOrders();
+    return { ok: true, order };
+  }
+
+  private applyLocalStage(order: Order, toStage: OrderStage, actor: string, nowIso: string): void {
     const label = this.stageLabel(toStage);
 
-    runInAction(() => {
-      order.stage = toStage;
-      order.scheduledFor = null;
-      order.version += 1;
-      order.updatedAt = nowIso;
-      if (toStage === "delivered") {
-        order.deliveredAt = nowIso;
-      }
+    order.stage = toStage;
+    order.scheduledFor = null;
+    order.version += 1;
+    order.updatedAt = nowIso;
+    if (toStage === "delivered") {
+      order.deliveredAt = nowIso;
+    }
 
-      order.statusHistory.push({
-        id: makeId("ev"),
-        stage: toStage,
-        label,
-        at: nowIso,
-        operator: actor,
-      });
-
-      order.operatorTrail.push({
-        id: makeId("aud"),
-        operator: actor,
-        action: `Movido a ${label}`,
-        at: nowIso,
-      });
-
-      const autoMsg = this.buildAutomationForStage(order, toStage);
-      if (autoMsg) {
-        order.automations.push({
-          id: makeId("wa"),
-          channel: "whatsapp",
-          event: label,
-          message: autoMsg,
-          sentAt: nowIso,
-          status: "sent",
-        });
-      }
-
-      this.persistOrders();
+    order.statusHistory.push({
+      id: makeId("ev"),
+      stage: toStage,
+      label,
+      at: nowIso,
+      operator: actor,
     });
 
-    return { ok: true, order };
+    order.operatorTrail.push({
+      id: makeId("aud"),
+      operator: actor,
+      action: `Movido a ${label}`,
+      at: nowIso,
+    });
+
+    const autoMsg = this.buildAutomationForStage(order, toStage);
+    if (autoMsg) {
+      order.automations.push({
+        id: makeId("wa"),
+        channel: "whatsapp",
+        event: label,
+        message: autoMsg,
+        sentAt: nowIso,
+        status: "sent",
+      });
+    }
   }
 
   async advanceOrder(
@@ -1235,10 +1239,7 @@ export class OrdersStore {
       return { ok: false, error: "El pedido ya no existe." };
     }
 
-    let next = nextStageFor(order.stage, this.columns);
-    if (next === "in_transit" && order.modality !== "delivery") {
-      next = "delivered";
-    }
+    const next = nextOrderStage(order, this.columns);
     if (!next) {
       return { ok: false, error: "Este pedido ya está en un estado final." };
     }
@@ -1806,43 +1807,75 @@ export class OrdersStore {
     };
   }
 
+  async verifyDelivery(orderId: string): Promise<OrderMutationResult> {
+    if (!this.serverContext) return { ok: false };
+    const { role } = this.serverContext;
+    try {
+      const { order, journal } = await this.runWithToken(token =>
+        this.api.getOrder(token, this.businessId, role, orderId),
+      );
+      runInAction(() => {
+        this.replaceOrder(order);
+        for (const entry of journal) this.prependJournalEntry(entry);
+        if (this.loading) void this.loadFromServer();
+      });
+      if (order.stage === "delivered" && order.paid && order.paymentClosing) {
+        return { ok: true, order };
+      }
+      return { ok: false, error: "La entrega aún no figura cerrada. Revisa el pedido antes de confirmar. No repitas el cobro." };
+    } catch {
+      return { ok: false, uncertain: true, error: "No pudimos comprobar la entrega. Verifica el estado antes de continuar. No repitas el cobro." };
+    }
+  }
+
   async deliverOrder(
     orderId: string,
     operatorName: string,
     options?: DeliverOrderOptions,
   ): Promise<OrderMutationResult> {
     const order = this.byId(orderId);
-    if (!order) {
-      return { ok: false, error: "El pedido ya no existe." };
+    if (!order) return { ok: false, error: "El pedido ya no existe." };
+    if (options?.expectedVersion !== undefined && options.expectedVersion !== order.version) {
+      return { ok: false, error: "El pedido cambió. Cierra esta ventana y revisa el pago antes de continuar." };
+    }
+    if (order.stage !== (order.modality === "delivery" ? "in_transit" : "ready")) {
+      return { ok: false, error: "La etapa actual del pedido no admite el cierre de entrega." };
+    }
+    if (!this.permissions.canDispatch) {
+      return { ok: false, error: "Necesitas permiso de Despacho para confirmar la entrega." };
+    }
+    if (!order.paid && !this.permissions.canCollectCash) {
+      return { ok: false, error: "Necesitas permiso de Caja para cobrar al entregar." };
+    }
+    if (this.inFlightPaymentOrderIds.has(orderId) || this.isVerifyingPayment(orderId)) {
+      return { ok: false, error: "Espera a que se confirme el movimiento de Caja antes de entregar." };
     }
 
+    const expectedAmount = order.paid ? 0 : roundMoney(order.total);
+    const receivedAmount = roundMoney(options?.receivedAmount ?? 0);
+    const changeAmount = moneyDifference(receivedAmount, expectedAmount);
+    if (order.paid && receivedAmount !== 0) {
+      return { ok: false, error: "Este pedido ya está pagado. No registres otro cobro." };
+    }
+    if (!Number.isFinite(changeAmount) || changeAmount < 0 || (!order.paid && options?.receivedAmount === undefined)) {
+      return { ok: false, error: "El monto recibido debe cubrir el total del pedido." };
+    }
+    const recipientName = options?.recipientName?.trim() || order.customerName;
     if (this.serverContext) {
-      const role = this.serverContext.role;
-      runInAction(() => {
-        this.saving = true;
-      });
+      const { role } = this.serverContext;
+      const key = makeIdempotencyKey("del");
+      const payload = {
+        expectedVersion: order.version,
+        ...(!order.paid ? { receivedAmount } : {}),
+        recipientName,
+        ...(options?.cashCustodian?.trim() ? { cashCustodian: options.cashCustodian.trim() } : {}),
+        ...(options?.note?.trim() ? { note: options.note.trim() } : {}),
+      };
+      this.inFlightPaymentOrderIds.add(orderId);
+      this.saving = true;
       try {
-        const result = await this.runWithToken((token) =>
-          this.api.closeDelivery(
-            token,
-            this.businessId,
-            role,
-            orderId,
-            {
-              expectedVersion: order.version,
-              ...(options?.receivedAmount !== undefined
-                ? { receivedAmount: roundMoney(options.receivedAmount) }
-                : {}),
-              ...(options?.recipientName?.trim()
-                ? { recipientName: options.recipientName.trim() }
-                : {}),
-              ...(options?.cashCustodian?.trim()
-                ? { cashCustodian: options.cashCustodian.trim() }
-                : {}),
-              ...(options?.note?.trim() ? { note: options.note.trim() } : {}),
-            },
-            makeIdempotencyKey("del"),
-          ),
+        const result = await this.runWithToken(token =>
+          this.api.closeDelivery(token, this.businessId, role, orderId, payload, key),
         );
         runInAction(() => {
           this.replaceOrder(result.order);
@@ -1851,45 +1884,33 @@ export class OrdersStore {
         });
         return { ok: true, order: result.order, journalEntry: result.journalEntry };
       } catch (error) {
+        if (isUncertainMutationError(error) || (error instanceof PedidosOperationApiError && error.status === 408)) {
+          return await this.verifyDelivery(orderId);
+        }
         return this.handleServerMutationError(error);
       } finally {
-        runInAction(() => {
-          this.saving = false;
-        });
+        this.inFlightPaymentOrderIds.delete(orderId);
+        runInAction(() => { this.saving = false; });
       }
     }
-
-    const expectedAmount = order.paid ? 0 : roundMoney(order.total);
-    const receivedAmount = roundMoney(options?.receivedAmount ?? expectedAmount);
-    const changeAmount = moneyDifference(receivedAmount, expectedAmount);
-    if (!Number.isFinite(changeAmount) || changeAmount < 0) {
-      return { ok: false, error: "El monto recibido debe cubrir el total del pedido." };
-    }
-    const res = await this.moveOrder(orderId, "delivered", operatorName);
-    if (!res.ok || !res.order) return res;
 
     const nowIso = new Date().toISOString();
-    const recipientName = options?.recipientName?.trim() || order.customerName;
-
-    runInAction(() => {
-      if (options?.markPaid !== false) {
-        order.paid = true;
-      }
-      order.paymentClosing = {
-        receiptReference: `COB-${String(this.paymentJournal.length + 1).padStart(4, "0")}`,
-        expectedAmount,
-        receivedAmount,
-        changeAmount,
-        balance: 0,
-        currency: order.currency ?? "COP",
-        recipientName,
-        closedBy: operatorName.trim() || "Operador",
-        cashCustodian: options?.cashCustodian?.trim() || order.courierName || operatorName.trim() || "Operador",
-        closedAt: nowIso,
-      };
-      this.persistOrders();
-    });
-
+    const actor = operatorName.trim() || "Operador";
+    this.applyLocalStage(order, "delivered", actor, nowIso);
+    order.paid = true;
+    order.paymentClosing = {
+      receiptReference: `COB-${String(this.paymentJournal.length + 1).padStart(4, "0")}`,
+      expectedAmount,
+      receivedAmount,
+      changeAmount,
+      balance: 0,
+      currency: order.currency ?? "COP",
+      recipientName,
+      closedBy: actor,
+      cashCustodian: options?.cashCustodian?.trim() || order.courierName || actor,
+      closedAt: nowIso,
+    };
+    this.persistOrders();
     return { ok: true, order };
   }
 

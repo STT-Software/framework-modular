@@ -367,7 +367,7 @@ export interface OrderWithJournalResponse {
 
 export interface CloseDeliveryResponse {
   order: Order;
-  journalEntry: PaymentJournalEntry;
+  journalEntry?: PaymentJournalEntry;
 }
 
 export interface RecordPaymentResponse {
@@ -741,7 +741,7 @@ export const pedidosOperationApi: PedidosOperationApi = {
     ),
 
   closeDelivery: async (token, businessId, role, orderId, payload, idempotencyKey) => {
-    const raw = await call<{ order: ApiOrderResponse; journalEntry: PaymentJournalEntry }>(
+    const raw = await call<{ order: ApiOrderResponse; journalEntry?: PaymentJournalEntry }>(
       `${root(businessId, role)}/orders/${encodeURIComponent(orderId)}/close-delivery`,
       token,
       { method: "POST", json: payload, idempotencyKey },

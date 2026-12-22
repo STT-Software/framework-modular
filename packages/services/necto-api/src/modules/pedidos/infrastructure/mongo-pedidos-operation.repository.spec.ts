@@ -288,6 +288,12 @@ describe(
         InvalidPedidosDataError,
       );
 
+      await assert.rejects(service.transitionOrder(caller, readyOrder.id, {
+        expectedVersion: readyOrder.version, toStage: 'delivered',
+      }), /delivery closing/);
+      assert.deepEqual((await service.getOrder(caller, readyOrder.id)).order, readyOrder);
+      assert.equal((await journal.findByOrderId(businessId, order.id)).length, 2);
+
       const closed = await service.closeDelivery(caller, readyOrder.id, {
         expectedVersion: readyOrder.version,
         receivedAmount: 15000,
@@ -296,7 +302,7 @@ describe(
       assert.equal(closed.order.paid, true);
       assert.equal(closed.order.paymentClosing?.changeAmount, 3000);
       assert.equal(closed.order.paymentClosing?.idempotencyKey, undefined);
-      assert.equal(closed.journalEntry.idempotencyFingerprint, '');
+      assert.equal(closed.journalEntry?.idempotencyFingerprint, '');
       assert.equal((await journal.findByOrderId(businessId, order.id)).length, 3);
 
       // Close delivery WITH Idempotency-Key still replays idempotently and detects payload conflicts

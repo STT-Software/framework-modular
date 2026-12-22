@@ -23,7 +23,7 @@ import {
   CHANNEL_LABELS,
   formatCOP,
   MODALITY_LABELS,
-  nextStageFor,
+  nextOrderStage,
   STAGE_COLORS,
   STAGE_LABELS,
   STAGE_PROGRESS,
@@ -60,14 +60,6 @@ function getInitials(name: string): string {
   if (parts.length === 0) return "CL";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
-
-function resolveNextStage(order: Order, columns: OrderColumn[]): OrderStage | null {
-  let next = nextStageFor(order.stage, columns);
-  if (next === "in_transit" && order.modality !== "delivery") {
-    next = "delivered";
-  }
-  return next;
 }
 
 function resolveStageLabel(stage: OrderStage, columns: OrderColumn[]): string {
@@ -112,7 +104,7 @@ export const OrderCard = observer(
     }, [menuOpen]);
 
     const isClosed = order.stage === "delivered" || order.stage === "cancelled";
-    const nextStage = resolveNextStage(order, columns);
+    const nextStage = nextOrderStage(order, columns);
     const canAdvance = Boolean(nextStage && canOperatorMoveTo(nextStage, allowedStages));
     const defaultOpAction =
       allowedStages.includes("confirmation") || allowedStages.includes("dispatch");
@@ -303,7 +295,7 @@ export const OrderCard = observer(
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-brand-600 transition-colors hover:bg-brand-50 cursor-pointer dark:text-brand-400 dark:hover:bg-brand-500/10"
                   >
                     <ArrowRightIcon className="size-3.5" />
-                    Avanzar a {nextLabel}
+                    {nextStage === "delivered" ? "Confirmar entrega" : `Avanzar a ${nextLabel}`}
                   </button>
                 )}
 
@@ -444,14 +436,14 @@ export const OrderCard = observer(
             {canAdvance && nextStage && nextLabel && (
               <button
                 type="button"
-                title={`Avanzar a ${nextLabel}`}
+                title={nextStage === "delivered" ? "Confirmar entrega" : `Avanzar a ${nextLabel}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onAdvance(order, nextStage);
                 }}
                 className="inline-flex min-h-6 max-w-full py-1 leading-tight items-center gap-1 rounded-full bg-brand-50 px-2 text-[10.5px] font-bold text-brand-600 transition-colors hover:bg-brand-500 hover:text-white cursor-pointer dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500 dark:hover:text-white"
               >
-                <span className="wrap-anywhere">{nextLabel}</span>
+                <span className="wrap-anywhere">{nextStage === "delivered" ? "Confirmar entrega" : nextLabel}</span>
                 <ArrowRightIcon className="size-3 shrink-0" />
               </button>
             )}

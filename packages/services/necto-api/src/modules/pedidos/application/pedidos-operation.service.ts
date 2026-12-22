@@ -500,7 +500,7 @@ export class PedidosOperationService {
     orderId: string,
     command: CloseDeliveryCommand,
     rawIdempotencyKey?: string,
-  ): Promise<{ order: PedidosOrder; journalEntry: PedidosPaymentJournalEntry }> {
+  ): Promise<{ order: PedidosOrder; journalEntry?: PedidosPaymentJournalEntry }> {
     const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
     const fingerprint = idempotencyKey
       ? fingerprintOf({
@@ -515,13 +515,17 @@ export class PedidosOperationService {
 
     return this.writes.run(caller.businessId, async () => {
       const scope = await this.resolveScope(caller);
+      requireActorStage(scope.actor, 'dispatch', 'Dispatch permission is required to close delivery');
 
-      return this.transactions.run(async () => {
+      const result = await this.transactions.run(async () => {
         if (idempotencyKey) {
           const existingEntry = await this.journal.findByIdempotencyKey(scope.business.id, idempotencyKey);
           if (existingEntry) {
             if (existingEntry.idempotencyFingerprint !== fingerprint) {
               throw new PedidosIdempotencyConflictError();
+            }
+            if (existingEntry.expectedAmount > 0) {
+              requireCashPermission(scope.actor, 'Cash collection requires explicit cash permission');
             }
             const existingOrder = await this.requireOrder(scope.business.id, existingEntry.orderId);
             return { order: existingOrder, journalEntry: existingEntry };
@@ -536,7 +540,7 @@ export class PedidosOperationService {
 
         // Validate business rules before allocating a sequential receipt reference.
         closeOrderDelivery(current, command, scope.actor, 'COB-0000', now, idempotencyMeta);
-        if (!current.paid) checkPaymentJournal(current, await this.journal.findByOrderId(scope.business.id, current.id));
+        checkPaymentJournal(current, await this.journal.findByOrderId(scope.business.id, current.id));
 
         const reference = await this.journal.nextReference(scope.business.id);
         const { order: nextOrder, journalEntry } = closeOrderDelivery(
@@ -552,6 +556,7 @@ export class PedidosOperationService {
         const savedEntry = await this.journal.insert(journalEntry);
         return { order: savedOrder, journalEntry: savedEntry };
       });
+      return canActorCollectCash(scope.actor) ? result : { order: result.order };
     });
   }
 

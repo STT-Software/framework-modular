@@ -1300,7 +1300,6 @@ export const OrdersPage = observer(
           }
           onOpenSchedule={canSchedule ? (o) => setScheduleTarget(o) : undefined}
           onOpenCancel={canCancel ? (o) => setCancelTarget(o) : undefined}
-          onOpenDeliver={(o) => setDeliverTarget(o)}
         />
 
         <ScheduleOrderModal
@@ -1418,36 +1417,20 @@ export const OrdersPage = observer(
           }}
         />
 
-        <DeliverOrderModal
-          open={Boolean(deliverTarget)}
-          order={deliverTarget}
-          canCollectCash={effectiveCanCollectCash}
-          busy={ordersStore.saving}
-          onClose={() => setDeliverTarget(null)}
-          onConfirm={async (payload) => {
-            if (!deliverTarget) return;
-            const target = deliverTarget;
-            const res = await ordersStore.deliverOrder(target.id, operatorName, {
-              recipientName: payload.recipientName,
-              receivedAmount: payload.receivedAmount,
-              markPaid: payload.markPaid,
-            });
-            if (!res.ok) {
-              showToast(res.error ?? "No se pudo confirmar la entrega.", "error");
-              return;
-            }
-            const updated = res.order ?? ordersStore.byId(target.id);
-            if (updated) {
+        {deliverTarget && (
+          <DeliverOrderModal
+            order={deliverTarget}
+            ordersStore={ordersStore}
+            operatorName={operatorName}
+            canCollectCash={effectiveCanCollectCash}
+            onClose={() => setDeliverTarget(null)}
+            onDelivered={updated => {
               conversationsStore?.notifyOrderEvent(updated, "delivered");
-            }
-            const refSuffix = res.journalEntry?.reference
-              ? ` (${res.journalEntry.reference})`
-              : "";
-            showToast(`Pedido ${target.code} entregado${refSuffix}.`);
-            if (selected === target.id) setSelected("");
-            setDeliverTarget(null);
-          }}
-        />
+              const ref = updated.paymentClosing?.receiptReference;
+              showToast(`Pedido ${updated.code} entregado${ref ? ` (${ref})` : ""}.`);
+            }}
+          />
+        )}
 
         <ColumnFormModal
           open={isAdmin && columnModal.open}

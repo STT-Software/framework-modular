@@ -51,6 +51,21 @@ Los precios, cargos, flete y efectivo admiten hasta dos decimales. «Paga con» 
 - **Columnas compartidas del tablero Kanban.** Administración y operadores reciben `boardLayout` al cargar la operación. Hasta el primer cambio se muestran las cinco columnas del perfil activo. Solo Administración puede crear, renombrar, cambiar colores, mover o eliminar columnas personalizadas y editar o mover las cinco obligatorias. Se admiten hasta 15 en total, con nombres de 1 a 40 caracteres únicos sin distinguir mayúsculas ni tildes. El orden es visual y las columnas adicionales no crean etapas de pedido. Cada cambio envía el diseño completo y su versión a `PUT /pedidos/businesses/:businessId/operation/:role/board-layout`. Ante un conflicto se recarga el tablero para revisarlo antes de reintentar. Las otras sesiones ven el cambio al recargar. Las preferencias anteriores del navegador se ignoran y no se importan.
 - **Integraciones pendientes.** La integración productiva con WhatsApp, Messenger, Instagram, modelos de IA, StockFlow y la pasarela de pagos sigue pendiente.
 
+### Despacho y entrega
+
+Desde la tarjeta, el menú de la lista o el detalle, elige **Confirmar entrega** y comprueba quién recibe el pedido. Para domicilio, primero pasa de Listo a En camino. En retiro y consumo en sitio, confirma desde Listo.
+
+| Estado de pago | Quién puede cerrar | Resultado |
+| --- | --- | --- |
+| Pagado | Administración o Despacho | Comprobante de entrega sin otro cobro. |
+| Pendiente | Administración o Despacho con Caja | Comprueba el importe recibido y el cambio. La entrega registra el cobro y genera un comprobante. |
+
+Si tienes Despacho sin Caja y falta el pago, pide a una persona con Caja que lo registre. Actualiza y vuelve a abrir la entrega. Si Caja cambia el pedido mientras el formulario está abierto, revisa la versión actual antes de confirmar.
+
+Si falla la conexión al cerrar, la web consulta el pedido. Si la consulta tampoco responde, pulsa **Verificar entrega** para volver a consultar el comprobante. Evita cobrar de nuevo. El detalle conserva el comprobante, la fecha, el responsable y quién recibió el pedido.
+
+Verificado en Chromium con la API y MongoDB locales en vistas de escritorio y móvil. Se probaron las tres modalidades, los permisos de Despacho y Caja, la pérdida de respuesta al confirmar y un cobro simultáneo desde el detalle de Conversaciones. En los siete pedidos entregados, el neto de Caja coincidió con el total de cada pedido.
+
 ### Caja y reembolsos
 
 En Gestión de pedidos, el administrador y los operadores con permiso de Caja pueden registrar el cobro completo desde la tarjeta, la lista o el detalle. El detalle muestra los movimientos, su responsable, el comprobante y el neto del pedido. Un cierre de entrega que ya estaba pagado aporta cero al neto.

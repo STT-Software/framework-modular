@@ -558,7 +558,7 @@ describe('PedidosOperationService', () => {
     assert.equal(closed.order.stage, 'delivered');
     assert.equal(closed.order.paid, true);
     assert.equal(closed.order.paymentClosing?.changeAmount, 5000);
-    assert.equal(closed.journalEntry.reference, 'COB-0001');
+    assert.equal(closed.journalEntry?.reference, 'COB-0001');
 
     const workspace = await operation.listWorkspace(admin);
     assert.equal(workspace.orders.length, 1);
@@ -631,7 +631,8 @@ describe('PedidosOperationService', () => {
       { expectedVersion: v5.version },
       'close-order-key-01',
     );
-    assert.equal(closeReplay.journalEntry.id, closeFirst.journalEntry.id);
+    assert.ok(closeFirst.journalEntry);
+    assert.equal(closeReplay.journalEntry?.id, closeFirst.journalEntry.id);
 
     await assert.rejects(
       operation.closeDelivery(
@@ -843,6 +844,51 @@ describe('PedidosOperationService', () => {
 
 describe('Pedidos operator authorization and creation receipts', () => {
   const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+
+  it('requires closing for pickup, rechecks permissions on replay and never collects twice', async () => {
+    const { operation, service, journal } = setupOperation();
+    const dispatch = { ...admin, role: 'operator' as const, email: 'dispatch@example.test' };
+    const cashier = { ...dispatch, email: 'cashier@example.test' };
+    await service.createOperator(BOSS, BUSINESS_ID, {
+      name: 'Dispatch', email: dispatch.email, stages: ['dispatch'], canCollectCash: false,
+    });
+    await service.createOperator(BOSS, BUSINESS_ID, {
+      name: 'Cashier', email: cashier.email, stages: ['confirmation'], canCollectCash: true,
+    });
+    const readyOrder = async (paid: boolean) => {
+      let order = await operation.createOrder(admin, sampleCreateCommand({ modality: 'pickup', paid }));
+      for (const toStage of ['confirmed', 'preparing', 'ready'] as const) {
+        order = await operation.transitionOrder(admin, order.id, { expectedVersion: order.version, toStage });
+      }
+      return order;
+    };
+    const order = await readyOrder(false);
+    const command = { expectedVersion: order.version, receivedAmount: order.total };
+    const close = (actor: typeof dispatch | typeof admin) => operation.closeDelivery(actor, order.id, command, 'pickup-close');
+    await assert.rejects(operation.transitionOrder(dispatch, order.id, {
+      expectedVersion: order.version, toStage: 'delivered',
+    }), InvalidOrderTransitionError);
+    await assert.rejects(close(dispatch), PedidosOperationForbiddenError);
+    await assert.rejects(close(cashier), PedidosOperationForbiddenError);
+    assert.deepEqual((await operation.getOrder(admin, order.id)).order, order);
+    assert.equal(journal.items.length, 0);
+    const [first, replay] = await Promise.all([close(admin), close(admin)]);
+    assert.deepEqual(first, replay);
+    assert.equal(first.order.paymentClosing?.receiptReference, first.journalEntry?.reference);
+    assert.equal(journal.items.length, 1);
+    await assert.rejects(close(dispatch), PedidosOperationForbiddenError);
+    await assert.rejects(close(cashier), PedidosOperationForbiddenError);
+    await assert.rejects(operation.closeDelivery(admin, order.id, command, 'another-close'), StalePedidosOrderError);
+
+    const paid = await readyOrder(true);
+    const finish = () => operation.closeDelivery(dispatch, paid.id, { expectedVersion: paid.version }, 'pickup-prepaid');
+    const prepaid = await finish();
+    assert.deepEqual(await finish(), prepaid);
+    assert.equal(prepaid.order.stage, 'delivered');
+    assert.equal(prepaid.order.paymentClosing?.receivedAmount, 0);
+    assert.equal(prepaid.journalEntry, undefined);
+    assert.deepEqual(journal.items.map(entry => entry.netAmount), [order.total, paid.total, 0]);
+  });
 
   it('refuses a second charge with a fresh key or no key and requires a reason to correct it', async () => {
     const { operation, journal } = setupOperation();

@@ -624,7 +624,7 @@ export function createOrder(
 
 /**
  * Transitions an order along the strict operational state machine, enforcing modality rules and actor stage permissions.
- * Delivery closing (`in_transit -> delivered`) must go through `closeOrderDelivery`; retry (`in_transit -> ready`)
+ * All deliveries must go through `closeOrderDelivery`; retry (`in_transit -> ready`)
  * must go through `recordOrderDeliveryFailure`.
  */
 export function transitionOrderStage(
@@ -656,15 +656,10 @@ export function transitionOrderStage(
       throw new InvalidOrderTransitionError('Only delivery orders can transition to in_transit');
     }
     requiredStage = 'dispatch';
-  } else if (order.stage === 'ready' && toStage === 'delivered') {
-    if (order.modality === 'delivery') {
-      throw new InvalidOrderTransitionError('Delivery orders must be dispatched and closed through delivery closing');
-    }
-    requiredStage = 'dispatch';
+  } else if (toStage === 'delivered') {
+    throw new InvalidOrderTransitionError('All orders require delivery closing to be delivered');
   } else if (order.stage === 'in_transit' && toStage === 'ready') {
     throw new InvalidOrderTransitionError('Returning an in-transit order to ready requires recording a delivery failure');
-  } else if (order.stage === 'in_transit' && toStage === 'delivered') {
-    throw new InvalidOrderTransitionError('Delivery orders in transit must be closed through delivery closing');
   } else {
     throw new InvalidOrderTransitionError(`Transition from "${order.stage}" to "${toStage}" is not allowed`);
   }
@@ -688,7 +683,6 @@ export function transitionOrderStage(
     ...order,
     stage: toStage,
     scheduledFor: null,
-    ...(toStage === 'delivered' ? { deliveredAt: now } : {}),
     statusHistory: [...order.statusHistory, statusEntry],
     operatorTrail: [...order.operatorTrail, trailEntry],
     updatedAt: now,
@@ -1007,7 +1001,10 @@ export function closeOrderDelivery(
   const isCashInstrument = order.paymentMethod === 'cash' || order.paymentMethod === 'cod';
   const total = roundMoney(order.total);
   const expectedAmount = order.paid ? 0 : total;
-  const receivedAmount = validateReceivedAmount(input.receivedAmount, expectedAmount, !order.paid && isCashInstrument);
+  const receivedAmount = validateReceivedAmount(input.receivedAmount, expectedAmount, !order.paid);
+  if (order.paid && receivedAmount !== 0) {
+    throw new InvalidPedidosDataError({ receivedAmount: ['A paid order cannot receive another payment at delivery'] });
+  }
   const changeAmount = moneyDifference(receivedAmount, expectedAmount);
   const recipientName = optionalTrimmed(input.recipientName) ?? order.customerName;
   const cashCustodian = optionalTrimmed(input.cashCustodian) ?? actor.name;

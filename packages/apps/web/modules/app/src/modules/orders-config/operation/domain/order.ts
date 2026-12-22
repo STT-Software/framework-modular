@@ -424,6 +424,12 @@ export function canOperatorMoveTo(
   return allowedStages.includes(gate);
 }
 
+/** Keep the board, list, details and store on the same delivery route. */
+export function nextOrderStage(order: Pick<Order, "stage" | "modality">, columns: OrderColumn[]): OrderStage | null {
+  if (order.stage === "ready" && order.modality !== "delivery") return "delivered";
+  return nextStageFor(order.stage, columns);
+}
+
 export function nextStageFor(
   stage: OrderStage,
   columns: OrderColumn[],

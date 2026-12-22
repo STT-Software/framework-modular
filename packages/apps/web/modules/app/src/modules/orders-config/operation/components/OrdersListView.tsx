@@ -30,7 +30,7 @@ import {
   formatCOP,
   formatElapsedSLA,
   MODALITY_LABELS,
-  nextStageFor,
+  nextOrderStage,
   PAYMENT_METHOD_LABELS,
   STAGE_LABELS,
   type Order,
@@ -96,14 +96,6 @@ const CONTEXTUAL_COLUMN_HEADERS: Record<ListGroupId, string> = {
 
 export function resolveOrderListGroup(order: Order): ListGroupId {
   return stageToListGroup(orderStage(order));
-}
-
-function resolveNextStage(order: Order, columns: OrderColumn[]): OrderStage | null {
-  let next = nextStageFor(order.stage, columns);
-  if (next === "in_transit" && order.modality !== "delivery") {
-    next = "delivered";
-  }
-  return next;
 }
 
 function resolveStageLabel(stage: OrderStage, columns: OrderColumn[]): string {
@@ -916,7 +908,7 @@ export const OrdersListView = observer(
                 menuOrder.stage === "delivered" ||
                 menuOrder.stage === "cancelled";
               const isScheduled = orderStage(menuOrder) === "scheduled";
-              const nextStage = resolveNextStage(menuOrder, columns);
+              const nextStage = nextOrderStage(menuOrder, columns);
               const nextLabel = nextStage
                 ? resolveStageLabel(nextStage, columns)
                 : null;
@@ -972,7 +964,7 @@ export const OrdersListView = observer(
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-brand-600 hover:bg-brand-50 cursor-pointer dark:text-brand-400 dark:hover:bg-brand-500/10"
                       >
                         <ArrowRightIcon className="size-3.5" />
-                        Avanzar a {nextLabel}
+                        {nextStage === "delivered" ? "Confirmar entrega" : `Avanzar a ${nextLabel}`}
                       </button>
                     )
                   )}

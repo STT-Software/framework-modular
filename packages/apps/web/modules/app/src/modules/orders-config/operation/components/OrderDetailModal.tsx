@@ -41,7 +41,7 @@ import {
   formatCOP,
   formatElapsedSLA,
   MODALITY_LABELS,
-  nextStageFor,
+  nextOrderStage,
   PAYMENT_METHOD_LABELS,
   REFUND_STATUS_LABELS,
   RETURN_STATUS_LABELS,
@@ -59,6 +59,7 @@ import type { OrdersStore } from "../stores/OrdersStore";
 import { CarrierLogo } from "./CarrierLogo";
 import { getOrderPermissions } from "../domain/permissions";
 import { Modal } from "./Dialog";
+import { DeliverOrderModal } from "./OrderConfirmModals";
 import { LOCAL_CHAT, orderDetailTabs, type DetailTabId } from "./orderDetailTabs";
 
 export interface OrderDetailModalProps {
@@ -78,7 +79,6 @@ export interface OrderDetailModalProps {
   onOpenDeliveryIncident?: (order: Order) => void;
   onOpenSchedule?: (order: Order) => void;
   onOpenCancel?: (order: Order) => void;
-  onOpenDeliver?: (order: Order) => void;
   readOnly?: boolean;
 }
 
@@ -87,19 +87,12 @@ function resolveStageLabel(stage: OrderStage, columns: OrderColumn[]): string {
 }
 
 function auditActionLabel(action: string): string {
+  if (action.startsWith("Closed delivery (")) return "Entrega confirmada";
   if (action === "Recorded full refund") return "Reembolso registrado";
   if (action === "Reversed payment") return "Cobro revertido";
   if (action.startsWith("Recorded payment (")) return "Cobro registrado";
   if (action.startsWith("Resolved delivery incident")) return "Novedad de entrega solucionada " + action.split(" ")[3];
   return action;
-}
-
-function resolveNextStage(order: Order, columns: OrderColumn[]): OrderStage | null {
-  let next = nextStageFor(order.stage, columns);
-  if (next === "in_transit" && order.modality !== "delivery") {
-    next = "delivered";
-  }
-  return next;
 }
 
 function formatDateTime(iso: string | null | undefined): string {
@@ -154,7 +147,6 @@ export const OrderDetailModal = observer(
     onOpenDeliveryIncident,
     onOpenSchedule,
     onOpenCancel,
-    onOpenDeliver,
     readOnly = false,
   }: OrderDetailModalProps) => {
     const liveOrder = order ? (ordersStore.byId(order.id) ?? order) : null;
@@ -166,6 +158,7 @@ export const OrderDetailModal = observer(
     const [timelineExpanded, setTimelineExpanded] = useState(false);
     const [copyNotice, setCopyNotice] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
+    const [deliverTarget, setDeliverTarget] = useState<Order | null>(null);
     const [cashTarget, setCashTarget] = useState<Order | null>(null);
     const [actionBusy, setActionBusy] = useState(false);
     const [now, setNow] = useState(() => new Date());
@@ -190,6 +183,7 @@ export const OrderDetailModal = observer(
         setActionError(null);
         setActionBusy(false);
         setCashTarget(null);
+        setDeliverTarget(null);
       }
     }, [open, liveOrder?.id]);
 
@@ -199,7 +193,7 @@ export const OrderDetailModal = observer(
       liveOrder.stage === "delivered" || liveOrder.stage === "cancelled";
     const stageColor = STAGE_COLORS[liveOrder.stage] ?? "#FF3F1A";
     const stageLabel = resolveStageLabel(liveOrder.stage, ordersStore.columns);
-    const nextStage = resolveNextStage(liveOrder, ordersStore.columns);
+    const nextStage = nextOrderStage(liveOrder, ordersStore.columns);
     const nextLabel = nextStage
       ? resolveStageLabel(nextStage, ordersStore.columns)
       : null;
@@ -330,8 +324,8 @@ export const OrderDetailModal = observer(
 
     const handleAdvanceClick = async () => {
       if (!nextStage || actionBusy) return;
-      if (nextStage === "delivered" && onOpenDeliver) {
-        onOpenDeliver(liveOrder);
+      if (nextStage === "delivered") {
+        setDeliverTarget(liveOrder);
         return;
       }
       if (nextStage === "preparing" && prepaymentBlocksPrep) {
@@ -616,6 +610,19 @@ export const OrderDetailModal = observer(
             </nav>
           </header>
 
+          {deliverTarget && !readOnly && (
+            <DeliverOrderModal
+              order={deliverTarget}
+              ordersStore={ordersStore}
+              operatorName={operatorName}
+              canCollectCash={effectiveCanCollectCash}
+              onClose={() => setDeliverTarget(null)}
+              onDelivered={updated => {
+                setActionError(null);
+                conversationsStore?.notifyOrderEvent(updated, "delivered");
+              }}
+            />
+          )}
           {cashTarget && effectiveCanCollectCash && !readOnly && (
             <OrderCashModal
               order={cashTarget} store={ordersStore} operatorName={operatorName}
@@ -1914,7 +1921,7 @@ export const OrderDetailModal = observer(
                   endIcon={<ArrowRightIcon className="size-3.5" />}
                   onClick={() => void handleAdvanceClick()}
                 >
-                  Pasar a {nextLabel}
+                  {nextStage === "delivered" ? "Confirmar entrega" : `Pasar a ${nextLabel}`}
                 </Button>
               )}
             </div>

@@ -17,6 +17,7 @@ import {
   type Order,
 } from "../domain/order";
 import { Modal } from "./Dialog";
+import type { OrdersStore } from "../stores/OrdersStore";
 
 // ---------------------------------------------------------------------------
 // CancelOrderModal (single or bulk)
@@ -235,52 +236,35 @@ export function CancelOrderModal({
 // DeliverOrderModal (irreversible confirmation + payment closing)
 // ---------------------------------------------------------------------------
 
-export interface DeliverOrderConfirmPayload {
-  recipientName: string;
-  receivedAmount?: number;
-  markPaid: boolean;
-}
-
-export interface DeliverOrderModalProps {
-  open: boolean;
-  order: Order | null;
-  canCollectCash?: boolean;
-  busy?: boolean;
+interface DeliverOrderModalProps {
+  order: Order;
+  ordersStore: OrdersStore;
+  operatorName: string;
+  canCollectCash: boolean;
   onClose: () => void;
-  onConfirm: (payload: DeliverOrderConfirmPayload) => void | Promise<void>;
+  onDelivered: (order: Order) => void;
 }
 
 export function DeliverOrderModal({
-  open,
   order,
-  canCollectCash = true,
-  busy = false,
+  ordersStore,
+  operatorName,
+  canCollectCash,
   onClose,
-  onConfirm,
+  onDelivered,
 }: DeliverOrderModalProps) {
-  const [recipientName, setRecipientName] = useState("");
-  const [receivedInput, setReceivedInput] = useState("");
-  const [registerCollection, setRegisterCollection] = useState(true);
-
-  useEffect(() => {
-    if (!open || !order) return;
-    setRecipientName(order.customerName);
-    const isCashOrCod =
-      order.paymentMethod === "cash" || order.paymentMethod === "cod";
-    const defaultAmount =
-      isCashOrCod && order.paidWith && moneyDifference(order.paidWith, order.total) >= 0
-        ? order.paidWith
-        : order.total;
-    setReceivedInput(String(roundMoney(defaultAmount)));
-    setRegisterCollection(!order.paid);
-  }, [open, order]);
-
-  if (!open || !order) return null;
-
-  const isCashOrCod =
-    order.paymentMethod === "cash" || order.paymentMethod === "cod";
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [recipientName, setRecipientName] = useState(order.customerName);
+  const [receivedInput, setReceivedInput] = useState(() => {
+    const cash = order.paymentMethod === "cash" || order.paymentMethod === "cod";
+    const amount = cash && order.paidWith && moneyDifference(order.paidWith, order.total) >= 0
+      ? order.paidWith : order.total;
+    return String(roundMoney(amount));
+  });
   const blockedUnpaidCash = !order.paid && !canCollectCash;
-  const requiresAmount = !order.paid && (isCashOrCod || registerCollection);
+  const requiresAmount = !order.paid;
   const parsedReceived = parseMoney(receivedInput);
   const changeAmount = parsedReceived === null ? 0 : moneyDifference(parsedReceived, order.total);
   const amountError = !requiresAmount
@@ -291,21 +275,36 @@ export function DeliverOrderModal({
         ? `El monto recibido debe ser al menos ${formatCOP(order.total)}.`
         : null;
 
-  const handleConfirm = () => {
-    if (blockedUnpaidCash || amountError) return;
-    void onConfirm({
-      recipientName: recipientName.trim() || order.customerName,
-      receivedAmount: requiresAmount ? parsedReceived ?? undefined : undefined,
-      markPaid: true,
-    });
+  const handleConfirm = async () => {
+    if (busy || (!checking && (blockedUnpaidCash || amountError))) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = checking
+        ? await ordersStore.verifyDelivery(order.id)
+        : await ordersStore.deliverOrder(order.id, operatorName, {
+            expectedVersion: order.version,
+            recipientName,
+            receivedAmount: requiresAmount ? parsedReceived ?? undefined : undefined,
+          });
+      if (!result.ok || !result.order) {
+        setError(result.error ?? "No se pudo confirmar la entrega.");
+        setChecking(Boolean(result.uncertain));
+        return;
+      }
+      onDelivered(result.order);
+      onClose();
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Modal
       isOpen
-      onClose={onClose}
+      onClose={() => { if (!busy) onClose(); }}
       label={`Confirmar entrega de ${order.code}`}
-      className="w-[min(94vw,30rem)] overflow-hidden p-0"
+      className="w-[min(94vw,30rem)] p-0"
     >
       <div className="flex flex-col">
         <header className="flex items-start justify-between gap-3 border-b border-gray-100 px-6 py-4 dark:border-gray-800">
@@ -318,13 +317,15 @@ export function DeliverOrderModal({
                 Marcar como entregado
               </h2>
               <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                Esta acción cierra el ciclo operativo del pedido y genera el comprobante de cierre.
+                {order.paid ? "El pago ya está registrado. Confirma la entrega sin volver a cobrar." :
+                  "Confirma quién recibe el pedido y comprueba el pago antes de entregar."}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
+            disabled={busy}
             aria-label="Cerrar"
             className="flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 cursor-pointer dark:hover:bg-gray-800 dark:hover:text-white"
           >
@@ -362,7 +363,7 @@ export function DeliverOrderModal({
             <input
               id="deliver-recipient-name"
               type="text"
-              disabled={busy}
+              disabled={busy || checking}
               maxLength={120}
               value={recipientName}
               onChange={(e) => setRecipientName(e.target.value)}
@@ -392,61 +393,47 @@ export function DeliverOrderModal({
                 </span>
               </div>
 
-              {!isCashOrCod && (
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink-body dark:text-gray-200">
+              <div className="space-y-2">
+                <div>
+                  <label
+                    htmlFor="deliver-received-amount"
+                    className="block text-xs font-bold text-ink-body dark:text-gray-200"
+                  >
+                    Monto recibido <span className="text-error-500">*</span>
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={registerCollection}
-                    disabled={busy}
-                    onChange={(e) => setRegisterCollection(e.target.checked)}
-                    className="accent-brand-500"
+                    id="deliver-received-amount"
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    disabled={busy || checking}
+                    value={receivedInput}
+                    onChange={(e) => setReceivedInput(e.target.value)}
+                    className="mt-1 h-10 w-full rounded-xl border border-gray-300 bg-white px-3 font-mono text-xs text-ink-body outline-none transition-colors focus:border-brand-300 focus:ring-2 focus:ring-brand-500/20 disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
                   />
-                  <span>Especificar monto recibido en el comprobante</span>
-                </label>
-              )}
-
-              {requiresAmount && (
-                <div className="space-y-2">
-                  <div>
-                    <label
-                      htmlFor="deliver-received-amount"
-                      className="block text-xs font-bold text-ink-body dark:text-gray-200"
-                    >
-                      Monto recibido <span className="text-error-500">*</span>
-                    </label>
-                    <input
-                      id="deliver-received-amount"
-                      type="number"
-                      min={0}
-                      step={0.01}
-                      disabled={busy}
-                      value={receivedInput}
-                      onChange={(e) => setReceivedInput(e.target.value)}
-                      className="mt-1 h-10 w-full rounded-xl border border-gray-300 bg-white px-3 font-mono text-xs text-ink-body outline-none transition-colors focus:border-brand-300 focus:ring-2 focus:ring-brand-500/20 disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
-                    />
-                  </div>
-
-                  {amountError ? (
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-error-600 dark:text-error-400">
-                      <ExclamationTriangleIcon className="size-4 shrink-0" />
-                      <span>{amountError}</span>
-                    </p>
-                  ) : (
-                    <div className="flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-xs dark:bg-gray-900/70">
-                      <span className="font-medium text-gray-600 dark:text-gray-300">
-                        Cambio a devolver
-                      </span>
-                      <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
-                        {formatCOP(changeAmount)}
-                      </span>
-                    </div>
-                  )}
                 </div>
-              )}
+
+                {amountError ? (
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-error-600 dark:text-error-400">
+                    <ExclamationTriangleIcon className="size-4 shrink-0" />
+                    <span>{amountError}</span>
+                  </p>
+                ) : (
+                  <div className="flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-xs dark:bg-gray-900/70">
+                    <span className="font-medium text-gray-600 dark:text-gray-300">
+                      Cambio a devolver
+                    </span>
+                    <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                      {formatCOP(changeAmount)}
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
 
+        {error && <p role="alert" className="px-6 pb-4 text-sm font-medium text-error-600 dark:text-error-400">{error}</p>}
         <footer className="flex items-center justify-end gap-2 border-t border-gray-100 px-6 py-3.5 dark:border-gray-800">
           <Button variant="outline" size="sm" onClick={onClose} disabled={busy}>
             Cancelar
@@ -454,10 +441,10 @@ export function DeliverOrderModal({
           <Button
             variant="primary"
             size="sm"
-            disabled={busy || blockedUnpaidCash || Boolean(amountError)}
-            onClick={handleConfirm}
+            disabled={busy || (!checking && (blockedUnpaidCash || Boolean(amountError)))}
+            onClick={() => void handleConfirm()}
           >
-            {busy ? "Confirmando…" : "Confirmar entrega"}
+            {busy ? "Comprobando…" : checking ? "Verificar entrega" : "Confirmar entrega"}
           </Button>
         </footer>
       </div>

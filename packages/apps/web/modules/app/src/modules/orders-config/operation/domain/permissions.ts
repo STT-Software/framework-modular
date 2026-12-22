@@ -9,6 +9,7 @@ export function getOrderPermissions(isAdmin: boolean, stages: readonly OrderOper
     canSchedule: confirmation,
     canCancel: confirmation,
     canReportIncident: dispatch,
+    canDispatch: dispatch,
     canEditLogistics: dispatch,
     canSaveAddress: confirmation || dispatch,
     canOpenChat: confirmation,

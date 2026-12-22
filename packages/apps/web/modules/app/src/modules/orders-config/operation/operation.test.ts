@@ -615,6 +615,13 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     });
     expect(store.byId("ord-2")?.deliveryAttempts.length).toBe(1);
 
+    // A retry must be dispatched again before the delivery can be closed.
+    expect((await store.deliverOrder("ord-2", "Admin Test", { receivedAmount: 70000 })).ok).toBe(false);
+    expect(api.closeDelivery).not.toHaveBeenCalled();
+    const dispatched = makeServerOrder({ ...retriedOrder, stage: "in_transit", version: 4 });
+    api.transitionOrder.mockResolvedValueOnce(dispatched);
+    expect((await store.advanceOrder("ord-2", "Admin Test")).ok).toBe(true);
+
     // 4. Close delivery with cash receipt + payment journal entry + Idempotency-Key
     const journalEntry: PaymentJournalEntry = {
       id: "jrn-1",
@@ -622,7 +629,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       businessId: "biz-srv-1",
       orderId: "ord-2",
       orderCode: "P-002",
-      orderVersion: 4,
+      orderVersion: 5,
       direction: "in",
       instrument: "cash",
       currency: "COP",
@@ -638,10 +645,10 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       createdAt: "2026-12-04T12:30:00.000Z",
     };
     const deliveredOrder = makeServerOrder({
-      ...retriedOrder,
+      ...dispatched,
       stage: "delivered",
       paid: true,
-      version: 4,
+      version: 5,
       paymentClosing: {
         receiptReference: "COB-0001",
         expectedAmount: 63000,
@@ -660,7 +667,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const closeRes = await store.deliverOrder("ord-2", "Admin Test", {
       recipientName: "Carlos Méndez",
       receivedAmount: 70000,
-      markPaid: true,
+      expectedVersion: 4,
     });
     expect(closeRes.ok).toBe(true);
     expect(api.closeDelivery).toHaveBeenCalledWith(
@@ -669,7 +676,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       "admin",
       "ord-2",
       {
-        expectedVersion: 3,
+        expectedVersion: 4,
         receivedAmount: 70000,
         recipientName: "Carlos Méndez",
       },
@@ -734,6 +741,58 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     );
     expect(forbiddenRes.ok).toBe(false);
     expect(forbiddenRes.error).toBe("Solo el administrador puede cancelar un pedido en camino.");
+  });
+
+  it.each(["pickup", "onsite", "delivery"] as const)("closes %s only through the delivery receipt", async modality => {
+    const order = makeServerOrder({ modality, stage: modality === "delivery" ? "in_transit" : "ready", paid: false });
+    const { api } = makeMockOperationApi(makeWorkspace([order]));
+    const store = new OrdersStore("dispatch", "food", { role: "admin", getToken: () => "tok", api });
+    await store.loadFromServer();
+    expect((await store.moveOrder(order.id, "delivered", "Admin")).ok).toBe(false);
+    expect((await store.advanceOrder(order.id, "Admin")).ok).toBe(false);
+    expect(api.transitionOrder).not.toHaveBeenCalled();
+    for (const options of [{}, { receivedAmount: order.total - 0.01 }, { receivedAmount: order.total, expectedVersion: 0 }]) {
+      expect((await store.deliverOrder(order.id, "Admin", options)).ok).toBe(false);
+    }
+    expect(api.closeDelivery).not.toHaveBeenCalled();
+    const delivered = makeServerOrder({
+      ...order, paid: true, stage: "delivered", version: 2,
+      paymentClosing: {
+        receiptReference: "COB-0001", expectedAmount: order.total, receivedAmount: order.total, changeAmount: 0,
+        balance: 0, currency: "COP", recipientName: "Test", closedBy: "Admin", cashCustodian: "Admin",
+        closedAt: order.createdAt,
+      },
+    });
+    api.closeDelivery.mockRejectedValueOnce(new PedidosOperationApiError("network", null, "Offline"));
+    api.getOrder.mockResolvedValueOnce({ order: delivered, journal: [] });
+    const close = () => store.deliverOrder(order.id, "Admin", { receivedAmount: order.total });
+    const [first, duplicate] = await Promise.all([close(), close()]);
+    expect(first.order?.paymentClosing?.receiptReference).toBe("COB-0001");
+    expect(duplicate.ok).toBe(false);
+    expect(api.closeDelivery).toHaveBeenCalledOnce();
+    expect(api.getOrder).toHaveBeenCalledOnce();
+    expect(store.byId(order.id)?.paid).toBe(true);
+  });
+
+  it("requires dispatch even with cash and allows dispatch without cash only for prepaid deliveries", async () => {
+    const order = makeServerOrder({ modality: "pickup", stage: "ready", paid: true });
+    const unpaid = makeServerOrder({ ...order, id: "unpaid", paid: false });
+    const { api } = makeMockOperationApi(makeWorkspace([order, unpaid], [], [], {
+      actor: { name: "Operator", email: "op@test.co", role: "operator", stages: ["dispatch"], canCollectCash: false },
+    }));
+    const store = new OrdersStore("dispatch", "food", { role: "operator", getToken: () => "tok", api });
+    await store.loadFromServer();
+    expect((await store.deliverOrder(unpaid.id, "Operator", { receivedAmount: unpaid.total })).ok).toBe(false);
+    expect((await store.deliverOrder(order.id, "Operator", { receivedAmount: order.total })).ok).toBe(false);
+    api.closeDelivery.mockResolvedValueOnce({ order: { ...order, stage: "delivered", version: 2 } });
+    expect((await store.deliverOrder(order.id, "Operator")).ok).toBe(true);
+    expect(api.closeDelivery.mock.calls[0][4]).not.toHaveProperty("receivedAmount");
+    api.getWorkspace.mockResolvedValueOnce(makeWorkspace([unpaid], [], [], {
+      actor: { name: "Operator", email: "op@test.co", role: "operator", stages: ["confirmation"], canCollectCash: true },
+    }));
+    await store.loadFromServer();
+    expect((await store.deliverOrder(unpaid.id, "Operator", { receivedAmount: unpaid.total })).ok).toBe(false);
+    expect(api.closeDelivery).toHaveBeenCalledOnce();
   });
 
   it("refuses stale actions and requires explicit corrections instead of toggling a paid order", async () => {
@@ -1047,7 +1106,10 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     );
     expect(order1Res.ok).toBe(true);
     if (order1Res.ok) {
-      await store.deliverOrder(order1Res.order.id, "Operador");
+      for (const stage of ["confirmed", "preparing", "ready", "in_transit"] as const) {
+        await store.moveOrder(order1Res.order.id, stage, "Operador");
+      }
+      expect((await store.deliverOrder(order1Res.order.id, "Operador")).ok).toBe(true);
     }
     await store.createOrder(
       {

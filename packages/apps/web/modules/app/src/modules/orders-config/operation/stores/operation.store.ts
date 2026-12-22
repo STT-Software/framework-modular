@@ -1,5 +1,5 @@
 import { makeAutoObservable, runInAction } from "mobx";
-import { AccessError, adminAccessStore } from "@/modules/business-access/public";
+import { AccessError, SessionRefreshError, adminAccessStore } from "@/modules/business-access/public";
 import { pedidosApi, PedidosError, type OperatorBody, type PedidosApi } from "../../api/pedidosApi";
 import { ordersConfigErrorMessage } from "../../ordersConfig.store";
 import { validateOperatorInput } from "../../validation";
@@ -37,6 +37,7 @@ export interface PedidosOperationStoreDeps {
  * Shares the `business-access` OTP session; the server decides authorization on every request.
  */
 export class PedidosOperationStore {
+  refreshError: SessionRefreshError | null = null;
   status: PedidosOperatorStatus = "idle";
   view: PedidosOperatorView | null = null;
   error: string | null = null;
@@ -78,6 +79,7 @@ export class PedidosOperationStore {
   }
 
   async load(businessId: string): Promise<void> {
+    this.refreshError = null;
     const requestId = ++this.loadRequestId;
     this.businessId = businessId;
     this.status = "loading";
@@ -142,6 +144,7 @@ export class PedidosOperationStore {
           this.status = "unavailable";
         } else {
           this.status = "error";
+          this.refreshError = error instanceof SessionRefreshError ? error : null;
           this.error = ordersConfigErrorMessage(error);
         }
       });
@@ -149,6 +152,7 @@ export class PedidosOperationStore {
   }
 
   reset(): void {
+    this.refreshError = null;
     this.loadRequestId += 1;
     this.isAdmin = false;
     this.operatorCount = 0;

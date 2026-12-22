@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { Skeleton } from "@/components/skeleton";
 import { Button } from "@/elements/ui/button";
-import { AccessError, adminAccessStore } from "@/modules/business-access/public";
+import { AccessError, adminAccessStore, SessionRefreshError, SessionRefreshNotice } from "@/modules/business-access/public";
 import { BusinessAppShell, Empty, toastStore, type NavItem } from "@/modules/business-dashboard/public";
 import { PageMeta } from "@/shell/meta";
 import { AgendaApiError } from "../api";
@@ -55,7 +55,7 @@ function Operation({ businessId, role, section, appointmentId }: {
   const navigate = useNavigate();
   const { search } = useLocation();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [error, setError] = useState<{ message: string; setupRequired: boolean } | null>(null);
+  const [error, setError] = useState<{ message: string; setupRequired: boolean; refresh?: SessionRefreshError } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const signingOut = useRef(false);
   const api = useMemo(() => operationApi(businessId, role), [businessId, role]);
@@ -73,18 +73,20 @@ function Operation({ businessId, role, section, appointmentId }: {
       } catch (problem) {
         if (!active) return;
         if (problem instanceof AccessError && problem.kind === "session-expired") navigate("/business/access", { replace: true });
-        else setError({ message: errorMessage(problem), setupRequired: problem instanceof AgendaApiError && problem.code === "agenda-setup-required" });
+        else setError({ message: errorMessage(problem), refresh: problem instanceof SessionRefreshError ? problem : undefined, setupRequired: problem instanceof AgendaApiError && problem.code === "agenda-setup-required" });
       }
     }
     void load();
     return () => { active = false; };
   }, [api, attempt, navigate]);
 
+  const retry = () => { setError(null); setAttempt(previous => previous + 1); };
+  if (!workspace && error?.refresh) return <SessionRefreshNotice error={error.refresh} onRetry={retry} />;
   if (!workspace) return (
     <main className="nd-root ago-access">
       <PageMeta title="Necto · Agendamiento" />
       {error ? <Empty title="Agendamiento" text={error.message} action={<div className="ago-actions">
-        <Button variant="outline" onClick={() => { setError(null); setAttempt(previous => previous + 1); }}>Reintentar</Button>
+        <Button variant="outline" onClick={retry}>Reintentar</Button>
         <Link className="nd-primary" to={role === "admin" ? (error.setupRequired ? agendamientoSetupPath(businessId) : `/business/setup/${businessId}`) : "/business/access"}>
           {error.setupRequired && role === "admin" ? "Completar configuración" : "Volver"}
         </Link>

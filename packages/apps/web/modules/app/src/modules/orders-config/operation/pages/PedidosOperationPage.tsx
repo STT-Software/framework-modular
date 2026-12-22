@@ -2,7 +2,7 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useMemo } from "react";
 import { BuildingOfficeIcon, Squares2X2Icon, ViewColumnsIcon } from "@heroicons/react/24/outline";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
-import { adminAccessStore } from "@/modules/business-access/public";
+import { adminAccessStore, SessionRefreshNotice } from "@/modules/business-access/public";
 import { BusinessAppShell, Empty, type NavItem } from "@/modules/business-dashboard/public";
 import "../../styles/orders-config.css";
 import { OperationDashboard } from "../components/OperationDashboard";
@@ -64,6 +64,9 @@ const PedidosOperationPage = observer(() => {
   }, [section, ordersStore]);
 
   if (store.status === "signed-out") return <Navigate to="/business/access" replace />;
+  if (store.status === "error" && store.refreshError) {
+    return <SessionRefreshNotice error={store.refreshError} onRetry={() => void store.load(businessId)} />;
+  }
   if (store.status === "error" || store.status === "unavailable") {
     return <Empty title={store.status === "error" ? "No pudimos abrir Pedidos" : "Acceso a Pedidos pendiente"}
       text={store.error ?? "Pide al administrador que revise tu asignación al módulo."}

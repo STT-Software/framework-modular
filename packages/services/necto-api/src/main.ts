@@ -28,7 +28,7 @@ async function bootstrap() {
 
   // Frontend origin (by default, the web app dev server).
   // `credentials` lets the browser send the administrator's session cookie when the web app is on another origin.
-  app.enableCors({ origin: config.get<string>('CORS_ORIGIN', 'http://localhost:6020'), credentials: true });
+  app.enableCors({ origin: config.get<string>('CORS_ORIGIN', 'http://localhost:6020'), credentials: true, exposedHeaders: ['Retry-After'] });
 
   const port = config.get<number>('PORT', 8080);
   if (isNectoInternalLocalAccessEnabled(config)) {

@@ -49,6 +49,12 @@ El estado vive en un store (`stores/adminAccess.store.ts`); la dirección no cam
   sesión, muestra el error.
 - La sesión del administrador es **distinta** de la del superadmin; no comparten token ni almacén.
 
+## Espera al renovar la sesión
+
+Si `POST /business-access/session/refresh` devuelve 429 al abrir Resumen, Turnos, Agendamiento o Pedidos, la pantalla muestra **Espera para renovar tu sesión**. Con un `Retry-After` válido, el botón indica los segundos restantes. La pestaña guarda la hora del próximo intento en `sessionStorage` para respetar el plazo al recargar. Al terminar la espera, **Reintentar** vuelve a solicitar la sesión en la misma ruta.
+
+Cuando el servidor omite el plazo, la pantalla indica que se espere un momento. Si falla la conexión, aparece un aviso de red y se puede reintentar al recuperarla.
+
 ## Comportamientos a tener en cuenta
 
 - El texto del paso del código dice "Pedimos el envío…", nunca que el correo llegó: solo sabemos que se pidió el envío (el proveedor puede

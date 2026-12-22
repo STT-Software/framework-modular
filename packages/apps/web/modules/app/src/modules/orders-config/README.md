@@ -90,6 +90,8 @@ Una confirmación o un rechazo definitivo elimina el intento pendiente. La tiend
 
 Gestión de pedidos actualiza al entrar, al recuperar el foco y la conexión (`online`), y comprueba los cambios cada 15 segundos mientras la pestaña está visible. Si se interrumpe la conexión al registrar un cobro, la tarjeta muestra un estado temporal **«Verificando pago»**, avisa que el pago pudo haberse guardado sin sugerir un cobro adicional y reconcilia con el servidor; al reintentar manualmente reutiliza la misma `Idempotency-Key` para conservar un único asiento en Caja. El simulador de pago consulta el importe por identificador de pedido y empieza con la casilla de privacidad vacía. Solo Caja puede registrar un cobro real.
 
+En el detalle, **Mensajes y chat** muestra a administración y a los operadores con Confirmación hasta ocho respuestas y avisos recientes del hilo del contacto, del más reciente al más antiguo. El contador refleja esa lista. El código distingue los mensajes vinculados al pedido. Se excluyen los avisos de otros pedidos, las notas internas y los mensajes entrantes. «Abrir chat local» abre el hilo completo o permite iniciarlo. Los mensajes se guardan en MongoDB sin envío a WhatsApp ni a otros canales de Meta. Novedades conserva el recuento de unidades recuperadas y enviadas por intento de entrega.
+
 En Lista, el CSV superior incluye el grupo y el subfiltro activos. Novedades conserva los parámetros `estado` (repetible) y `orden` al recargar. El tablero y las tablas se desplazan dentro de su contenedor.
 
 ## Código y API

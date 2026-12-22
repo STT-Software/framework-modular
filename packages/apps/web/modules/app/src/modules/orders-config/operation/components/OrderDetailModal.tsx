@@ -5,7 +5,6 @@ import {
   ArrowPathIcon,
   ArrowRightIcon,
   ArrowTopRightOnSquareIcon,
-  ArrowUturnLeftIcon,
   BanknotesIcon,
   CalendarDaysIcon,
   ChatBubbleLeftRightIcon,
@@ -59,6 +58,7 @@ import type { OrdersStore } from "../stores/OrdersStore";
 import { CarrierLogo } from "./CarrierLogo";
 import { getOrderPermissions } from "../domain/permissions";
 import { Modal } from "./Dialog";
+import { LOCAL_CHAT, orderDetailTabs, type DetailTabId } from "./orderDetailTabs";
 
 export interface OrderDetailModalProps {
   open: boolean;
@@ -80,29 +80,6 @@ export interface OrderDetailModalProps {
   onOpenDeliver?: (order: Order) => void;
   readOnly?: boolean;
 }
-
-type DetailTabId =
-  | "summary"
-  | "detail"
-  | "history"
-  | "automations"
-  | "incidents"
-  | "returns";
-
-const TABS: Array<{ id: DetailTabId; label: string }> = [
-  { id: "summary", label: "Resumen" },
-  { id: "detail", label: "Detalle" },
-  { id: "history", label: "Historial de Estados" },
-  { id: "automations", label: "Automatizaciones" },
-  { id: "incidents", label: "Novedades" },
-  { id: "returns", label: "Devoluciones" },
-];
-
-const AUTOMATION_STATUS_LABELS: Record<"sent" | "delivered" | "read", string> = {
-  sent: "Enviado",
-  delivered: "Entregado",
-  read: "Leído",
-};
 
 function resolveStageLabel(stage: OrderStage, columns: OrderColumn[]): string {
   return columns.find((col) => col.id === stage)?.label ?? STAGE_LABELS[stage] ?? stage;
@@ -178,7 +155,6 @@ export const OrderDetailModal = observer(
     const [trackingDraft, setTrackingDraft] = useState("");
     const [savedLogisticsFlash, setSavedLogisticsFlash] = useState(false);
     const [timelineExpanded, setTimelineExpanded] = useState(false);
-    const [expandedAutomations, setExpandedAutomations] = useState<Record<string, boolean>>({});
     const [copyNotice, setCopyNotice] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const [actionBusy, setActionBusy] = useState(false);
@@ -240,17 +216,15 @@ export const OrderDetailModal = observer(
         !liveOrder.paid &&
         liveOrder.stage === "confirmed",
     );
-    const linkedConversation = conversationsStore?.byPhone(liveOrder.customerPhone);
-    const recentChatOutbound = linkedConversation
-      ? linkedConversation.messages
-          .filter(
-            (msg) =>
-              (msg.author === "bot" || msg.author === "agent") &&
-              !msg.isInternalNote,
-          )
-          .slice(-8)
-          .reverse()
-      : [];
+    const { tabs, recentChatOutbound } = orderDetailTabs(
+      liveOrder.id,
+      conversationsStore ? conversationsStore.byPhone(liveOrder.customerPhone)?.messages ?? [] : undefined,
+      canViewIncidents ? totalIncidentCount : undefined,
+    );
+    const openChat = () => {
+      onClose();
+      onOpenChat?.(liveOrder);
+    };
 
     // Computed operational alerts
     const alerts: Array<{ id: string; tone: "error" | "amber"; text: string }> = [];
@@ -536,7 +510,7 @@ export const OrderDetailModal = observer(
       >
         <div className="flex max-h-[90dvh] flex-col">
           {/* Header */}
-          <header className="border-b border-gray-100 px-6 pt-4 dark:border-gray-800">
+          <header className="border-b border-gray-100 px-4 pt-4 sm:px-6 dark:border-gray-800">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -598,32 +572,31 @@ export const OrderDetailModal = observer(
               </button>
             </div>
 
-            {/* 6 Tabs Navigation */}
             <nav
               aria-label="Secciones del pedido"
-              className="-mb-px mt-4 flex gap-1 overflow-x-auto"
+              className="-mb-px mt-3 flex flex-wrap gap-1"
             >
-              {TABS.filter(tab => tab.id !== "incidents" || canViewIncidents).map((tab) => {
+              {tabs.map((tab) => {
                 const active = activeTab === tab.id;
-                const badgeCount =
-                  tab.id === "automations"
-                    ? liveOrder.automations.length + recentChatOutbound.length
-                    : tab.id === "incidents"
-                      ? totalIncidentCount
-                      : 0;
                 return (
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    aria-pressed={active}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      if (tab.id === "chat") void conversationsStore?.load();
+                    }}
+                    className={`inline-flex min-h-10 grow items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-semibold transition-colors cursor-pointer sm:grow-0 sm:basis-auto sm:gap-1.5 sm:rounded-none sm:border-b-2 sm:px-3 sm:text-sm ${
+                      tabs.length === 4 ? "basis-[45%]" : "basis-[30%]"
+                    } ${
                       active
-                        ? "border-brand-500 text-brand-600 dark:text-brand-400"
+                        ? "border-brand-500 bg-brand-50 text-brand-700 sm:bg-transparent dark:bg-brand-500/15 dark:text-brand-300 dark:sm:bg-transparent"
                         : "border-transparent text-gray-500 hover:text-ink-body dark:text-gray-400 dark:hover:text-gray-200"
                     }`}
                   >
                     <span>{tab.label}</span>
-                    {badgeCount > 0 && (
+                    {Boolean(tab.count) && (
                       <span
                         className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                           active
@@ -631,7 +604,7 @@ export const OrderDetailModal = observer(
                             : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
                         }`}
                       >
-                        {badgeCount}
+                        {tab.count}
                       </span>
                     )}
                   </button>
@@ -1335,7 +1308,7 @@ export const OrderDetailModal = observer(
                         className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
                       >
                         <ClipboardDocumentIcon className="size-3.5" />
-                        Cobro WhatsApp
+                        Copiar mensaje de cobro
                       </button>
                     </div>
                   </div>
@@ -1678,172 +1651,65 @@ export const OrderDetailModal = observer(
               </div>
             )}
 
-            {/* TAB 4: AUTOMATIZACIONES */}
-            {activeTab === "automations" && (
-              <div className="space-y-4">
-                {onOpenChat && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 dark:border-emerald-500/30 dark:bg-emerald-500/10">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                        Conversación en vivo con {liveOrder.customerName}
-                      </p>
-                      <p className="text-[11px] text-emerald-700/90 dark:text-emerald-300/80">
-                        {linkedConversation
-                          ? `${linkedConversation.messages.filter((m) => !m.isInternalNote).length} mensajes en el hilo de ${linkedConversation.contact.phone}`
-                          : `Abre o inicia el chat de WhatsApp con ${liveOrder.customerPhone}`}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenChat(liveOrder)}
-                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white shadow-theme-xs transition-colors hover:bg-emerald-700 cursor-pointer dark:bg-emerald-600 dark:hover:bg-emerald-500"
+            {activeTab === "chat" && conversationsStore && (
+              <div className="space-y-4 [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
+                  <div className="min-w-0 flex-1 basis-64">
+                    <h3 className="text-base font-bold text-ink-title dark:text-white">
+                      Chat local con {liveOrder.customerName}
+                    </h3>
+                    <p className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+                      {LOCAL_CHAT.notice}
+                    </p>
+                  </div>
+                  {onOpenChat && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={openChat}
+                      startIcon={<ChatBubbleLeftRightIcon className="size-4" />}
                     >
-                      <ChatBubbleLeftRightIcon className="size-3.5" />
-                      Abrir chat en vivo
-                    </button>
+                      {LOCAL_CHAT.open}
+                    </Button>
+                  )}
+                </div>
+
+                {conversationsStore.error ? (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    No se pudieron actualizar los mensajes.
+                    <Button size="sm" variant="outline" onClick={() => void conversationsStore.load()}>
+                      Reintentar
+                    </Button>
                   </div>
-                )}
-
-                {conversationsStore && recentChatOutbound.length > 0 && (
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                        Mensajes recientes del chat ({recentChatOutbound.length})
-                      </h3>
-                      <span className="text-[11px] text-gray-400 dark:text-gray-500">
-                        Bot y asesores
-                      </span>
-                    </div>
-
-                    {recentChatOutbound.map((msg) => {
-                      const isLinkedToOrder =
-                        msg.orderId === liveOrder.id ||
-                        msg.traceability?.orderId === liveOrder.id;
-                      const isBot = msg.author === "bot";
-
-                      return (
-                        <div
-                          key={msg.id}
-                          className={`rounded-2xl border p-3.5 text-xs ${
-                            isLinkedToOrder
-                              ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-500/40 dark:bg-emerald-500/10"
-                              : "border-gray-200/90 bg-white dark:border-gray-800 dark:bg-gray-900"
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  isBot
-                                    ? "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                                    : "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
-                                }`}
-                              >
-                                {isBot ? "Bot IA" : "Asesor"}
-                              </span>
-                              <span className="font-bold text-ink-body dark:text-white">
-                                {msg.authorName || (isBot ? "Bot Inteligente" : "Operador")}
-                              </span>
-                              {msg.traceability?.flow && (
-                                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                                  {msg.traceability.flow}
-                                </span>
-                              )}
-                              {isLinkedToOrder && (
-                                <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                                  {liveOrder.code}
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[11px] tabular-nums text-gray-400">
-                              {formatDateTime(msg.createdAt)}
+                ) : !conversationsStore.loaded || (conversationsStore.loading && !recentChatOutbound.length) ? (
+                  <div role="status" aria-label="Cargando mensajes" className="h-24 rounded-2xl bg-gray-100 motion-safe:animate-pulse dark:bg-gray-800" />
+                ) : recentChatOutbound.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-gray-200 px-4 py-8 text-center text-sm dark:border-gray-700">
+                    <p className="font-bold text-ink-body dark:text-white">{LOCAL_CHAT.empty}</p>
+                    <p className="mx-auto mt-1 max-w-sm text-gray-600 dark:text-gray-300">{LOCAL_CHAT.hint}</p>
+                  </div>
+                ) : (
+                  <ol aria-label="Mensajes recientes del chat local" className="space-y-2.5">
+                    {recentChatOutbound.map((message) => (
+                      <li key={message.id} className="rounded-2xl border border-gray-200 p-4 text-sm dark:border-gray-700">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-ink-body dark:text-white">{message.author}</span>
+                          {message.linked && (
+                            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold dark:bg-gray-800">
+                              {liveOrder.code}
                             </span>
-                          </div>
-                          <p className="mt-2 whitespace-pre-line leading-relaxed text-gray-700 dark:text-gray-200">
-                            {msg.text}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {liveOrder.automations.length === 0 &&
-                recentChatOutbound.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 py-12 text-center dark:border-gray-800">
-                    <ChatBubbleLeftRightIcon className="size-10 text-gray-300 dark:text-gray-600" />
-                    <p className="mt-3 text-sm font-semibold text-gray-700 dark:text-gray-300">
-                      Sin mensajes automáticos enviados
-                    </p>
-                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      Las notificaciones por WhatsApp aparecerán aquí a medida que avance el pedido.
-                    </p>
-                  </div>
-                ) : liveOrder.automations.length > 0 ? (
-                  <div className="space-y-2.5">
-                    {conversationsStore && recentChatOutbound.length > 0 && (
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                        Notificaciones registradas del pedido (
-                        {liveOrder.automations.length})
-                      </h3>
-                    )}
-                    {liveOrder.automations.map((auto) => {
-                      const isOpen = expandedAutomations[auto.id] ?? true;
-                      const statusBadgeClass =
-                        auto.status === "read"
-                          ? "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
-                          : auto.status === "delivered"
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                            : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300";
-
-                      return (
-                        <div
-                          key={auto.id}
-                          className="rounded-2xl border border-gray-200/90 bg-white dark:border-gray-800 dark:bg-gray-900"
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedAutomations((prev) => ({
-                                ...prev,
-                                [auto.id]: !isOpen,
-                              }))
-                            }
-                            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer"
-                          >
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                                WhatsApp
-                              </span>
-                              <span className="text-xs font-bold text-ink-body dark:text-white">
-                                {auto.event}
-                              </span>
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass}`}
-                              >
-                                {AUTOMATION_STATUS_LABELS[auto.status]}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2 text-[11px] text-gray-400">
-                              <span>{formatDateTime(auto.sentAt)}</span>
-                              {isOpen ? (
-                                <ChevronUpIcon className="size-4" />
-                              ) : (
-                                <ChevronDownIcon className="size-4" />
-                              )}
-                            </div>
-                          </button>
-
-                          {isOpen && (
-                            <div className="border-t border-gray-100 px-4 py-3 text-xs leading-relaxed text-gray-600 dark:border-gray-800 dark:text-gray-300">
-                              {auto.message}
-                            </div>
                           )}
+                          <time dateTime={message.createdAt} className="ml-auto text-xs text-gray-500 dark:text-gray-400">
+                            {formatDateTime(message.createdAt)}
+                          </time>
                         </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
+                        <p className="mt-2 whitespace-pre-line leading-relaxed text-gray-700 dark:text-gray-200">
+                          {message.text}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </div>
             )}
 
@@ -2036,21 +1902,6 @@ export const OrderDetailModal = observer(
                 )}
               </div>
             )}
-
-            {/* TAB 6: DEVOLUCIONES */}
-            {activeTab === "returns" && (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 py-14 text-center dark:border-gray-800">
-                <span className="flex size-12 items-center justify-center rounded-2xl bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-500">
-                  <ArrowUturnLeftIcon className="size-6" />
-                </span>
-                <h3 className="mt-3 text-sm font-bold text-ink-body dark:text-white">
-                  Sin devoluciones registradas para este pedido
-                </h3>
-                <p className="mt-1 max-w-sm text-xs text-gray-500 dark:text-gray-400">
-                  Cuando un paquete retorne a origen o el cliente solicite devolución, el seguimiento aparecerá aquí.
-                </p>
-              </div>
-            )}
           </div>
 
           {/* Footer quick actions */}
@@ -2059,11 +1910,11 @@ export const OrderDetailModal = observer(
               {onOpenChat && (
                 <button
                   type="button"
-                  onClick={() => onOpenChat(liveOrder)}
+                  onClick={openChat}
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 cursor-pointer dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
                 >
                   <ChatBubbleLeftRightIcon className="size-3.5" />
-                  WhatsApp / Chat
+                  {LOCAL_CHAT.footer}
                 </button>
               )}
 

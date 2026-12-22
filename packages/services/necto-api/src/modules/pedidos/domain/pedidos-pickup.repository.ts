@@ -17,6 +17,8 @@ export abstract class PedidosPickupRepository {
   abstract nextCode(businessId: string): Promise<string>;
   abstract replay(businessId: string, request: PickupRequest): Promise<Pickup | null>;
   abstract insert(pickup: Pickup, request?: PickupRequest): Promise<Pickup>;
+  abstract findById(businessId: string, id: string): Promise<Pickup | null>;
+  abstract updateStatus(current: Pickup, next: Pickup): Promise<Pickup | null>;
   abstract insertSchedule(schedule: RecurringPickup): Promise<RecurringPickup>;
   abstract updateSchedule(businessId: string, id: string, update: ScheduleUpdate): Promise<RecurringPickup | null>;
 }

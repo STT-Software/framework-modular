@@ -17,6 +17,7 @@ export const PICKUP_HEADERS = [
   "Estado",
   "N.º de paquetes",
   "Persona que despacha",
+  "Nota del estado",
 ];
 
 export function appointmentRows(pickups: Pickup[]): (string | number)[][] {
@@ -29,6 +30,7 @@ export function appointmentRows(pickups: Pickup[]): (string | number)[][] {
     PICKUP_STATUS_LABELS[r.status],
     r.packages,
     r.dispatcher,
+    r.statusNote ?? "",
   ]);
 }
 

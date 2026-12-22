@@ -1,6 +1,15 @@
 export type PickupType = "occasional" | "recurring";
 
-export type PickupStatus = "scheduled" | "assigned" | "incident";
+export const PICKUP_STATUSES = ["scheduled", "assigned", "incident", "completed"] as const;
+export type PickupStatus = (typeof PICKUP_STATUSES)[number];
+export const PICKUP_NOTE_LIMIT = 300;
+
+export const PICKUP_TRANSITIONS: Record<PickupStatus, readonly PickupStatus[]> = {
+  scheduled: ["assigned", "incident", "completed"],
+  assigned: ["incident", "completed"],
+  incident: ["assigned", "scheduled", "completed"],
+  completed: [],
+};
 
 export interface Pickup {
   id: string;
@@ -20,6 +29,8 @@ export interface Pickup {
 
   dispatcher: string;
   status: PickupStatus;
+  statusNote?: string;
+  updatedBy?: string;
   createdAt: string;
 }
 
@@ -37,13 +48,8 @@ export const PICKUP_STATUS_LABELS: Record<PickupStatus, string> = {
   scheduled: "Programada",
   assigned: "Asignada",
   incident: "Con novedad",
+  completed: "Completada",
 };
-
-export const PICKUP_STATUSES: readonly PickupStatus[] = [
-  "scheduled",
-  "assigned",
-  "incident",
-];
 
 export function validatePickup(data: PickupInput): string[] {
   const errors: string[] = [];

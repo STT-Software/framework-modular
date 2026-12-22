@@ -1,4 +1,15 @@
-import { InvalidPedidosDataError } from './errors';
+import { InvalidPedidosDataError, InvalidPickupTransitionError } from './errors';
+
+export const PICKUP_STATUSES = ['scheduled', 'assigned', 'incident', 'completed'] as const;
+export type PickupStatus = (typeof PICKUP_STATUSES)[number];
+export const PICKUP_NOTE_LIMIT = 300;
+
+const TRANSITIONS: Record<PickupStatus, readonly PickupStatus[]> = {
+  scheduled: ['assigned', 'incident', 'completed'],
+  assigned: ['incident', 'completed'],
+  incident: ['assigned', 'scheduled', 'completed'],
+  completed: [],
+};
 
 export const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 export const PICKUP_SLOTS = ['morning', 'afternoon'] as const;
@@ -36,7 +47,9 @@ interface PickupRecord {
 
 export interface Pickup extends PickupRecord, PickupInput {
   code: string;
-  status: 'scheduled' | 'assigned' | 'incident';
+  status: PickupStatus;
+  statusNote?: string;
+  updatedBy?: string;
   createdBy: string;
 }
 
@@ -61,6 +74,26 @@ function details(input: PickupDetails): PickupDetails {
     warehouse: required(input.warehouse, 'warehouse'),
     packages: input.packages,
   };
+}
+
+export function transitionPickupStatus(
+  pickup: Pickup,
+  status: PickupStatus,
+  actorEmail: string,
+  now: Date,
+  note?: string,
+): Pickup {
+  if (!PICKUP_STATUSES.includes(status)) {
+    throw new InvalidPedidosDataError({ status: ['Unknown pickup status'] });
+  }
+  if (!TRANSITIONS[pickup.status].includes(status)) throw new InvalidPickupTransitionError();
+  if (note != null && (typeof note !== 'string' || Array.from(note).length > PICKUP_NOTE_LIMIT)) {
+    throw new InvalidPedidosDataError({ note: ['Expected text of at most 300 characters'] });
+  }
+  const next = { ...pickup, status, updatedBy: actorEmail, updatedAt: now };
+  if (note?.trim()) next.statusNote = note.trim();
+  else delete next.statusNote;
+  return next;
 }
 
 export function normalizePickup(input: PickupInput): PickupInput {

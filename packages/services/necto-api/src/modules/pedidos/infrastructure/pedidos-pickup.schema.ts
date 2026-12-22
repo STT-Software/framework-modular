@@ -1,5 +1,5 @@
 import { Schema } from 'mongoose';
-import { PICKUP_SLOTS, WEEKDAYS, type Pickup, type RecurringPickup } from '../domain/pickup';
+import { PICKUP_SLOTS, PICKUP_STATUSES, WEEKDAYS, type Pickup, type RecurringPickup } from '../domain/pickup';
 
 export const PICKUP_MODEL = 'PedidosPickup';
 export const SCHEDULE_MODEL = 'PedidosPickupSchedule';
@@ -27,7 +27,9 @@ export const PickupSchema = new Schema<StoredPickup>({
   date: text,
   timeSlot: text,
   dispatcher: text,
-  status: { ...text, enum: ['scheduled', 'assigned', 'incident'] },
+  status: { ...text, enum: PICKUP_STATUSES },
+  statusNote: String,
+  updatedBy: String,
   createdBy: text,
   idempotencyKey: { type: String, select: false },
   fingerprint: { type: String, select: false },

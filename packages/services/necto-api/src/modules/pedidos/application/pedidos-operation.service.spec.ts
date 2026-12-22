@@ -19,6 +19,8 @@ import {
   PedidosIdempotencyConflictError,
   PedidosBusinessNotFoundError,
   PedidosNotEnabledError,
+  InvalidPickupTransitionError,
+  PickupNotFoundError,
   PickupScheduleNotFoundError,
   PedidosOperationForbiddenError,
   PedidosOrderNotFoundError,
@@ -1508,6 +1510,15 @@ describe('PedidosPickupsService', () => {
         if (request) requests.set(pickup.businessId + request.key, pickup);
         return pickup;
       },
+      async findById(businessId, id) {
+        return pickups.find(p => p.businessId === businessId && p.id === id) ?? null;
+      },
+      async updateStatus(current, next) {
+        const index = pickups.indexOf(current);
+        if (index < 0) return null;
+        pickups[index] = next;
+        return next;
+      },
       async insertSchedule(schedule) {
         schedules.push(schedule);
         return schedule;
@@ -1546,6 +1557,51 @@ describe('PedidosPickupsService', () => {
     assert.equal((await api.list(other)).schedules.length, 0);
   });
 
+  it('tracks the active status note and actor, isolates businesses and protects completed pickups', async () => {
+    const { api, service, clock } = setupPickups();
+    const dispatch = { ...admin, role: 'operator' as const, email: 'dispatch@example.test' };
+    await service.createOperator(BOSS, BUSINESS_ID, { name: 'Dispatch', email: dispatch.email, stages: ['dispatch'] });
+    const pickup = await api.create(admin, pickupInput);
+    const { id } = pickup;
+    await assert.rejects(api.updateStatus(other, id, 'assigned'), PickupNotFoundError);
+    await assert.rejects(api.updateStatus(admin, 'missing', 'incident'), PickupNotFoundError);
+    await assert.rejects(api.updateStatus(admin, id, 'scheduled'), InvalidPickupTransitionError);
+    await assert.rejects(api.updateStatus(admin, id, 'incident', 'x'.repeat(301)), InvalidPedidosDataError);
+    const assigned = await api.updateStatus(dispatch, id, 'assigned');
+    assert.equal(assigned.updatedBy, dispatch.email);
+    assert.equal(pickup.status, 'scheduled');
+    await assert.rejects(api.updateStatus(admin, id, 'scheduled'), InvalidPickupTransitionError);
+    clock.advance(1000);
+    const incident = await api.updateStatus(dispatch, id, 'incident', '  No vehicle  ');
+    assert.equal(incident.statusNote, 'No vehicle');
+    assert.deepEqual(incident.updatedAt, clock.now());
+    const scheduled = await api.updateStatus(admin, id, 'scheduled');
+    assert.equal(scheduled.statusNote, undefined);
+    await api.updateStatus(admin, id, 'incident');
+    await api.updateStatus(dispatch, id, 'assigned');
+    const closed = await api.updateStatus(admin, id, 'completed', 'Collected');
+    assert.equal(closed.statusNote, 'Collected');
+    assert.equal(closed.updatedBy, BOSS);
+    for (const status of ['scheduled', 'assigned', 'incident', 'completed'] as const) {
+      await assert.rejects(api.updateStatus(dispatch, id, status), InvalidPickupTransitionError);
+    }
+    assert.deepEqual((await api.list(dispatch)).pickups, [closed]);
+  });
+
+  it('allows direct completion from scheduled or incident and rejects concurrent reopening', async () => {
+    const { api } = setupPickups();
+    for (const start of ['scheduled', 'incident'] as const) {
+      const { id } = await api.create(admin, pickupInput);
+      if (start === 'incident') await api.updateStatus(admin, id, start, 'Delayed');
+      const closing = api.updateStatus(admin, id, 'completed');
+      const reopening = api.updateStatus(admin, id, 'assigned');
+      await assert.rejects(reopening, InvalidPickupTransitionError);
+      const closed = await closing;
+      assert.equal(closed.status, 'completed');
+      assert.equal(closed.statusNote, undefined);
+    }
+  });
+
   it('checks business, live module and dispatch permission on every route', async () => {
     const { api, directory, service } = setupPickups();
     for (const stage of ['confirmation', 'preparation'] as const) {
@@ -1553,6 +1609,7 @@ describe('PedidosPickupsService', () => {
       await service.createOperator(BOSS, BUSINESS_ID, { name: 'Test Operator', email: op.email, stages: [stage] });
       await assert.rejects(api.list(op), PedidosOperationForbiddenError);
       await assert.rejects(api.create(op, pickupInput), PedidosOperationForbiddenError);
+      await assert.rejects(api.updateStatus(op, 'id', 'completed'), PedidosOperationForbiddenError);
       await assert.rejects(api.saveSchedule(op, scheduleInput), PedidosOperationForbiddenError);
       await assert.rejects(api.saveSchedule(op, scheduleInput, 'id'), PedidosOperationForbiddenError);
       await assert.rejects(api.setActive(op, 'id', false), PedidosOperationForbiddenError);

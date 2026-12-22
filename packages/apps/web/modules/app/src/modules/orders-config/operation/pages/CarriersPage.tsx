@@ -18,6 +18,8 @@ import { StarIcon as StarSolidIcon } from "@heroicons/react/24/solid";
 import { PageMeta } from "@/shell/meta";
 import type { PickupStore } from "../stores/PickupStore";
 import {
+    PICKUP_NOTE_LIMIT,
+    PICKUP_TRANSITIONS,
     PICKUP_STATUS_LABELS,
     PICKUP_STATUSES,
     filterPickups,
@@ -56,6 +58,7 @@ function formatDate(iso: string): string {
 const STATUS_STYLE: Record<PickupStatus, string> = {
   scheduled: "bg-[#EFE6D3] text-[#212121] dark:bg-[#EFE6D3]/15 dark:text-[#EFE6D3]",
   assigned: "bg-[#97D6DF]/25 text-[#190088] dark:bg-[#97D6DF]/15 dark:text-[#97D6DF]",
+  completed: "bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400",
   incident: "bg-[#FF3F1A]/10 text-[#FF3F1A] dark:bg-[#FF3F1A]/15 dark:text-[#FF3F1A]",
 };
 
@@ -63,6 +66,7 @@ const STATUS_DOT: Record<PickupStatus, string> = {
   scheduled: "bg-[#212121]/40",
   assigned: "bg-[#190088]",
   incident: "bg-[#FF3F1A]",
+  completed: "bg-success-500",
 };
 
 const EMPTY_FORM = (defaultCarrier = ""): PickupInput => ({
@@ -113,45 +117,104 @@ const EmptyIllustration = () => (
   </svg>
 );
 
-const PickupRow = ({ pickup: r }: { pickup: Pickup }) => {
+function PickupRow({ pickup: r, onChange, disabled }: {
+  pickup: Pickup;
+  onChange: (pickup: Pickup) => void;
+  disabled: boolean;
+}) {
   const carrier = carrierByName(r.carrier);
   return (
-    <tr className="transition-colors hover:bg-[#F9F9F8] dark:hover:bg-white/[0.03]">
-      <td className="px-4 py-4">
-        <div className="flex items-center gap-2">
-          {carrier?.logo ? (
-            <img src={carrier.logo} alt="" className="h-4 max-w-[54px] object-contain" />
-          ) : (
-            <span className="size-1.5 rounded-full bg-[#97D6DF]" aria-hidden="true" />
-          )}
-          <span className="font-bold text-[#212121] dark:text-white">{r.carrier}</span>
+    <tr className="grid grid-cols-2 gap-3 rounded-2xl border border-[#ECECEC] bg-white p-4 text-gray-700 [overflow-wrap:anywhere] lg:table-row lg:rounded-none lg:border-0 lg:hover:bg-gray-50 dark:border-white/10 dark:bg-gray-900 dark:text-gray-300 dark:lg:hover:bg-gray-800">
+      <td className="col-span-2 lg:px-3 lg:py-4">
+        <div className="flex items-center gap-2 font-bold text-[#212121] dark:text-white">
+          {carrier?.logo && <img src={carrier.logo} alt="" className="h-4 max-w-[54px] object-contain" />}
+          {r.carrier}
         </div>
+        <span className="mt-1 block font-mono font-semibold text-[#190088] dark:text-[#97D6DF]">{r.code}</span>
       </td>
-      <td className="px-4 py-4 font-mono font-semibold tabular-nums text-[#190088] dark:text-[#97D6DF]">
-        {r.code}
+      <td className="lg:px-3 lg:py-4">
+        <span className="block text-gray-500 lg:hidden dark:text-gray-400">Bodega y despacho</span>
+        <strong>{r.warehouse}</strong>
+        <div>{r.dispatcher}</div>
       </td>
-      <td className="px-4 py-4 font-normal text-[#212121]/80 dark:text-white/70">{r.warehouse}</td>
-      <td className="px-4 py-4 whitespace-nowrap font-normal text-[#212121]/80 dark:text-white/70">
-        {formatDate(r.date)}
+      <td className="lg:px-3 lg:py-4">
+        <span className="block text-gray-500 lg:hidden dark:text-gray-400">Fecha y horario</span>
+        <strong>{formatDate(r.date)}</strong>
+        <div>{r.timeSlot}</div>
       </td>
-      <td className="px-4 py-4">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_STYLE[r.status]}`}
-        >
+      <td className="tabular-nums lg:px-3 lg:py-4">
+        <span className="block text-gray-500 lg:hidden dark:text-gray-400">Paquetes</span>
+        {r.packages}
+      </td>
+      <td className="lg:max-w-52 lg:px-3 lg:py-4">
+        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_STYLE[r.status]}`}>
           <span className={`size-1.5 rounded-full ${STATUS_DOT[r.status]}`} />
           {PICKUP_STATUS_LABELS[r.status]}
         </span>
+        {r.statusNote && <p className="mt-1 whitespace-pre-wrap">{r.statusNote}</p>}
       </td>
-      <td className="px-4 py-4 tabular-nums font-normal text-[#212121]/80 dark:text-white/70">
-        {r.packages}
+      <td className="col-span-2 empty:hidden lg:table-cell lg:px-3 lg:py-4 lg:text-right lg:empty:table-cell">
+        {PICKUP_TRANSITIONS[r.status].length > 0 && (
+          <Button variant="outline" size="sm" className="w-full whitespace-nowrap lg:w-auto" disabled={disabled} onClick={() => onChange(r)}>
+            Cambiar estado
+          </Button>
+        )}
       </td>
-      <td className="px-4 py-4 whitespace-nowrap font-normal text-[#212121]/80 dark:text-white/70">
-        {r.timeSlot}
-      </td>
-      <td className="px-4 py-4 font-normal text-[#212121]/80 dark:text-white/70">{r.dispatcher}</td>
     </tr>
   );
-};
+}
+
+function PickupStatusDialog({ pickup, store, saving, onClose, onSaved }: {
+  pickup: Pickup;
+  store: PickupStore;
+  saving: boolean;
+  onClose: () => void;
+  onSaved: (updated: Pickup) => void;
+}) {
+  const [status, setStatus] = useState<PickupStatus | "">("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async () => {
+    if (!status || saving) return;
+    const result = await store.updateStatus(pickup.id, status, note);
+    if (result.ok) onSaved(result.value);
+    else setError(result.error);
+  };
+
+  return (
+    <Modal isOpen label="Cambiar estado" onClose={() => !saving && onClose()} className="max-w-md p-6">
+      <h2 className="text-xl font-bold text-[#190088] dark:text-white">Cambiar estado</h2>
+      <p className="mt-1 text-theme-sm">{pickup.code} · {pickup.carrier} · {PICKUP_STATUS_LABELS[pickup.status]}</p>
+      <fieldset disabled={saving} className="mt-5 grid gap-4 text-theme-sm">
+        <label className="grid gap-1.5">
+          Nuevo estado
+          <select className={field} value={status} onChange={event => setStatus(event.target.value as PickupStatus)}>
+            <option value="" disabled>Elige un estado…</option>
+            {PICKUP_TRANSITIONS[pickup.status].map(next => (
+              <option key={next} value={next}>{PICKUP_STATUS_LABELS[next]}</option>
+            ))}
+          </select>
+        </label>
+        {status === "completed" && <p role="status">Una vez completada, la recolección ya no podrá cambiar de estado.</p>}
+        {status === "scheduled" && <p role="status">Se conservarán la fecha y el horario originales.</p>}
+        <label className="grid gap-1.5">
+          Nota (opcional)
+          <textarea className={`${field} min-h-24 py-2`} value={note} maxLength={PICKUP_NOTE_LIMIT} onChange={event => setNote(event.target.value)} />
+        </label>
+        <div className="-mt-2 flex justify-between gap-2 text-theme-xs text-gray-500 dark:text-gray-400">
+          <span>{pickup.statusNote && "Al guardar se reemplazará la nota anterior."}</span>
+          <span>{note.length}/{PICKUP_NOTE_LIMIT}</span>
+        </div>
+        {error && <p role="alert" className="text-error-600 dark:text-error-400">{error}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
+          <Button size="sm" onClick={save} disabled={!status || saving}>{saving ? "Guardando…" : "Guardar estado"}</Button>
+        </div>
+      </fieldset>
+    </Modal>
+  );
+}
 
 export interface CarriersPageProps {
   store: PickupStore;
@@ -179,6 +242,7 @@ export const CarriersPage = observer(({
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [descending, setDescending] = useState(false);
+  const [statusTarget, setStatusTarget] = useState<Pickup | null>(null);
   const [formData, setFormData] = useState<PickupInput | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -402,7 +466,7 @@ export const CarriersPage = observer(({
 
       <div className="flex flex-wrap items-center gap-2.5">
         {searchOpen && (
-          <div className="relative flex w-48 shrink-0 items-center sm:w-64">
+          <div className="relative flex w-full shrink-0 items-center sm:w-64">
             <input
               type="text"
               autoFocus
@@ -474,7 +538,7 @@ export const CarriersPage = observer(({
             </button>
 
             {menuOpen === "statuses" && (
-              <div className="absolute left-0 top-full z-50 mt-1.5 w-60 rounded-xl border border-[#ECECEC] bg-white p-1.5 shadow-xl shadow-black/10 dark:border-white/10 dark:bg-gray-900">
+              <div className="absolute -left-20 top-full z-50 mt-1.5 w-60 sm:left-0 rounded-xl border border-[#ECECEC] bg-white p-1.5 shadow-xl shadow-black/10 dark:border-white/10 dark:bg-gray-900">
                 <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#212121]/40 dark:text-white/40">
                   Filtrar por estado
                 </div>
@@ -484,6 +548,7 @@ export const CarriersPage = observer(({
                     <button
                       key={status}
                       type="button"
+                      aria-pressed={checked}
                       onClick={() => toggleStatus(status)}
                       className={`${MENU_ITEM} ${
                         checked
@@ -670,7 +735,7 @@ export const CarriersPage = observer(({
         )}
       </div>
 
-      {pickupStore.error && !formData && (
+      {pickupStore.error && !formData && !statusTarget && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl bg-error-50 p-4 text-theme-sm text-error-700">
           {pickupStore.error}
           <Button size="sm" variant="outline" disabled={loading || saving} onClick={handleReload}>
@@ -722,33 +787,44 @@ export const CarriersPage = observer(({
           </p>
         </div>
       ) : (
-        <div className="min-w-0 max-w-full overflow-x-auto rounded-2xl border border-[#ECECEC] bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
-          <table className="w-full min-w-[1040px] text-left text-theme-xs">
-            <thead>
+        <div className="min-w-0 max-w-full lg:overflow-x-auto lg:rounded-2xl lg:border lg:border-[#ECECEC] lg:bg-white lg:shadow-sm dark:lg:border-white/10 dark:lg:bg-gray-900">
+          <table className="block w-full text-left text-theme-xs lg:table">
+            <thead className="hidden lg:table-header-group">
               <tr className="border-b border-[#ECECEC] font-bold text-[#190088] dark:border-white/10 dark:text-white/80">
-                <th className="whitespace-nowrap px-4 py-4">Transportadora</th>
-                <th className="whitespace-nowrap px-4 py-4">Id de Recolección</th>
-                <th className="whitespace-nowrap px-4 py-4">Bodega</th>
-                <th className="whitespace-nowrap px-4 py-4">Fecha Programada de Recolección</th>
-                <th className="whitespace-nowrap px-4 py-4">Estado</th>
-                <th className="whitespace-nowrap px-4 py-4">N° de Paquetes</th>
-                <th className="whitespace-nowrap px-4 py-4">Horario de Recolección</th>
-                <th className="whitespace-nowrap px-4 py-4">Persona que Despacha</th>
+                <th className="px-3 py-4">Transportadora e ID</th>
+                <th className="px-3 py-4">Bodega y despacho</th>
+                <th className="px-3 py-4">Fecha y horario</th>
+                <th className="px-3 py-4">Paquetes</th>
+                <th className="px-3 py-4">Estado</th>
+                <th className="px-3 py-4"><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#ECECEC] dark:divide-white/10">
-              {appointments.map((r) => <PickupRow key={r.id} pickup={r} />)}
+            <tbody className="grid gap-3 lg:table-row-group lg:divide-y lg:divide-[#ECECEC] dark:lg:divide-white/10">
+              {appointments.map(r => <PickupRow key={r.id} pickup={r} onChange={setStatusTarget} disabled={saving} />)}
             </tbody>
           </table>
         </div>
+      )}
+
+      {statusTarget && (
+        <PickupStatusDialog
+          pickup={statusTarget}
+          store={pickupStore}
+          saving={saving}
+          onClose={() => setStatusTarget(null)}
+          onSaved={updated => {
+            setStatusTarget(null);
+            showNotice(`${updated.code} · ${PICKUP_STATUS_LABELS[updated.status]}`);
+          }}
+        />
       )}
 
       {formData && (
         <Modal isOpen onClose={() => !saving && setFormData(null)} className="max-h-[90dvh] max-w-lg overflow-y-auto p-6">
           <h2 className="text-2xl font-bold text-[#190088] dark:text-white">Nueva recolección</h2>
           <p className="mt-1 text-theme-xs font-light text-[#212121]/60 dark:text-white/50">
-            Agenda la cita con la transportadora. Nace como <strong>Programada</strong>: la asignación la
-            confirma ella, no este formulario.
+            La recolección se guardará como <strong>Programada</strong>. Cuando la transportadora confirme,
+            cambia el estado a <strong>Asignada</strong>.
           </p>
 
           <fieldset disabled={saving} className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
@@ -855,7 +931,7 @@ export const CarriersPage = observer(({
       )}
 
       {notice && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
           <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-3.5 py-2.5 text-theme-xs text-ink-body shadow-theme-lg dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100">
             <CheckCircleIcon className="size-4 text-success-500" aria-hidden="true" />
             {notice}

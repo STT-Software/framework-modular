@@ -1103,6 +1103,7 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 | `GET` | `/` | Estado operativo completo (`business`, `actor` con `canCollectCash`, `configVersion`, `configReady`, `modalities`, `onSiteMode`, `fulfillment`, `payments`, `sla`, `policy` efectiva desde `publishedSnapshot` cuando existe, `orders`, `addresses`, `journal`). |
 | `GET` | `/pickups` | Devuelve `{ pickups, schedules }` del negocio. Ambas listas empiezan vacías. |
 | `POST` | `/pickups` | Crea una eventual (`kind: "occasional"`, `status: "scheduled"`). Admite `Idempotency-Key` con las mismas reglas que la creación de pedidos. |
+| `PATCH` | `/pickups/:pickupId/status` | Cambia el estado de una eventual con `{ status, note? }` y devuelve la recolección actualizada. |
 | `POST` | `/pickups/schedules` | Crea una programación activa con días únicos de lunes a domingo. |
 | `PUT` | `/pickups/schedules/:scheduleId` | Edita la programación sin modificar `enabled`. |
 | `PATCH` | `/pickups/schedules/:scheduleId/active` | Recibe `{ enabled: boolean }` para pausar o reactivar. |
@@ -1148,7 +1149,18 @@ La API guarda los datos de la solución, las notas en `resolutionNotes`, `resolv
 
 #### Recogidas de transportadoras
 
-Para las cinco rutas de recogidas se exige un negocio activo con Pedidos y una sesión de administrador del negocio o de operador con `dispatch`. La API verifica las etapas vigentes incluso al leer o reintentar. Un operador sin Despacho recibe `403 pedidos-operation-forbidden`. Las consultas y actualizaciones incluyen el negocio. Una programación ajena o inexistente devuelve `404`.
+Para las seis rutas de recogidas se exige un negocio activo con Pedidos y una sesión de administrador del negocio o de operador con `dispatch`. La API verifica las etapas vigentes incluso al leer o reintentar. Un operador sin Despacho recibe `403 pedidos-operation-forbidden`. Las consultas y actualizaciones incluyen el negocio. Una programación ajena o inexistente devuelve `404`. Para una recolección eventual ajena o inexistente se devuelve `404 pickup-not-found`.
+
+Las eventuales nacen en `scheduled`. El cambio de estado es manual y conserva la fecha y la franja horaria.
+
+| Estado actual | Destinos permitidos |
+| --- | --- |
+| `scheduled` | `assigned`, `incident`, `completed` |
+| `assigned` | `incident`, `completed` |
+| `incident` | `assigned`, `scheduled`, `completed` |
+| `completed` | Ninguno. El cierre es definitivo. |
+
+El servidor guarda el correo del actor en `updatedBy` y la fecha del cambio en `updatedAt`. La nota opcional admite hasta 300 caracteres. Se quitan los espacios de los extremos y se reemplaza `statusNote` con la nota del nuevo estado. Omitirla o enviarla en blanco elimina la anterior. Los documentos previos siguen siendo válidos sin estos campos opcionales. Un estado desconocido, una nota inválida o campos adicionales devuelven `400`. Repetir un estado, intentar una transición no permitida o perder una escritura concurrente devuelve `409 invalid-pickup-transition`. MongoDB comprueba el estado y la fecha de actualización leídos antes de escribir.
 
 Ambos formularios requieren `carrier`, `warehouse` y `packages` positivo. La eventual incluye `date` como fecha local `YYYY-MM-DD`, `timeSlot` como texto (por ejemplo `14:00 - 16:00`) y `dispatcher`. La programación exige `days` con al menos un día, `address`, `dispatcherFirstName`, `dispatcherLastName`, `slot` (`morning` o `afternoon`) y `notes` (puede ser una cadena vacía). Se rechazan campos adicionales. El servidor asigna identificadores, fechas y el correo del actor en `createdBy` o `updatedBy`.
 

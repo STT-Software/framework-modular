@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, Param, ParseEnumPipe, Patch, Post, Put,
 import { NoStoreInterceptor } from '../../../platform/http/no-store.interceptor';
 import { BusinessAdminOnly, type AdminRequest } from '../../business-access/public';
 import { PedidosPickupsService } from '../application/pedidos-pickups.service';
-import { CreatePickupDto, SavePickupScheduleDto, SetPickupActiveDto } from './dto/pedidos-pickups.dto';
+import { CreatePickupDto, SavePickupScheduleDto, SetPickupActiveDto, UpdatePickupStatusDto } from './dto/pedidos-pickups.dto';
 
 const ROLES = { admin: 'admin', operator: 'operator' } as const;
 type OperationRole = keyof typeof ROLES;
@@ -35,6 +35,17 @@ export class PedidosPickupsController {
     @Headers('idempotency-key') key?: string,
   ) {
     return this.service.create(this.caller(request, businessId, role), body, key);
+  }
+
+  @Patch(':pickupId/status')
+  updateStatus(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: OperationRole,
+    @Param('pickupId') id: string,
+    @Body() body: UpdatePickupStatusDto,
+  ) {
+    return this.service.updateStatus(this.caller(request, businessId, role), id, body.status, body.note);
   }
 
   @Post('schedules')

@@ -135,6 +135,22 @@ export class ConversationNotFoundError extends DomainError {
   }
 }
 
+export class PickupNotFoundError extends DomainError {
+  readonly kind = 'not-found';
+  override readonly code = 'pickup-not-found';
+  constructor() {
+    super('Pickup not found');
+  }
+}
+
+export class InvalidPickupTransitionError extends DomainError {
+  readonly kind = 'conflict';
+  override readonly code = 'invalid-pickup-transition';
+  constructor() {
+    super('Pickup status cannot be changed as requested. Reload the pickup and try again.');
+  }
+}
+
 export class PickupScheduleNotFoundError extends DomainError {
   readonly kind = 'not-found';
   override readonly code = 'pickup-schedule-not-found';

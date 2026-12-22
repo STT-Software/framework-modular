@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../platform/time/clock';
-import { PickupScheduleNotFoundError } from '../domain/errors';
+import { InvalidPickupTransitionError, PickupNotFoundError, PickupScheduleNotFoundError } from '../domain/errors';
 import { PedidosPickupRepository } from '../domain/pedidos-pickup.repository';
-import { normalizePickup, normalizeSchedule, type PickupInput, type RecurringPickupInput } from '../domain/pickup';
+import {
+  normalizePickup, normalizeSchedule, transitionPickupStatus, type PickupInput, type PickupStatus, type RecurringPickupInput,
+} from '../domain/pickup';
 import { fingerprintOf } from './fingerprint';
 import { normalizeIdempotencyKey, PedidosOperationService, type PedidosOperationCaller } from './pedidos-operation.service';
 import { PedidosWrites } from './pedidos-writes';
@@ -44,6 +46,19 @@ export class PedidosPickupsService {
         createdAt: now,
         updatedAt: now,
       }, request);
+    });
+  }
+
+  updateStatus(caller: PedidosOperationCaller, id: string, status: PickupStatus, note?: string) {
+    const { businessId } = caller;
+    return this.writes.run(businessId, async () => {
+      const actor = await this.operation.requirePickupAccess(caller);
+      const current = await this.repository.findById(businessId, id);
+      if (!current) throw new PickupNotFoundError();
+      const next = transitionPickupStatus(current, status, actor.email, this.clock.now(), note);
+      const saved = await this.repository.updateStatus(current, next);
+      if (!saved) throw new InvalidPickupTransitionError();
+      return saved;
     });
   }
 

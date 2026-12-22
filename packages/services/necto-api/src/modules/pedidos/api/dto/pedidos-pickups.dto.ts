@@ -1,6 +1,6 @@
-import { ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsISO8601, IsPositive, IsString, Matches } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsISO8601, IsOptional, IsPositive, IsString, Matches, MaxLength } from 'class-validator';
 import {
-  PICKUP_SLOTS, WEEKDAYS, type PickupInput, type PickupSlot, type RecurringPickupInput, type Weekday,
+  PICKUP_NOTE_LIMIT, PICKUP_SLOTS, PICKUP_STATUSES, WEEKDAYS, type PickupStatus, type PickupInput, type PickupSlot, type RecurringPickupInput, type Weekday,
 } from '../../domain/pickup';
 
 class PickupDetailsDto {
@@ -27,6 +27,16 @@ export class CreatePickupDto extends PickupDetailsDto implements PickupInput {
 
   @Matches(/\S/)
   dispatcher: string;
+}
+
+export class UpdatePickupStatusDto {
+  @IsIn(PICKUP_STATUSES)
+  status: PickupStatus;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(PICKUP_NOTE_LIMIT)
+  note?: string;
 }
 
 export class SavePickupScheduleDto extends PickupDetailsDto implements RecurringPickupInput {

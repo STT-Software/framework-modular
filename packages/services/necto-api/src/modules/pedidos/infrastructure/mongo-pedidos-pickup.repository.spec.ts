@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { it } from 'node:test';
 import { createConnection } from 'mongoose';
 import { PedidosIdempotencyConflictError } from '../domain/errors';
-import type { Pickup, RecurringPickup } from '../domain/pickup';
+import { transitionPickupStatus, type Pickup, type RecurringPickup } from '../domain/pickup';
 import { pickupInput, scheduleInput } from '../fakes.spec';
 import { MongoPedidosPickupRepository } from './mongo-pedidos-pickup.repository';
 import { PedidosOrderCounterRecord, PedidosOrderCounterSchema } from './pedidos-order.schema';
@@ -42,6 +42,20 @@ it('persists pickups and schedules in MongoDB with atomic, business-scoped count
     await repo.updateSchedule(businessId, schedule.id, update);
     assert.deepEqual(await repo.list(other), { pickups: [], schedules: [] });
     assert.deepEqual(await repo.list(businessId), { pickups: [pickup], schedules: [{ ...schedule, ...update }] });
+
+    assert.equal(await repo.findById(other, pickup.id), null);
+    const assigned = transitionPickupStatus(pickup, 'assigned', update.updatedBy, new Date());
+    assert.equal(await repo.updateStatus({ ...pickup, businessId: other }, assigned), null);
+    assert.deepEqual(await repo.updateStatus(pickup, assigned), assigned);
+    const incident = transitionPickupStatus(assigned, 'incident', update.updatedBy, new Date(), '  Delayed  ');
+    assert.deepEqual(await repo.updateStatus(assigned, incident), incident);
+    assert.equal((await repo.findById(businessId, pickup.id))?.statusNote, 'Delayed');
+    const closed = transitionPickupStatus(incident, 'completed', pickup.createdBy, new Date());
+    assert.deepEqual(await repo.updateStatus(incident, closed), closed);
+    assert.equal(await repo.updateStatus(assigned, incident), null);
+    assert.deepEqual((await repo.list(businessId)).pickups, [closed]);
+    assert.deepEqual(await repo.replay(businessId, request), closed);
+    assert.deepEqual(await repo.list(other), { pickups: [], schedules: [] });
   } finally {
     try {
       if (connection.readyState === 1) {

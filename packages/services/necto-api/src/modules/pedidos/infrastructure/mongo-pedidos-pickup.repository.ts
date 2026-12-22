@@ -61,6 +61,22 @@ export class MongoPedidosPickupRepository extends PedidosPickupRepository implem
     }
   }
 
+  async findById(businessId: string, id: string) {
+    return this.pickups.findOne({ businessId, id }, { _id: 0 }).lean<Pickup | null>();
+  }
+
+  async updateStatus(current: Pickup, next: Pickup) {
+    const { businessId, id, status, updatedAt } = current;
+    const fields = { status: next.status, updatedBy: next.updatedBy, updatedAt: next.updatedAt };
+    return this.pickups.findOneAndUpdate(
+      { businessId, id, status, updatedAt },
+      next.statusNote
+        ? { $set: { ...fields, statusNote: next.statusNote } }
+        : { $set: fields, $unset: { statusNote: 1 } },
+      { returnDocument: 'after', runValidators: true },
+    ).select('-_id').lean<Pickup | null>();
+  }
+
   async insertSchedule(schedule: RecurringPickup) {
     await this.schedules.create(schedule);
     return schedule;

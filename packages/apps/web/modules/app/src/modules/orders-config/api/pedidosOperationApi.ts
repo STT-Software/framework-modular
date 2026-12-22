@@ -5,7 +5,7 @@ import type {
   ChannelConfigState, Conversation, ConversationChannel, CrmStageId, OrderNotificationEventType, PipelineOverrideEntry,
 } from "../operation/domain/conversationsDomain";
 import type { CatalogFileEntry, CatalogProduct } from "../operation/domain/catalogDomain";
-import type { Pickup, PickupInput, RecurringPickup, RecurringPickupInput } from "../operation/domain/pickupDomain";
+import type { Pickup, PickupInput, PickupStatus, RecurringPickup, RecurringPickupInput } from "../operation/domain/pickupDomain";
 import { DELIVERY_FAILURE_MOTIVES, type Incident, type ResolutionInput } from "../operation/domain/incidentDomain";
 import { AccessError, type AccessErrorKind } from "@/modules/business-access/public";
 import type {
@@ -827,6 +827,16 @@ export const pickupsApi = {
       method: "POST",
       json: { ...input, packages: Number(input.packages) },
       idempotencyKey,
+    });
+  },
+
+  updateStatus(
+    token: string, businessId: string, role: PedidosOperationRole, id: string,
+    input: { status: PickupStatus; note?: string },
+  ) {
+    return call<Pickup>(`${root(businessId, role)}/pickups/${encodeURIComponent(id)}/status`, token, {
+      method: "PATCH",
+      json: input,
     });
   },
 

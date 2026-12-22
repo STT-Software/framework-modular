@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { PedidosOperationApiError, type pickupsApi } from "../../api/pedidosOperationApi";
-import type { Pickup, RecurringPickup } from "../domain/pickupDomain";
+import { appointmentsCsv } from "../pickupCsv";
+import { PICKUP_TRANSITIONS, filterPickups, type PickupStatus, type Pickup, type RecurringPickup } from "../domain/pickupDomain";
 import { PickupStore } from "./PickupStore";
 
 const input = {
@@ -21,6 +22,7 @@ function setup() {
   const api = {
     list: vi.fn<typeof pickupsApi.list>().mockResolvedValue({ pickups: [], schedules: [] }),
     create: vi.fn<typeof pickupsApi.create>().mockResolvedValue(pickup),
+    updateStatus: vi.fn<typeof pickupsApi.updateStatus>(),
     saveSchedule: vi.fn<typeof pickupsApi.saveSchedule>().mockResolvedValue(schedule),
     setActive: vi.fn<typeof pickupsApi.setActive>().mockResolvedValue({ ...schedule, enabled: false }),
   };
@@ -48,6 +50,64 @@ describe("PickupStore", () => {
     await store.load();
     expect(store.schedules).toEqual([schedule]);
     expect(store.pickups).toHaveLength(1);
+  });
+
+  it("offers only valid destinations and no actions after completion", () => {
+    expect(PICKUP_TRANSITIONS).toEqual({
+      scheduled: ["assigned", "incident", "completed"],
+      assigned: ["incident", "completed"],
+      incident: ["assigned", "scheduled", "completed"],
+      completed: [],
+    });
+  });
+
+  it("updates filters and CSV from the saved pickup and blocks concurrent changes", async () => {
+    const { store, api } = setup();
+    await store.create(input);
+    const visible = (status: PickupStatus) =>
+      filterPickups(store.pickups, { kind: "occasional", carrier: null, statuses: [status] });
+    const assigned = { ...pickup, status: "assigned" as const, updatedBy: "operator@example.test" };
+    api.updateStatus.mockResolvedValueOnce(assigned);
+    const pending = store.updateStatus(pickup.id, "assigned");
+    expect(visible("scheduled")).toEqual([pickup]);
+    expect((await store.updateStatus(pickup.id, "completed")).ok).toBe(false);
+    await pending;
+    expect(api.updateStatus).toHaveBeenCalledTimes(1);
+    expect(visible("scheduled")).toEqual([]);
+    expect(visible("assigned")).toEqual([assigned]);
+
+    const note = 'Sin vehículo, "ruta 2"';
+    api.updateStatus.mockResolvedValueOnce({ ...assigned, status: "incident", statusNote: note });
+    await store.updateStatus(pickup.id, "incident", `  ${note}  `);
+    expect(api.updateStatus).toHaveBeenLastCalledWith("token", "business", "operator", pickup.id, { status: "incident", note });
+    expect(visible("assigned")).toEqual([]);
+    const csv = appointmentsCsv(visible("incident"));
+    expect(csv).toContain("Nota del estado");
+    expect(csv).toContain('Con novedad,3,Ana Ruiz,"Sin vehículo, ""ruta 2"""');
+
+    api.updateStatus.mockResolvedValueOnce({ ...assigned, status: "completed" });
+    await store.updateStatus(pickup.id, "completed", "   ");
+    expect(api.updateStatus).toHaveBeenLastCalledWith("token", "business", "operator", pickup.id, { status: "completed" });
+    expect(visible("incident")).toEqual([]);
+    expect(appointmentsCsv(visible("completed"))).toContain("Completada,3,Ana Ruiz,");
+    expect(appointmentsCsv(store.pickups)).not.toContain("Sin vehículo");
+  });
+
+  it.each([
+    ["forbidden", 403, "Despacho"],
+    ["not-found", 404, "ya no está disponible"],
+    ["validation", 409, "cambio de estado"],
+  ] as const)("reports %s without applying a failed status change", async (kind, status, message) => {
+    const { store, api } = setup();
+    await store.create(input);
+    api.updateStatus.mockRejectedValueOnce(new PedidosOperationApiError(kind, status, "Rejected"));
+    expect((await store.updateStatus(pickup.id, "assigned")).ok).toBe(false);
+    expect(store.error).toContain(message);
+    expect(store.pickups).toEqual([pickup]);
+    expect(store.saving).toBe(false);
+    api.updateStatus.mockResolvedValueOnce({ ...pickup, status: "assigned" });
+    expect((await store.updateStatus(pickup.id, "assigned")).ok).toBe(true);
+    expect(store.error).toBeNull();
   });
 
   it("creates, edits and pauses schedules using the server response", async () => {

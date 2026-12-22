@@ -18,6 +18,8 @@ import { PedidosConfigurationStore } from './application/pedidos-configuration.s
 import { PedidosOperatorAccessSource } from './application/pedidos-operator-access.source';
 import { PedidosOperatorService } from './application/pedidos-operator.service';
 import { PedidosSetupStatusSource } from './application/pedidos-setup-status.source';
+import { PedidosBoardLayoutRepository, type OrderBoardColumn, type OrderBoardLayout } from './domain/board-layout';
+import { ConcurrentPedidosChangeError } from './domain/errors';
 import type { PedidosConfiguration } from './domain/configuration';
 import { PedidosConfigurationRepository } from './domain/pedidos-configuration.repository';
 
@@ -171,7 +173,23 @@ export class InMemoryPedidosConfigurationRepository extends PedidosConfiguration
   }
 }
 
+class InMemoryBoardLayouts extends PedidosBoardLayoutRepository {
+  private readonly layouts = new Map<string, OrderBoardLayout>();
+
+  async get(businessId: string) {
+    return this.layouts.get(businessId) ?? null;
+  }
+
+  async save(businessId: string, expectedVersion: number, columns: OrderBoardColumn[]) {
+    if ((this.layouts.get(businessId)?.version ?? 0) !== expectedVersion) throw new ConcurrentPedidosChangeError();
+    const layout = { version: expectedVersion + 1, columns };
+    this.layouts.set(businessId, layout);
+    return layout;
+  }
+}
+
 export function setupPedidos() {
+  const boardLayouts = new InMemoryBoardLayouts();
   const clock = new FixedClock('2026-03-04T15:00:00.000Z');
   const directory = new FakeBusinessDirectory();
   directory.set(aBusiness());
@@ -191,7 +209,7 @@ export function setupPedidos() {
   const operators = new PedidosOperatorService(store, directory, scheduleReader);
   const accessSource = new PedidosOperatorAccessSource(repository, { register: () => undefined } as never);
   const statusSource = new PedidosSetupStatusSource(repository, { register: () => undefined } as never);
-  return { clock, directory, profiles, scheduleReader, repository, store, service, operators, accessSource, statusSource };
+  return { boardLayouts, clock, directory, profiles, scheduleReader, repository, store, service, operators, accessSource, statusSource };
 }
 
 export const pickupInput: PickupInput = {

@@ -1,3 +1,4 @@
+import { DEFAULT_BOARD_STAGE_IDS, MAX_BOARD_COLUMNS, type OrderBoardColumn } from '../../domain/board-layout';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -8,6 +9,8 @@ import {
   IsInt,
   IsISO8601,
   IsNumber,
+  IsObject,
+  Max,
   IsOptional,
   IsString,
   MaxLength,
@@ -36,6 +39,35 @@ import {
   type OrderStage,
   type ReturnStatus,
 } from '../../domain/order';
+
+class BoardColumnDto implements OrderBoardColumn {
+  @IsString()
+  id: string;
+
+  @IsString()
+  label: string;
+
+  @IsString()
+  color: string;
+
+  @IsBoolean()
+  isDefault: boolean;
+}
+
+export class SaveBoardLayoutDto {
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER - 1)
+  expectedVersion: number;
+
+  @IsArray()
+  @ArrayMinSize(DEFAULT_BOARD_STAGE_IDS.length)
+  @ArrayMaxSize(MAX_BOARD_COLUMNS)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => BoardColumnDto)
+  columns: BoardColumnDto[];
+}
 
 export class OrderItemDto {
   @IsOptional()

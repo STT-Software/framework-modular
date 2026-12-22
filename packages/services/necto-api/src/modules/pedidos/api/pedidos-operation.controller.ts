@@ -24,6 +24,7 @@ import {
   ResolveIncidentDto,
   RecordDeliveryFailureDto,
   RecordOrderPaymentDto,
+  SaveBoardLayoutDto,
   SchedulePedidosOrderDto,
   TransitionPedidosOrderDto,
   UpdateOrderLogisticsDto,
@@ -60,6 +61,16 @@ export class PedidosOperationController {
     @Param('role', new ParseEnumPipe(ROLES)) role: OperationRole,
   ) {
     return toPedidosWorkspaceResponse(await this.operation.listWorkspace(this.caller(request, businessId, role)));
+  }
+
+  @Put('board-layout')
+  saveBoardLayout(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: OperationRole,
+    @Body() body: SaveBoardLayoutDto,
+  ) {
+    return this.operation.saveBoardLayout(this.caller(request, businessId, role), body.expectedVersion, body.columns);
   }
 
   @Get('incidents')

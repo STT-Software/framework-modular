@@ -483,15 +483,17 @@ const COLUMN_COLOR_SWATCHES = [
 
 export interface ColumnFormModalProps {
   open: boolean;
+  saving: boolean;
   mode: "create" | "rename";
   initialLabel?: string;
   initialColor?: string;
   onClose: () => void;
-  onSubmit: (label: string, color: string) => { ok: boolean; error?: string };
+  onSubmit: (label: string, color: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export function ColumnFormModal({
   open,
+  saving,
   mode,
   initialLabel = "",
   initialColor = "#0EA5E9",
@@ -513,9 +515,10 @@ export function ColumnFormModal({
 
   const title = mode === "create" ? "Nueva columna del tablero" : "Renombrar columna";
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = onSubmit(label.trim(), color);
+    if (saving) return;
+    const res = await onSubmit(label.trim(), color);
     if (!res.ok) {
       setError(res.error ?? "No se pudo guardar la columna.");
       return;
@@ -524,7 +527,7 @@ export function ColumnFormModal({
   };
 
   return (
-    <Modal isOpen onClose={onClose} label={title} className="w-[min(94vw,27rem)] overflow-hidden p-0">
+    <Modal isOpen onClose={() => !saving && onClose()} label={title} className="w-[min(94vw,27rem)] overflow-hidden p-0">
       <form onSubmit={handleSubmit} className="flex flex-col">
         <header className="flex items-start justify-between gap-3 border-b border-gray-100 px-6 py-4 dark:border-gray-800">
           <div className="flex items-start gap-3">
@@ -535,13 +538,14 @@ export function ColumnFormModal({
               <h2 className="text-base font-bold text-ink-title dark:text-white">{title}</h2>
               <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                 {mode === "create"
-                  ? "Agrega una etapa personalizada a tu flujo operativo."
-                  : "Actualiza el nombre visible de esta columna."}
+                  ? "Agrega una columna visual sin cambiar las etapas de los pedidos."
+                  : "Actualiza el nombre y el color para todo el equipo."}
               </p>
             </div>
           </div>
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
             aria-label="Cerrar"
             className="flex size-8 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 cursor-pointer dark:hover:bg-gray-800 dark:hover:text-white"
@@ -550,7 +554,7 @@ export function ColumnFormModal({
           </button>
         </header>
 
-        <div className="space-y-4 p-6">
+        <fieldset disabled={saving} className="min-w-0 space-y-4 p-6">
           <div>
             <label
               htmlFor="kanban-column-label"
@@ -573,45 +577,44 @@ export function ColumnFormModal({
             />
           </div>
 
-          {mode === "create" && (
-            <div>
-              <span className="block text-xs font-bold text-ink-body dark:text-gray-200">
-                Color identificador
-              </span>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {COLUMN_COLOR_SWATCHES.map((swatch) => {
-                  const selected = color === swatch;
-                  return (
-                    <button
-                      key={swatch}
-                      type="button"
-                      onClick={() => setColor(swatch)}
-                      aria-label={`Color ${swatch}`}
-                      className={`size-7 rounded-full transition-transform cursor-pointer ${
-                        selected ? "scale-110 ring-2 ring-gray-900 ring-offset-2 dark:ring-white dark:ring-offset-gray-900" : "hover:scale-105"
-                      }`}
-                      style={{ backgroundColor: swatch }}
-                    />
-                  );
-                })}
-              </div>
+          <div>
+            <span className="block text-xs font-bold text-ink-body dark:text-gray-200">
+              Color identificador
+            </span>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {COLUMN_COLOR_SWATCHES.map((swatch) => {
+                const selected = color === swatch;
+                return (
+                  <button
+                    key={swatch}
+                    type="button"
+                    onClick={() => setColor(swatch)}
+                    aria-label={`Color ${swatch}`}
+                    aria-pressed={selected}
+                    className={`size-7 rounded-full transition-transform cursor-pointer ${
+                      selected ? "scale-110 ring-2 ring-gray-900 ring-offset-2 dark:ring-white dark:ring-offset-gray-900" : "hover:scale-105"
+                    }`}
+                    style={{ backgroundColor: swatch }}
+                  />
+                );
+              })}
             </div>
-          )}
+          </div>
 
           {error && (
-            <p className="flex items-center gap-1.5 rounded-xl bg-error-50 px-3 py-2 text-xs font-medium text-error-600 dark:bg-error-500/15 dark:text-error-400">
+            <p role="alert" className="flex items-center gap-1.5 rounded-xl bg-error-50 px-3 py-2 text-xs font-medium text-error-600 dark:bg-error-500/15 dark:text-error-400">
               <ExclamationTriangleIcon className="size-4 shrink-0" />
               {error}
             </p>
           )}
-        </div>
+        </fieldset>
 
         <footer className="flex items-center justify-end gap-2 border-t border-gray-100 px-6 py-3.5 dark:border-gray-800">
-          <Button variant="outline" size="sm" type="button" onClick={onClose}>
+          <Button variant="outline" size="sm" type="button" disabled={saving} onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant="primary" size="sm" type="submit">
-            {mode === "create" ? "Crear columna" : "Guardar nombre"}
+          <Button variant="primary" size="sm" type="submit" disabled={saving}>
+            {saving ? "Guardando…" : mode === "create" ? "Crear columna" : "Guardar cambios"}
           </Button>
         </footer>
       </form>

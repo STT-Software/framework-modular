@@ -156,6 +156,7 @@ function makeWorkspace(
   overrides: Partial<PedidosOperationWorkspace> = {},
 ): PedidosOperationWorkspace {
   return {
+    boardLayout: null,
     business: {
       id: "biz-srv-1",
       name: "Bistro Test",
@@ -217,6 +218,7 @@ function makeMockOperationApi(
   api: { [K in keyof PedidosOperationApi]: ReturnType<typeof vi.fn<PedidosOperationApi[K]>> };
 } {
   const api = {
+    saveBoardLayout: vi.fn<PedidosOperationApi["saveBoardLayout"]>(),
     getWorkspace: vi.fn<PedidosOperationApi["getWorkspace"]>().mockResolvedValue(initialWorkspace),
     listOrders: vi.fn<PedidosOperationApi["listOrders"]>().mockResolvedValue(initialWorkspace.orders),
     getOrder: vi.fn<PedidosOperationApi["getOrder"]>(),
@@ -399,7 +401,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(conversations.conversations).toEqual([]);
 
     // Creating an order still computes totals, respects saveAddressToCrm, supports payment links/QR and delivery failure
-    const addedCol = store.addColumn("Empaque especial", "#6366F1");
+    const addedCol = await store.addColumn("Empaque especial", "#6366F1");
     expect(addedCol.ok).toBe(true);
     expect(store.columns.length).toBe(6);
 
@@ -1161,7 +1163,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(orders.columns.find((c) => c.id === "preparing")?.label).toBe("En cocina");
 
     // Create a custom order and custom column before switching profiles
-    orders.addColumn("Control de calidad", "#6366F1");
+    await orders.addColumn("Control de calidad", "#6366F1");
     const createdRes = await orders.createOrder(
       {
         customerName: "Camila Ruiz",

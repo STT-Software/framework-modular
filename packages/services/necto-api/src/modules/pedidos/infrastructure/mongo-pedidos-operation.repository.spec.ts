@@ -117,6 +117,7 @@ describe(
         base.clock,
         new PedidosWrites(),
         new MongoPedidosTransactions(connection),
+        base.boardLayouts,
         base.profiles,
         base.scheduleReader,
       );
@@ -180,6 +181,7 @@ describe(
         base.clock,
         new PedidosWrites(),
         new MongoPedidosTransactions(connection),
+        base.boardLayouts,
         base.profiles,
         base.scheduleReader,
       );
@@ -299,7 +301,7 @@ describe(
         };
         const service = new PedidosOperationService(
           access, base.directory, base.store, orders, addresses, journal, base.clock, new PedidosWrites(),
-          new MongoPedidosTransactions(connection), base.profiles, base.scheduleReader,
+          new MongoPedidosTransactions(connection), base.boardLayouts, base.profiles, base.scheduleReader,
         );
         const caller = { email: BOSS, businessId, role: 'admin' as const };
         const input = {

@@ -9,6 +9,7 @@ import {
 } from './errors';
 import type { OrderActor } from './order';
 import {
+  activateDueScheduledOrder,
   cancelOrder,
   closeOrderDelivery,
   computeOrderTotals,
@@ -281,6 +282,36 @@ describe('Pedidos order domain operations', () => {
     assert.equal(activated.scheduledFor, null);
 
     assert.throws(() => scheduleOrActivateOrder(activated, PAST, CONFIRMER, NOW), InvalidPedidosDataError);
+  });
+
+  it('activates at or after the scheduled instant without mutating the original order', () => {
+    const order = createOrder(makeContext(), makeOrderInput({ scheduledFor: FUTURE }), NOW);
+    const before = structuredClone(order);
+    for (const time of [FUTURE, new Date(FUTURE.getTime() + 1)]) {
+      const next = activateDueScheduledOrder(order, time);
+      assert.ok(next);
+      assert.equal(next.stage, 'new');
+      assert.equal(next.scheduledFor, null);
+      assert.equal(next.updatedAt, time);
+      assert.equal(next.statusHistory.length, before.statusHistory.length + 1);
+      assert.equal(next.statusHistory.at(-1)?.operator, 'Sistema');
+      assert.equal(next.operatorTrail.length, before.operatorTrail.length + 1);
+      assert.equal(next.operatorTrail.at(-1)?.actorId, 'scheduler');
+      assert.equal(activateDueScheduledOrder(next, time), null);
+    }
+    assert.deepEqual(order, before);
+  });
+
+  it('ignores unscheduled, future, terminal and in-transit orders', () => {
+    const order = createOrder(makeContext(), makeOrderInput(), NOW);
+    assert.equal(activateDueScheduledOrder(order, NOW), null);
+    assert.equal(activateDueScheduledOrder({ ...order, scheduledFor: FUTURE }, NOW), null);
+    for (const stage of ['cancelled', 'delivered', 'in_transit'] as const) {
+      const blocked = { ...order, stage, scheduledFor: PAST };
+      const before = structuredClone(blocked);
+      assert.equal(activateDueScheduledOrder(blocked, NOW), null);
+      assert.deepEqual(blocked, before);
+    }
   });
 
   it('opens only pending incidents and validates destination, recipient and local calendar dates', () => {

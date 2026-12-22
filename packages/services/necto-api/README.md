@@ -1094,7 +1094,7 @@ En un envío nuevo se exigen las versiones vigentes. El servidor responde con 40
 ### Operación de Pedidos: `/pedidos/businesses/:businessId/operation/:role`
 Compartida por administradores (`role = admin`) y operadores asignados (`role = operator`), protegida por `@BusinessAdminOnly()` con verificación viva de sesión, negocio, módulo, etapas permitidas y `canCollectCash` en `PedidosOperationService`. Todas las respuestas llevan `Cache-Control: no-store`.
 
-Las mutaciones comprueban permisos en servidor: crear, programar y activar pedidos requieren administrador o `confirmation`; editar logística y registrar fallos de entrega requieren administrador o `dispatch`; guardar direcciones admite administrador, `confirmation` o `dispatch`. La cancelación ordinaria requiere administrador o `confirmation` y aplica `cancellationLimit`; cancelar en tránsito es exclusivo del administrador.
+Las mutaciones comprueban permisos en servidor: crear, programar y activar manualmente pedidos requieren administrador o `confirmation`; editar logística y registrar fallos de entrega requieren administrador o `dispatch`; guardar direcciones admite administrador, `confirmation` o `dispatch`. La cancelación ordinaria requiere administrador o `confirmation` y aplica `cancellationLimit`; cancelar en tránsito es exclusivo del administrador.
 
 Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se envía `paidWith`, debe cubrir el total recalculado, cualquiera sea el medio de pago. La creación pagada agrega un asiento con `authorizedBy`, `cashCustodian` y versión inicial del pedido; los reintentos con la misma `Idempotency-Key` recuperan el resultado sin duplicarlo. La autorización se revalida antes de devolver reintentos de creación y registro de pago. `GET /journal` exige Caja; el espacio operativo y el detalle del pedido devuelven `journal: []` a actores sin ese permiso. La falta de etapa o Caja responde `403 pedidos-operation-forbidden`.
 
@@ -1128,6 +1128,14 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 - **Precisión de Caja.** La API y MongoDB conservan importes numéricos en la moneda del negocio. Pedidos redondea cada precio unitario, cargo, flete e importe recibido a dos decimales antes de operar en centavos enteros. El mínimo de compra y el umbral de envío gratis se comparan con productos más cargos, antes del flete. En la creación pagada, el cobro y el cierre, un centavo de menos devuelve `400` sin modificar el pedido ni registrar un asiento. Para un total de `75000.45`, recibir `75000.50` deja `changeAmount: 0.05`. Los cobros y cierres normalizan también los totales antiguos con residuos de coma flotante.
 - **Transacciones de Caja.** El alta pagada, el cierre de entrega, el cobro y la reversión ejecutan las escrituras de pedido, contadores, dirección y asiento en la misma sesión de MongoDB. `MongoPedidosTransactions` utiliza `Connection.transaction` y la propagación automática de sesión de Mongoose. Se necesita un conjunto de réplicas o un clúster compatible. El entorno local utiliza `rs0` con un nodo. [Arranque local](../../../docs/ai-context.md#8-levantar-y-verificar-todo-runbook)
 - **Serialización por negocio:** las escrituras se coordinan por `businessId` (`PedidosWrites`) para mantener consistentes numeración, idempotencia y cierres de entrega.
+
+#### Activación de pedidos programados
+
+Cada 10 segundos, `ScheduledOrdersWorker` consulta hasta 50 pedidos con fecha vencida según el reloj de la API (`scheduledFor <= now`). El índice parcial de `pedidos_orders` ordena por fecha e identificador e incluye solo fechas. El recorrido avanza tras cada lote completo para que los pedidos de negocios pausados no bloqueen los siguientes. Al terminar vuelve al inicio. Tras reiniciar la API, retoma las fechas pendientes desde MongoDB.
+
+Dentro de `PedidosWrites` se vuelven a consultar el pedido y el negocio. Solo se activa si la fecha sigue vencida, el negocio está activo con Pedidos habilitado y la etapa es distinta de `delivered`, `cancelled` e `in_transit`. La escritura condicionada a la versión guarda juntos `stage: "new"`, `scheduledFor: null` y una entrada de «Sistema» (`actorId: "scheduler"`) en cada uno de `statusHistory` y `operatorTrail`. Si otra instancia o una persona ya modificó esa versión, se descarta el intento. Un fallo puntual se registra y el recorrido continúa.
+
+No se necesita una sesión ni una pestaña abierta. El administrador o un operador con Confirmación puede adelantar la activación con `PATCH /orders/:orderId/schedule`, enviando `expectedVersion` y `scheduledFor: null`. Una fecha futura programa o reprograma el pedido.
 
 #### Novedades de entrega
 

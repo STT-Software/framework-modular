@@ -399,6 +399,10 @@ PedidosOrderSchema.index(
 );
 PedidosOrderSchema.index({ businessId: 1, 'deliveryAttempts.id': 1 });
 PedidosOrderSchema.index({ businessId: 1, createdAt: -1 });
+PedidosOrderSchema.index(
+  { scheduledFor: 1, id: 1 },
+  { partialFilterExpression: { scheduledFor: { $type: 'date' } } },
+);
 PedidosOrderSchema.index({ businessId: 1, stage: 1, updatedAt: -1 });
 
 /** Per-business atomic sequence counter for Pedidos order codes and payment receipt references. */

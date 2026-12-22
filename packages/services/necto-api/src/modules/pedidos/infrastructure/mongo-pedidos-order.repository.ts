@@ -16,7 +16,8 @@ import type {
   RefundStatus,
   ReturnStatus,
 } from '../domain/order';
-import { PedidosOrderRepository } from '../domain/pedidos-order.repository';
+import { TERMINAL_ORDER_STAGES } from '../domain/order';
+import { PedidosOrderRepository, SCHEDULED_BATCH_SIZE, type ScheduledOrderRef } from '../domain/pedidos-order.repository';
 import { PedidosOrderCounterRecord, PedidosOrderRecord } from './pedidos-order.schema';
 
 type LeanOrder = PedidosOrderRecord & { _id?: unknown };
@@ -197,6 +198,22 @@ export class MongoPedidosOrderRepository extends PedidosOrderRepository implemen
   async findByBusinessId(businessId: string): Promise<PedidosOrder[]> {
     const records = await this.model.find({ businessId }).sort({ createdAt: -1, id: -1 }).lean<LeanOrder[]>();
     return records.map(toDomain);
+  }
+
+  async findDueScheduled(now: Date, limit = SCHEDULED_BATCH_SIZE, after?: ScheduledOrderRef) {
+    if (limit <= 0) return [];
+    const query = this.model.find({
+      scheduledFor: { $type: 'date', $lte: now },
+      stage: { $nin: [...TERMINAL_ORDER_STAGES, 'in_transit'] },
+    });
+    if (after) {
+      query.or([
+        { scheduledFor: { $gt: after.scheduledFor } },
+        { scheduledFor: after.scheduledFor, id: { $gt: after.id } },
+      ]);
+    }
+    return query.select({ _id: 0, businessId: 1, id: 1, scheduledFor: 1 })
+      .sort({ scheduledFor: 1, id: 1 }).limit(limit).lean<ScheduledOrderRef[]>();
   }
 
   async findWithIncidents(businessId: string) {

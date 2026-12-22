@@ -380,7 +380,6 @@ export class OrdersStore {
   private readonly businessId: string;
   private readonly serverContext?: OrdersStoreServerContext;
   private loadRequestId = 0;
-  private readonly activatingOrderIds = new Set<string>();
   private readonly inFlightPaymentOrderIds = new Set<string>();
 
   constructor(
@@ -397,13 +396,11 @@ export class OrdersStore {
       | "businessId"
       | "serverContext"
       | "loadRequestId"
-      | "activatingOrderIds"
       | "inFlightPaymentOrderIds"
     >(this, {
       businessId: false,
       serverContext: false,
       loadRequestId: false,
-      activatingOrderIds: false,
       inFlightPaymentOrderIds: false,
     });
 
@@ -447,7 +444,6 @@ export class OrdersStore {
 
   clear(): void {
     this.loadRequestId += 1;
-    this.activatingOrderIds.clear();
     this.inFlightPaymentOrderIds.clear();
     this.pendingPaymentVerifications.clear();
     this.orders = [];
@@ -602,17 +598,18 @@ export class OrdersStore {
   }
 
   private replaceOrder(updated: Order): void {
-    const idx = this.orders.findIndex((o) => o.id === updated.id);
+    // The board and list memoize their counts and filters by array identity.
+    const orders = this.orders.slice();
+    const idx = orders.findIndex((order) => order.id === updated.id);
     if (idx >= 0) {
-      const existingAutomations = this.orders[idx].automations;
-      this.orders[idx] = {
+      orders[idx] = {
         ...updated,
-        automations:
-          updated.automations.length > 0 ? updated.automations : existingAutomations,
+        automations: updated.automations.length > 0 ? updated.automations : orders[idx].automations,
       };
     } else {
-      this.orders.unshift(updated);
+      orders.unshift(updated);
     }
+    this.orders = orders;
   }
 
   private prependJournalEntry(entry?: PaymentJournalEntry): void {
@@ -2117,78 +2114,5 @@ export class OrdersStore {
         (normalized.length >= 7 && entryDigits.endsWith(normalized.slice(-10)))
       );
     });
-  }
-
-  // -------------------------------------------------------------------------
-  // Scheduler
-  // -------------------------------------------------------------------------
-
-  async tickScheduledOrders(now: Date = new Date()): Promise<number> {
-    if (!this.permissions.canSchedule) return 0;
-    const nowMs = now.getTime();
-    const dueOrders = this.orders.filter((order) => {
-      if (
-        !order.scheduledFor ||
-        order.stage === "delivered" ||
-        order.stage === "cancelled"
-      ) {
-        return false;
-      }
-      const targetMs = new Date(order.scheduledFor).getTime();
-      return !Number.isNaN(targetMs) && targetMs <= nowMs;
-    });
-
-    if (dueOrders.length === 0) return 0;
-
-    if (this.serverContext) {
-      let activated = 0;
-      for (const order of dueOrders) {
-        if (this.activatingOrderIds.has(order.id)) continue;
-        this.activatingOrderIds.add(order.id);
-        try {
-          const res = await this.activateScheduledOrder(
-            order.id,
-            "Programador automático",
-          );
-          if (res.ok) activated += 1;
-        } finally {
-          this.activatingOrderIds.delete(order.id);
-        }
-      }
-      return activated;
-    }
-
-    const nowIso = now.toISOString();
-    let activated = 0;
-
-    runInAction(() => {
-      for (const order of dueOrders) {
-        order.scheduledFor = null;
-        order.stage = "new";
-        order.version += 1;
-        order.updatedAt = nowIso;
-        order.statusHistory.push({
-          id: makeId("ev"),
-          stage: "new",
-          label: this.stageLabel("new"),
-          at: nowIso,
-          operator: "Programador automático",
-          note: "Activado automáticamente al llegar la hora programada",
-        });
-        order.operatorTrail.push({
-          id: makeId("aud"),
-          operator: "Programador automático",
-          action: "Pedido programado activado automáticamente",
-          at: nowIso,
-        });
-        activated += 1;
-      }
-
-      if (activated > 0) {
-        this.persistOrders();
-      }
-    });
-
-    return activated;
   }
 }

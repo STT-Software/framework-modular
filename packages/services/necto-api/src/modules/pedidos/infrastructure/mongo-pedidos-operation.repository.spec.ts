@@ -4,6 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import { createConnection, type Connection, type Model } from 'mongoose';
 import { BusinessAccessChecks } from '../../business-access/public';
 import { PedidosOperationService } from '../application/pedidos-operation.service';
+import { ScheduledOrdersWorker } from '../application/scheduled-orders.worker';
 import { PedidosWrites } from '../application/pedidos-writes';
 import { BOSS, aBusiness, setupPedidos } from '../fakes.spec';
 import { MongoPedidosTransactions } from './mongo-pedidos-transactions';
@@ -80,7 +81,7 @@ describe(
     after(async () => {
       try {
         if (connection?.readyState === 1) {
-          const filter = { businessId: { $in: [businessA, businessB, atomicBusiness, optionalKeyBusiness, incidentBusiness] } };
+          const filter = { businessId: { $in: [businessA, businessB, atomicBusiness, optionalKeyBusiness, incidentBusiness, scheduledBusiness] } };
           await Promise.all([
             orderModel.deleteMany(filter),
             counterModel.deleteMany(filter),
@@ -95,6 +96,44 @@ describe(
 
     const atomicBusiness = `atomic-${randomUUID()}`;
     const optionalKeyBusiness = `optional-key-${randomUUID()}`;
+
+    const scheduledBusiness = 'scheduled-' + randomUUID();
+
+    it('activates a due order only once across two independent workers', async () => {
+      const { directory, clock } = setupPedidos();
+      const businessId = scheduledBusiness;
+      directory.businesses.clear();
+      directory.set(aBusiness({ id: businessId }));
+      const now = clock.now();
+      const scheduledFor = new Date(now.getTime() + 1000);
+      const order = await orders.insert(createOrder(
+        { businessId, code: 'P-001', configVersion: 1, currency: 'COP', actor: ADMIN },
+        {
+          customerName: 'Test Customer', customerPhone: '3101234567', modality: 'pickup',
+          paymentMethod: 'cod', items: [{ name: 'Coffee', quantity: 1, unitPrice: 10000 }], scheduledFor,
+        },
+        now,
+      ));
+      const future = await orders.insert({
+        ...order, id: randomUUID(), code: 'P-002', scheduledFor: new Date(scheduledFor.getTime() + 1),
+      });
+      clock.advance(1000);
+      const workerA = new ScheduledOrdersWorker(orders, directory, new PedidosWrites(), clock);
+      const workerB = new ScheduledOrdersWorker(orders, directory, new PedidosWrites(), clock);
+      await Promise.all([workerA.tick(), workerB.tick()]);
+
+      const saved = await orders.findById(businessId, order.id);
+      assert.ok(saved);
+      assert.equal(saved.scheduledFor, null);
+      assert.equal(saved.stage, 'new');
+      assert.equal(saved.version, order.version + 1);
+      assert.equal(saved.statusHistory.length, order.statusHistory.length + 1);
+      assert.equal(saved.statusHistory.at(-1)?.label, 'Scheduled order activated');
+      assert.equal(saved.statusHistory.at(-1)?.operator, 'Sistema');
+      assert.equal(saved.operatorTrail.length, order.operatorTrail.length + 1);
+      assert.equal(saved.operatorTrail.at(-1)?.actorId, 'scheduler');
+      assert.deepEqual(await orders.findById(businessId, future.id), future);
+    });
 
     const incidentBusiness = 'incident-' + randomUUID();
 

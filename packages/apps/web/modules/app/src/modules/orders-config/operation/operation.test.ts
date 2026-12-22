@@ -331,6 +331,48 @@ describe("ConversationsStore server persistence", () => {
 });
 
 describe("Pedidos operational stores and MongoDB persistence integration", () => {
+  it("only requests activation on manual action and reads automatic activation from the server", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T12:00:00Z"));
+    const due = makeServerOrder({ scheduledFor: "2026-12-04T12:00:01Z" });
+    const future = makeServerOrder({ id: "manual", scheduledFor: "2026-12-04T12:10:00Z" });
+    const active = { ...due, scheduledFor: null, version: 2 };
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json(makeWorkspace([due, future])))
+      .mockResolvedValueOnce(Response.json(makeWorkspace([due, future])))
+      .mockResolvedValueOnce(Response.json(makeWorkspace([active, future])))
+      .mockResolvedValueOnce(Response.json({ ...future, scheduledFor: null, version: 2 }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const store = new OrdersStore("biz-srv-1", "food", { role: "admin", getToken: () => "token" });
+      await store.loadFromServer();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await store.loadFromServer();
+      expect(store.scheduledOrders).toHaveLength(2);
+      await store.loadFromServer();
+      expect(store.scheduledOrders.map(order => order.id)).toEqual([future.id]);
+      expect(store.byId(due.id)?.version).toBe(2);
+      expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET", "GET"]);
+
+      const beforeActivation = store.orders;
+      expect((await store.activateScheduledOrder(future.id, "Admin")).ok).toBe(true);
+      expect(store.orders).not.toBe(beforeActivation);
+      expect(store.byId(future.id)?.scheduledFor).toBeNull();
+      expect(fetch).toHaveBeenCalledTimes(4);
+      expect(fetch).toHaveBeenLastCalledWith(
+        expect.stringMatching(/\/operation\/admin\/orders\/manual\/schedule$/),
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ expectedVersion: future.version, scheduledFor: null }),
+        }),
+      );
+      expect(store.scheduledOrders).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it("preserves decimal prices, fees and cash in the order request", async () => {
     const { api } = makeMockOperationApi(makeWorkspace([], [], []));
     const store = new OrdersStore("biz-money", "food", { role: "admin", getToken: () => "token", api });

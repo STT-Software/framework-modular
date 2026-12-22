@@ -246,22 +246,6 @@ export const OrdersPage = observer(
       };
     }, []);
 
-    // 1-second interval checking scheduled orders activation
-    useEffect(() => {
-      const interval = window.setInterval(() => {
-        void ordersStore.tickScheduledOrders().then((activated) => {
-          if (activated > 0) {
-            showToast(
-              activated === 1
-                ? "1 pedido programado se activó automáticamente en Nuevo."
-                : `${activated} pedidos programados se activaron automáticamente en Nuevo.`,
-            );
-          }
-        });
-      }, 1000);
-      return () => window.clearInterval(interval);
-    }, [ordersStore]);
-
     // React to external searchParams changes (?vista=, ?pago=, ?estado=, ?detalle=, ?focus=)
     const serializedSearchParams = searchParams.toString();
     useEffect(() => {
@@ -649,7 +633,6 @@ export const OrdersPage = observer(
 
     const handleRefreshFromServer = async () => {
       await ordersStore.loadFromServer();
-      await ordersStore.tickScheduledOrders();
       if (ordersStore.error) {
         showToast(ordersStore.error, "error");
       } else {

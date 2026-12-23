@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Estado del proyecto al 2026-12-23.** `origin/integration` está en `5024f1c` (PR #90). Verifica el estado vigente con `git log`, `git status` y los archivos del proyecto.
+> **Estado del proyecto al 2026-12-24.** `origin/integration` está en `509d405` (PR #91). Verifica el estado vigente con `git log`, `git status` y los archivos del proyecto.
 
 ## Índice
 
@@ -92,6 +92,8 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
 El panel interno reúne el resumen de activación, el directorio de SuperAdmins, sus negocios y módulos, y la bandeja de soporte persistida en MongoDB. Desde un caso abierto se puede verificar y cambiar el correo de acceso de un SuperAdmin con un código enviado a la nueva dirección. Por separado, se puede cambiar el correo de contacto de un negocio, reemplazar al administrador o transferir un negocio a otra cuenta de SuperAdmin. El historial registra los cambios y su motivo. El panel ofrece acceso directo en el modo de prueba local y acceso por cuenta autorizada en los demás entornos. [Panel interno de Necto](../packages/apps/web/modules/app/src/modules/necto-internal/README.md)
 
 El recorrido de Agendamiento de la PR #39 se verificó en Chromium con `necto-api`, MongoDB y Mailpit. Cubrió publicación, permisos, creación y cambios de estado de las citas, cruces de horarios y revocación de acceso. La revisión visual usó `necto-agendamiento.html` en escritorio y móvil. La validación de esa PR reportó 704 pruebas del backend con MongoDB y 112 de la web.
+
+**Confirmación y preparación de Pedidos** en `fix/pedidos-confirmacion-preparacion`, desde `origin/integration`. El panel y la tienda guardan las reglas publicadas de confirmación y tiempos por pedido. El modo automático deja el pedido confirmado salvo revisión por flete o comprobante. Verificar la referencia de transferencia no cobra. El modo agente sigue manual mientras WhatsApp no esté conectado. El proceso de programados aplica los vencimientos con cancelación automática y deja pendientes los reembolsos si hubo pago. La web avisa de demoras y exige el pago previo configurado antes de preparar, también validado por la API. Sin vencimientos retroactivos. Ver [contrato](../packages/services/necto-api/README.md#confirmación-y-preparación) y [operación](../packages/apps/web/modules/app/src/modules/orders-config/README.md#confirmación-y-preparación).
 
 **Pedidos programados** en `feature/pedidos-activacion-programados-servidor`. `ScheduledOrdersWorker` revisa las fechas vencidas en MongoDB cada 10 segundos y activa los pedidos elegibles como «Sistema», sin depender del navegador. Revalida el negocio, el módulo, la etapa y la fecha antes de escribir por versión. La web sincroniza la lista cada 15 segundos mientras está visible y conserva «Activar ahora» para administración y Confirmación. Ver [contrato del servidor](../packages/services/necto-api/README.md#activación-de-pedidos-programados) y [operación web](../packages/apps/web/modules/app/src/modules/orders-config/README.md#pedidos-programados).
 

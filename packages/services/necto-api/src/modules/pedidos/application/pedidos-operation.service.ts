@@ -35,6 +35,7 @@ import {
   PedidosOrderNotFoundError,
   StalePedidosOrderError,
 } from '../domain/errors';
+import type { WorkflowPolicy } from '../domain/order-operations';
 import type {
   OrderActor,
   OrderPaymentMethod,
@@ -122,6 +123,7 @@ export interface CancelOrderCommand extends CancelOrderInput {
 }
 
 export interface PedidosOperationPolicy {
+  workflow?: WorkflowPolicy;
   version: number;
   profile: PedidosProfileId;
   modalities: PedidosModality[];
@@ -766,6 +768,16 @@ export class PedidosOperationService {
     const snapshot = config.publishedSnapshot;
     const active = snapshot ?? config;
     const policy: PedidosOperationPolicy = {
+      workflow: snapshot || config.readyAt ? {
+        mode: active.fulfillment.confirmationMode,
+        riskThresholdActive: active.fulfillment.riskThresholdActive,
+        maxShippingCostRisk: active.fulfillment.maxShippingCostRisk,
+        requireTransferReceipt: active.payments.requireTransferReceipt,
+        expiryAction: active.payments.confirmationExpiryAction,
+        confirmationMinutes: active.sla.confirmationMinutes,
+        preparationMinutes: active.sla.preparationMinutes,
+        urgencyThresholdMinutes: active.sla.urgencyThresholdMinutes,
+      } : undefined,
       version: active.version,
       profile: active.profile,
       modalities: [...active.modalities],
@@ -813,6 +825,7 @@ export class PedidosOperationService {
 export function creationPolicy(policy: PedidosOperationPolicy) {
   return {
     modalities: policy.modalities,
+    workflow: policy.workflow,
     allowedPaymentMethods: policy.allowedOrderPaymentMethods,
     shippingPricingMode: policy.shippingPricingMode,
     flatShippingFee: policy.flatShippingFee,

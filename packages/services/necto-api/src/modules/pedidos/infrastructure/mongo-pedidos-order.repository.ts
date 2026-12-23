@@ -17,7 +17,7 @@ import type {
   ReturnStatus,
 } from '../domain/order';
 import { TERMINAL_ORDER_STAGES } from '../domain/order';
-import { PedidosOrderRepository, SCHEDULED_BATCH_SIZE, type ScheduledOrderRef } from '../domain/pedidos-order.repository';
+import { PedidosOrderRepository, SCHEDULED_BATCH_SIZE, type ExpiringOrderRef, type ScheduledOrderRef } from '../domain/pedidos-order.repository';
 import { PedidosOrderCounterRecord, PedidosOrderRecord } from './pedidos-order.schema';
 
 type LeanOrder = PedidosOrderRecord & { _id?: unknown };
@@ -126,6 +126,7 @@ function toDomain(record: LeanOrder): PedidosOrder {
     channel: record.channel as OrderChannel,
     stage: record.stage as OrderStage,
     scheduledFor: record.scheduledFor ?? null,
+    ...(record.workflow ? { workflow: record.workflow } : {}),
     urgent: record.urgent,
     ...(record.notes !== undefined && record.notes !== null ? { notes: record.notes } : {}),
     ...(record.cancellation
@@ -214,6 +215,23 @@ export class MongoPedidosOrderRepository extends PedidosOrderRepository implemen
     }
     return query.select({ _id: 0, businessId: 1, id: 1, scheduledFor: 1 })
       .sort({ scheduledFor: 1, id: 1 }).limit(limit).lean<ScheduledOrderRef[]>();
+  }
+
+  async findExpiredConfirmations(now: Date, limit: number, after?: ExpiringOrderRef) {
+    if (limit <= 0) return [];
+    const query = this.model.find({
+      stage: 'new', scheduledFor: null, 'workflow.expiryAction': 'auto_cancel',
+      'workflow.dueAt': { $type: 'date', $lte: now },
+    });
+    if (after) {
+      query.or([
+        { 'workflow.dueAt': { $gt: after.dueAt } },
+        { 'workflow.dueAt': after.dueAt, id: { $gt: after.id } },
+      ]);
+    }
+    const rows = await query.select({ _id: 0, businessId: 1, id: 1, 'workflow.dueAt': 1 })
+      .sort({ 'workflow.dueAt': 1, id: 1 }).limit(limit).lean<LeanOrder[]>();
+    return rows.map(({ businessId, id, workflow }) => ({ businessId, id, dueAt: workflow!.dueAt! }));
   }
 
   async findWithIncidents(businessId: string) {

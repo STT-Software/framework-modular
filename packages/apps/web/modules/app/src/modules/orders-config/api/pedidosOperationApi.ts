@@ -122,6 +122,7 @@ interface ApiOrderResponse {
   channel: OrderChannel;
   stage: DefaultOrderStage;
   scheduledFor: string | null;
+  workflow?: Order["workflow"];
   urgent: boolean;
   notes?: string;
   cancellation?: OrderCancellation;
@@ -232,6 +233,12 @@ interface ApiWorkspaceResponse {
 // ---------------------------------------------------------------------------
 
 export interface PedidosOperationPolicy {
+  confirmation?: {
+    mode: ConfirmationMode;
+    riskThresholdActive: boolean;
+    maxShippingCostRisk: number;
+    requireTransferReceipt: boolean;
+  };
   version: number;
   profile: OrdersProfileId;
   modalities: OrderModality[];
@@ -379,6 +386,10 @@ export interface RecordPaymentResponse {
 // Boundary mappers
 // ---------------------------------------------------------------------------
 
+function displayReason(reason: string) {
+  return reason === "Confirmation deadline expired" ? "Venció el plazo de confirmación" : reason;
+}
+
 function mapOrder(raw: ApiOrderResponse): Order {
   return {
     id: raw.id,
@@ -406,12 +417,16 @@ function mapOrder(raw: ApiOrderResponse): Order {
     channel: raw.channel,
     stage: raw.stage,
     scheduledFor: raw.scheduledFor,
+    workflow: raw.workflow,
     urgent: raw.urgent,
     notes: raw.notes,
-    cancellation: raw.cancellation,
-    cancellationReason: raw.cancellation?.reason,
+    cancellation: raw.cancellation && { ...raw.cancellation, reason: displayReason(raw.cancellation.reason) },
+    cancellationReason: raw.cancellation && displayReason(raw.cancellation.reason),
     deliveryAttempts: raw.deliveryAttempts ?? [],
-    statusHistory: raw.statusHistory ?? [],
+    statusHistory: (raw.statusHistory ?? []).map(event => ({
+      ...event,
+      ...(event.note ? { note: displayReason(event.note) } : {}),
+    })),
     automations: [],
     operatorTrail: raw.operatorTrail ?? [],
     deliveredAt: raw.deliveredAt,
@@ -430,10 +445,17 @@ function mapAddress(raw: ApiCustomerAddressResponse): SavedCustomerAddress {
   };
 }
 
-function mapPolicy(raw?: ApiOperationPolicyResponse | null): PedidosOperationPolicy | null {
+function mapPolicy(workspace: ApiWorkspaceResponse): PedidosOperationPolicy | null {
+  const raw = workspace.policy;
   if (!raw) return null;
   return {
     ...raw,
+    confirmation: workspace.configReady ? {
+      mode: workspace.fulfillment.confirmationMode,
+      riskThresholdActive: workspace.fulfillment.riskThresholdActive,
+      maxShippingCostRisk: workspace.fulfillment.maxShippingCostRisk,
+      requireTransferReceipt: workspace.payments.requireTransferReceipt,
+    } : undefined,
     modalities: raw.modalities.map(fromBackendModality),
     carriers: raw.carriers.map((carrier) => ({ ...carrier })),
     paymentMethods: [...raw.paymentMethods],
@@ -456,7 +478,7 @@ function mapWorkspace(raw: ApiWorkspaceResponse): PedidosOperationWorkspace {
     fulfillment: raw.fulfillment,
     payments: raw.payments,
     sla: raw.sla,
-    policy: mapPolicy(raw.policy),
+    policy: mapPolicy(raw),
     orders: raw.orders.map(mapOrder),
     addresses: raw.addresses.map(mapAddress),
     journal: raw.journal,

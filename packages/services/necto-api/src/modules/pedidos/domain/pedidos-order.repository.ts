@@ -7,6 +7,12 @@ export interface ScheduledOrderRef {
   scheduledFor: Date;
 }
 
+export interface ExpiringOrderRef {
+  businessId: string;
+  id: string;
+  dueAt: Date;
+}
+
 export const SCHEDULED_BATCH_SIZE = 50;
 
 /** Persistence port for operational Pedidos orders, isolated by `businessId`. */
@@ -15,6 +21,7 @@ export abstract class PedidosOrderRepository {
   abstract nextOrderCode(businessId: string): Promise<string>;
   abstract findByBusinessId(businessId: string): Promise<PedidosOrder[]>;
   abstract findDueScheduled(now: Date, limit?: number, after?: ScheduledOrderRef): Promise<ScheduledOrderRef[]>;
+  abstract findExpiredConfirmations(now: Date, limit: number, after?: ExpiringOrderRef): Promise<ExpiringOrderRef[]>;
   abstract findWithIncidents(businessId: string): Promise<IncidentOrder[]>;
   abstract findByIncidentId(businessId: string, incidentId: string): Promise<PedidosOrder | null>;
   abstract findById(businessId: string, orderId: string): Promise<PedidosOrder | null>;

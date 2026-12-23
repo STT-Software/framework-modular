@@ -35,7 +35,7 @@ import type {
 } from '../domain/order';
 import { PedidosAddressRepository } from '../domain/pedidos-address.repository';
 import { ScheduledOrdersWorker } from './scheduled-orders.worker';
-import { PedidosOrderRepository, SCHEDULED_BATCH_SIZE, type ScheduledOrderRef } from '../domain/pedidos-order.repository';
+import { PedidosOrderRepository, SCHEDULED_BATCH_SIZE, type ExpiringOrderRef, type ScheduledOrderRef } from '../domain/pedidos-order.repository';
 import { PedidosPaymentJournalRepository } from '../domain/pedidos-payment-journal.repository';
 import type { Pickup, RecurringPickup } from '../domain/pickup';
 import type { PedidosPickupRepository } from '../domain/pedidos-pickup.repository';
@@ -93,6 +93,17 @@ class InMemoryPedidosOrderRepository extends PedidosOrderRepository {
       .filter(order => !after || compare(order, after) > 0)
       .sort(compare)
       .slice(0, Math.max(0, limit));
+  }
+
+  async findExpiredConfirmations(now: Date, limit: number, after?: ExpiringOrderRef) {
+    const compare = (a: ExpiringOrderRef, b: ExpiringOrderRef) =>
+      a.dueAt.getTime() - b.dueAt.getTime() || a.id.localeCompare(b.id);
+    return [...this.items.values()]
+      .flatMap(({ id, businessId, stage, workflow, scheduledFor }) =>
+        !scheduledFor && stage === 'new' && workflow?.expiryAction === 'auto_cancel' && workflow.dueAt && workflow.dueAt <= now
+          ? [{ businessId, id, dueAt: workflow.dueAt }] : [])
+      .filter(order => !after || compare(order, after) > 0)
+      .sort(compare).slice(0, limit);
   }
 
   async findWithIncidents(businessId: string) {
@@ -709,6 +720,24 @@ describe('PedidosOperationService', () => {
       operation.transitionOrder(opCaller, created.id, { expectedVersion: 3, toStage: 'ready' }),
       (error: unknown) => error instanceof PedidosOperationForbiddenError && error.code === 'pedidos-operation-forbidden',
     );
+  });
+
+  it('uses published confirmation settings across drafts, replays and scheduled activation', async () => {
+    const { service, operation, clock, orders, directory, writes } = setupOperation();
+    const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+    await service.changeProfile(BOSS, BUSINESS_ID, 'general');
+    await service.complete(BOSS, BUSINESS_ID);
+    await service.changeProfile(BOSS, BUSINESS_ID, 'food');
+    const input = sampleCreateCommand();
+    const created = await operation.createOrder(admin, input, 'confirm-001');
+    assert.equal(created.stage, 'confirmed');
+    assert.deepEqual(await operation.createOrder(admin, input, 'confirm-001'), created);
+    const scheduled = await operation.createOrder(admin, { ...input, scheduledFor: new Date(clock.now().getTime() + 1000).toISOString() });
+    await service.complete(BOSS, BUSINESS_ID);
+    clock.advance(1000);
+    await new ScheduledOrdersWorker(orders, directory, writes, clock).tick();
+    assert.equal((await orders.findById(BUSINESS_ID, scheduled.id))?.stage, 'confirmed');
+    assert.equal((await operation.createOrder(admin, input)).stage, 'new');
   });
 
   it('reads active policy from publishedSnapshot during draft edits and enforces all commercial & cash rules', async () => {
@@ -1577,6 +1606,7 @@ describe('PedidosConversationsService', () => {
     const { api, service } = setup();
     await service.updatePayments(BOSS, BUSINESS_ID, {
       methods: ['cash_on_delivery'],
+      requireTransferReceipt: false,
       requirePrepaymentBeforePrep: false,
       requireTransferReceipt: false,
       confirmationExpiryAction: 'alert_only',
@@ -1631,6 +1661,7 @@ describe('PedidosConversationsService', () => {
     // Enabling bank_transfer adds transferencia bancaria while still omitting tarjeta/enlace
     await service.updatePayments(BOSS, BUSINESS_ID, {
       methods: ['cash_on_delivery', 'bank_transfer'],
+      requireTransferReceipt: false,
       requirePrepaymentBeforePrep: false,
       requireTransferReceipt: false,
       confirmationExpiryAction: 'alert_only',

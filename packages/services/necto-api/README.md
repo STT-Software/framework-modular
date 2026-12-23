@@ -1215,11 +1215,20 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 
 Si se pierde la respuesta de `POST /orders`, consultar `GET /orders/creation-status` con la misma clave. La consulta espera las escrituras ya encoladas para ese negocio en esta instancia. Una respuesta vacía todavía permite que llegue la solicitud original. Al repetir el alta se debe conservar la clave. El mismo contenido recupera el pedido y un contenido distinto con una clave ya utilizada produce `409 idempotency-key-reused`. En ese caso, volver a consultar. La lectura usa el índice existente del negocio y la clave.
 
+#### Confirmación y preparación
+
+Al crear un pedido desde el panel o la tienda, la API guarda en `workflow` el modo, el resultado de la regla de flete, la política de comprobantes y los tiempos de la publicación vigente. Un borrador posterior no modifica estos valores. Los pedidos anteriores sin `workflow` conservan el flujo manual sin vencimiento. El requisito de pago previo se comprueba contra la publicación activa al iniciar preparación.
+
+- La confirmación automática registra `new → confirmed` como Sistema. Para iniciar `preparing` hace falta una acción de Preparación o administración. El siguiente paso es `ready`.
+- El flete efectivo de un domicilio que supera el tope activo en modo automático o agente requiere revisión, incluso con `confirmOnCreate`. Para una transferencia que exige comprobante, `PATCH /orders/:orderId/stage` a `confirmed` requiere la referencia en `note` (1 a 300 caracteres). La API verifica el método de pago actual. Solo se registra la referencia en el historial. El cobro requiere una operación de Caja.
+- Los modos manual y agente admiten confirmación por un operador autorizado. WhatsApp sigue sin proveedor. Al vencer `workflow.dueAt`, `alert_only` permite confirmar y `auto_cancel` bloquea confirmación, reprogramación y cambios de pago. El modo automático omite el vencimiento incluso en las excepciones de revisión.
+- Cada 10 segundos el mismo proceso de programados revisa otro lote de hasta 50 confirmaciones vencidas, ordenadas por vencimiento e identificador. Revalida negocio, módulo, etapa, fecha y versión. Cancela como Sistema sin sesión abierta. Si el pedido estaba pagado queda con `refundStatus: pending`, sin generar una devolución ni enviar mensajes.
+
 #### Activación de pedidos programados
 
 Cada 10 segundos, `ScheduledOrdersWorker` consulta hasta 50 pedidos con fecha vencida según el reloj de la API (`scheduledFor <= now`). El índice parcial de `pedidos_orders` ordena por fecha e identificador e incluye solo fechas. El recorrido avanza tras cada lote completo para que los pedidos de negocios pausados no bloqueen los siguientes. Al terminar vuelve al inicio. Tras reiniciar la API, retoma las fechas pendientes desde MongoDB.
 
-Dentro de `PedidosWrites` se vuelven a consultar el pedido y el negocio. Solo se activa si la fecha sigue vencida, el negocio está activo con Pedidos habilitado y la etapa es distinta de `delivered`, `cancelled` e `in_transit`. La escritura condicionada a la versión guarda juntos `stage: "new"`, `scheduledFor: null` y una entrada de «Sistema» (`actorId: "scheduler"`) en cada uno de `statusHistory` y `operatorTrail`. Si otra instancia o una persona ya modificó esa versión, se descarta el intento. Un fallo puntual se registra y el recorrido continúa.
+Dentro de `PedidosWrites` se vuelven a consultar el pedido y el negocio. Solo se activa si la fecha sigue vencida, el negocio está activo con Pedidos habilitado y la etapa es distinta de `delivered`, `cancelled` e `in_transit`. La escritura por versión borra la programación, registra la activación de «Sistema» en el historial y aplica las mismas reglas que la activación manual. El pedido queda en `confirmed` si procede la confirmación automática o en `new` con el plazo aplicable contado desde la activación. Si otra instancia o una persona ya modificó esa versión, se descarta el intento. Un fallo puntual se registra y el recorrido continúa.
 
 No se necesita una sesión ni una pestaña abierta. El administrador o un operador con Confirmación puede adelantar la activación con `PATCH /orders/:orderId/schedule`, enviando `expectedVersion` y `scheduledFor: null`. Una fecha futura programa o reprograma el pedido.
 

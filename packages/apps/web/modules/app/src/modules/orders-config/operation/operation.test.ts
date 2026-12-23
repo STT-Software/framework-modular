@@ -56,7 +56,7 @@ import {
   buildPaymentMessage,
   generateQrSvgDataUrl,
 } from "./domain/orderBilling";
-import { formatCOP, type Order, type PaymentJournalEntry, type SavedCustomerAddress } from "./domain/order";
+import { formatCOP, orderTiming, type Order, type PaymentJournalEntry, type SavedCustomerAddress } from "./domain/order";
 import { moneyDifference, parseMoney } from "./domain/money";
 
 function makeServerOrder(overrides: Partial<Order> = {}): Order {
@@ -237,6 +237,50 @@ function makeMockOperationApi(
   };
   return { api };
 }
+
+describe("confirmation and preparation", () => {
+  const workflow = {
+    mode: "manual", receiptRequired: true, highFreight: false, confirmationMinutes: 5,
+    dueAt: "2026-12-04T12:05:00.000Z", expiryAction: "alert_only",
+    preparationMinutes: 10, urgencyThresholdMinutes: 4,
+  } as const;
+
+  it("distinguishes alerts from automatic cancellation and ignores scheduled orders", () => {
+    const order = makeServerOrder({ workflow });
+    const now = new Date(workflow.dueAt);
+    expect(orderTiming(order, now)).toMatchObject({ late: true, cancelling: false });
+    expect(orderTiming(order, now).message).toContain("Verificar comprobante");
+    expect(orderTiming({ ...order, workflow: { ...workflow, expiryAction: "auto_cancel" } }, now).cancelling).toBe(true);
+    expect(orderTiming({ ...order, scheduledFor: workflow.dueAt }, now).message).toBe("");
+    expect(orderTiming(makeServerOrder(), now).message).toBe("");
+  });
+
+  it("starts preparation time at the stage change, independently of time spent confirming", () => {
+    const order = makeServerOrder({ stage: "preparing", workflow });
+    order.statusHistory.push({ ...order.statusHistory[0], stage: "preparing", at: "2026-12-04T12:20:00.000Z" });
+    expect(orderTiming(order, new Date("2026-12-04T12:21Z")).message).toBe("");
+    expect(orderTiming(order, new Date("2026-12-04T12:24Z")).message).toBe("Urgente en cola");
+    expect(orderTiming(order, new Date("2026-12-04T12:30Z")).message).toBe("Preparación fuera de tiempo");
+  });
+
+  it("requires a reference and does not count it as a payment", async () => {
+    const order = makeServerOrder({ workflow, paymentMethod: "transfer" });
+    const policy = makePolicy({ requirePrepaymentBeforePrep: true });
+    const { api } = makeMockOperationApi(makeWorkspace([order], [], [], { policy }));
+    const store = new OrdersStore("biz-srv-1", "food", { role: "admin", getToken: () => "token", api });
+    await store.loadFromServer();
+    expect((await store.advanceOrder(order.id, "Admin")).ok).toBe(false);
+    expect(api.transitionOrder).not.toHaveBeenCalled();
+    api.transitionOrder.mockResolvedValueOnce({ ...order, stage: "confirmed", version: 2 });
+    expect((await store.moveOrder(order.id, "confirmed", "Admin", undefined, "  TR-550  ")).ok).toBe(true);
+    expect(api.transitionOrder).toHaveBeenCalledWith("token", "biz-srv-1", "admin", order.id, {
+      expectedVersion: 1, toStage: "confirmed", note: "TR-550",
+    });
+    expect((await store.advanceOrder(order.id, "Admin")).ok).toBe(false);
+    expect(api.transitionOrder).toHaveBeenCalledTimes(1);
+    expect(api.recordPayment).not.toHaveBeenCalled();
+  });
+});
 
 function conversationFixture(businessId: string) {
   const now = new Date().toISOString();

@@ -339,6 +339,12 @@ export const CreateOrderModal = observer(
     const parsedShipping =
       modality === "delivery" ? parseMoney(shippingFee) ?? 0 : 0;
     const total = orderTotal(merchandiseTotal, parsedShipping);
+    const confirmation = policy?.confirmation;
+    const needsReceipt = paymentMethod === "transfer" && confirmation?.requireTransferReceipt;
+    const highFreight = confirmation && confirmation.mode !== "manual" && confirmation.riskThresholdActive &&
+      modality === "delivery" && parsedShipping > confirmation.maxShippingCostRisk;
+    const automatic = confirmation?.mode === "automatic" && !needsReceipt && !highFreight;
+    const manualChoice = !scheduledFor && !needsReceipt && !highFreight && !automatic;
 
     const isOutOfHoursRejected = Boolean(
       policy && !policy.openNow && policy.outOfHoursPolicy === "reject" && !scheduledFor,
@@ -556,7 +562,7 @@ export const CreateOrderModal = observer(
             paidWith:
               supportsCashCalculator && parsedPaidWith > 0 ? parsedPaidWith : undefined,
             channel: "operator",
-            confirmOnCreate: canConfirm && confirmOnCreate,
+            confirmOnCreate: canConfirm && manualChoice && confirmOnCreate,
             saveAddressToCrm: saveAddressCrm,
             scheduledFor,
             urgent,
@@ -1427,7 +1433,9 @@ export const CreateOrderModal = observer(
                             Instrucciones de transferencia · {businessName}
                           </div>
                           <p className="mt-0.5 text-[11px] leading-relaxed text-gray-600 dark:text-gray-300">
-                            Comparte el enlace o QR del comprobante al crear el pedido (Nequi / Daviplata / Bancolombia). Recuerda validar el comprobante de transferencia antes de despachar.
+                            {needsReceipt
+                              ? "Verifica el comprobante y registra su referencia en el detalle antes de confirmar el pedido."
+                              : "Comparte el enlace o QR del comprobante al crear el pedido."}
                           </p>
                         </div>
                       </div>
@@ -1517,12 +1525,12 @@ export const CreateOrderModal = observer(
 
                       <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-gray-200/80 px-3 py-2 text-xs dark:border-gray-800">
                         <span className="font-semibold text-ink-body dark:text-gray-200">
-                          Confirmar ya
+                          {scheduledFor ? "Se revisará al activar" : needsReceipt ? "Verificar comprobante en detalle" : highFreight ? "Revisar flete alto" : automatic ? "Confirmación automática" : "Confirmar ya"}
                         </span>
                         <input
                           type="checkbox"
-                          checked={confirmOnCreate}
-                          disabled={!canConfirm || Boolean(scheduledFor)}
+                          checked={!scheduledFor && (automatic || (manualChoice && confirmOnCreate))}
+                          disabled={!canConfirm || !manualChoice}
                           onChange={(e) => setConfirmOnCreate(e.target.checked)}
                           className="size-4 accent-brand-500"
                         />

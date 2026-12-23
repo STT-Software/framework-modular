@@ -1,5 +1,5 @@
 import { merchandiseTotals, orderTotal, roundMoney } from "./money";
-import type { OrderOperatorStage } from "../../types";
+import type { ConfirmationExpiryAction, ConfirmationMode, OrderOperatorStage } from "../../types";
 
 // ---------------------------------------------------------------------------
 // Core order domain types
@@ -182,7 +182,19 @@ export interface SavedCustomerAddress {
   updatedAt: string;
 }
 
+export interface OrderWorkflow {
+  mode: ConfirmationMode;
+  highFreight: boolean;
+  receiptRequired: boolean;
+  confirmationMinutes: number;
+  expiryAction: ConfirmationExpiryAction;
+  dueAt: string | null;
+  preparationMinutes: number;
+  urgencyThresholdMinutes: number;
+}
+
 export interface Order {
+  workflow?: OrderWorkflow;
   id: string;
   code: string;
   version: number;
@@ -397,6 +409,29 @@ export function formatElapsedSLA(iso: string, now: Date = new Date()): string {
     return `${String(days).padStart(2, "0")}:${hh}:${mm}:${ss}`;
   }
   return `${hh}:${mm}:${ss}`;
+}
+
+export function orderTiming(order: Order, now: Date) {
+  const flow = order.workflow;
+  const active = !order.scheduledFor && ["new", "confirmed", "preparing"].includes(order.stage);
+  const startedAt = active
+    ? [...order.statusHistory].reverse().find(event => event.stage === order.stage)?.at ?? order.createdAt
+    : order.createdAt;
+  const elapsed = now.getTime() - Date.parse(startedAt);
+  const expired = Boolean(order.stage === "new" && !order.scheduledFor && flow?.dueAt && Date.parse(flow.dueAt) <= now.getTime());
+  const latePrep = order.stage === "preparing" && !!flow && elapsed >= flow.preparationMinutes * 60_000;
+  const urgent = active && !!flow && elapsed >= flow.urgencyThresholdMinutes * 60_000;
+  const cancelling = expired && flow?.expiryAction === "auto_cancel";
+  const messages: string[] = [];
+  if (expired) messages.push(cancelling ? "Confirmación vencida · cancelación en curso" : "Confirmación vencida");
+  if (latePrep) messages.push("Preparación fuera de tiempo");
+  if (urgent && !expired && !latePrep && !order.urgent) messages.push("Urgente en cola");
+  if (order.stage === "new" && !order.scheduledFor && !cancelling) {
+    if (flow?.highFreight) messages.push("Revisar flete alto");
+    if (flow?.receiptRequired) messages.push("Verificar comprobante");
+    if (flow?.mode === "agent") messages.push("Confirmación manual pendiente");
+  }
+  return { startedAt, cancelling, message: messages.join(" · "), late: expired || latePrep || urgent };
 }
 
 export function stageToOperatorGate(stage: OrderStage): OrderOperatorStage | null {

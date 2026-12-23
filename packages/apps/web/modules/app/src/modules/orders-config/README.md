@@ -93,9 +93,16 @@ En «Nuevo pedido», si se pierde la respuesta al registrar una venta pagada o p
 
 Al cerrar el formulario o recargar la misma pestaña, vuelve a abrir «Nuevo pedido» para verificar. La pestaña conserva únicamente la clave de la operación por negocio, rol y operador en `sessionStorage`. Tras una recarga tendrás que rellenar el formulario si el pedido nunca llegó al servidor. Si el navegador bloquea el almacenamiento, verifica antes de recargar o salir del módulo. Una venta confirmada libera la clave para poder registrar otra compra idéntica.
 
+### Confirmación y preparación
+
+- La confirmación automática deja el pedido en **Confirmado**. Los pedidos con flete superior al tope activo o con comprobante obligatorio esperan revisión. En modo agente, el equipo confirma manualmente mientras WhatsApp siga sin conexión.
+- Para confirmar una transferencia con comprobante obligatorio, abre el detalle, verifica el comprobante fuera de Necto e introduce la referencia. La tarjeta, la lista y el arrastre al estado Confirmado abren el mismo formulario. La referencia aparece en Historial. El pago se registra por separado en Caja.
+- Con pago previo obligatorio, el equipo de Preparación puede iniciar el pedido solo después del cobro. Al pasar de Confirmado a En preparación empieza el tiempo objetivo de preparación. Al terminar, marca el pedido como Listo.
+- La lista, el tablero y el detalle avisan de urgencia, retraso de preparación y confirmación vencida. **Solo alertar** permite confirmar después del plazo. **Cancelar automáticamente** cierra el pedido desde el servidor y deja pendiente el reembolso si ya estaba pagado. No se envían avisos externos. Los pedidos anteriores sin estas reglas no reciben plazos retroactivos.
+
 ### Pedidos programados
 
-`ScheduledOrdersWorker` revisa los vencimientos en `necto-api` cada 10 segundos, incluso con todas las pestañas cerradas. Al activarse, el pedido sale de Programados y aparece en Nuevo. La cuenta atrás es informativa. Si llega a cero, se muestra «Pendiente de activación» hasta recibir el estado del servidor. Gestión de pedidos lo consulta cada 15 segundos con la pestaña visible, al recuperar el foco o la conexión y al pulsar Actualizar.
+`ScheduledOrdersWorker` revisa los vencimientos en `necto-api` cada 10 segundos, incluso con todas las pestañas cerradas. Al activarse, sale de Programados y pasa a Confirmado si corresponde la confirmación automática. En los demás casos pasa a Nuevo y comienza el plazo de confirmación si aplica. La cuenta atrás es informativa. Si llega a cero, se muestra «Pendiente de activación» hasta recibir el estado del servidor. Gestión de pedidos lo consulta cada 15 segundos con la pestaña visible, al recuperar el foco o la conexión y al pulsar Actualizar.
 
 El administrador y los operadores con Confirmación pueden adelantarlo con **Activar ahora**. Solo esta acción manual envía `PATCH /orders/:orderId/schedule` con `scheduledFor: null` y la versión actual. [Reglas de activación](../../../../../../../services/necto-api/README.md#activación-de-pedidos-programados)
 

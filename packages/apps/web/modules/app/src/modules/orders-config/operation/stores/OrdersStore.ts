@@ -242,6 +242,8 @@ function translateTransitionError(error: PedidosOperationApiError): string {
   }
   if (msg.includes("already paid")) return "Este pedido ya está pagado. Actualiza para ver el comprobante.";
   if (msg.includes("no pending refund")) return "El pedido ya no tiene un reembolso pendiente. Actualiza el historial.";
+  if (msg.includes("deadline expired")) return "Venció el plazo de confirmación. Actualiza el tablero.";
+  if (msg.includes("scheduled order")) return "Activa el pedido programado antes de cambiar de etapa.";
   if (msg.includes("prepayment")) {
     return "Este negocio exige pago confirmado antes de iniciar la preparación.";
   }
@@ -1134,6 +1136,7 @@ export class OrdersStore {
     toStage: OrderStage,
     operatorName: string,
     allowedStages?: OrderOperatorStage[],
+    receiptReference?: string,
   ): Promise<OrderMutationResult> {
     const order = this.byId(orderId);
     if (!order) {
@@ -1151,8 +1154,14 @@ export class OrdersStore {
       };
     }
 
-    if (order.stage === toStage && !order.scheduledFor) {
-      return { ok: true, order };
+    if (order.stage === toStage) return { ok: true, order };
+    if (order.scheduledFor) return { ok: false, error: "Activa el pedido programado antes de cambiar de etapa." };
+    if (toStage === "preparing" && this.requirePrepaymentBeforePrep && !order.paid) {
+      return { ok: false, error: "Este negocio exige pago confirmado antes de iniciar la preparación." };
+    }
+    const reference = toStage === "confirmed" && order.workflow?.receiptRequired ? receiptReference?.trim() : undefined;
+    if (toStage === "confirmed" && order.workflow?.receiptRequired && !reference) {
+      return { ok: false, error: "Verifica el comprobante de transferencia e ingresa su referencia." };
     }
 
     if (this.serverContext) {
@@ -1171,6 +1180,7 @@ export class OrdersStore {
           this.api.transitionOrder(token, this.businessId, role, orderId, {
             expectedVersion: order.version,
             toStage,
+            ...(reference ? { note: reference } : {}),
           }),
         );
         runInAction(() => {
@@ -1188,12 +1198,12 @@ export class OrdersStore {
 
     const nowIso = new Date().toISOString();
     const actor = operatorName.trim() || "Operador";
-    this.applyLocalStage(order, toStage, actor, nowIso);
+    this.applyLocalStage(order, toStage, actor, nowIso, reference);
     this.persistOrders();
     return { ok: true, order };
   }
 
-  private applyLocalStage(order: Order, toStage: OrderStage, actor: string, nowIso: string): void {
+  private applyLocalStage(order: Order, toStage: OrderStage, actor: string, nowIso: string, note?: string): void {
     const label = this.stageLabel(toStage);
 
     order.stage = toStage;
@@ -1207,6 +1217,7 @@ export class OrdersStore {
     order.statusHistory.push({
       id: makeId("ev"),
       stage: toStage,
+      ...(note ? { note } : {}),
       label,
       at: nowIso,
       operator: actor,

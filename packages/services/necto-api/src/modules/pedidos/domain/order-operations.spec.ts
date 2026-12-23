@@ -10,6 +10,7 @@ import {
 import type { OrderActor } from './order';
 import {
   activateDueScheduledOrder,
+  cancelExpiredConfirmation,
   cancelOrder,
   closeOrderDelivery,
   computeOrderTotals,
@@ -112,6 +113,83 @@ function makeOrderInput(overrides: Partial<CreateOrderInput> = {}): CreateOrderI
 }
 
 describe('Pedidos order domain operations', () => {
+  const workflow = {
+    mode: 'automatic', riskThresholdActive: true, maxShippingCostRisk: 6000, requireTransferReceipt: true,
+    confirmationMinutes: 5, expiryAction: 'auto_cancel', preparationMinutes: 30, urgencyThresholdMinutes: 10,
+  } as const;
+  const policy: OrderCreationPolicy = {
+    workflow, modalities: ['delivery', 'pickup'], allowedPaymentMethods: ['cod', 'transfer'],
+    shippingPricingMode: 'free_from', flatShippingFee: 6000, freeShippingThreshold: 50000,
+    minimumOrderActive: false, minimumOrderAmount: 0, outOfHoursPolicy: 'reject',
+    outOfHoursAutoReply: false, outOfHoursMessage: '', openNow: true,
+  };
+
+  it('auto-confirms at the freight limit, requires manual review above it and uses the actual fee', () => {
+    const context = makeContext({ policy });
+    const normal = createOrder(context, makeOrderInput(), NOW);
+    assert.equal(normal.stage, 'confirmed');
+    assert.equal(normal.statusHistory.at(-1)?.actorId, 'scheduler');
+    const high = createOrder(context, makeOrderInput({ shippingFee: 6000.01, confirmOnCreate: true }), NOW);
+    assert.equal(high.stage, 'new');
+    assert.equal(high.workflow?.highFreight, true);
+    assert.equal(high.workflow?.dueAt, null);
+    assert.equal(transitionOrderStage(high, 'confirmed', CONFIRMER, NOW).stage, 'confirmed');
+    const free = createOrder(context, makeOrderInput({ shippingFee: 6100, items: [
+      { name: 'Coffee', quantity: 1, unitPrice: 50000 },
+    ] }), NOW);
+    assert.equal(free.stage, 'confirmed');
+    assert.equal(free.shippingFee, 0);
+  });
+
+  it('requires a recorded receipt for transfer confirmation without collecting a payment', () => {
+    const order = createOrder(makeContext({ policy }), makeOrderInput({ paymentMethod: 'transfer', confirmOnCreate: true }), NOW);
+    assert.equal(order.stage, 'new');
+    assert.throws(() => transitionOrderStage(order, 'confirmed', CONFIRMER, NOW, '  '), InvalidPedidosDataError);
+    const reviewed = transitionOrderStage(order, 'confirmed', CONFIRMER, NOW, ' REF-01 ');
+    assert.equal(reviewed.statusHistory.at(-1)?.note, 'REF-01');
+    assert.equal(reviewed.paid, false);
+    assert.throws(() => transitionOrderStage(reviewed, 'preparing', PREPARER, NOW, undefined, undefined,
+      { requirePrepaymentBeforePrep: true }), InvalidOrderTransitionError);
+  });
+
+  it('checks the current payment method when confirming an order', () => {
+    const manual = { ...policy, workflow: { ...workflow, mode: 'manual' as const } };
+    const order = createOrder(makeContext({ policy: manual }), makeOrderInput(), NOW);
+    const { order: changed } = recordOrderPayment(order, { paid: true, paymentMethod: 'transfer' }, ADMIN, 'COB-01', NOW);
+    assert.throws(() => transitionOrderStage(changed, 'confirmed', ADMIN, NOW), InvalidPedidosDataError);
+    assert.equal(transitionOrderStage(changed, 'confirmed', ADMIN, NOW, 'REF-2').stage, 'confirmed');
+  });
+
+  it('waits for activation and applies the same rules to manual and timed activation', () => {
+    const scheduled = createOrder(makeContext({ policy }), makeOrderInput({ scheduledFor: FUTURE, confirmOnCreate: true }), NOW);
+    assert.equal(scheduled.stage, 'new');
+    assert.equal(scheduled.workflow?.dueAt, null);
+    assert.throws(() => transitionOrderStage(scheduled, 'confirmed', ADMIN, NOW), InvalidOrderTransitionError);
+    assert.equal(activateDueScheduledOrder(scheduled, FUTURE)?.stage, 'confirmed');
+    assert.equal(scheduleOrActivateOrder(scheduled, null, CONFIRMER, NOW).stage, 'confirmed');
+    const manual = createOrder(makeContext({ policy: { ...policy, workflow: { ...workflow, mode: 'manual' } } }),
+      makeOrderInput({ scheduledFor: FUTURE, paid: true }), NOW);
+    const active = activateDueScheduledOrder(manual, FUTURE)!;
+    const deadline = new Date(FUTURE.getTime() + 300_000);
+    assert.deepEqual(active.workflow?.dueAt, deadline);
+    assert.equal(cancelExpiredConfirmation(active, FUTURE), null);
+    assert.throws(() => transitionOrderStage(active, 'confirmed', ADMIN, deadline), InvalidOrderTransitionError);
+    assert.throws(() => scheduleOrActivateOrder(active, null, ADMIN, deadline), InvalidOrderTransitionError);
+    assert.throws(() => recordOrderPayment(active, { paid: false, note: 'Wrong order' }, ADMIN, 'COB-1', deadline), InvalidOrderTransitionError);
+    const cancelled = cancelExpiredConfirmation(active, deadline)!;
+    assert.equal(cancelled.cancellation?.refundStatus, 'pending');
+    assert.equal(cancelled.paid, true);
+    assert.equal(cancelExpiredConfirmation(cancelled, deadline), null);
+  });
+
+  it('keeps alert-only and agent orders open for human confirmation', () => {
+    const context = makeContext({ policy: { ...policy, workflow: { ...workflow, mode: 'agent', expiryAction: 'alert_only' } } });
+    const pending = createOrder(context, makeOrderInput(), NOW);
+    assert.equal(pending.stage, 'new');
+    assert.equal(cancelExpiredConfirmation(pending, FUTURE), null);
+    assert.equal(transitionOrderStage(pending, 'confirmed', CONFIRMER, FUTURE).stage, 'confirmed');
+  });
+
   it('normalizes phone digits and computes totals with modality-aware shipping', () => {
     assert.equal(normalizePhoneDigits('+57 (300) 555-0199'), '573005550199');
 

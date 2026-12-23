@@ -25,6 +25,15 @@ export class PedidosPaymentJournalRecord {
   @Prop({ type: String, required: true, enum: PAYMENT_JOURNAL_DIRECTIONS })
   direction: string;
 
+  @Prop({ type: String, enum: ['reversal', 'refund'] })
+  outflow?: 'reversal' | 'refund';
+
+  @Prop({ type: String })
+  originalReference?: string;
+
+  @Prop({ type: String })
+  reason?: string;
+
   @Prop({ type: String, required: true, enum: ORDER_PAYMENT_METHODS })
   instrument: string;
 

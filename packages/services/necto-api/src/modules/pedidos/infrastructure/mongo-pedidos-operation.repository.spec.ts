@@ -141,6 +141,7 @@ describe(
       const base = setupPedidos();
       const businessId = incidentBusiness;
       base.directory.set(aBusiness({ id: businessId }));
+      await base.service.complete(BOSS, businessId);
       const access: BusinessAccessChecks = {
         async requireSession() {},
         async requireAdministrator() {},
@@ -205,6 +206,7 @@ describe(
       const base = setupPedidos();
       const businessId = optionalKeyBusiness;
       base.directory.set(aBusiness({ id: businessId }));
+      await base.service.complete(BOSS, businessId);
       const access: BusinessAccessChecks = {
         async requireSession() {},
         async requireAdministrator() {},
@@ -264,7 +266,7 @@ describe(
       const reversed = await service.recordPayment(
         caller,
         order.id,
-        { expectedVersion: charged.order.version, paid: false },
+        { expectedVersion: charged.order.version, paid: false, note: 'Wrong order' },
         '   ',
       );
       assert.equal(reversed.order.paid, false);
@@ -288,6 +290,12 @@ describe(
         InvalidPedidosDataError,
       );
 
+      await assert.rejects(service.transitionOrder(caller, readyOrder.id, {
+        expectedVersion: readyOrder.version, toStage: 'delivered',
+      }), /delivery closing/);
+      assert.deepEqual((await service.getOrder(caller, readyOrder.id)).order, readyOrder);
+      assert.equal((await journal.findByOrderId(businessId, order.id)).length, 2);
+
       const closed = await service.closeDelivery(caller, readyOrder.id, {
         expectedVersion: readyOrder.version,
         receivedAmount: 15000,
@@ -296,7 +304,7 @@ describe(
       assert.equal(closed.order.paid, true);
       assert.equal(closed.order.paymentClosing?.changeAmount, 3000);
       assert.equal(closed.order.paymentClosing?.idempotencyKey, undefined);
-      assert.equal(closed.journalEntry.idempotencyFingerprint, '');
+      assert.equal(closed.journalEntry?.idempotencyFingerprint, '');
       assert.equal((await journal.findByOrderId(businessId, order.id)).length, 3);
 
       // Close delivery WITH Idempotency-Key still replays idempotently and detects payload conflicts
@@ -330,11 +338,12 @@ describe(
         PedidosIdempotencyConflictError,
       );
     });
-    for (const action of ['paid-create', 'charge', 'reverse', 'deliver'] as const) {
+    for (const action of ['paid-create', 'charge', 'reverse', 'refund', 'deliver'] as const) {
       it(`aborts both MongoDB writes for ${action}, even after journal insertion`, async () => {
         const base = setupPedidos();
         const businessId = atomicBusiness;
         base.directory.set(aBusiness({ id: businessId }));
+        await base.service.complete(BOSS, businessId);
         const access: BusinessAccessChecks = {
           async requireSession() {}, async requireAdministrator() {}, async requireOperator() {},
         };
@@ -352,7 +361,10 @@ describe(
         if (action === 'paid-create') {
           execute = () => service.createOrder(caller, { ...input, paid: true, paidWith: 10000 }, key);
         } else {
-          let order = await service.createOrder(caller, { ...input, paid: action === 'reverse' });
+          let order = await service.createOrder(caller, { ...input, paid: action === 'reverse' || action === 'refund' });
+          if (action === 'refund') {
+            order = await service.cancelOrder(caller, order.id, { expectedVersion: order.version, cause: 'customer_request' });
+          }
           if (action === 'deliver') {
             for (const toStage of ['confirmed', 'preparing', 'ready'] as const) {
               order = await service.transitionOrder(caller, order.id, { expectedVersion: order.version, toStage });
@@ -361,7 +373,9 @@ describe(
           const command = { expectedVersion: order.version, receivedAmount: 10000 };
           execute = () => action === 'deliver'
             ? service.closeDelivery(caller, order.id, command, key)
-            : service.recordPayment(caller, order.id, { ...command, paid: action === 'charge' }, key);
+            : service.recordPayment(caller, order.id, action === 'charge'
+              ? { ...command, paid: true }
+              : { expectedVersion: order.version, paid: false, refund: action === 'refund', note: 'Wrong order' }, key);
         }
         const state = async () => ({
           orders: await orderModel.find({ businessId }).sort({ id: 1 }).lean(),

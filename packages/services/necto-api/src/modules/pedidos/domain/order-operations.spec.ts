@@ -237,22 +237,28 @@ describe('Pedidos order domain operations', () => {
     // in_transit -> delivered must use closeOrderDelivery
     assert.throws(() => transitionOrderStage(inTransit, 'delivered', ADMIN, NOW), InvalidOrderTransitionError);
 
-    // Pickup order can transition ready -> delivered but NOT ready -> in_transit
-    const pickupOrder = createOrder(
-      makeContext(),
-      makeOrderInput({ modality: 'pickup', address: undefined, confirmOnCreate: true }),
-      NOW,
-    );
-    const pickupReady = transitionOrderStage(
-      transitionOrderStage(pickupOrder, 'preparing', PREPARER, NOW),
-      'ready',
-      PREPARER,
-      NOW,
-    );
-    assert.throws(() => transitionOrderStage(pickupReady, 'in_transit', DISPATCHER, NOW), InvalidOrderTransitionError);
-    const pickupDelivered = transitionOrderStage(pickupReady, 'delivered', DISPATCHER, NOW);
-    assert.equal(pickupDelivered.stage, 'delivered');
-    assert.ok(pickupDelivered.deliveredAt);
+    for (const modality of ['pickup', 'on_site'] as const) {
+      const order = createOrder(makeContext(), makeOrderInput({ modality, address: undefined, confirmOnCreate: true }), NOW);
+      const ready = transitionOrderStage(transitionOrderStage(order, 'preparing', PREPARER, NOW), 'ready', PREPARER, NOW);
+      assert.throws(() => transitionOrderStage(ready, 'in_transit', DISPATCHER, NOW), InvalidOrderTransitionError);
+      for (const actor of [NO_CASH_DISPATCHER, DISPATCHER, ADMIN]) {
+        assert.throws(() => transitionOrderStage(ready, 'delivered', actor, NOW), InvalidOrderTransitionError);
+        assert.throws(() => transitionOrderStage({ ...ready, paid: true }, 'delivered', actor, NOW), InvalidOrderTransitionError);
+      }
+      const close = (actor: OrderActor) => closeOrderDelivery(ready, { receivedAmount: ready.total }, actor, 'COB-0001', NOW);
+      assert.throws(() => close(NO_CASH_DISPATCHER), PedidosOperationForbiddenError);
+      assert.throws(() => close(CONFIRMER), PedidosOperationForbiddenError);
+      assert.throws(() => closeOrderDelivery({ ...ready, paymentMethod: 'transfer' }, {}, ADMIN, 'COB-0001', NOW),
+        InvalidPedidosDataError);
+      assert.throws(() => closeOrderDelivery({ ...ready, paid: true }, { receivedAmount: 1 }, ADMIN, 'COB-0001', NOW),
+        InvalidPedidosDataError);
+      const { order: delivered, journalEntry } = close(DISPATCHER);
+      assert.equal(delivered.stage, 'delivered');
+      assert.equal(delivered.paid, true);
+      assert.equal(delivered.deliveredAt, NOW);
+      assert.equal(delivered.paymentClosing?.receiptReference, journalEntry.reference);
+      assert.equal(journalEntry.netAmount, ready.total);
+    }
   });
 
   it('updates/clears logistics and schedules/activates non-terminal orders', () => {
@@ -477,7 +483,7 @@ describe('Pedidos order domain operations', () => {
 
     const { order: unpaidOrder, journalEntry: revEntry } = recordOrderPayment(
       paidOrder,
-      { paid: false },
+      { paid: false, note: 'Wrong order' },
       ADMIN,
       'COB-0002',
       NOW,

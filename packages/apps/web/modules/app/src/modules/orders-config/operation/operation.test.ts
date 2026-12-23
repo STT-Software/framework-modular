@@ -380,6 +380,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const { api } = makeMockOperationApi(makeWorkspace([], [], []));
     const store = new OrdersStore("biz-money", "food", { role: "admin", getToken: () => "token", api });
     await store.loadFromServer();
+    api.listJournal.mockResolvedValueOnce([]);
     api.createOrder.mockResolvedValueOnce(makeServerOrder({ total: 75000.75, paid: true }));
     const result = await store.createOrder({
       customerName: "Test Customer", customerPhone: "3112223344", modality: "delivery",
@@ -388,6 +389,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       extraCharges: [{ label: "Packaging", amount: 0.2 }], shippingFee: 0.1,
     }, "Admin");
     expect(result.ok).toBe(true);
+    expect(api.listJournal).toHaveBeenCalledWith("token", "biz-money", "admin", store.orders[0].id);
     expect(api.createOrder.mock.calls[0][3]).toMatchObject({
       items: [{ quantity: 3, unitPrice: 25000.15 }], extraCharges: [{ amount: 0.2 }],
       shippingFee: 0.1, paidWith: 75000.75,
@@ -487,7 +489,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(msg).toContain(created.code);
     expect(generateQrSvgDataUrl(paymentLink)).toMatch(/^data:image\/svg\+xml/);
 
-    await store.togglePaid(created.id, "Operador Test");
+    await store.recordPayment(created.id, "Operador Test");
     expect(store.byId(created.id)?.paid).toBe(true);
 
     const failedRes = await store.recordDeliveryFailure(
@@ -613,6 +615,13 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     });
     expect(store.byId("ord-2")?.deliveryAttempts.length).toBe(1);
 
+    // A retry must be dispatched again before the delivery can be closed.
+    expect((await store.deliverOrder("ord-2", "Admin Test", { receivedAmount: 70000 })).ok).toBe(false);
+    expect(api.closeDelivery).not.toHaveBeenCalled();
+    const dispatched = makeServerOrder({ ...retriedOrder, stage: "in_transit", version: 4 });
+    api.transitionOrder.mockResolvedValueOnce(dispatched);
+    expect((await store.advanceOrder("ord-2", "Admin Test")).ok).toBe(true);
+
     // 4. Close delivery with cash receipt + payment journal entry + Idempotency-Key
     const journalEntry: PaymentJournalEntry = {
       id: "jrn-1",
@@ -620,7 +629,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       businessId: "biz-srv-1",
       orderId: "ord-2",
       orderCode: "P-002",
-      orderVersion: 4,
+      orderVersion: 5,
       direction: "in",
       instrument: "cash",
       currency: "COP",
@@ -636,10 +645,10 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       createdAt: "2026-12-04T12:30:00.000Z",
     };
     const deliveredOrder = makeServerOrder({
-      ...retriedOrder,
+      ...dispatched,
       stage: "delivered",
       paid: true,
-      version: 4,
+      version: 5,
       paymentClosing: {
         receiptReference: "COB-0001",
         expectedAmount: 63000,
@@ -658,7 +667,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     const closeRes = await store.deliverOrder("ord-2", "Admin Test", {
       recipientName: "Carlos Méndez",
       receivedAmount: 70000,
-      markPaid: true,
+      expectedVersion: 4,
     });
     expect(closeRes.ok).toBe(true);
     expect(api.closeDelivery).toHaveBeenCalledWith(
@@ -667,7 +676,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       "admin",
       "ord-2",
       {
-        expectedVersion: 3,
+        expectedVersion: 4,
         receivedAmount: 70000,
         recipientName: "Carlos Méndez",
       },
@@ -734,6 +743,100 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(forbiddenRes.error).toBe("Solo el administrador puede cancelar un pedido en camino.");
   });
 
+  it.each(["pickup", "onsite", "delivery"] as const)("closes %s only through the delivery receipt", async modality => {
+    const order = makeServerOrder({ modality, stage: modality === "delivery" ? "in_transit" : "ready", paid: false });
+    const { api } = makeMockOperationApi(makeWorkspace([order]));
+    const store = new OrdersStore("dispatch", "food", { role: "admin", getToken: () => "tok", api });
+    await store.loadFromServer();
+    expect((await store.moveOrder(order.id, "delivered", "Admin")).ok).toBe(false);
+    expect((await store.advanceOrder(order.id, "Admin")).ok).toBe(false);
+    expect(api.transitionOrder).not.toHaveBeenCalled();
+    for (const options of [{}, { receivedAmount: order.total - 0.01 }, { receivedAmount: order.total, expectedVersion: 0 }]) {
+      expect((await store.deliverOrder(order.id, "Admin", options)).ok).toBe(false);
+    }
+    expect(api.closeDelivery).not.toHaveBeenCalled();
+    const delivered = makeServerOrder({
+      ...order, paid: true, stage: "delivered", version: 2,
+      paymentClosing: {
+        receiptReference: "COB-0001", expectedAmount: order.total, receivedAmount: order.total, changeAmount: 0,
+        balance: 0, currency: "COP", recipientName: "Test", closedBy: "Admin", cashCustodian: "Admin",
+        closedAt: order.createdAt,
+      },
+    });
+    api.closeDelivery.mockRejectedValueOnce(new PedidosOperationApiError("network", null, "Offline"));
+    api.getOrder.mockResolvedValueOnce({ order: delivered, journal: [] });
+    const close = () => store.deliverOrder(order.id, "Admin", { receivedAmount: order.total });
+    const [first, duplicate] = await Promise.all([close(), close()]);
+    expect(first.order?.paymentClosing?.receiptReference).toBe("COB-0001");
+    expect(duplicate.ok).toBe(false);
+    expect(api.closeDelivery).toHaveBeenCalledOnce();
+    expect(api.getOrder).toHaveBeenCalledOnce();
+    expect(store.byId(order.id)?.paid).toBe(true);
+  });
+
+  it("requires dispatch even with cash and allows dispatch without cash only for prepaid deliveries", async () => {
+    const order = makeServerOrder({ modality: "pickup", stage: "ready", paid: true });
+    const unpaid = makeServerOrder({ ...order, id: "unpaid", paid: false });
+    const { api } = makeMockOperationApi(makeWorkspace([order, unpaid], [], [], {
+      actor: { name: "Operator", email: "op@test.co", role: "operator", stages: ["dispatch"], canCollectCash: false },
+    }));
+    const store = new OrdersStore("dispatch", "food", { role: "operator", getToken: () => "tok", api });
+    await store.loadFromServer();
+    expect((await store.deliverOrder(unpaid.id, "Operator", { receivedAmount: unpaid.total })).ok).toBe(false);
+    expect((await store.deliverOrder(order.id, "Operator", { receivedAmount: order.total })).ok).toBe(false);
+    api.closeDelivery.mockResolvedValueOnce({ order: { ...order, stage: "delivered", version: 2 } });
+    expect((await store.deliverOrder(order.id, "Operator")).ok).toBe(true);
+    expect(api.closeDelivery.mock.calls[0][4]).not.toHaveProperty("receivedAmount");
+    api.getWorkspace.mockResolvedValueOnce(makeWorkspace([unpaid], [], [], {
+      actor: { name: "Operator", email: "op@test.co", role: "operator", stages: ["confirmation"], canCollectCash: true },
+    }));
+    await store.loadFromServer();
+    expect((await store.deliverOrder(unpaid.id, "Operator", { receivedAmount: unpaid.total })).ok).toBe(false);
+    expect(api.closeDelivery).toHaveBeenCalledOnce();
+  });
+
+  it("refuses stale actions and requires explicit corrections instead of toggling a paid order", async () => {
+    const paid = makeServerOrder({ paid: true, version: 2 });
+    const { api } = makeMockOperationApi(makeWorkspace([paid]));
+    const store = new OrdersStore("cash", "food", { role: "admin", getToken: () => "tok", api });
+    await store.loadFromServer();
+    expect((await store.recordPayment(paid.id, "Admin")).ok).toBe(false);
+    expect((await store.recordPayment(paid.id, "Admin", { action: "reversal", note: "  " })).ok).toBe(false);
+    expect((await store.recordPayment(paid.id, "Admin", {
+      action: "reversal", note: "Wrong order", expectedVersion: 1,
+    })).ok).toBe(false);
+    expect(api.recordPayment).not.toHaveBeenCalled();
+    api.recordPayment.mockResolvedValueOnce({ order: { ...paid, paid: false, version: 3 } });
+    expect((await store.recordPayment(paid.id, "Admin", { action: "reversal", note: "Wrong order" })).ok).toBe(true);
+    expect(api.recordPayment.mock.calls[0][4]).toEqual({ expectedVersion: 2, paid: false, note: "Wrong order" });
+  });
+
+  it("recovers a lost refund response and prevents another refund or charge", async () => {
+    const cancellation = {
+      cause: "customer_request" as const, reason: "Cancelled", cancelledBy: "Admin",
+      cancelledAt: "2026-12-22T17:00:00Z", refundStatus: "pending" as const,
+    };
+    const pending = makeServerOrder({ stage: "cancelled", cancellation, paid: true, version: 2 });
+    const refunded = makeServerOrder({
+      ...pending, paid: false, version: 3, cancellation: { ...cancellation, refundStatus: "refunded" },
+    });
+    const { api } = makeMockOperationApi();
+    api.getWorkspace.mockResolvedValueOnce(makeWorkspace([pending])).mockResolvedValueOnce(makeWorkspace([refunded]));
+    api.recordPayment.mockRejectedValueOnce(new PedidosOperationApiError("network", null, "Offline"));
+    const store = new OrdersStore("cash", "food", { role: "admin", getToken: () => "tok", api });
+    await store.loadFromServer();
+    const refund = { action: "refund" as const, note: "Cash returned" };
+    expect((await store.recordPayment(pending.id, "Admin", { ...refund, action: "reversal" })).ok).toBe(false);
+    expect((await store.recordPayment(pending.id, "Admin", refund)).ok).toBe(true);
+    expect(api.recordPayment.mock.calls[0][4]).toEqual({
+      paid: false, refund: true, expectedVersion: 2, note: refund.note,
+    });
+    expect(store.byId(pending.id)?.cancellation?.refundStatus).toBe("refunded");
+    expect((await store.recordPayment(pending.id, "Admin", refund)).ok).toBe(false);
+    expect((await store.recordPayment(pending.id, "Admin")).ok).toBe(false);
+    expect(api.recordPayment).toHaveBeenCalledTimes(1);
+  });
+
   it("OrdersStore shows temporary payment verification state, reconciles dropped 200s, and reuses the idempotency key on retry", async () => {
     const unpaidOrder = makeServerOrder({
       id: "ord-pay-1",
@@ -786,7 +889,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       api: api1,
     });
     await store1.loadFromServer();
-    const res1 = await store1.togglePaid("ord-pay-1", "Admin");
+    const res1 = await store1.recordPayment("ord-pay-1", "Admin");
     expect(res1.ok).toBe(true);
     expect(store1.byId("ord-pay-1")?.paid).toBe(true);
     expect(store1.isVerifyingPayment("ord-pay-1")).toBe(false);
@@ -807,14 +910,14 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       api: api2,
     });
     await store2.loadFromServer();
-    const uncertainRes = await store2.togglePaid("ord-pay-1", "Admin");
+    const uncertainRes = await store2.recordPayment("ord-pay-1", "Admin");
     expect(uncertainRes.ok).toBe(false);
     expect(uncertainRes.uncertain).toBe(true);
     expect(uncertainRes.error).toContain("puede estar ya registrado");
     expect(store2.isVerifyingPayment("ord-pay-1")).toBe(true);
     expect(store2.byId("ord-pay-1")?.paid).toBe(false);
 
-    const retryRes = await store2.togglePaid("ord-pay-1", "Admin");
+    const retryRes = await store2.recordPayment("ord-pay-1", "Admin");
     expect(retryRes.ok).toBe(true);
     expect(store2.isVerifyingPayment("ord-pay-1")).toBe(false);
     expect(store2.byId("ord-pay-1")?.paid).toBe(true);
@@ -839,7 +942,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       api: api3,
     });
     await store3.loadFromServer();
-    const pendingRes = await store3.togglePaid("ord-pay-1", "Admin");
+    const pendingRes = await store3.recordPayment("ord-pay-1", "Admin");
     expect(pendingRes.uncertain).toBe(true);
     expect(store3.isVerifyingPayment("ord-pay-1")).toBe(true);
 
@@ -860,7 +963,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
       api: api4,
     });
     await store4.loadFromServer();
-    const deniedRes = await store4.togglePaid("ord-pay-1", "Operador");
+    const deniedRes = await store4.recordPayment("ord-pay-1", "Operador");
     expect(deniedRes.ok).toBe(false);
     expect(deniedRes.uncertain).toBeUndefined();
     expect(store4.isVerifyingPayment("ord-pay-1")).toBe(false);
@@ -1003,7 +1106,10 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     );
     expect(order1Res.ok).toBe(true);
     if (order1Res.ok) {
-      await store.deliverOrder(order1Res.order.id, "Operador");
+      for (const stage of ["confirmed", "preparing", "ready", "in_transit"] as const) {
+        await store.moveOrder(order1Res.order.id, stage, "Operador");
+      }
+      expect((await store.deliverOrder(order1Res.order.id, "Operador")).ok).toBe(true);
     }
     await store.createOrder(
       {

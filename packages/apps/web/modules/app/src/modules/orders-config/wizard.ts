@@ -63,7 +63,7 @@ export const COPY: Record<WizardStep, { title: string; description: string; docu
   review: {
     title: "Revisar configuración de pedidos",
     description:
-      "Revisa tus modalidades, envíos, pagos, tiempos y equipo antes de guardar la configuración de Pedidos.",
+      "Revisa tus modalidades, envíos, pagos, tiempos y equipo antes de publicar la configuración de Pedidos.",
     document: "Revisión de Pedidos",
   },
 };

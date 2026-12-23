@@ -116,6 +116,7 @@ describe('Pedidos shared OTP login and dual-module (turnos + pedidos) operator g
       operateTurnos: false,
     });
 
+    await world.pedidos.complete(ANA, world.businessId);
     const view = await world.pedidosOperators.view(LAURA, world.businessId);
     assert.equal(view.operator.email, LAURA);
     assert.deepEqual(view.operator.stages, ['confirmation', 'dispatch']);

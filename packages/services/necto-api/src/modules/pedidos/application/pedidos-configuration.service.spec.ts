@@ -8,10 +8,41 @@ import {
   PedidosIncompleteError,
   PedidosNotEnabledError,
 } from '../domain/errors';
-import { PedidosConfigurationService } from './pedidos-configuration.service';
+import { draftRevision, PedidosConfigurationService } from './pedidos-configuration.service';
 import { BOSS, BUSINESS_ID, OTHER_BOSS, OTHER_BUSINESS_ID, aBusiness, setupPedidos } from '../fakes.spec';
 
 describe('PedidosConfigurationService', () => {
+  it('protects the reviewed draft on every retry and ignores navigation and live team edits', async () => {
+    const { service, repository } = setupPedidos();
+    const first = await service.get(BOSS, BUSINESS_ID);
+    const revision = draftRevision(first.configuration);
+    await service.saveProgress(BOSS, BUSINESS_ID, 'review');
+    await service.createOperator(BOSS, BUSINESS_ID, { name: 'Laura', email: 'laura@example.test', stages: ['dispatch'] });
+    const ready = await service.complete(BOSS, BUSINESS_ID, revision);
+    const repeated = await service.complete(BOSS, BUSINESS_ID, revision);
+    assert.deepEqual(repeated.configuration.publishedSnapshot, ready.configuration.publishedSnapshot);
+
+    const draft = await service.updateModalities(BOSS, BUSINESS_ID, ['pickup'], 'counter', revision);
+    await assert.rejects(service.changeProfile(BOSS, BUSINESS_ID, 'services', revision), ConcurrentPedidosChangeError);
+    await assert.rejects(service.complete(BOSS, BUSINESS_ID, revision), ConcurrentPedidosChangeError);
+    assert.deepEqual(repository.items.get(BUSINESS_ID), draft.configuration);
+    const next = await service.complete(BOSS, BUSINESS_ID, draftRevision(draft.configuration));
+    assert.deepEqual(next.configuration.publishedSnapshot?.modalities, ['pickup']);
+  });
+
+  it('rejects a stale publish when the draft changes between the read and the write', async () => {
+    const { service, repository } = setupPedidos();
+    const revision = draftRevision((await service.get(BOSS, BUSINESS_ID)).configuration);
+    const replace = repository.replace.bind(repository);
+    repository.replace = async (...args) => {
+      repository.replace = replace;
+      await service.changeProfile(BOSS, BUSINESS_ID, 'services');
+      return replace(...args);
+    };
+    await assert.rejects(service.complete(BOSS, BUSINESS_ID, revision), ConcurrentPedidosChangeError);
+    assert.equal(repository.items.get(BUSINESS_ID)?.publishedSnapshot, null);
+  });
+
   it('seeds category defaults on first open and includes currency, timezone and effective schedule', async () => {
     const { service, profiles, scheduleReader } = setupPedidos();
     profiles.currencies.set(BUSINESS_ID, 'USD');
@@ -119,7 +150,7 @@ describe('PedidosConfigurationService', () => {
     assert.deepEqual(navigated.configuration.readyAt, completed.configuration.readyAt);
     assert.equal(navigated.configuration.currentStep, 'sla');
 
-    // Operator update and deletion work and invalidate readyAt.
+    // Operator permissions change immediately without invalidating the policy.
     const opId = created.created!.id;
     const updated = await service.updateOperator(BOSS, BUSINESS_ID, opId, {
       name: 'Laura Updated',
@@ -129,7 +160,7 @@ describe('PedidosConfigurationService', () => {
     });
     assert.equal(updated.configuration.operators[0].name, 'Laura Updated');
     assert.equal(updated.configuration.operators[0].phone, null);
-    assert.equal(updated.configuration.readyAt, null);
+    assert.deepEqual(updated.configuration.readyAt, completed.configuration.readyAt);
 
     const removed = await service.deleteOperator(BOSS, BUSINESS_ID, opId);
     assert.equal(removed.configuration.operators.length, 0);
@@ -232,7 +263,7 @@ describe('PedidosConfigurationService', () => {
     assert.equal(op.canCollectCash, true);
     assert.equal(op.cashGrant?.grantedBy, BOSS);
     assert.equal(op.cashRevokedAt, null);
-    assert.equal(createdOp.configuration.readyAt, null);
+    assert.deepEqual(createdOp.configuration.readyAt, completed.configuration.readyAt);
     assert.ok(createdOp.configuration.publishedSnapshot);
 
     clock.advance(60_000);

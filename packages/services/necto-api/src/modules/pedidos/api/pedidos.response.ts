@@ -1,4 +1,4 @@
-import type { PedidosState } from '../application/pedidos-configuration.service';
+import { draftRevision, type PedidosState } from '../application/pedidos-configuration.service';
 import type { PedidosOperatorView } from '../application/pedidos-operator.service';
 
 /**
@@ -7,7 +7,15 @@ import type { PedidosOperatorView } from '../application/pedidos-operator.servic
  */
 export function toPedidosResponse(state: PedidosState) {
   const { configuration: config } = state;
+  const published = config.publishedSnapshot;
   return {
+    draftRevision: draftRevision(config),
+    publishedPolicy: published ? {
+      profile: published.profile,
+      modalities: [...published.modalities],
+      confirmationMode: published.fulfillment.confirmationMode,
+      publishedAt: published.publishedAt.toISOString(),
+    } : null,
     business: {
       id: state.business.id,
       name: state.business.name,
@@ -115,6 +123,7 @@ export function toPedidosOperatorResponse(view: PedidosOperatorView) {
       inherit: view.schedule.inherit,
       openNow: view.schedule.openNow,
     },
+    profile: view.profile,
     modalities: [...view.modalities],
     confirmationMode: view.confirmationMode,
   };

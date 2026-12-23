@@ -51,7 +51,7 @@ export const RETURN_STATUSES = [
 ] as const;
 export type ReturnStatus = (typeof RETURN_STATUSES)[number];
 
-export const REFUND_STATUSES = ['none', 'pending'] as const;
+export const REFUND_STATUSES = ['none', 'pending', 'refunded'] as const;
 export type RefundStatus = (typeof REFUND_STATUSES)[number];
 
 export const PAYMENT_JOURNAL_DIRECTIONS = ['in', 'out'] as const;
@@ -236,6 +236,9 @@ export interface PedidosPaymentJournalEntry {
   orderCode: string;
   orderVersion: number;
   direction: PaymentJournalDirection;
+  outflow?: 'reversal' | 'refund';
+  originalReference?: string;
+  reason?: string;
   instrument: OrderPaymentMethod;
   currency: string;
   expectedAmount: number;

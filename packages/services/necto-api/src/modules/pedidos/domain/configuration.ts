@@ -100,7 +100,7 @@ export interface PedidosConfiguration {
   profile: PedidosProfileId;
   /** Whether the initial category-suggested defaults have been applied. Applied once on first open. */
   seeded: boolean;
-  /** True after any content mutation (modalities, fulfillment, payments, SLA, or operators); cleared when resetting to a profile preset. */
+  /** True after a policy edit; cleared when resetting to a profile preset. */
   touched: boolean;
   modalities: PedidosModality[];
   onSiteMode: OnSiteMode;
@@ -110,7 +110,7 @@ export interface PedidosConfiguration {
   operators: PedidosOperator[];
   currentStep: PedidosStep | null;
   visitedSteps: PedidosStep[];
-  /** When the configuration was marked ready. Cleared on any content edit. */
+  /** When the configuration was marked ready. Cleared while policy changes are pending. */
   readyAt: Date | null;
   /** Last valid published commercial policy snapshot; preserved across draft edits until re-completed. */
   publishedSnapshot: PedidosPublishedSnapshot | null;
@@ -118,6 +118,10 @@ export interface PedidosConfiguration {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export function policyContent({ profile, modalities, onSiteMode, fulfillment, payments, sla }: PedidosConfiguration | PedidosPublishedSnapshot) {
+  return { profile, modalities, onSiteMode, fulfillment, payments, sla };
 }
 
 export function cloneDefaultCarriers(): CarrierConfig[] {

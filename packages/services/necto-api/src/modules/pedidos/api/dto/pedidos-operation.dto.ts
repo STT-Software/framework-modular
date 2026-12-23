@@ -351,6 +351,10 @@ export class CloseOrderDeliveryDto {
 }
 
 export class RecordOrderPaymentDto {
+  @IsOptional()
+  @IsBoolean({ message: 'refund must be true or false' })
+  refund?: boolean;
+
   @IsInt({ message: 'expectedVersion must be a whole number' })
   @Min(1, { message: 'expectedVersion must be at least 1' })
   expectedVersion: number;

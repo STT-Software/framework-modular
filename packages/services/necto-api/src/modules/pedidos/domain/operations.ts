@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import {
   PEDIDOS_LIMITS,
   PEDIDOS_PROFILE_IDS,
@@ -8,6 +9,7 @@ import {
 } from './catalog';
 import {
   defaultsForProfile,
+  policyContent,
   type PedidosConfiguration,
   type PedidosPublishedSnapshot,
 } from './configuration';
@@ -37,8 +39,15 @@ function hasErrors(errors: Record<string, string[]>): boolean {
   return Object.keys(errors).length > 0;
 }
 
-function edited(config: PedidosConfiguration, now: Date): PedidosConfiguration {
-  return { ...config, touched: true, readyAt: null, updatedAt: now };
+function edited(config: PedidosConfiguration, now: Date, touched = true): PedidosConfiguration {
+  const published = config.publishedSnapshot;
+  const unchanged = published && isDeepStrictEqual(policyContent(published), policyContent(config));
+  return { ...config, touched, readyAt: unchanged ? published.publishedAt : null, updatedAt: now };
+}
+
+// Team assignments take effect immediately and are not part of a published policy.
+function withTeam(config: PedidosConfiguration, now: Date): PedidosConfiguration {
+  return { ...config, updatedAt: now };
 }
 
 function buildPublishedSnapshot(config: PedidosConfiguration, publishedAt: Date): PedidosPublishedSnapshot {
@@ -69,7 +78,14 @@ export function ensureSeeded(
   suggestedProfile: PedidosProfileId,
   now: Date,
 ): PedidosConfiguration {
-  if (config.seeded) return config;
+  if (config.seeded) {
+    // Preserve legacy publications before the first draft edit.
+    if (config.readyAt && !config.publishedSnapshot) {
+      const snapshot = buildPublishedSnapshot(config, config.readyAt);
+      return { ...config, publishedSnapshot: { ...snapshot, version: config.version } };
+    }
+    return config;
+  }
   const defaults = defaultsForProfile(suggestedProfile);
   return {
     ...config,
@@ -88,7 +104,7 @@ export function ensureSeeded(
 
 /**
  * Switches the operational profile: resets modalities, onSiteMode, fulfillment (with fresh DEFAULT_CARRIERS), payments,
- * and SLA to the new profile's preset, preserves existing operators, sets `touched: false` and clears `readyAt`.
+ * and SLA to the new profile's preset, preserves existing operators, sets `touched: false` and restores readiness if the preset matches the publication.
  * Returns `config` unchanged when already cleanly seeded on that profile with `touched === false` and `readyAt === null`.
  */
 export function changeProfile(config: PedidosConfiguration, profile: string, now: Date): PedidosConfiguration {
@@ -100,7 +116,7 @@ export function changeProfile(config: PedidosConfiguration, profile: string, now
     return config;
   }
   const defaults = defaultsForProfile(chosen);
-  return {
+  return edited({
     ...config,
     profile: chosen,
     seeded: true,
@@ -111,8 +127,7 @@ export function changeProfile(config: PedidosConfiguration, profile: string, now
     fulfillment: defaults.fulfillment,
     payments: defaults.payments,
     sla: defaults.sla,
-    updatedAt: now,
-  };
+  }, now, false);
 }
 
 export function updateModalities(
@@ -174,7 +189,7 @@ export function addOperator(
   const canCollectCash = result.value.canCollectCash === true;
   const normalizedActor = normalizeEmail(actorEmail) || 'system';
 
-  return edited(
+  return withTeam(
     {
       ...config,
       operators: [
@@ -218,7 +233,7 @@ export function updateOperator(
 
   const normalizedActor = normalizeEmail(actorEmail) || 'system';
 
-  return edited(
+  return withTeam(
     {
       ...config,
       operators: config.operators.map((operator) => {
@@ -257,7 +272,7 @@ export function removeOperator(config: PedidosConfiguration, operatorId: string,
   if (!config.operators.some((operator) => operator.id === operatorId)) {
     throw new PedidosOperatorNotFoundError();
   }
-  return edited(
+  return withTeam(
     {
       ...config,
       operators: config.operators.filter((operator) => operator.id !== operatorId),

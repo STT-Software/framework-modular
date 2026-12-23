@@ -9,7 +9,6 @@ import { AdministeredBusinessProfiles, BusinessDirectory } from '../../businesse
 import {
   OPERATOR_STAGES,
   PEDIDOS_MODULE_ID,
-  suggestedProfileFor,
   type CancellationStage,
   type OnSiteMode,
   type OperatorStage,
@@ -20,7 +19,6 @@ import {
   type ShippingPricingMode,
 } from '../domain/catalog';
 import {
-  newPedidosConfiguration,
   type CarrierConfig,
   type FulfillmentSettings,
   type PaymentPoliciesSettings,
@@ -31,12 +29,12 @@ import {
   InvalidPedidosDataError,
   PedidosBusinessNotFoundError,
   PedidosIdempotencyConflictError,
+  PedidosIncompleteError,
   PedidosNotEnabledError,
   PedidosOperationForbiddenError,
   PedidosOrderNotFoundError,
   StalePedidosOrderError,
 } from '../domain/errors';
-import { ensureSeeded } from '../domain/operations';
 import type {
   OrderActor,
   OrderPaymentMethod,
@@ -50,6 +48,7 @@ import {
   canActorCollectCash,
   canActorHandleStage,
   cancelOrder as cancelOrderDomain,
+  checkPaymentJournal,
   closeOrderDelivery,
   createOrder as createOrderDomain,
   mapConfigPaymentMethodsToOrderMethods,
@@ -364,7 +363,7 @@ export class PedidosOperationService {
           order.createdAt,
           { key, fingerprint: order.idempotencyFingerprint ?? fingerprintOf({ action: 'create_order', orderId: order.id }) },
         );
-        await this.journal.insert({ ...journalEntry!, orderVersion: 1 });
+        await this.journal.insert({ ...journalEntry, orderVersion: 1 });
       }
     }
     if (order.modality === 'delivery' && order.address) {
@@ -499,7 +498,7 @@ export class PedidosOperationService {
     orderId: string,
     command: CloseDeliveryCommand,
     rawIdempotencyKey?: string,
-  ): Promise<{ order: PedidosOrder; journalEntry: PedidosPaymentJournalEntry }> {
+  ): Promise<{ order: PedidosOrder; journalEntry?: PedidosPaymentJournalEntry }> {
     const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
     const fingerprint = idempotencyKey
       ? fingerprintOf({
@@ -514,13 +513,17 @@ export class PedidosOperationService {
 
     return this.writes.run(caller.businessId, async () => {
       const scope = await this.resolveScope(caller);
+      requireActorStage(scope.actor, 'dispatch', 'Dispatch permission is required to close delivery');
 
-      return this.transactions.run(async () => {
+      const result = await this.transactions.run(async () => {
         if (idempotencyKey) {
           const existingEntry = await this.journal.findByIdempotencyKey(scope.business.id, idempotencyKey);
           if (existingEntry) {
             if (existingEntry.idempotencyFingerprint !== fingerprint) {
               throw new PedidosIdempotencyConflictError();
+            }
+            if (existingEntry.expectedAmount > 0) {
+              requireCashPermission(scope.actor, 'Cash collection requires explicit cash permission');
             }
             const existingOrder = await this.requireOrder(scope.business.id, existingEntry.orderId);
             return { order: existingOrder, journalEntry: existingEntry };
@@ -535,6 +538,7 @@ export class PedidosOperationService {
 
         // Validate business rules before allocating a sequential receipt reference.
         closeOrderDelivery(current, command, scope.actor, 'COB-0000', now, idempotencyMeta);
+        checkPaymentJournal(current, await this.journal.findByOrderId(scope.business.id, current.id));
 
         const reference = await this.journal.nextReference(scope.business.id);
         const { order: nextOrder, journalEntry } = closeOrderDelivery(
@@ -550,6 +554,7 @@ export class PedidosOperationService {
         const savedEntry = await this.journal.insert(journalEntry);
         return { order: savedOrder, journalEntry: savedEntry };
       });
+      return canActorCollectCash(scope.actor) ? result : { order: result.order };
     });
   }
 
@@ -558,11 +563,11 @@ export class PedidosOperationService {
     orderId: string,
     command: RecordPaymentCommand,
     rawIdempotencyKey?: string,
-  ): Promise<{ order: PedidosOrder; journalEntry?: PedidosPaymentJournalEntry }> {
+  ): Promise<{ order: PedidosOrder; journalEntry: PedidosPaymentJournalEntry }> {
     const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
     const fingerprint = idempotencyKey
       ? fingerprintOf({
-          action: 'record_payment',
+          action: command.refund ? 'record_refund' : 'record_payment',
           orderId,
           paid: command.paid,
           paymentMethod: command.paymentMethod ?? null,
@@ -595,21 +600,13 @@ export class PedidosOperationService {
         const idempotencyMeta = idempotencyKey ? { key: idempotencyKey, fingerprint: fingerprint! } : undefined;
 
         const preview = recordOrderPayment(current, command, scope.actor, 'COB-0000', now, idempotencyMeta);
-        let nextOrder = preview.order;
-        let journalEntry = preview.journalEntry;
-
-        if (journalEntry) {
-          const reference = await this.journal.nextReference(scope.business.id);
-          const computed = recordOrderPayment(current, command, scope.actor, reference, now, idempotencyMeta);
-          nextOrder = computed.order;
-          journalEntry = computed.journalEntry;
-        }
-
-        const savedOrder = await this.commitOrder(nextOrder, command.expectedVersion);
-        if (!journalEntry) {
-          return { order: savedOrder };
-        }
-        const savedEntry = await this.journal.insert(journalEntry);
+        const entries = await this.journal.findByOrderId(scope.business.id, current.id);
+        const originalReference = checkPaymentJournal(current, entries);
+        const reference = await this.journal.nextReference(scope.business.id);
+        const savedOrder = await this.commitOrder(preview.order, command.expectedVersion);
+        const savedEntry = await this.journal.insert({
+          ...preview.journalEntry, reference, ...(originalReference ? { originalReference } : {}),
+        });
         return { order: savedOrder, journalEntry: savedEntry };
       });
     });
@@ -734,12 +731,11 @@ export class PedidosOperationService {
   }
 
   async publishedPolicy(businessId: string) {
-    const { business, currency, config, policy } = await this.businessPolicy(businessId);
-    if (!config.publishedSnapshot && !config.readyAt) throw new PedidosBusinessNotFoundError();
+    const { business, currency, policy } = await this.businessPolicy(businessId, true);
     return { name: business.name, currency, policy };
   }
 
-  private async businessPolicy(businessId: string) {
+  private async businessPolicy(businessId: string, storefront = false) {
     const [business, storedConfig] = await Promise.all([
       this.businesses.find(businessId),
       this.configurations.findByBusinessId(businessId),
@@ -752,15 +748,16 @@ export class PedidosOperationService {
       throw new PedidosNotEnabledError();
     }
 
+    if (!storedConfig?.publishedSnapshot && !storedConfig?.readyAt) {
+      if (storefront) throw new PedidosBusinessNotFoundError();
+      throw new PedidosIncompleteError({ publication: ['Publish the configuration before opening operations'] });
+    }
+
     const profile = this.profiles ? await this.profiles.find(business.boss.email, business.id) : null;
     const currency = profile?.currency ?? FALLBACK_CURRENCY;
     const timezone = business.timezone ?? profile?.timezone ?? FALLBACK_TIMEZONE;
 
-    const now = this.clock.now();
-    const config =
-      storedConfig ??
-      ensureSeeded(newPedidosConfiguration(business.id, now), suggestedProfileFor(business.category), now);
-
+    const config = storedConfig;
     const schedule = this.scheduleReader
       ? await this.scheduleReader.forModule(business.id, PEDIDOS_MODULE_ID, timezone)
       : null;

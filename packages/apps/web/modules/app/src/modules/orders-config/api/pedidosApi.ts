@@ -142,31 +142,31 @@ export interface ProgressBody {
 
 export interface PedidosApi {
   get(token: string, businessId: string): Promise<PedidosApiResponse>;
-  changeProfile(token: string, businessId: string, profile: OrdersProfileId): Promise<PedidosApiResponse>;
-  updateModalities(token: string, businessId: string, body: ModalitiesBody): Promise<PedidosApiResponse>;
-  updateFulfillment(token: string, businessId: string, body: FulfillmentBody): Promise<PedidosApiResponse>;
-  updatePayments(token: string, businessId: string, body: PaymentsBody): Promise<PedidosApiResponse>;
-  updateSla(token: string, businessId: string, body: SlaBody): Promise<PedidosApiResponse>;
+  changeProfile(token: string, businessId: string, profile: OrdersProfileId, draftRevision: string): Promise<PedidosApiResponse>;
+  updateModalities(token: string, businessId: string, body: ModalitiesBody, draftRevision: string): Promise<PedidosApiResponse>;
+  updateFulfillment(token: string, businessId: string, body: FulfillmentBody, draftRevision: string): Promise<PedidosApiResponse>;
+  updatePayments(token: string, businessId: string, body: PaymentsBody, draftRevision: string): Promise<PedidosApiResponse>;
+  updateSla(token: string, businessId: string, body: SlaBody, draftRevision: string): Promise<PedidosApiResponse>;
   createOperator(token: string, businessId: string, body: OperatorBody): Promise<PedidosApiResponse>;
   updateOperator(token: string, businessId: string, operatorId: string, body: OperatorBody): Promise<PedidosApiResponse>;
   deleteOperator(token: string, businessId: string, operatorId: string): Promise<PedidosApiResponse>;
   saveProgress(token: string, businessId: string, body: ProgressBody): Promise<PedidosApiResponse>;
-  complete(token: string, businessId: string): Promise<PedidosApiResponse>;
+  complete(token: string, businessId: string, draftRevision: string): Promise<PedidosApiResponse>;
   operator(token: string, businessId: string): Promise<PedidosOperatorView>;
 }
 
 export const pedidosApi: PedidosApi = {
   get: (token, businessId) => call<PedidosApiResponse>(root(businessId), token),
-  changeProfile: (token, businessId, profile) =>
-    call<PedidosApiResponse>(`${root(businessId)}/profile`, token, { method: "PUT", json: { profile } }),
-  updateModalities: (token, businessId, body) =>
-    call<PedidosApiResponse>(`${root(businessId)}/modalities`, token, { method: "PUT", json: body }),
-  updateFulfillment: (token, businessId, body) =>
-    call<PedidosApiResponse>(`${root(businessId)}/fulfillment`, token, { method: "PUT", json: body }),
-  updatePayments: (token, businessId, body) =>
-    call<PedidosApiResponse>(`${root(businessId)}/payments`, token, { method: "PUT", json: body }),
-  updateSla: (token, businessId, body) =>
-    call<PedidosApiResponse>(`${root(businessId)}/sla`, token, { method: "PUT", json: body }),
+  changeProfile: (token, businessId, profile, draftRevision) =>
+    call<PedidosApiResponse>(`${root(businessId)}/profile`, token, { method: "PUT", json: { profile, draftRevision } }),
+  updateModalities: (token, businessId, body, draftRevision) =>
+    call<PedidosApiResponse>(`${root(businessId)}/modalities`, token, { method: "PUT", json: { ...body, draftRevision } }),
+  updateFulfillment: (token, businessId, body, draftRevision) =>
+    call<PedidosApiResponse>(`${root(businessId)}/fulfillment`, token, { method: "PUT", json: { ...body, draftRevision } }),
+  updatePayments: (token, businessId, body, draftRevision) =>
+    call<PedidosApiResponse>(`${root(businessId)}/payments`, token, { method: "PUT", json: { ...body, draftRevision } }),
+  updateSla: (token, businessId, body, draftRevision) =>
+    call<PedidosApiResponse>(`${root(businessId)}/sla`, token, { method: "PUT", json: { ...body, draftRevision } }),
   createOperator: (token, businessId, body) =>
     call<PedidosApiResponse>(`${root(businessId)}/operators`, token, { method: "POST", json: body }),
   updateOperator: (token, businessId, operatorId, body) =>
@@ -180,7 +180,7 @@ export const pedidosApi: PedidosApi = {
     }),
   saveProgress: (token, businessId, body) =>
     call<PedidosApiResponse>(`${root(businessId)}/progress`, token, { method: "PUT", json: body }),
-  complete: (token, businessId) =>
-    call<PedidosApiResponse>(`${root(businessId)}/complete`, token, { method: "POST" }),
+  complete: (token, businessId, draftRevision) =>
+    call<PedidosApiResponse>(`${root(businessId)}/complete`, token, { method: "POST", json: { draftRevision } }),
   operator: (token, businessId) => call<PedidosOperatorView>(`${root(businessId)}/operator`, token),
 };

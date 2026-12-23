@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { PedidosBusinessNotFoundError, PedidosOperatorNotFoundError } from '../domain/errors';
+import { PedidosBusinessNotFoundError, PedidosIncompleteError, PedidosOperatorNotFoundError } from '../domain/errors';
 import { BOSS, BUSINESS_ID, aBusiness, setupPedidos } from '../fakes.spec';
 
 describe('PedidosOperatorService', () => {
@@ -22,9 +22,13 @@ describe('PedidosOperatorService', () => {
       stages: ['preparation'],
     });
 
+    await assert.rejects(operators.view('laura@cafecentral.co', BUSINESS_ID), PedidosIncompleteError);
+    await service.complete(BOSS, BUSINESS_ID);
+    await service.changeProfile(BOSS, BUSINESS_ID, 'services');
     const view = await operators.view('  LAURA@cafecentral.co ', BUSINESS_ID);
-    assert.deepEqual(Object.keys(view).sort(), ['business', 'confirmationMode', 'modalities', 'operator', 'schedule']);
+    assert.deepEqual(Object.keys(view).sort(), ['business', 'confirmationMode', 'modalities', 'operator', 'profile', 'schedule']);
     assert.deepEqual(view.business, { id: BUSINESS_ID, name: 'Café Central' });
+    assert.equal(view.profile, 'food');
     assert.equal(view.operator.name, 'Laura Gómez');
     assert.equal(view.operator.email, 'laura@cafecentral.co');
     assert.equal(view.operator.phone, '+57 300 111 2233');

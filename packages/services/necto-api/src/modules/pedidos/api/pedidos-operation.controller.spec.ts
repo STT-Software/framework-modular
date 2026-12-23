@@ -296,6 +296,7 @@ describe('Pedidos operation response serializers', () => {
       },
       configVersion: 2,
       configReady: true,
+      boardLayout: null,
       modalities: ['delivery', 'pickup'],
       onSiteMode: 'counter',
       fulfillment: {

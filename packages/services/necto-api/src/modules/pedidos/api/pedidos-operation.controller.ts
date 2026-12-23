@@ -232,7 +232,7 @@ export class PedidosOperationController {
     );
     return {
       order: toPedidosOrderResponse(order),
-      journalEntry: toPedidosPaymentJournalResponse(journalEntry),
+      ...(journalEntry ? { journalEntry: toPedidosPaymentJournalResponse(journalEntry) } : {}),
     };
   }
 

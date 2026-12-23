@@ -22,7 +22,16 @@ En **Inicio**, el operador cuenta con un buscador directo de pedidos en todos lo
 
 Los siete paneles del asistente cubren perfil, modalidades de entrega, confirmación, envíos y tiempos, pagos y políticas, operadores y revisión. [`wizard.ts`](wizard.ts) vincula los pasos de la interfaz con los identificadores de progreso de la API. Al publicar (`POST /complete`), el servidor congela una instantánea (`publishedSnapshot`) para la operación en curso mientras permite editar borradores en paralelo (`hasPublishedPolicy`, `hasUnpublishedDraft`).
 
-El administrador puede asignar operadores a Confirmación, Preparación y Despacho, otorgar o revocar explícitamente el permiso de caja (`canCollectCash`, con trazabilidad `cashGrant` / `cashRevokedAt` y distintivo «Caja»), y gestionar el equipo desde el asistente o desde la sección «Operadores» de la operación. El guardado final actualiza el estado de preparación que consulta la configuración base. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-pedidos)
+### Publicar la configuración
+
+1. En la primera configuración, comprueba los datos sugeridos y abre **Revisión**. **Publicar configuración** habilita la operación y abre Inicio de Pedidos. La tienda requiere también un catálogo publicado y al menos una modalidad de venta en línea (domicilio o retiro). Si eliges solo atención en sitio, la revisión te avisa y el enlace público informa que los pedidos en línea están desactivados.
+2. Al editar, **Cambios sin guardar** indica datos locales. Al cambiar de paso se guardan las secciones válidas. **Borrador guardado** indica que la operación y la tienda siguen usando la publicación anterior. El equipo y sus permisos se actualizan inmediatamente al guardar cada operador.
+3. Revisa el resumen y selecciona **Publicar cambios**. Si las reglas coinciden con la versión activa, el botón **Ir a Pedidos** abre la operación directamente.
+4. Si otra sesión cambió el borrador, el asistente detiene el guardado o la publicación. Copia los cambios locales que quieras conservar antes de recargar. Revisa la versión actual y vuelve a aplicar lo necesario.
+
+El administrador puede asignar operadores a Confirmación, Preparación y Despacho, otorgar o revocar explícitamente el permiso de caja (`canCollectCash`, con trazabilidad `cashGrant` / `cashRevokedAt` y distintivo «Caja»), y gestionar el equipo desde el asistente o desde la sección «Operadores» de la operación. La publicación actualiza el estado de preparación que consulta la configuración base. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-pedidos)
+
+En Chromium con la API, MongoDB y Mailpit locales se verificaron la primera publicación, el rechazo de cambios desactualizados y la recarga, la conservación de la versión de tienda al editar permisos y el paso de atención solo en sitio a retiro. Se recorrieron los siete pasos a 390 píxeles de ancho y se comprobó el resumen de Administración en escritorio.
 
 ## Operación persistida en servidor y módulos locales
 
@@ -50,6 +59,33 @@ Los precios, cargos, flete y efectivo admiten hasta dos decimales. «Paga con» 
 - **Integridad operativa y seguridad:** cada mutación envía `expectedVersion` (recargando ante `409 stale-order`), las operaciones críticas (`POST /orders`, `POST /close-delivery`, `POST /payment`) envían `Idempotency-Key`, y nunca se almacenan claves API de modelos de IA en el navegador (`ConversationsStore` depura cualquier `apiKey` heredada de `localStorage`). Se eliminó el archivo sin uso `SettingsPage.tsx`.
 - **Columnas compartidas del tablero Kanban.** Administración y operadores reciben `boardLayout` al cargar la operación. Hasta el primer cambio se muestran las cinco columnas del perfil activo. Solo Administración puede crear, renombrar, cambiar colores, mover o eliminar columnas personalizadas y editar o mover las cinco obligatorias. Se admiten hasta 15 en total, con nombres de 1 a 40 caracteres únicos sin distinguir mayúsculas ni tildes. El orden es visual y las columnas adicionales no crean etapas de pedido. Cada cambio envía el diseño completo y su versión a `PUT /pedidos/businesses/:businessId/operation/:role/board-layout`. Ante un conflicto se recarga el tablero para revisarlo antes de reintentar. Las otras sesiones ven el cambio al recargar. Las preferencias anteriores del navegador se ignoran y no se importan.
 - **Integraciones pendientes.** La integración productiva con WhatsApp, Messenger, Instagram, modelos de IA, StockFlow y la pasarela de pagos sigue pendiente.
+
+### Despacho y entrega
+
+Desde la tarjeta, el menú de la lista o el detalle, elige **Confirmar entrega** y comprueba quién recibe el pedido. Para domicilio, primero pasa de Listo a En camino. En retiro y consumo en sitio, confirma desde Listo.
+
+| Estado de pago | Quién puede cerrar | Resultado |
+| --- | --- | --- |
+| Pagado | Administración o Despacho | Comprobante de entrega sin otro cobro. |
+| Pendiente | Administración o Despacho con Caja | Comprueba el importe recibido y el cambio. La entrega registra el cobro y genera un comprobante. |
+
+Si tienes Despacho sin Caja y falta el pago, pide a una persona con Caja que lo registre. Actualiza y vuelve a abrir la entrega. Si Caja cambia el pedido mientras el formulario está abierto, revisa la versión actual antes de confirmar.
+
+Si falla la conexión al cerrar, la web consulta el pedido. Si la consulta tampoco responde, pulsa **Verificar entrega** para volver a consultar el comprobante. Evita cobrar de nuevo. El detalle conserva el comprobante, la fecha, el responsable y quién recibió el pedido.
+
+Verificado en Chromium con la API y MongoDB locales en vistas de escritorio y móvil. Se probaron las tres modalidades, los permisos de Despacho y Caja, la pérdida de respuesta al confirmar y un cobro simultáneo desde el detalle de Conversaciones. En los siete pedidos entregados, el neto de Caja coincidió con el total de cada pedido.
+
+### Caja y reembolsos
+
+En Gestión de pedidos, el administrador y los operadores con permiso de Caja pueden registrar el cobro completo desde la tarjeta, la lista o el detalle. El detalle muestra los movimientos, su responsable, el comprobante y el neto del pedido. Un cierre de entrega que ya estaba pagado aporta cero al neto.
+
+- **Registrar cobro** confirma el importe recibido. Si el pedido ya está pagado, Caja rechaza un segundo ingreso.
+- **Revertir cobro** corrige un registro erróneo en un pedido abierto. Escribe el motivo. Se conserva el ingreso, se agrega una salida vinculada al comprobante y el pedido vuelve a quedar pendiente de pago.
+- **Reembolsos pendientes** aparece cuando hay pedidos cancelados que se pagaron, incluso por una entrega fallida. Abre el pedido, comprueba la devolución al cliente y elige **Registrar reembolso**. Escribe el motivo y confirma. El registro descuenta el total del pedido sin incluir el cambio entregado, cierra el pendiente y mantiene el pedido cancelado. La salida de dinero es independiente del retorno de productos.
+
+El registro es manual y total. El sistema no envía dinero al cliente ni procesa devoluciones parciales. Ante un fallo de conexión, revisa el historial antes de continuar y evita entregar el dinero otra vez. Si el neto histórico y el pedido discrepan, revisa los comprobantes con Administración. Los movimientos anteriores se conservan.
+
+La comprobación local con Chromium, la API y MongoDB cubrió cobro, intento duplicado, reversión y nuevo cobro, cancelación desde el detalle y reembolso desde la lista. En móvil se verificaron la pérdida de respuesta al guardar la salida y los permisos con y sin Caja. Dos solicitudes simultáneas desde Administración y Caja dejaron una sola salida vinculada al cobro original.
 
 ### Recuperar un pedido manual
 

@@ -17,6 +17,7 @@ import {
   InvalidPedidosDataError,
   ConcurrentPedidosChangeError,
   PedidosIdempotencyConflictError,
+  PedidosIncompleteError,
   PedidosBusinessNotFoundError,
   PedidosNotEnabledError,
   InvalidPickupTransitionError,
@@ -43,6 +44,8 @@ import { aBusiness, pickupInput, scheduleInput, BOSS, BUSINESS_ID, OTHER_BOSS, O
 import { PedidosOperationService, type CreateOrderCommand } from './pedidos-operation.service';
 import { StorefrontService } from './storefront.service';
 import type { StorefrontOrder } from '../domain/storefront';
+import { newPedidosConfiguration } from '../domain/configuration';
+import { completeConfiguration, ensureSeeded } from '../domain/operations';
 import { PedidosWrites } from './pedidos-writes';
 
 class FakeBusinessAccessChecks extends BusinessAccessChecks {
@@ -187,8 +190,15 @@ class InMemoryPedidosPaymentJournalRepository extends PedidosPaymentJournalRepos
   }
 }
 
-function setupOperation() {
+function setupOperation(published = true) {
   const base = setupPedidos();
+  if (published) {
+    const now = base.clock.now();
+    for (const [id, profile] of [[BUSINESS_ID, 'food'], [OTHER_BUSINESS_ID, 'general']] as const) {
+      const config = ensureSeeded(newPedidosConfiguration(id, now), profile, now);
+      base.repository.items.set(id, { ...completeConfiguration(config, now), version: 1 });
+    }
+  }
   const access = new FakeBusinessAccessChecks();
   const orders = new InMemoryPedidosOrderRepository();
   const addresses = new InMemoryPedidosAddressRepository();
@@ -236,6 +246,18 @@ function sampleCreateCommand(overrides: Partial<CreateOrderCommand> = {}): Creat
     ...overrides,
   };
 }
+
+it('does not operate on suggested defaults or an unpublished first draft', async () => {
+  const { operation, service, orders } = setupOperation(false);
+  const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+  await assert.rejects(operation.listWorkspace(admin), PedidosIncompleteError);
+  await service.get(BOSS, BUSINESS_ID);
+  await assert.rejects(operation.createOrder(admin, sampleCreateCommand()), PedidosIncompleteError);
+  await assert.rejects(operation.publishedPolicy(BUSINESS_ID), PedidosBusinessNotFoundError);
+  assert.equal(orders.items.size, 0);
+  await service.complete(BOSS, BUSINESS_ID);
+  assert.equal((await operation.listWorkspace(admin)).configReady, true);
+});
 
 describe('ScheduledOrdersWorker', () => {
   async function setupScheduled() {
@@ -558,7 +580,7 @@ describe('PedidosOperationService', () => {
     assert.equal(closed.order.stage, 'delivered');
     assert.equal(closed.order.paid, true);
     assert.equal(closed.order.paymentClosing?.changeAmount, 5000);
-    assert.equal(closed.journalEntry.reference, 'COB-0001');
+    assert.equal(closed.journalEntry?.reference, 'COB-0001');
 
     const workspace = await operation.listWorkspace(admin);
     assert.equal(workspace.orders.length, 1);
@@ -631,7 +653,8 @@ describe('PedidosOperationService', () => {
       { expectedVersion: v5.version },
       'close-order-key-01',
     );
-    assert.equal(closeReplay.journalEntry.id, closeFirst.journalEntry.id);
+    assert.ok(closeFirst.journalEntry);
+    assert.equal(closeReplay.journalEntry?.id, closeFirst.journalEntry.id);
 
     await assert.rejects(
       operation.closeDelivery(
@@ -827,6 +850,7 @@ describe('PedidosOperationService', () => {
     const sUnpaid = await operation.recordPayment(admin, secondOrder.id, {
       expectedVersion: sTransit.version,
       paid: false,
+      note: 'Wrong order',
     });
 
     await assert.rejects(
@@ -842,6 +866,115 @@ describe('PedidosOperationService', () => {
 
 describe('Pedidos operator authorization and creation receipts', () => {
   const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+
+  it('requires closing for pickup, rechecks permissions on replay and never collects twice', async () => {
+    const { operation, service, journal } = setupOperation();
+    const dispatch = { ...admin, role: 'operator' as const, email: 'dispatch@example.test' };
+    const cashier = { ...dispatch, email: 'cashier@example.test' };
+    await service.createOperator(BOSS, BUSINESS_ID, {
+      name: 'Dispatch', email: dispatch.email, stages: ['dispatch'], canCollectCash: false,
+    });
+    await service.createOperator(BOSS, BUSINESS_ID, {
+      name: 'Cashier', email: cashier.email, stages: ['confirmation'], canCollectCash: true,
+    });
+    const readyOrder = async (paid: boolean) => {
+      let order = await operation.createOrder(admin, sampleCreateCommand({ modality: 'pickup', paid }));
+      for (const toStage of ['confirmed', 'preparing', 'ready'] as const) {
+        order = await operation.transitionOrder(admin, order.id, { expectedVersion: order.version, toStage });
+      }
+      return order;
+    };
+    const order = await readyOrder(false);
+    const command = { expectedVersion: order.version, receivedAmount: order.total };
+    const close = (actor: typeof dispatch | typeof admin) => operation.closeDelivery(actor, order.id, command, 'pickup-close');
+    await assert.rejects(operation.transitionOrder(dispatch, order.id, {
+      expectedVersion: order.version, toStage: 'delivered',
+    }), InvalidOrderTransitionError);
+    await assert.rejects(close(dispatch), PedidosOperationForbiddenError);
+    await assert.rejects(close(cashier), PedidosOperationForbiddenError);
+    assert.deepEqual((await operation.getOrder(admin, order.id)).order, order);
+    assert.equal(journal.items.length, 0);
+    const [first, replay] = await Promise.all([close(admin), close(admin)]);
+    assert.deepEqual(first, replay);
+    assert.equal(first.order.paymentClosing?.receiptReference, first.journalEntry?.reference);
+    assert.equal(journal.items.length, 1);
+    await assert.rejects(close(dispatch), PedidosOperationForbiddenError);
+    await assert.rejects(close(cashier), PedidosOperationForbiddenError);
+    await assert.rejects(operation.closeDelivery(admin, order.id, command, 'another-close'), StalePedidosOrderError);
+
+    const paid = await readyOrder(true);
+    const finish = () => operation.closeDelivery(dispatch, paid.id, { expectedVersion: paid.version }, 'pickup-prepaid');
+    const prepaid = await finish();
+    assert.deepEqual(await finish(), prepaid);
+    assert.equal(prepaid.order.stage, 'delivered');
+    assert.equal(prepaid.order.paymentClosing?.receivedAmount, 0);
+    assert.equal(prepaid.journalEntry, undefined);
+    assert.deepEqual(journal.items.map(entry => entry.netAmount), [order.total, paid.total, 0]);
+  });
+
+  it('refuses a second charge with a fresh key or no key and requires a reason to correct it', async () => {
+    const { operation, journal } = setupOperation();
+    const order = await operation.createOrder(admin, sampleCreateCommand({ paid: true, paidWith: 30000 }));
+    const version = order.version;
+    const charge = { expectedVersion: version, paid: true };
+    await assert.rejects(operation.recordPayment(admin, order.id, charge), InvalidOrderTransitionError);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...charge, receivedAmount: 30000 }, 'another-key'),
+      InvalidOrderTransitionError);
+    const correction = { expectedVersion: version, paid: false, note: '  ' };
+    await assert.rejects(operation.recordPayment(admin, order.id, correction), InvalidPedidosDataError);
+    assert.equal(journal.items.length, 1);
+    const reversed = await operation.recordPayment(admin, order.id, { ...correction, note: ' Wrong order ' });
+    assert.equal(reversed.journalEntry.outflow, 'reversal');
+    assert.equal(reversed.journalEntry.reason, 'Wrong order');
+    assert.equal(reversed.journalEntry.originalReference, journal.items[0].reference);
+    assert.equal(reversed.journalEntry.balanceAfter, order.total);
+    await operation.recordPayment(admin, order.id, { ...charge, expectedVersion: reversed.order.version });
+    assert.deepEqual(journal.items.map(e => e.direction), ['in', 'out', 'in']);
+    assert.equal(journal.items.reduce((sum, e) => sum + (e.direction === 'in' ? 1 : -1) * e.netAmount, 0), order.total);
+  });
+
+  it('only Cash may settle a paid cancellation once, even with concurrent retries', async () => {
+    const { operation, journal, service } = setupOperation();
+    const email = 'staff@example.test';
+    await service.createOperator(BOSS, BUSINESS_ID, { name: 'Staff', email, stages: ['confirmation'], canCollectCash: false });
+    const operator = { ...admin, email, role: 'operator' as const };
+    const order = await operation.createOrder(admin, sampleCreateCommand({ paid: true, paidWith: 30000 }));
+    const input = { expectedVersion: order.version, paid: false, refund: true, note: 'Customer refunded' };
+    await assert.rejects(operation.recordPayment(admin, order.id, input), InvalidOrderTransitionError);
+    const cancelled = await operation.cancelOrder(admin, order.id, { expectedVersion: order.version, cause: 'customer_request' });
+    const refund = { ...input, expectedVersion: cancelled.version };
+    await assert.rejects(operation.recordPayment(operator, order.id, refund), PedidosOperationForbiddenError);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...refund, refund: false }), InvalidOrderTransitionError);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...refund, note: ' ' }), InvalidPedidosDataError);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...refund, receivedAmount: 50 }), InvalidPedidosDataError);
+    const run = () => operation.recordPayment(admin, order.id, refund, 'refund-key');
+    const [result, replay] = await Promise.all([run(), run()]);
+    assert.deepEqual(result, replay);
+    assert.equal(result.order.stage, 'cancelled');
+    assert.equal(result.order.cancellation?.refundStatus, 'refunded');
+    assert.equal(result.order.paid, false);
+    assert.equal(result.journalEntry.originalReference, journal.items[0].reference);
+    assert.equal(result.journalEntry.outflow, 'refund');
+    assert.equal(result.journalEntry.actorEmail, BOSS);
+    assert.equal(result.journalEntry.balanceAfter, 0);
+    assert.equal(result.journalEntry.netAmount, order.total);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...refund, note: 'Other' }, 'refund-key'),
+      PedidosIdempotencyConflictError);
+    await assert.rejects(operation.recordPayment(admin, order.id, { ...refund, expectedVersion: result.order.version },
+      'other-refund-key'), InvalidOrderTransitionError);
+    assert.deepEqual(journal.items.map(e => [e.direction, e.netAmount]), [['in', order.total], ['out', order.total]]);
+    assert.deepEqual((await operation.getOrder(operator, order.id)).journal, []);
+  });
+
+  it('blocks outflows against a historically duplicated receipt until reconciled', async () => {
+    const { operation, journal } = setupOperation();
+    const order = await operation.createOrder(admin, sampleCreateCommand({ paid: true }));
+    journal.items.push({ ...journal.items[0], reference: 'COB-0002' });
+    await assert.rejects(operation.recordPayment(admin, order.id, {
+      expectedVersion: order.version, paid: false, note: 'Incorrect entry',
+    }), /requires reconciliation/);
+    assert.equal(journal.items.length, 2);
+  });
 
   it('filters journals and checks stage permissions for every operator role', async () => {
     const { service, operation, clock } = setupOperation();
@@ -901,7 +1034,8 @@ describe('Pedidos operator authorization and creation receipts', () => {
       const command = { expectedVersion: order.version, receivedAmount: 30000 };
       const execute = () => action === 'delivery'
         ? operation.closeDelivery(admin, order.id, command, 'test-close')
-        : operation.recordPayment(admin, order.id, { ...command, paid: action === 'payment' }, 'test-payment');
+        : operation.recordPayment(admin, order.id, action === 'payment'
+          ? { ...command, paid: true } : { expectedVersion: order.version, paid: false, note: 'Wrong order' }, 'test-payment');
       const insert = journal.insert.bind(journal);
       journal.insert = async () => { throw new Error('Append failed'); };
       await assert.rejects(execute(), /Append failed/);
@@ -1444,6 +1578,7 @@ describe('PedidosConversationsService', () => {
     await service.updatePayments(BOSS, BUSINESS_ID, {
       methods: ['cash_on_delivery'],
       requirePrepaymentBeforePrep: false,
+      requireTransferReceipt: false,
       confirmationExpiryAction: 'alert_only',
       cancellationLimit: 'before_dispatch',
     });
@@ -1497,6 +1632,7 @@ describe('PedidosConversationsService', () => {
     await service.updatePayments(BOSS, BUSINESS_ID, {
       methods: ['cash_on_delivery', 'bank_transfer'],
       requirePrepaymentBeforePrep: false,
+      requireTransferReceipt: false,
       confirmationExpiryAction: 'alert_only',
       cancellationLimit: 'before_dispatch',
     });

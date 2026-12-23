@@ -1019,7 +1019,7 @@ El **dashboard general** del administrador. No tiene datos propios: lee la confi
 - **Indicadores reales.** `indicators.turnos` solo existe si Turnos está asignado y su configuración está preparada; se calculan de los turnos y respuestas del día del negocio y de los últimos 30 días (satisfacción). `null` donde no hay datos: nunca se inventa una métrica.
 ## Módulo pedidos
 La API guarda la **configuración** de Pedidos en siete pasos (perfil operativo, modalidades de entrega, despacho y logística, pagos y políticas, tiempos y alertas SLA, operadores por etapa y revisión final) y persiste la **operación** en MongoDB: pedidos versionados con códigos consecutivos por negocio, transiciones de etapa con control por rol, logística, programación, intentos fallidos de entrega, cancelaciones, direcciones reutilizables de clientes y libro inmutable de cobros (`COB-0001…`).
-Colecciones propias: `pedidos_configurations` (un documento por negocio, índices `{ businessId }` único y `{ operators.email }`), `pedidos_orders` (pedidos operativos versionados e idempotencia por `{ businessId, idempotencyKey }`), `pedidos_order_counters` (secuencia atómica de códigos `P-001…`, recogidas `REC-001…` y comprobantes `COB-0001…`), `pedidos_customer_addresses` (direcciones de entrega deduplicadas por teléfono y dirección normalizados), `pedidos_payment_journal` (asientos inmutables de cobro y cierre de entrega), `pedidos_pickups` (eventuales), `pedidos_pickup_schedules` (recurrentes), `pedidos_conversations` (hilos) y `pedidos_conversation_configs` (configuración del canal por negocio).
+Colecciones propias: `pedidos_configurations` (un documento por negocio, índices `{ businessId }` único y `{ operators.email }`), `pedidos_orders` (pedidos operativos versionados e idempotencia por `{ businessId, idempotencyKey }`), `pedidos_order_counters` (secuencia atómica de códigos `P-001…`, recogidas `REC-001…` y comprobantes `COB-0001…`), `pedidos_customer_addresses` (direcciones de entrega deduplicadas por teléfono y dirección normalizados), `pedidos_payment_journal` (asientos inmutables de cobro, reversión, reembolso y cierre de entrega), `pedidos_pickups` (eventuales), `pedidos_pickup_schedules` (recurrentes), `pedidos_conversations` (hilos) y `pedidos_conversation_configs` (configuración del canal por negocio).
 
 - **Dos roles, dos controladores.** La configuración (`/pedidos/businesses/:businessId/…`) pertenece al **administrador** del negocio (`@RequiresBusinessModule('pedidos')`: jefe vigente de un negocio activo con Pedidos habilitado). La vista del operador (`/pedidos/businesses/:businessId/operator`) pertenece al **operador** (`@OperatesModule('pedidos')`). Cada petición valida sesión, negocio y rol contra la base; sin token `401`, token de superadmin `403`, negocio ajeno/inexistente/pausado o rol incorrecto `404`, módulo no habilitado `403` con `code: "module-not-enabled"`.
 - **Un documento versionado por negocio.** Modalidades, logística, pagos, SLA, operadores y progreso viven dentro de un único documento (`version` con bloqueo optimista y reintentos; si se agotan, `409 concurrent-change`).
@@ -1030,6 +1030,8 @@ Colecciones propias: `pedidos_configurations` (un documento por negocio, índice
 ```json
 {
   "business": { "id": "…", "name": "Casa Oliva", "category": "gastronomy", "categoryOther": null, "currency": "COP", "timezone": "America/Bogota" },
+  "draftRevision": "1b2e814d902b9470c48f00f10f067d6f5a40a54972fd87c26d8f02f443ee9065",
+  "publishedPolicy": null,
   "profile": { "id": "food", "suggested": "food" },
   "schedule": { "timezone": "America/Bogota", "inherit": true, "openNow": true, "days": { "mon": { "open": true, "ranges": [{ "start": "08:00", "end": "18:00" }] } } },
   "modalities": ["delivery", "pickup", "on_site"],
@@ -1073,12 +1075,21 @@ Colecciones propias: `pedidos_configurations` (un documento por negocio, índice
 `candidateOperators` reúne al administrador y los miembros informados por otros módulos mediante `MemberAccessRegistry`.
 Cada correo aparece una sola vez y `sources` indica de dónde viene. Una candidatura se convierte en asignación al guardar el operador.
 
+### Publicación de la configuración de Pedidos
+
+El administrador lee el borrador en los campos principales. `publishedPolicy` resume el perfil, las modalidades, el modo de confirmación y la fecha de la publicación vigente (`profile`, `modalities`, `confirmationMode`, `publishedAt`). Antes de publicar vale `null`. En ese estado la vista de un operador asignado y la operación devuelven `409 pedidos-incomplete`. La tienda devuelve `404`.
+
+1. Lee `draftRevision` en el estado del negocio. Es una cadena opaca de 64 dígitos hexadecimales que identifica el contenido comercial del borrador de ese negocio.
+2. Inclúyela en el cuerpo JSON de cada `PUT` de perfil, modalidades, logística, pagos y SLA. Usa la revisión devuelta por cada guardado para el siguiente. La navegación y los cambios de equipo son independientes. Los permisos se hacen efectivos al guardar el operador.
+3. Tras revisar, envía `POST /complete` con `{ "draftRevision": "…" }`. La revisión se compara en cada intento de escritura. Si falta o tiene formato inválido, la API responde `400`. Un contenido distinto devuelve `409 concurrent-change`. Vuelve a leer y a revisar el borrador antes de enviar otra solicitud.
+4. Repetir la publicación del mismo contenido conserva la fecha y la versión vigentes. Si el borrador vuelve a coincidir con la publicación, se retira el aviso de cambios pendientes. Una configuración anterior con `readyAt` y sin instantánea conserva su política al iniciar una edición.
+
 ### Rutas de la configuración (tras `/pedidos/businesses/:businessId`)
 | Método | Ruta | Qué hace |
 |--------|------|----------|
 | `GET` | `` | Estado completo (en la primera apertura inicializa la plantilla del perfil sugerido). |
-| `PUT` | `/profile` | `{ profile }`: aplica la plantilla del perfil (`food`, `fashion`, `general`, `services`), conserva los operadores y reinicia `touched: false` y `ready: false`. |
-| `PUT` | `/modalities` | `{ modalities, onSiteMode }`: guarda modalidades activas (`delivery`, `pickup`, `on_site`) y modo de consumo en sitio (`table_or_zone`, `counter`). |
+| `PUT` | `/profile` | `{ profile, draftRevision }` aplica la plantilla del perfil (`food`, `fashion`, `general`, `services`), conserva los operadores y reinicia `touched` a `false`. |
+| `PUT` | `/modalities` | `{ modalities, onSiteMode, draftRevision }` guarda modalidades activas (`delivery`, `pickup`, `on_site`) y modo de consumo en sitio (`table_or_zone`, `counter`). |
 | `PUT` | `/fulfillment` | Guarda logística propia/transportadoras, recogida, confirmación, WhatsApp, flete, riesgo y monto mínimo. |
 | `PUT` | `/payments` | Guarda medios de pago, comprobante, prepago antes de preparar, vencimiento de confirmación y límite de cancelación. |
 | `PUT` | `/sla` | Guarda tiempos de confirmación, preparación, despacho, alerta de urgencia y atención fuera de horario. |
@@ -1086,7 +1097,7 @@ Cada correo aparece una sola vez y `sources` indica de dónde viene. Una candida
 | `PUT` | `/operators/:operatorId` | Reemplaza nombre, correo, teléfono, etapas (`confirmation`, `preparation`, `dispatch`) y `canCollectCash` (registrando `cashGrant` o `cashRevokedAt`). |
 | `DELETE` | `/operators/:operatorId` | Retira la asignación del operador en Pedidos para este negocio (sin borrar su identidad ni otros accesos). |
 | `PUT` | `/progress` | `{ currentStep, visitedSteps }`: recuerda paso actual y pasos visitados sin cambiar `touched` ni `ready`. |
-| `POST` | `/complete` | Valida todas las secciones, publica una instantánea inmutable (`publishedSnapshot`) para la operación y marca `ready: true`, `readyAt` y `currentStep: "review"`. |
+| `POST` | `/complete` | `{ draftRevision }` valida todas las secciones, publica una instantánea inmutable (`publishedSnapshot`) para la operación y marca `ready: true`, `readyAt` y `currentStep: "review"`. |
 
 ### Reglas de dominio e invariantes
 - **Modalidades:** al menos una modalidad activa (`delivery`, `pickup` u `on_site`). Si `on_site` está activo, `onSiteMode` es `table_or_zone` o `counter`.
@@ -1102,6 +1113,7 @@ Cada correo aparece una sola vez y `sources` indica de dónde viene. Una candida
   "business": { "id": "…", "name": "Casa Oliva" },
   "operator": { "id": "…", "name": "Camila Ruiz", "email": "camila@example.com", "phone": "+573001234567", "stages": ["confirmation", "preparation"], "canCollectCash": false },
   "schedule": { "timezone": "America/Bogota", "inherit": true, "openNow": true },
+  "profile": "food",
   "modalities": ["delivery", "pickup"],
   "confirmationMode": "manual"
 }
@@ -1164,7 +1176,7 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 | `POST` | `/orders` | Crea un pedido recalculando totales en el servidor, validando modalidades, medios de pago permitidos, monto mínimo, tarifas de envío y política fuera de horario (`409 pedidos-out-of-hours` cuando `outOfHoursPolicy === "reject"` sin programación), y asignando código secuencial (`P-001…`). Acepta `Idempotency-Key` (`8..64` caracteres `A-Za-z0-9_-`); con misma clave y mismo cuerpo devuelve el mismo pedido; con distinto cuerpo responde `409 idempotency-key-reused`. Si es domicilio con dirección, actualiza `pedidos_customer_addresses`. |
 | `GET` | `/orders/:orderId` | Devuelve `{ order, journal }` del pedido solicitado. |
 | `GET` | `/orders/creation-status` | Administración o Confirmación. Exige la cabecera `Idempotency-Key` de la creación manual. Devuelve `{ order }` con el pedido vigente del negocio o `{ order: null }` si aún no figura. No escribe, no registra cobros y omite el libro y las claves internas. Una clave ausente o inválida devuelve 400. |
-| `PATCH` | `/orders/:orderId/stage` | Transiciona la etapa (`expectedVersion`, `toStage`, `note?`) aplicando la máquina de estados por modalidad, `requirePrepaymentBeforePrep` (al pasar de `confirmed` a `preparing`) y permisos de etapa del actor. |
+| `PATCH` | `/orders/:orderId/stage` | Rechaza `toStage: "delivered"` con 409 en todas las modalidades. Transiciona la etapa (`expectedVersion`, `toStage`, `note?`) aplicando la máquina de estados por modalidad, `requirePrepaymentBeforePrep` (al pasar de `confirmed` a `preparing`) y permisos de etapa del actor. |
 | `PATCH` | `/orders/:orderId/logistics` | Actualiza o limpia `carrier`, `courierName` y `trackingNumber` (`expectedVersion`). |
 | `PATCH` | `/orders/:orderId/schedule` | Programa un pedido a una fecha futura (`scheduledFor` ISO-8601) o lo activa en `new` (`scheduledFor: null`) con `expectedVersion`. |
 | `POST` | `/orders/:orderId/delivery-failures` | Registra un intento fallido de entrega (`expectedVersion`, `motive`, `detail?`, `outcome: "retry" \| "cancel"`, `returnStatus?`, conteo de unidades y evidencia). `retry` devuelve a `ready` y marca urgente; `cancel` en `in_transit` requiere rol `admin`. |
@@ -1172,8 +1184,8 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 | `GET` | `/incidents/:incidentId` | Consulta una novedad por el identificador del intento. |
 | `PATCH` | `/incidents/:incidentId/open` | Recibe `expectedVersion` y abre una novedad pendiente. |
 | `POST` | `/incidents/:incidentId/resolve` | Guarda la solución y actualiza el pedido en la misma escritura. |
-| `POST` | `/orders/:orderId/close-delivery` | Cierra la entrega (`in_transit → delivered` para domicilio, `ready → delivered` para retiro/en sitio), exige permiso de caja (`admin` o `canCollectCash`) cuando el pedido está pendiente de pago, valida el monto recibido en efectivo/contra entrega, calcula cambio, marca `paid: true`, adjunta `paymentClosing` (con `authorizedBy` y `cashCustodian`) y agrega un asiento en `pedidos_payment_journal`. `Idempotency-Key` es opcional: si se omite o viene vacía se registra el cierre y un único asiento; si se envía, habilita reintentos idempotentes y rechaza reutilizaciones con distinto cuerpo (`409`). |
-| `POST` | `/orders/:orderId/payment` | Registra o revierte el estado de pago (`expectedVersion`, `paid`, `paymentMethod?`, `receivedAmount?`, `cashCustodian?`, `note?`) exigiendo permiso de caja (`admin` o `canCollectCash`), y emite el asiento correspondiente en `pedidos_payment_journal` con `authorizedBy`. `Idempotency-Key` es opcional: si se omite o viene vacía se aplica el movimiento con un único asiento; si se envía, habilita reintentos idempotentes y rechaza reutilizaciones con distinto cuerpo (`409`). |
+| `POST` | `/orders/:orderId/close-delivery` | Única vía para entregar. Exige `expectedVersion` y, si falta el pago, `receivedAmount`. Acepta `recipientName?`, `cashCustodian?`, `note?` e `Idempotency-Key`. Ver [cierre de entrega](#cierre-de-entrega). |
+| `POST` | `/orders/:orderId/payment` | Administración o Caja. Registra cobro, reversión o reembolso total con `expectedVersion`, `paid`, `refund?`, `paymentMethod?`, `receivedAmount?`, `cashCustodian?` y `note?`. Devuelve pedido y comprobante. Ver [movimientos de Caja](#movimientos-de-caja). |
 | `POST` | `/orders/:orderId/cancel` | Cancela un pedido no terminal (`expectedVersion`, `cause`, `reason?`; `reason` obligatorio cuando `cause === "other"`), aplicando `cancellationLimit` para operadores no administradores. Si el pedido está `in_transit` exige rol `admin`; si estaba pagado marca `refundStatus: "pending"`. |
 | `GET` | `/addresses` | Lista las direcciones guardadas del negocio (filtro opcional `?phone=`). |
 | `PUT` | `/addresses` | Crea o actualiza una dirección reutilizable de cliente (`phone`, `customerName`, `address`). |
@@ -1183,6 +1195,21 @@ Crear con `paid: true` exige además Caja (`admin` o `canCollectCash`). Si se en
 - **Precisión de Caja.** La API y MongoDB conservan importes numéricos en la moneda del negocio. Pedidos redondea cada precio unitario, cargo, flete e importe recibido a dos decimales antes de operar en centavos enteros. El mínimo de compra y el umbral de envío gratis se comparan con productos más cargos, antes del flete. En la creación pagada, el cobro y el cierre, un centavo de menos devuelve `400` sin modificar el pedido ni registrar un asiento. Para un total de `75000.45`, recibir `75000.50` deja `changeAmount: 0.05`. Los cobros y cierres normalizan también los totales antiguos con residuos de coma flotante.
 - **Transacciones de Caja.** El alta pagada, el cierre de entrega, el cobro y la reversión ejecutan las escrituras de pedido, contadores, dirección y asiento en la misma sesión de MongoDB. `MongoPedidosTransactions` utiliza `Connection.transaction` y la propagación automática de sesión de Mongoose. Se necesita un conjunto de réplicas o un clúster compatible. El entorno local utiliza `rs0` con un nodo. [Arranque local](../../../docs/ai-context.md#8-levantar-y-verificar-todo-runbook)
 - **Serialización por negocio:** las escrituras se coordinan por `businessId` (`PedidosWrites`) para mantener consistentes numeración, idempotencia y cierres de entrega.
+
+#### Cierre de entrega
+
+- Administración o Despacho pueden cerrar un domicilio desde `in_transit` y un retiro o consumo en sitio desde `ready`. Un cambio directo a `delivered` por `PATCH /orders/:orderId/stage` devuelve `409 invalid-order-transition`, incluso para Administración o si ya se pagó.
+- Si falta el pago se exige además Caja y un importe recibido explícito que cubra el total para cualquier medio de pago. Sin permiso se devuelve 403. Si falta el importe o es insuficiente se devuelve 400. Si ya se pagó, se omite el importe o se envía cero. El asiento de cierre de una venta pagada aporta cero al neto.
+- La operación contrasta el libro con el pedido y guarda en una transacción el cierre, la numeración y el asiento. Devuelve `order` con `paid: true`, `deliveredAt` y `paymentClosing` con el comprobante. Solo Administración o Caja reciben también `journalEntry`.
+- Los reintentos con la misma clave y contenido recuperan el comprobante tras revalidar los permisos. Otro contenido con la misma clave y una versión desactualizada sin un reintento válido generan conflictos 409. Ante una respuesta perdida, `GET /orders/:orderId` permite verificar el cierre sin volver a cobrar.
+
+#### Movimientos de Caja
+
+- Para cobrar se envía `paid: true`. Si ya figura pagado, otra clave o un nuevo intento sin clave devuelve 409 sin cambiar la versión, la numeración ni los asientos. Un cierre posterior de entrega de ese pedido tiene neto cero.
+- Para corregir un ingreso en un pedido abierto se envían `paid: false` y `note` con el motivo. El saldo por cobrar vuelve a ser el total. Se conserva el ingreso y se agrega un asiento `out` con `outflow: "reversal"`.
+- Para registrar una devolución ya realizada se envían `paid: false`, `refund: true` y `note`. Se exige un pedido cancelado pagado con `cancellation.refundStatus: "pending"`. El estado cambia a `"refunded"`, permanece cancelado con `paid: false`, y la salida `outflow: "refund"` deja `balanceAfter: 0`. El registro no ejecuta pagos externos.
+- Ambas salidas exigen motivo de 1 a 300 caracteres sin contar espacios exteriores, usan el medio y total del pedido y no aceptan `receivedAmount`. El asiento guarda `reason`, `originalReference`, su propio comprobante, fecha y responsable. El neto se calcula sumando entradas y restando salidas en centavos. Los registros históricos sin estos campos siguen siendo legibles. Si el neto no concuerda con el estado del pedido o falta el cobro a compensar, se rechaza el movimiento con 409 y se requiere conciliación.
+- La cabecera opcional `Idempotency-Key` permite recuperar un movimiento con el mismo contenido incluso si la versión ya cambió. Reutilizarla para otra acción o motivo devuelve 409. El cambio de pedido, el contador y la escritura del asiento comparten una transacción de MongoDB.
 
 #### Verificación de la creación manual
 

@@ -6,6 +6,7 @@ import { PedidosConfigurationService } from '../application/pedidos-configuratio
 import { PEDIDOS_MODULE_ID } from '../domain/catalog';
 import {
   ChangePedidosProfileDto,
+  PedidosDraftDto,
   SavePedidosProgressDto,
   UpdatePedidosFulfillmentDto,
   UpdatePedidosModalitiesDto,
@@ -36,7 +37,7 @@ export class PedidosController {
     @Param('businessId') businessId: string,
     @Body() dto: ChangePedidosProfileDto,
   ) {
-    return toPedidosResponse(await this.pedidos.changeProfile(email(request), businessId, dto.profile));
+    return toPedidosResponse(await this.pedidos.changeProfile(email(request), businessId, dto.profile, dto.draftRevision));
   }
 
   @Put('modalities')
@@ -46,7 +47,7 @@ export class PedidosController {
     @Body() dto: UpdatePedidosModalitiesDto,
   ) {
     return toPedidosResponse(
-      await this.pedidos.updateModalities(email(request), businessId, dto.modalities, dto.onSiteMode),
+      await this.pedidos.updateModalities(email(request), businessId, dto.modalities, dto.onSiteMode, dto.draftRevision),
     );
   }
 
@@ -56,7 +57,7 @@ export class PedidosController {
     @Param('businessId') businessId: string,
     @Body() dto: UpdatePedidosFulfillmentDto,
   ) {
-    return toPedidosResponse(await this.pedidos.updateFulfillment(email(request), businessId, dto));
+    return toPedidosResponse(await this.pedidos.updateFulfillment(email(request), businessId, dto, dto.draftRevision));
   }
 
   @Put('payments')
@@ -65,7 +66,7 @@ export class PedidosController {
     @Param('businessId') businessId: string,
     @Body() dto: UpdatePedidosPaymentsDto,
   ) {
-    return toPedidosResponse(await this.pedidos.updatePayments(email(request), businessId, dto));
+    return toPedidosResponse(await this.pedidos.updatePayments(email(request), businessId, dto, dto.draftRevision));
   }
 
   @Put('sla')
@@ -74,7 +75,7 @@ export class PedidosController {
     @Param('businessId') businessId: string,
     @Body() dto: UpdatePedidosSlaDto,
   ) {
-    return toPedidosResponse(await this.pedidos.updateSla(email(request), businessId, dto));
+    return toPedidosResponse(await this.pedidos.updateSla(email(request), businessId, dto, dto.draftRevision));
   }
 
   @Post('operators')
@@ -121,8 +122,12 @@ export class PedidosController {
 
   @Post('complete')
   @HttpCode(200)
-  async complete(@Req() request: AdminRequest, @Param('businessId') businessId: string) {
-    return toPedidosResponse(await this.pedidos.complete(email(request), businessId));
+  async complete(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Body() dto: PedidosDraftDto,
+  ) {
+    return toPedidosResponse(await this.pedidos.complete(email(request), businessId, dto.draftRevision));
   }
 }
 

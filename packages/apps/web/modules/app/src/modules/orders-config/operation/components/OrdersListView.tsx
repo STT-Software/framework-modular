@@ -1,6 +1,8 @@
 import { toCents } from "../domain/money";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { cashActionLabel } from "./OrderCash";
+import { paymentStatusLabel } from "../domain/order";
 import { observer } from "mobx-react-lite";
 import {
   ArrowDownTrayIcon,
@@ -28,7 +30,7 @@ import {
   formatCOP,
   formatElapsedSLA,
   MODALITY_LABELS,
-  nextStageFor,
+  nextOrderStage,
   PAYMENT_METHOD_LABELS,
   STAGE_LABELS,
   type Order,
@@ -71,7 +73,7 @@ export interface OrdersListViewProps {
   canReportIncident?: boolean;
   isVerifyingPayment?: (orderId: string) => boolean;
   onSelect: (order: Order) => void;
-  onTogglePaid: (order: Order) => void;
+  onPayment?: (order: Order) => void;
   onAdvance: (order: Order, nextStage: OrderStage) => void;
   onActivateScheduled: (order: Order) => void;
   onReschedule: (order: Order) => void;
@@ -94,14 +96,6 @@ const CONTEXTUAL_COLUMN_HEADERS: Record<ListGroupId, string> = {
 
 export function resolveOrderListGroup(order: Order): ListGroupId {
   return stageToListGroup(orderStage(order));
-}
-
-function resolveNextStage(order: Order, columns: OrderColumn[]): OrderStage | null {
-  let next = nextStageFor(order.stage, columns);
-  if (next === "in_transit" && order.modality !== "delivery") {
-    next = "delivered";
-  }
-  return next;
 }
 
 function resolveStageLabel(stage: OrderStage, columns: OrderColumn[]): string {
@@ -169,7 +163,7 @@ export function exportOrdersToCsv(
       o.address?.department ?? "",
       o.carrier ?? "Sin asignar",
       o.trackingNumber ?? "",
-      o.paid ? "Pagado" : PAYMENT_METHOD_LABELS[o.paymentMethod],
+      o.stage === "cancelled" || o.paid ? paymentStatusLabel(o) : PAYMENT_METHOD_LABELS[o.paymentMethod],
       o.total,
       o.items.map((i) => `${i.quantity}x ${i.name}`).join(" | "),
       o.notes ?? "",
@@ -212,7 +206,7 @@ export function exportOrdersToCsv(
     o.shippingFee,
     o.total,
     PAYMENT_METHOD_LABELS[o.paymentMethod],
-    o.paid ? "Pagado" : "Pendiente",
+    paymentStatusLabel(o),
     o.carrier ?? "",
     o.trackingNumber ?? "",
     o.notes ?? "",
@@ -249,7 +243,7 @@ export const OrdersListView = observer(
     canReportIncident: canReportIncidentProp,
     isVerifyingPayment,
     onSelect,
-    onTogglePaid,
+    onPayment,
     onAdvance,
     onActivateScheduled,
     onReschedule,
@@ -597,7 +591,7 @@ export const OrdersListView = observer(
                     const firstItem = order.items[0];
                     const extraItemsCount = Math.max(0, order.items.length - 1);
                     const isUnpaidTransfer =
-                      !order.paid && order.paymentMethod === "transfer";
+                      !order.paid && order.stage !== "cancelled" && order.paymentMethod === "transfer";
                     const addressPreview =
                       order.modality === "delivery"
                         ? [order.address?.street, order.address?.city]
@@ -836,7 +830,8 @@ export const OrdersListView = observer(
                               return (
                                 <button
                                   type="button"
-                                  onClick={() => onTogglePaid(order)}
+                                  disabled={!onPayment || !cashActionLabel(order)}
+                                  onClick={event => { event.stopPropagation(); onPayment?.(order); }}
                                   title={
                                     verifyingPayment
                                       ? "Verificando si el cobro ya quedó registrado en Caja. Pulsa para comprobar sin cobrar de nuevo."
@@ -859,13 +854,8 @@ export const OrdersListView = observer(
                                   ) : (
                                     <ClockIcon className="size-3" />
                                   )}
-                                  {verifyingPayment
-                                    ? "Verificando pago"
-                                    : order.paid
-                                      ? "Pagado"
-                                      : isUnpaidTransfer
-                                        ? "Validar pago · Transferencia"
-                                        : "Pendiente"}
+                                  {verifyingPayment ? "Verificando pago"
+                                    : (onPayment && cashActionLabel(order)) || paymentStatusLabel(order)}
                                 </button>
                               );
                             })()}
@@ -918,7 +908,7 @@ export const OrdersListView = observer(
                 menuOrder.stage === "delivered" ||
                 menuOrder.stage === "cancelled";
               const isScheduled = orderStage(menuOrder) === "scheduled";
-              const nextStage = resolveNextStage(menuOrder, columns);
+              const nextStage = nextOrderStage(menuOrder, columns);
               const nextLabel = nextStage
                 ? resolveStageLabel(nextStage, columns)
                 : null;
@@ -974,7 +964,7 @@ export const OrdersListView = observer(
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-brand-600 hover:bg-brand-50 cursor-pointer dark:text-brand-400 dark:hover:bg-brand-500/10"
                       >
                         <ArrowRightIcon className="size-3.5" />
-                        Avanzar a {nextLabel}
+                        {nextStage === "delivered" ? "Confirmar entrega" : `Avanzar a ${nextLabel}`}
                       </button>
                     )
                   )}

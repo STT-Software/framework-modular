@@ -18,6 +18,7 @@ import {
   STAGE_COLORS,
   STAGE_LABELS,
   formatCOP,
+  paymentStatusLabel,
   type Order,
   type OrderChannel,
   type OrderModality,
@@ -692,7 +693,7 @@ export const HistoryTab = observer(function HistoryTab({
                               : "text-[#ff3f1a] dark:text-[#fe674a]",
                           )}
                         >
-                          {order.paid ? "Pagado" : "Pendiente de pago"}
+                          {paymentStatusLabel(order)}
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5">
@@ -868,7 +869,7 @@ export const HistoryTab = observer(function HistoryTab({
                 <span className="text-gray-400">Pago</span>
                 <p className="mt-0.5 font-medium text-gray-800 dark:text-gray-200">
                   {PAYMENT_METHOD_LABELS[fallbackDetailOrder.paymentMethod]} ·{" "}
-                  {fallbackDetailOrder.paid ? "Pagado" : "Pendiente de pago"}
+                  {paymentStatusLabel(fallbackDetailOrder)}
                 </p>
               </div>
             </div>

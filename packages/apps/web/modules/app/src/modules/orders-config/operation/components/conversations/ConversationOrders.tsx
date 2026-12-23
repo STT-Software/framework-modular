@@ -1,3 +1,4 @@
+import { paymentStatusLabel } from "../../domain/order";
 import { useState } from "react";
 import { observer } from "mobx-react-lite";
 import { formatRelativeTime, phonesMatch, type Conversation } from "../../domain/conversationsDomain";
@@ -52,7 +53,7 @@ export const ConversationOrders = observer(({
       return;
     }
     setPaymentError(null);
-    const res = await ordersStore.togglePaid(order.id, currentOperatorName);
+    const res = await ordersStore.recordPayment(order.id, currentOperatorName, { expectedVersion: order.version });
     if (!res.ok) {
       setPaymentError(res.error ?? "No se pudo confirmar el pago del pedido.");
       return;
@@ -155,7 +156,7 @@ export const ConversationOrders = observer(({
                                   : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
                             }`}
                           >
-                            {verifyingPayment ? "Verificando pago" : order.paid ? "Pagado" : "Sin pagar"}
+                            {verifyingPayment ? "Verificando pago" : paymentStatusLabel(order)}
                           </span>
                         )}
 

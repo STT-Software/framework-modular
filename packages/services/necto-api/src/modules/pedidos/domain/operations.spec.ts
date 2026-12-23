@@ -255,6 +255,14 @@ describe('pedidos domain operations', () => {
     assert.deepEqual(editedDraft.publishedSnapshot?.modalities, PROFILE_DEFAULTS.food.modalities);
     assert.equal(editedDraft.publishedSnapshot?.version, ready.publishedSnapshot.version);
 
+    const reverted = updateModalities(editedDraft, ready.modalities, ready.onSiteMode, T3);
+    assert.deepEqual(reverted.readyAt, T2);
+    assert.equal(completeConfiguration(reverted, T3), reverted);
+    const legacy = ensureSeeded({ ...ready, publishedSnapshot: null }, 'general', T3);
+    assert.deepEqual(legacy.publishedSnapshot?.publishedAt, T2);
+    assert.equal(legacy.publishedSnapshot?.version, ready.version);
+    assert.equal(changeProfile(legacy, 'services', T3).publishedSnapshot?.profile, 'food');
+
     const changedProfileDraft = changeProfile(editedDraft, 'services', T3);
     assert.equal(changedProfileDraft.readyAt, null);
     assert.equal(changedProfileDraft.profile, 'services');

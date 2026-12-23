@@ -7,6 +7,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -44,12 +45,17 @@ import {
  * Cross-field invariants and numeric bounds live in the Pedidos domain so every caller receives uniform field errors.
  */
 
-export class ChangePedidosProfileDto {
+export class PedidosDraftDto {
+  @Matches(/^[a-f0-9]{64}$/)
+  draftRevision: string;
+}
+
+export class ChangePedidosProfileDto extends PedidosDraftDto {
   @IsIn(PEDIDOS_PROFILE_IDS, { message: `profile must be one of: ${PEDIDOS_PROFILE_IDS.join(', ')}` })
   profile: PedidosProfileId;
 }
 
-export class UpdatePedidosModalitiesDto {
+export class UpdatePedidosModalitiesDto extends PedidosDraftDto {
   @IsArray({ message: 'modalities must be a list' })
   @ArrayMaxSize(PEDIDOS_MODALITIES.length)
   @IsIn(PEDIDOS_MODALITIES, {
@@ -78,7 +84,7 @@ export class CarrierConfigDto {
   isDefault: boolean;
 }
 
-export class UpdatePedidosFulfillmentDto {
+export class UpdatePedidosFulfillmentDto extends PedidosDraftDto {
   @IsBoolean({ message: 'hasOwnCourier must be true or false' })
   hasOwnCourier: boolean;
 
@@ -122,7 +128,7 @@ export class UpdatePedidosFulfillmentDto {
   minimumOrderAmount: number;
 }
 
-export class UpdatePedidosPaymentsDto {
+export class UpdatePedidosPaymentsDto extends PedidosDraftDto {
   @IsArray({ message: 'methods must be a list' })
   @ArrayMaxSize(PAYMENT_METHOD_IDS.length)
   @IsIn(PAYMENT_METHOD_IDS, {
@@ -148,7 +154,7 @@ export class UpdatePedidosPaymentsDto {
   cancellationLimit: CancellationStage;
 }
 
-export class UpdatePedidosSlaDto {
+export class UpdatePedidosSlaDto extends PedidosDraftDto {
   @IsInt({ message: 'confirmationMinutes must be a whole number' })
   confirmationMinutes: number;
 

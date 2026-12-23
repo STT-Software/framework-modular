@@ -22,7 +22,16 @@ En **Inicio**, el operador cuenta con un buscador directo de pedidos en todos lo
 
 Los siete paneles del asistente cubren perfil, modalidades de entrega, confirmación, envíos y tiempos, pagos y políticas, operadores y revisión. [`wizard.ts`](wizard.ts) vincula los pasos de la interfaz con los identificadores de progreso de la API. Al publicar (`POST /complete`), el servidor congela una instantánea (`publishedSnapshot`) para la operación en curso mientras permite editar borradores en paralelo (`hasPublishedPolicy`, `hasUnpublishedDraft`).
 
-El administrador puede asignar operadores a Confirmación, Preparación y Despacho, otorgar o revocar explícitamente el permiso de caja (`canCollectCash`, con trazabilidad `cashGrant` / `cashRevokedAt` y distintivo «Caja»), y gestionar el equipo desde el asistente o desde la sección «Operadores» de la operación. El guardado final actualiza el estado de preparación que consulta la configuración base. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-pedidos)
+### Publicar la configuración
+
+1. En la primera configuración, comprueba los datos sugeridos y abre **Revisión**. **Publicar configuración** habilita la operación y abre Inicio de Pedidos. La tienda requiere también un catálogo publicado y al menos una modalidad de venta en línea (domicilio o retiro). Si eliges solo atención en sitio, la revisión te avisa y el enlace público informa que los pedidos en línea están desactivados.
+2. Al editar, **Cambios sin guardar** indica datos locales. Al cambiar de paso se guardan las secciones válidas. **Borrador guardado** indica que la operación y la tienda siguen usando la publicación anterior. El equipo y sus permisos se actualizan inmediatamente al guardar cada operador.
+3. Revisa el resumen y selecciona **Publicar cambios**. Si las reglas coinciden con la versión activa, el botón **Ir a Pedidos** abre la operación directamente.
+4. Si otra sesión cambió el borrador, el asistente detiene el guardado o la publicación. Copia los cambios locales que quieras conservar antes de recargar. Revisa la versión actual y vuelve a aplicar lo necesario.
+
+El administrador puede asignar operadores a Confirmación, Preparación y Despacho, otorgar o revocar explícitamente el permiso de caja (`canCollectCash`, con trazabilidad `cashGrant` / `cashRevokedAt` y distintivo «Caja»), y gestionar el equipo desde el asistente o desde la sección «Operadores» de la operación. La publicación actualiza el estado de preparación que consulta la configuración base. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-pedidos)
+
+En Chromium con la API, MongoDB y Mailpit locales se verificaron la primera publicación, el rechazo de cambios desactualizados y la recarga, la conservación de la versión de tienda al editar permisos y el paso de atención solo en sitio a retiro. Se recorrieron los siete pasos a 390 píxeles de ancho y se comprobó el resumen de Administración en escritorio.
 
 ## Operación persistida en servidor y módulos locales
 

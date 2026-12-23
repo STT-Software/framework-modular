@@ -1030,6 +1030,8 @@ Colecciones propias: `pedidos_configurations` (un documento por negocio, índice
 ```json
 {
   "business": { "id": "…", "name": "Casa Oliva", "category": "gastronomy", "categoryOther": null, "currency": "COP", "timezone": "America/Bogota" },
+  "draftRevision": "1b2e814d902b9470c48f00f10f067d6f5a40a54972fd87c26d8f02f443ee9065",
+  "publishedPolicy": null,
   "profile": { "id": "food", "suggested": "food" },
   "schedule": { "timezone": "America/Bogota", "inherit": true, "openNow": true, "days": { "mon": { "open": true, "ranges": [{ "start": "08:00", "end": "18:00" }] } } },
   "modalities": ["delivery", "pickup", "on_site"],
@@ -1073,12 +1075,21 @@ Colecciones propias: `pedidos_configurations` (un documento por negocio, índice
 `candidateOperators` reúne al administrador y los miembros informados por otros módulos mediante `MemberAccessRegistry`.
 Cada correo aparece una sola vez y `sources` indica de dónde viene. Una candidatura se convierte en asignación al guardar el operador.
 
+### Publicación de la configuración de Pedidos
+
+El administrador lee el borrador en los campos principales. `publishedPolicy` resume el perfil, las modalidades, el modo de confirmación y la fecha de la publicación vigente (`profile`, `modalities`, `confirmationMode`, `publishedAt`). Antes de publicar vale `null`. En ese estado la vista de un operador asignado y la operación devuelven `409 pedidos-incomplete`. La tienda devuelve `404`.
+
+1. Lee `draftRevision` en el estado del negocio. Es una cadena opaca de 64 dígitos hexadecimales que identifica el contenido comercial del borrador de ese negocio.
+2. Inclúyela en el cuerpo JSON de cada `PUT` de perfil, modalidades, logística, pagos y SLA. Usa la revisión devuelta por cada guardado para el siguiente. La navegación y los cambios de equipo son independientes. Los permisos se hacen efectivos al guardar el operador.
+3. Tras revisar, envía `POST /complete` con `{ "draftRevision": "…" }`. La revisión se compara en cada intento de escritura. Si falta o tiene formato inválido, la API responde `400`. Un contenido distinto devuelve `409 concurrent-change`. Vuelve a leer y a revisar el borrador antes de enviar otra solicitud.
+4. Repetir la publicación del mismo contenido conserva la fecha y la versión vigentes. Si el borrador vuelve a coincidir con la publicación, se retira el aviso de cambios pendientes. Una configuración anterior con `readyAt` y sin instantánea conserva su política al iniciar una edición.
+
 ### Rutas de la configuración (tras `/pedidos/businesses/:businessId`)
 | Método | Ruta | Qué hace |
 |--------|------|----------|
 | `GET` | `` | Estado completo (en la primera apertura inicializa la plantilla del perfil sugerido). |
-| `PUT` | `/profile` | `{ profile }`: aplica la plantilla del perfil (`food`, `fashion`, `general`, `services`), conserva los operadores y reinicia `touched: false` y `ready: false`. |
-| `PUT` | `/modalities` | `{ modalities, onSiteMode }`: guarda modalidades activas (`delivery`, `pickup`, `on_site`) y modo de consumo en sitio (`table_or_zone`, `counter`). |
+| `PUT` | `/profile` | `{ profile, draftRevision }` aplica la plantilla del perfil (`food`, `fashion`, `general`, `services`), conserva los operadores y reinicia `touched` a `false`. |
+| `PUT` | `/modalities` | `{ modalities, onSiteMode, draftRevision }` guarda modalidades activas (`delivery`, `pickup`, `on_site`) y modo de consumo en sitio (`table_or_zone`, `counter`). |
 | `PUT` | `/fulfillment` | Guarda logística propia/transportadoras, recogida, confirmación, WhatsApp, flete, riesgo y monto mínimo. |
 | `PUT` | `/payments` | Guarda medios de pago, comprobante, prepago antes de preparar, vencimiento de confirmación y límite de cancelación. |
 | `PUT` | `/sla` | Guarda tiempos de confirmación, preparación, despacho, alerta de urgencia y atención fuera de horario. |
@@ -1086,7 +1097,7 @@ Cada correo aparece una sola vez y `sources` indica de dónde viene. Una candida
 | `PUT` | `/operators/:operatorId` | Reemplaza nombre, correo, teléfono, etapas (`confirmation`, `preparation`, `dispatch`) y `canCollectCash` (registrando `cashGrant` o `cashRevokedAt`). |
 | `DELETE` | `/operators/:operatorId` | Retira la asignación del operador en Pedidos para este negocio (sin borrar su identidad ni otros accesos). |
 | `PUT` | `/progress` | `{ currentStep, visitedSteps }`: recuerda paso actual y pasos visitados sin cambiar `touched` ni `ready`. |
-| `POST` | `/complete` | Valida todas las secciones, publica una instantánea inmutable (`publishedSnapshot`) para la operación y marca `ready: true`, `readyAt` y `currentStep: "review"`. |
+| `POST` | `/complete` | `{ draftRevision }` valida todas las secciones, publica una instantánea inmutable (`publishedSnapshot`) para la operación y marca `ready: true`, `readyAt` y `currentStep: "review"`. |
 
 ### Reglas de dominio e invariantes
 - **Modalidades:** al menos una modalidad activa (`delivery`, `pickup` u `on_site`). Si `on_site` está activo, `onSiteMode` es `table_or_zone` o `counter`.
@@ -1102,6 +1113,7 @@ Cada correo aparece una sola vez y `sources` indica de dónde viene. Una candida
   "business": { "id": "…", "name": "Casa Oliva" },
   "operator": { "id": "…", "name": "Camila Ruiz", "email": "camila@example.com", "phone": "+573001234567", "stages": ["confirmation", "preparation"], "canCollectCash": false },
   "schedule": { "timezone": "America/Bogota", "inherit": true, "openNow": true },
+  "profile": "food",
   "modalities": ["delivery", "pickup"],
   "confirmationMode": "manual"
 }

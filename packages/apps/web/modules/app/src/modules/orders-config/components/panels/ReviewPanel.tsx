@@ -28,9 +28,15 @@ export const ReviewPanel = observer(({ state, store, goToStep }: { state: Orders
     <div>
       <h3 className="oc-section-title">Resumen de la configuración</h3>
 
+      {!hasDelivery && !hasPickup && (
+        <div className="oc-alert-warning" role="status">
+          Con atención solo en sitio, la tienda pública no acepta pedidos. Para vender por enlace, activa domicilio o retiro en local.
+        </div>
+      )}
+
       {allIssues.length > 0 && (
         <div className="oc-alert-error" role="alert" style={{ marginTop: 0, marginBottom: "20px" }}>
-          <strong>Corrige estos ajustes antes de guardar la configuración:</strong>
+          <strong>Corrige estos ajustes antes de publicar</strong>
           <ul className="oc-blocking-list">
             {allIssues.map((issue) => (
               <li key={`${issue.step}:${issue.field}`} className="oc-blocking-item">
@@ -64,7 +70,7 @@ export const ReviewPanel = observer(({ state, store, goToStep }: { state: Orders
           </div>
           <dl className="oc-summary-list">
             <div>
-              <dt>Perfil activo</dt>
+              <dt>Perfil seleccionado</dt>
               <dd>{PROFILE_DEFAULTS[state.profile].name}</dd>
             </div>
           </dl>
@@ -335,12 +341,6 @@ export const ReviewPanel = observer(({ state, store, goToStep }: { state: Orders
           )}
         </section>
       </div>
-
-      {state.status === "ready" && allIssues.length === 0 && (
-        <div className="oc-alert-success">
-          ✓ Esta configuración se encuentra lista y preparada para operar.
-        </div>
-      )}
     </div>
   );
 });

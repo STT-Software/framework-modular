@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Estado del proyecto al 2026-12-22.** `origin/integration` está en `5024f1c` (PR #90). Verifica el estado vigente con `git log`, `git status` y los archivos del proyecto.
+> **Estado del proyecto al 2026-12-23.** `origin/integration` está en `5024f1c` (PR #90). Verifica el estado vigente con `git log`, `git status` y los archivos del proyecto.
 
 ## Índice
 
@@ -104,6 +104,8 @@ Las pestañas operativas de Pedidos usan un marco compacto. Su barra lateral dej
 **Conversaciones de Pedidos**. La bandeja y el panel rápido cargan los hilos del negocio desde `/pedidos/businesses/:businessId/operation/:role/conversations`. El administrador y los operadores con Confirmación pueden responder, registrar notas y gestionar el seguimiento. Solo el administrador cambia la configuración o el interruptor de respuesta automática. `pedidos_conversations` y `pedidos_conversation_configs` guardan el estado. No se precargan hilos ni se importan datos antiguos del navegador. El simulador permite iniciar un hilo con teléfono y canal o enviar otro mensaje al mismo contacto. Las respuestas son locales, sin proveedores externos ni claves de IA, y en consultas de pago ofrecen únicamente los medios habilitados en la política publicada del negocio (o indican dónde verificarlos si no hay medios activos).
 
 **Catálogo y tienda de Pedidos** en `feature/pedidos-catalogo-persistido`. El negocio empieza sin productos. Solo «Cargar productos de ejemplo» añade ejemplos al borrador. `pedidos_catalogs` guarda el borrador y la publicación con versiones independientes. `pedidos_catalog_files` guarda las imágenes. La tienda solo sirve archivos vinculados a productos publicados disponibles. No se recuperan borradores ni fotos del almacenamiento local. Ver [contrato](../packages/services/necto-api/README.md#borrador-y-fotos-del-catálogo) y [uso](../packages/apps/web/modules/app/src/modules/orders-config/README.md#publicación-y-compra).
+
+**Configuración y publicación de Pedidos**. Antes de la primera publicación el acceso directo a la operación queda pendiente. La operación de ambos roles y la tienda usan la política publicada durante las ediciones. El asistente envía `draftRevision` al guardar reglas o publicar, conserva el borrador local en caso de conflicto y permite recargarlo explícitamente. Las asignaciones y los permisos son inmediatos. Ver [asistente](../packages/apps/web/modules/app/src/modules/orders-config/README.md#publicar-la-configuración) y [contrato](../packages/services/necto-api/README.md#publicación-de-la-configuración-de-pedidos).
 
 **Despacho y entrega de Pedidos**. El cambio de etapa ya no permite marcar Entregado. Tarjeta, lista y detalle abren «Confirmar entrega» para domicilio en camino o retiro y consumo en sitio listos. Despacho puede cerrar ventas pagadas sin recaudar de nuevo. Las pendientes exigen además Caja y el importe recibido. Si se pierde la respuesta, la web consulta el comprobante antes de continuar. Ver [cierre de entrega](../packages/apps/web/modules/app/src/modules/orders-config/README.md#despacho-y-entrega) y [contrato](../packages/services/necto-api/README.md#cierre-de-entrega).
 

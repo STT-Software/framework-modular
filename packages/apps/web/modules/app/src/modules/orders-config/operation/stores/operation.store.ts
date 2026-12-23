@@ -19,7 +19,7 @@ export interface PedidosOperatorMutationResult {
   message?: string;
 }
 
-export type PedidosOperatorStatus = "idle" | "loading" | "ready" | "unavailable" | "signed-out" | "error";
+export type PedidosOperatorStatus = "idle" | "loading" | "ready" | "unavailable" | "unpublished" | "signed-out" | "error";
 
 export interface PedidosOperatorAccessAdapter {
   chooseRole(businessId: string): "admin" | "operator" | undefined;
@@ -98,6 +98,7 @@ export class PedidosOperationStore {
         runInAction(() => { this.status = "unavailable"; });
         return;
       }
+      runInAction(() => { this.isAdmin = role === "admin"; });
       const { view, operatorCount, operators } = await this.deps.access.withToken(async token => {
         if (role === "operator") {
           const operatorView = await this.deps.api.operator(token, businessId);
@@ -107,18 +108,20 @@ export class PedidosOperationStore {
           return { view: operatorView, operatorCount: 1, operators: [] };
         }
         const config = await this.deps.api.get(token, businessId);
-        writeActiveBusinessProfile(businessId, config.profile.id);
+        const active = config.publishedPolicy;
+        if (!active) throw new PedidosError("validation", 409, "Publication required", {}, "pedidos-incomplete");
+        writeActiveBusinessProfile(businessId, active.profile);
         const admin = config.candidateOperators?.find(candidate => candidate.sources.includes("admin"));
         return {
           view: {
             business: config.business,
-            profile: config.profile.id,
+            profile: active.profile,
             operator: {
               id: "admin", name: admin?.name ?? adminAccessStore.access?.personName ?? "Administrador",
               email: adminAccessStore.email, phone: admin?.phone ?? null, stages: [...ALL_OPERATOR_STAGES],
               canCollectCash: true,
             },
-            schedule: config.schedule, modalities: config.modalities, confirmationMode: config.fulfillment.confirmationMode,
+            schedule: config.schedule, modalities: active.modalities, confirmationMode: active.confirmationMode,
           },
           operatorCount: config.operators.length,
           operators: mapOperators(config.operators),
@@ -126,7 +129,6 @@ export class PedidosOperationStore {
       });
       if (requestId !== this.loadRequestId) return;
       runInAction(() => {
-        this.isAdmin = role === "admin";
         this.operatorCount = operatorCount;
         this.operators = operators;
         this.view = view;
@@ -137,6 +139,8 @@ export class PedidosOperationStore {
       runInAction(() => {
         if (error instanceof AccessError && error.kind === "session-expired") {
           this.status = "signed-out";
+        } else if (error instanceof PedidosError && error.code === "pedidos-incomplete") {
+          this.status = "unpublished";
         } else if (
           (error instanceof PedidosError && error.code === "module-not-enabled") ||
           (error instanceof AccessError && (error.kind === "not-found" || error.kind === "forbidden"))

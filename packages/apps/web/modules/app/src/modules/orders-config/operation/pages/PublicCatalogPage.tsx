@@ -130,10 +130,6 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
     if (!resolvedBusinessId) return;
     void catalogApi.storefront(resolvedBusinessId).then(data => {
       if (!active) return;
-      if (!data.modalities.includes("delivery") && !data.modalities.includes("pickup")) {
-        setUnavailable(true);
-        return;
-      }
       setShop(data);
       setModality(data.modalities.includes("pickup") &&
         (paramModality === "retiro" || !data.modalities.includes("delivery")) ? "retiro" : "domicilio");
@@ -338,6 +334,14 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
 
   if (unavailable) return <p role="alert">Este catálogo no está disponible.</p>;
   if (!shop) return <div aria-busy="true" className="m-8 h-64 animate-pulse rounded-3xl bg-gray-100" />;
+  if (!shop.modalities.includes("delivery") && !shop.modalities.includes("pickup")) {
+    return (
+      <main className="mx-auto max-w-lg px-6 py-16 text-center">
+        <h1 className="text-xl font-semibold">{businessName}</h1>
+        <p role="status" className="mt-3">Por ahora atendemos solo en el establecimiento. Los pedidos en línea están desactivados.</p>
+      </main>
+    );
+  }
 
   return (
     <>

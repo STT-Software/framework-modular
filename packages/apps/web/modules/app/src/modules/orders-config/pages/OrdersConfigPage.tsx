@@ -72,39 +72,37 @@ export const OrdersConfigPage = observer(() => {
     }
   }, [store, store.status, currentStep]);
   const goToStep = async (target: WizardStep) => {
-    if (!businessId || store.saving) return;
-    await store.setStep(progressStep(target));
+    if (!businessId || store.busy) return;
+    if (!(await store.setStep(progressStep(target)))) return;
     navigate(`/business/pedidos/${businessId}/${target}`);
     window.scrollTo({ top: 0 });
   };
 
-  const goModules = async () => {
-    if (!businessId || store.saving) return;
-    const ok = await store.flushDirtySections();
-    if (!ok) return;
-    navigate(`/business/setup/${businessId}`);
+  const leaveWizard = async (path: string) => {
+    if (businessId && await store.saveBeforeLeaving() && store.businessId === businessId) navigate(path);
   };
-
-  const switchBusiness = async (targetBusinessId: string) => {
-    if (!businessId || targetBusinessId === businessId || store.saving) return;
-    const ok = await store.flushDirtySections();
-    if (!ok) return;
-    navigate(`/business/pedidos/${targetBusinessId}`);
+  const goModules = () => leaveWizard(`/business/setup/${businessId}`);
+  const switchBusiness = (id: string) => {
+    if (id !== businessId) void leaveWizard(`/business/pedidos/${id}`);
   };
 
   const handleNext = async () => {
-    if (!businessId || store.saving) return;
+    if (!businessId || store.busy) return;
     if (stepIndex < STEPS.length - 1) {
       await goToStep(STEPS[stepIndex + 1].id);
       return;
     }
+    if (store.state?.status === "ready") {
+      navigate(`/business/app/${businessId}/pedidos/dashboard`);
+      return;
+    }
     const result = await store.completeSetup();
     if (!result.ok) return;
-    navigate(`/business/app/${businessId}`, { replace: true });
+    navigate(`/business/app/${businessId}/pedidos/dashboard`, { replace: true });
   };
 
   const handlePrev = async () => {
-    if (store.saving) return;
+    if (store.busy) return;
     if (stepIndex > 0) {
       await goToStep(STEPS[stepIndex - 1].id);
     }
@@ -186,6 +184,10 @@ export const OrdersConfigPage = observer(() => {
 
   const visited = new Set(state.visitedSteps);
   const allIssues = validateOrdersConfig(state);
+  const published = state.status === "ready";
+  const statusLabel = store.hasUnsavedChanges ? "Cambios sin guardar" : published
+    ? "Configuración publicada" : store.hasUnpublishedDraft ? "Borrador guardado" : "Primera configuración";
+  const reviewAction = published ? "Ir a Pedidos" : store.hasPublishedPolicy ? "Publicar cambios" : "Publicar configuración";
   return (
     <section className="oc-root" aria-label="Configuración del módulo de Pedidos">
       <PageMeta title={`Necto · ${copy.document}`} />
@@ -241,23 +243,23 @@ export const OrdersConfigPage = observer(() => {
                     {
                       id: "pedidos",
                       label: "Módulo de Pedidos",
-                      description: state.status === "ready" ? "Configuración preparada" : "Configuración actual",
+                      description: state.status === "ready" ? "Configuración publicada" : "Borrador de configuración",
                       active: true,
                       onSelect: () => undefined,
                     },
-                    ...(state.status === "ready"
+                    ...(store.hasPublishedPolicy
                       ? [{
                           id: "operacion",
                           label: "Operación de Pedidos",
                           description: "Ir al espacio de trabajo del módulo",
-                          onSelect: () => navigate(`/business/app/${businessId}/pedidos/dashboard`),
+                          onSelect: () => void leaveWizard(`/business/app/${businessId}/pedidos/dashboard`),
                         }]
                       : []),
                   ]
                 : []
             }
-            onSwitchSpace={() => navigate("/business/access")}
-            disabled={store.saving}
+            onSwitchSpace={() => void leaveWizard("/business/access")}
+            disabled={store.busy}
             onSelect={(id) => void switchBusiness(id)}
           />
           <ThemeIconButton className="oc-icon-button" />
@@ -315,7 +317,7 @@ export const OrdersConfigPage = observer(() => {
             className="oc-step-nav"
             label="Pasos de Pedidos"
             current={currentStep}
-            disabled={store.saving}
+            disabled={store.busy}
             onSelect={(id) => void goToStep(id)}
             steps={STEPS.map((step) => {
               const isReview = step.id === "review";
@@ -342,6 +344,12 @@ export const OrdersConfigPage = observer(() => {
             <div className="config-form-col">
               <div key={businessId} className="oc-card">
                 <BrandCardDecor />
+                <div className="oc-publication" role="status">
+                  <strong>{statusLabel}</strong>
+                  {state.status !== "ready" && <span>{store.hasPublishedPolicy
+                    ? "La operación y la tienda conservan la última publicación."
+                    : "Publica desde el resumen para habilitar la operación."}</span>}
+                </div>
 
                 {currentStep === "profile" && <ProfilePanel state={state} store={store} />}
                 {currentStep === "modalities" && <ModalitiesPanel state={state} store={store} />}
@@ -350,7 +358,14 @@ export const OrdersConfigPage = observer(() => {
                 {currentStep === "payments" && <PaymentsPanel state={state} store={store} />}
                 {currentStep === "operators" && <OperatorsPanel state={state} store={store} />}
                 {currentStep === "review" && <ReviewPanel state={state} store={store} goToStep={goToStep} />}
-                {store.saveError && (
+                {store.conflict ? (
+                  <div className="oc-alert-error" role="alert">
+                    <p>La configuración cambió en otra sesión. Recarga y revisa el borrador antes de publicar.</p>
+                    <Button type="button" variant="outline" disabled={store.busy} onClick={() => businessId && void store.load(businessId)}>
+                      {store.hasUnsavedChanges ? "Descartar cambios locales y recargar" : "Recargar configuración"}
+                    </Button>
+                  </div>
+                ) : store.saveError && (
                   <div className="oc-alert-error" role="alert">
                     <span>{store.saveError}</span>
                   </div>
@@ -365,7 +380,7 @@ export const OrdersConfigPage = observer(() => {
                         variant="outline"
                         type="button"
                         className="oc-secondary"
-                        disabled={store.saving}
+                        disabled={store.busy}
                         onClick={() => void handlePrev()}
                       >
                         Atrás
@@ -374,14 +389,10 @@ export const OrdersConfigPage = observer(() => {
                     <Button
                       type="button"
                       className="oc-primary"
-                      disabled={store.saving || (currentStep === "review" && allIssues.length > 0)}
+                      disabled={store.busy || store.conflict || (currentStep === "review" && allIssues.length > 0)}
                       onClick={() => void handleNext()}
                     >
-                      {store.saving
-                        ? "Guardando…"
-                        : stepIndex === STEPS.length - 1
-                          ? "Guardar configuración de Pedidos"
-                          : "Siguiente"}
+                      {store.publishing ? "Publicando…" : store.saving ? "Guardando…" : currentStep === "review" ? reviewAction : "Siguiente"}
                     </Button>
                   </div>
                 </footer>

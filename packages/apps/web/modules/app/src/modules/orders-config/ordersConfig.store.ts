@@ -50,7 +50,6 @@ import {
   validateOrdersConfig,
   validateStep,
 } from "./validation";
-import { writeActiveBusinessProfile } from "./operation/domain/profilePresets";
 
 export type OrdersConfigStatus = "idle" | "loading" | "ready" | "blocked" | "unavailable" | "signed-out" | "error";
 
@@ -205,6 +204,9 @@ export class OrdersConfigStore {
   saveError: string | null = null;
   saving = false;
 
+  private draftRevision = "";
+  conflict = false;
+  publishing = false;
   private loadRequestId = 0;
   private dirtySections = new Set<OrdersDirtySection>();
   private serverStep: OrdersConfigStep | null = null;
@@ -232,10 +234,9 @@ export class OrdersConfigStore {
 
     makeAutoObservable<
       OrdersConfigStore,
-      "loadRequestId" | "dirtySections" | "serverStep" | "serverVisitedSteps" | "sectionRevisions" | "flushTail" | "deps"
+      "loadRequestId" | "serverStep" | "serverVisitedSteps" | "sectionRevisions" | "flushTail" | "deps"
     >(this, {
       loadRequestId: false,
-      dirtySections: false,
       serverStep: false,
       serverVisitedSteps: false,
       sectionRevisions: false,
@@ -252,6 +253,14 @@ export class OrdersConfigStore {
     return this.business?.currency || "COP";
   }
 
+  get busy(): boolean {
+    return this.saving || this.publishing;
+  }
+
+  get hasUnsavedChanges(): boolean {
+    return this.dirtySections.size > 0;
+  }
+
   get validationIssues(): OrdersValidationIssue[] {
     return this.state ? validateOrdersConfig(this.state) : [];
   }
@@ -259,6 +268,10 @@ export class OrdersConfigStore {
   reset() {
     this.loadRequestId += 1;
     this.flushTail = Promise.resolve();
+    this.conflict = false;
+    this.publishing = false;
+    this.saving = false;
+    this.draftRevision = "";
     this.status = "idle";
     this.businessId = null;
     this.business = null;
@@ -270,7 +283,6 @@ export class OrdersConfigStore {
     this.hasUnpublishedDraft = false;
     this.error = null;
     this.saveError = null;
-    this.saving = false;
     this.dirtySections.clear();
     this.serverStep = null;
     this.serverVisitedSteps = [];
@@ -279,6 +291,10 @@ export class OrdersConfigStore {
   async load(businessId: string): Promise<void> {
     const requestId = ++this.loadRequestId;
     this.flushTail = Promise.resolve();
+    this.conflict = false;
+    this.publishing = false;
+    this.saving = false;
+    this.draftRevision = "";
     this.status = "loading";
     this.businessId = businessId;
     this.error = null;
@@ -338,7 +354,7 @@ export class OrdersConfigStore {
     };
     this.schedule = response.schedule;
     this.suggestedProfile = response.profile.suggested;
-    writeActiveBusinessProfile(response.business.id, response.profile.id);
+    this.draftRevision = response.draftRevision;
     this.candidateOperators = (response.candidateOperators ?? []).map((candidate) => ({
       name: candidate.name,
       email: candidate.email,
@@ -347,7 +363,7 @@ export class OrdersConfigStore {
     }));
     this.serverStep = response.progress.currentStep;
     this.serverVisitedSteps = [...response.progress.visitedSteps];
-    this.hasPublishedPolicy = Boolean(response.progress.hasPublishedPolicy);
+    this.hasPublishedPolicy = Boolean(response.progress.hasPublishedPolicy || response.progress.ready);
     this.hasUnpublishedDraft = Boolean(response.progress.hasUnpublishedDraft);
 
     const step: OrdersConfigStep = preserve && prev ? prev.step : (response.progress.currentStep ?? "profile");
@@ -363,17 +379,7 @@ export class OrdersConfigStore {
     const keepSla = preserve && this.dirtySections.has("sla");
     const hasRemainingDirty = preserve && this.dirtySections.size > 0;
 
-    const operators: OrderOperator[] = response.operators.map((op) => ({
-      id: op.id,
-      name: op.name,
-      email: op.email,
-      ...(op.phone !== null && op.phone !== "" ? { phone: op.phone } : {}),
-      stages: [...op.stages],
-      canCollectCash: Boolean(op.canCollectCash),
-      cashGrant: op.cashGrant ?? null,
-      cashRevokedAt: op.cashRevokedAt ?? null,
-      role: "operator",
-    }));
+    const operators = this.mapOperators(response);
 
     this.state = {
       businessId: response.business.id,
@@ -411,8 +417,28 @@ export class OrdersConfigStore {
     };
   }
 
+  private mapOperators(response: PedidosApiResponse): OrderOperator[] {
+    return response.operators.map((op) => ({
+      id: op.id,
+      name: op.name,
+      email: op.email,
+      ...(op.phone ? { phone: op.phone } : {}),
+      stages: [...op.stages],
+      canCollectCash: Boolean(op.canCollectCash),
+      cashGrant: op.cashGrant ?? null,
+      cashRevokedAt: op.cashRevokedAt ?? null,
+      role: "operator",
+    }));
+  }
+
+  private applyTeamResponse(response: PedidosApiResponse) {
+    // A team write cannot acknowledge unrelated draft edits from a different tab.
+    if (this.state) this.state.operators = this.mapOperators(response);
+  }
+
   private handleMutationError(err: unknown): string {
     const message = ordersConfigErrorMessage(err);
+    if (err instanceof PedidosError && err.code === "concurrent-change") this.conflict = true;
     if (err instanceof AccessError && err.kind === "session-expired") {
       this.status = "signed-out";
     } else if (err instanceof PedidosError && err.code === "module-not-enabled") {
@@ -435,7 +461,7 @@ export class OrdersConfigStore {
     this.state.status = "pending";
     this.state.version += 1;
     this.state.updatedAt = new Date().toISOString();
-    this.saveError = null;
+    if (!this.conflict) this.saveError = null;
   }
 
   /**
@@ -466,6 +492,7 @@ export class OrdersConfigStore {
   ): Promise<boolean> {
     const id = this.businessId;
     if (!id || !this.state || this.status !== "ready") return false;
+    if (this.conflict) return false;
     if (this.dirtySections.size === 0) return true;
 
     const getValidCandidates = (): OrdersDirtySection[] => {
@@ -497,22 +524,23 @@ export class OrdersConfigStore {
           }
           const current = this.state;
           const revisionAtSend = this.sectionRevisions[section];
+          const revision = this.draftRevision;
           let response: PedidosApiResponse;
           if (section === "modalities") {
             response = await this.deps.access.withToken((token) =>
-              this.deps.api.updateModalities(token, id, buildModalitiesBody(current)),
+              this.deps.api.updateModalities(token, id, buildModalitiesBody(current), revision),
             );
           } else if (section === "fulfillment") {
             response = await this.deps.access.withToken((token) =>
-              this.deps.api.updateFulfillment(token, id, buildFulfillmentBody(current)),
+              this.deps.api.updateFulfillment(token, id, buildFulfillmentBody(current), revision),
             );
           } else if (section === "payments") {
             response = await this.deps.access.withToken((token) =>
-              this.deps.api.updatePayments(token, id, buildPaymentsBody(current)),
+              this.deps.api.updatePayments(token, id, buildPaymentsBody(current), revision),
             );
           } else {
             response = await this.deps.access.withToken((token) =>
-              this.deps.api.updateSla(token, id, buildSlaBody(current)),
+              this.deps.api.updateSla(token, id, buildSlaBody(current), revision),
             );
           }
 
@@ -542,13 +570,22 @@ export class OrdersConfigStore {
     }
   }
 
-  async setStep(step: OrdersConfigStep): Promise<void> {
+  async saveBeforeLeaving(): Promise<boolean> {
+    if (this.busy || !(await this.flushDirtySections())) return false;
+    if (!this.hasUnsavedChanges) return true;
+    runInAction(() => {
+      this.saveError = "Hay cambios sin guardar. Revisa los ajustes pendientes en el resumen antes de salir.";
+    });
+    return false;
+  }
+
+  async setStep(step: OrdersConfigStep): Promise<boolean> {
     const id = this.businessId;
-    if (!id || !this.state) return;
+    if (!id || !this.state || this.publishing) return false;
     const requestId = this.loadRequestId;
 
-    await this.flushDirtySections();
-    if (!this.state || requestId !== this.loadRequestId || this.status !== "ready") return;
+    if (!(await this.flushDirtySections())) return false;
+    if (!this.state || requestId !== this.loadRequestId || this.status !== "ready") return false;
 
     const stepChanged = this.state.step !== step;
     const newlyVisited = !this.state.visitedSteps.includes(step);
@@ -561,31 +598,34 @@ export class OrdersConfigStore {
     });
 
     const needsServerSync = this.serverStep !== step || !this.serverVisitedSteps.includes(step);
-    if (!needsServerSync && !stepChanged && !newlyVisited) return;
+    if (!needsServerSync && !stepChanged && !newlyVisited) return true;
 
     try {
       const visitedSteps = [...this.state.visitedSteps];
       const response = await this.deps.access.withToken((token) =>
         this.deps.api.saveProgress(token, id, { currentStep: step, visitedSteps }),
       );
-      if (requestId !== this.loadRequestId) return;
+      if (requestId !== this.loadRequestId) return false;
       runInAction(() => {
         this.serverStep = response.progress.currentStep;
         this.serverVisitedSteps = [...response.progress.visitedSteps];
       });
     } catch (err: unknown) {
-      if (requestId !== this.loadRequestId) return;
+      if (requestId !== this.loadRequestId) return false;
       if (err instanceof AccessError && err.kind === "session-expired") {
         runInAction(() => {
           this.status = "signed-out";
         });
+        return false;
       }
     }
+    return true;
   }
 
   async setProfile(profile: OrdersProfileId, options?: { force?: boolean }): Promise<boolean> {
     const id = this.businessId;
     if (!id || !this.state) return false;
+    if (this.conflict || this.saving || this.publishing) return false;
     if (this.state.profile === profile) return true;
     if (this.state.touched && !options?.force) return false;
 
@@ -593,7 +633,8 @@ export class OrdersConfigStore {
     this.saving = true;
     this.saveError = null;
     try {
-      const response = await this.deps.access.withToken((token) => this.deps.api.changeProfile(token, id, profile));
+      const revision = this.draftRevision;
+      const response = await this.deps.access.withToken((token) => this.deps.api.changeProfile(token, id, profile, revision));
       if (requestId !== this.loadRequestId) return false;
       runInAction(() => {
         this.dirtySections.clear();
@@ -824,7 +865,7 @@ export class OrdersConfigStore {
       }
       let created: OrderOperator | undefined;
       runInAction(() => {
-        this.applyServerResponse(response, { preserveDirty: true });
+        this.applyTeamResponse(response);
         const createdId = response.created?.id;
         created =
           (createdId ? this.state?.operators.find((op) => op.id === createdId) : undefined) ??
@@ -896,7 +937,7 @@ export class OrdersConfigStore {
       }
       let updated: OrderOperator | undefined;
       runInAction(() => {
-        this.applyServerResponse(response, { preserveDirty: true });
+        this.applyTeamResponse(response);
         updated = this.state?.operators.find((op) => op.id === operatorId);
       });
       if (!updated) {
@@ -938,7 +979,7 @@ export class OrdersConfigStore {
       );
       if (requestId !== this.loadRequestId) return false;
       runInAction(() => {
-        this.applyServerResponse(response, { preserveDirty: true });
+        this.applyTeamResponse(response);
       });
       return true;
     } catch (err: unknown) {
@@ -970,8 +1011,16 @@ export class OrdersConfigStore {
       return { ok: false, issues };
     }
 
+    if (this.publishing || this.saving || this.conflict) {
+      return { ok: false, issues: [], error: this.saveError ?? "Ya hay una operación en curso." };
+    }
+
+    const requestId = this.loadRequestId;
+    this.publishing = true;
     const flushed = await this.flushDirtySections();
+    if (requestId !== this.loadRequestId) return { ok: false, issues: [], error: "La operación fue cancelada." };
     if (!flushed || this.dirtySections.size > 0) {
+      runInAction(() => { this.publishing = false; });
       return {
         ok: false,
         issues: [],
@@ -979,18 +1028,21 @@ export class OrdersConfigStore {
       };
     }
 
-    const requestId = this.loadRequestId;
-    this.saving = true;
-    this.saveError = null;
+    const revision = this.draftRevision;
     try {
-      const response = await this.deps.access.withToken((token) => this.deps.api.complete(token, id));
+      const response = await this.deps.access.withToken((token) => this.deps.api.complete(token, id, revision));
       if (requestId !== this.loadRequestId) {
         return { ok: false, issues: [], error: "La operación fue cancelada." };
       }
       runInAction(() => {
-        this.dirtySections.clear();
-        this.applyServerResponse(response, { preserveDirty: false });
+        this.saveError = null;
+        this.applyServerResponse(response, { preserveDirty: this.hasUnsavedChanges });
       });
+      if (this.hasUnsavedChanges) {
+        const error = "Se publicó la versión revisada. Aún tienes cambios sin guardar.";
+        runInAction(() => { this.saveError = error; });
+        return { ok: false, issues: [], error };
+      }
       return { ok: true };
     } catch (err: unknown) {
       if (requestId !== this.loadRequestId) {
@@ -1004,7 +1056,7 @@ export class OrdersConfigStore {
     } finally {
       runInAction(() => {
         if (requestId === this.loadRequestId) {
-          this.saving = false;
+          this.publishing = false;
         }
       });
     }

@@ -7,8 +7,9 @@ import {
   type ConfirmationMode,
   type OperatorStage,
   type PedidosModality,
+  type PedidosProfileId,
 } from '../domain/catalog';
-import { PedidosBusinessNotFoundError, PedidosOperatorNotFoundError } from '../domain/errors';
+import { PedidosBusinessNotFoundError, PedidosIncompleteError, PedidosOperatorNotFoundError } from '../domain/errors';
 import { PedidosConfigurationStore } from './pedidos-configuration.store';
 
 const FALLBACK_TIMEZONE = 'America/Bogota';
@@ -29,6 +30,7 @@ export interface PedidosOperatorView {
     inherit: boolean;
     openNow: boolean;
   };
+  profile: PedidosProfileId;
   modalities: PedidosModality[];
   confirmationMode: ConfirmationMode;
 }
@@ -58,6 +60,9 @@ export class PedidosOperatorService {
     if (!operator || operator.stages.length === 0) {
       throw new PedidosOperatorNotFoundError();
     }
+    if (!config.publishedSnapshot && !config.readyAt) {
+      throw new PedidosIncompleteError({ publication: ['Publish the configuration before opening operations'] });
+    }
     const schedule = await this.scheduleReader.forModule(
       business.id,
       PEDIDOS_MODULE_ID,
@@ -79,6 +84,7 @@ export class PedidosOperatorService {
         inherit: schedule.inherit,
         openNow: schedule.openNow,
       },
+      profile: activePolicy.profile,
       modalities: [...activePolicy.modalities],
       confirmationMode: activePolicy.fulfillment.confirmationMode,
     };

@@ -6,6 +6,7 @@ import { validationExceptionFactory } from '../../../../platform/errors/validati
 import { DEFAULT_CARRIERS, PROFILE_DEFAULTS } from '../../domain/catalog';
 import {
   ChangePedidosProfileDto,
+  PedidosDraftDto,
   SavePedidosProgressDto,
   UpdatePedidosFulfillmentDto,
   UpdatePedidosModalitiesDto,
@@ -15,13 +16,22 @@ import {
 } from './pedidos.dto';
 
 async function check<T extends object>(type: new () => T, body: Record<string, unknown>) {
-  const dto = plainToInstance(type, body);
+  const dto = plainToInstance(type, type.prototype instanceof PedidosDraftDto ? { draftRevision: 'a'.repeat(64), ...body } : body);
   const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
   const fields = (validationExceptionFactory(errors).getResponse() as { fields: Record<string, string[]> }).fields;
   return { dto, errors, fields };
 }
 
 describe('Pedidos request DTO validation', () => {
+  it('requires the reviewed draft revision for publication and policy changes', async () => {
+    assert.ok((await check(PedidosDraftDto, {})).fields.draftRevision);
+    assert.ok((await check(PedidosDraftDto, { draftRevision: 'old' })).fields.draftRevision);
+    assert.deepEqual((await check(PedidosDraftDto, { draftRevision: 'b'.repeat(64) })).errors, []);
+    for (const dto of [ChangePedidosProfileDto, UpdatePedidosModalitiesDto, UpdatePedidosFulfillmentDto, UpdatePedidosPaymentsDto, UpdatePedidosSlaDto]) {
+      assert.ok((await check<PedidosDraftDto>(dto, { draftRevision: null })).fields.draftRevision);
+    }
+  });
+
   it('ChangePedidosProfileDto validates profile enum and rejects extra fields', async () => {
     assert.deepEqual((await check(ChangePedidosProfileDto, { profile: 'food' })).errors, []);
     assert.deepEqual((await check(ChangePedidosProfileDto, { profile: 'services' })).errors, []);

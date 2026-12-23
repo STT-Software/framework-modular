@@ -9,7 +9,7 @@ import { OperationDashboard } from "../components/OperationDashboard";
 import { SalesWorkspace } from "../components/SalesWorkspace";
 import { OperatorsPage } from "./OperatorsPage";
 import { canAccessPedidosSection, salesSections, type PedidosOperationSectionId } from "../sections";
-import type { PedidosOperationSession } from "../../api/pedidosOperationApi";
+import { toBackendModality, type PedidosOperationSession } from "../../api/pedidosOperationApi";
 import { OrdersStore } from "../stores/OrdersStore";
 import { pedidosOperationStore as store } from "../stores/operation.store";
 
@@ -64,6 +64,13 @@ const PedidosOperationPage = observer(() => {
   }, [section, ordersStore]);
 
   if (store.status === "signed-out") return <Navigate to="/business/access" replace />;
+  if (store.status === "unpublished") {
+    return <Empty title="Pedidos pendiente de publicación"
+      text={store.isAdmin ? "Revisa y publica la configuración para abrir la operación." : "El administrador aún debe publicar la configuración de Pedidos."}
+      action={store.isAdmin
+        ? <Link to={`/business/pedidos/${businessId}/review`}>Revisar configuración</Link>
+        : <Link to="/business/access">Volver al acceso</Link>} />;
+  }
   if (store.status === "error" && store.refreshError) {
     return <SessionRefreshNotice error={store.refreshError} onRetry={() => void store.load(businessId)} />;
   }
@@ -84,7 +91,13 @@ const PedidosOperationPage = observer(() => {
   }
   const activeSectionId: PedidosOperationSectionId = selected?.id ?? "dashboard";
   const operatorStages = ordersStore.loaded ? ordersStore.actorStages : view.operator.stages;
-  const operationView = { ...view, operator: { ...view.operator, stages: operatorStages } };
+  const operationView = {
+    ...view,
+    profile: ordersStore.policy?.profile ?? view.profile,
+    modalities: ordersStore.policy?.modalities.map(toBackendModality) ?? view.modalities,
+    confirmationMode: ordersStore.confirmationMode ?? view.confirmationMode,
+    operator: { ...view.operator, stages: operatorStages },
+  };
   const authorized = canAccessPedidosSection(activeSectionId, store.isAdmin, operatorStages);
   const authorizedSalesSections = salesSections.filter(item =>
     canAccessPedidosSection(item.id, store.isAdmin, operatorStages),

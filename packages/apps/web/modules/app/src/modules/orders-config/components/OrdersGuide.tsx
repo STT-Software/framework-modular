@@ -318,7 +318,7 @@ export const OrdersGuide = observer(
       case "review":
         return (
           <GuideFigure
-            title="La ficha que vas a guardar"
+            title="Configuración de Pedidos"
             description={`Este resumen reúne el perfil «${profile.name}», tus modalidades, envíos, pagos y políticas, tiempos objetivo y equipo. Guarda al final del paso para dejar Pedidos preparado en tu negocio.`}
             alternative={`Una hoja de revisión muestra ${state.modalities.length} modalidades, confirmación ${mode.toLowerCase()} y ${teamSize} operadores.`}
           >

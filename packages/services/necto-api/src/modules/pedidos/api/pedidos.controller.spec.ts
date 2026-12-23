@@ -81,7 +81,7 @@ describe('Pedidos response serializers', () => {
       visitedSteps: [],
       ready: false,
       readyAt: null,
-      touched: true,
+      touched: false,
       hasPublishedPolicy: false,
       hasUnpublishedDraft: false,
     });
@@ -111,6 +111,9 @@ describe('Pedidos response serializers', () => {
       await service.updateModalities(BOSS, BUSINESS_ID, ['pickup'], 'counter'),
     );
     assert.equal(draftAfterPublish.progress.ready, false);
+    assert.notEqual(draftAfterPublish.draftRevision, completedResponse.draftRevision);
+    assert.deepEqual(draftAfterPublish.publishedPolicy, completedResponse.publishedPolicy);
+    assert.deepEqual(draftAfterPublish.publishedPolicy?.modalities, ['delivery', 'pickup', 'on_site']);
     assert.equal(draftAfterPublish.progress.hasPublishedPolicy, true);
     assert.equal(draftAfterPublish.progress.hasUnpublishedDraft, true);
 
@@ -125,14 +128,18 @@ describe('Pedidos response serializers', () => {
       email: 'laura@cafecentral.co',
       stages: ['preparation'],
     });
+    await service.complete(BOSS, BUSINESS_ID);
+    await service.changeProfile(BOSS, BUSINESS_ID, 'services');
     const response = toPedidosOperatorResponse(await operators.view('laura@cafecentral.co', BUSINESS_ID));
     assert.deepEqual(Object.keys(response).sort(), [
       'business',
       'confirmationMode',
       'modalities',
       'operator',
+      'profile',
       'schedule',
     ]);
+    assert.equal(response.profile, 'food');
     assert.deepEqual(Object.keys(response.schedule).sort(), ['inherit', 'openNow', 'timezone']);
     assert.deepEqual(response.operator.stages, ['preparation']);
     assert.equal(response.operator.canCollectCash, false);

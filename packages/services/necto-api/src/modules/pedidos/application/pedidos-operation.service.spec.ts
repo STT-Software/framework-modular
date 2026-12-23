@@ -17,6 +17,7 @@ import {
   InvalidPedidosDataError,
   ConcurrentPedidosChangeError,
   PedidosIdempotencyConflictError,
+  PedidosIncompleteError,
   PedidosBusinessNotFoundError,
   PedidosNotEnabledError,
   InvalidPickupTransitionError,
@@ -43,6 +44,8 @@ import { aBusiness, pickupInput, scheduleInput, BOSS, BUSINESS_ID, OTHER_BOSS, O
 import { PedidosOperationService, type CreateOrderCommand } from './pedidos-operation.service';
 import { StorefrontService } from './storefront.service';
 import type { StorefrontOrder } from '../domain/storefront';
+import { newPedidosConfiguration } from '../domain/configuration';
+import { completeConfiguration, ensureSeeded } from '../domain/operations';
 import { PedidosWrites } from './pedidos-writes';
 
 class FakeBusinessAccessChecks extends BusinessAccessChecks {
@@ -187,8 +190,15 @@ class InMemoryPedidosPaymentJournalRepository extends PedidosPaymentJournalRepos
   }
 }
 
-function setupOperation() {
+function setupOperation(published = true) {
   const base = setupPedidos();
+  if (published) {
+    const now = base.clock.now();
+    for (const [id, profile] of [[BUSINESS_ID, 'food'], [OTHER_BUSINESS_ID, 'general']] as const) {
+      const config = ensureSeeded(newPedidosConfiguration(id, now), profile, now);
+      base.repository.items.set(id, { ...completeConfiguration(config, now), version: 1 });
+    }
+  }
   const access = new FakeBusinessAccessChecks();
   const orders = new InMemoryPedidosOrderRepository();
   const addresses = new InMemoryPedidosAddressRepository();
@@ -236,6 +246,18 @@ function sampleCreateCommand(overrides: Partial<CreateOrderCommand> = {}): Creat
     ...overrides,
   };
 }
+
+it('does not operate on suggested defaults or an unpublished first draft', async () => {
+  const { operation, service, orders } = setupOperation(false);
+  const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+  await assert.rejects(operation.listWorkspace(admin), PedidosIncompleteError);
+  await service.get(BOSS, BUSINESS_ID);
+  await assert.rejects(operation.createOrder(admin, sampleCreateCommand()), PedidosIncompleteError);
+  await assert.rejects(operation.publishedPolicy(BUSINESS_ID), PedidosBusinessNotFoundError);
+  assert.equal(orders.items.size, 0);
+  await service.complete(BOSS, BUSINESS_ID);
+  assert.equal((await operation.listWorkspace(admin)).configReady, true);
+});
 
 describe('ScheduledOrdersWorker', () => {
   async function setupScheduled() {
@@ -1556,6 +1578,7 @@ describe('PedidosConversationsService', () => {
     await service.updatePayments(BOSS, BUSINESS_ID, {
       methods: ['cash_on_delivery'],
       requirePrepaymentBeforePrep: false,
+      requireTransferReceipt: false,
       confirmationExpiryAction: 'alert_only',
       cancellationLimit: 'before_dispatch',
     });
@@ -1609,6 +1632,7 @@ describe('PedidosConversationsService', () => {
     await service.updatePayments(BOSS, BUSINESS_ID, {
       methods: ['cash_on_delivery', 'bank_transfer'],
       requirePrepaymentBeforePrep: false,
+      requireTransferReceipt: false,
       confirmationExpiryAction: 'alert_only',
       cancellationLimit: 'before_dispatch',
     });

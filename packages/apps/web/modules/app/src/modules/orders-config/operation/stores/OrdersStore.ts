@@ -348,6 +348,7 @@ export class OrdersStore {
   savedAddresses: SavedCustomerAddress[] = [];
   paymentJournal: PaymentJournalEntry[] = [];
   policy: PedidosOperationPolicy | null = null;
+  confirmationMode: PedidosOperationWorkspace["fulfillment"]["confirmationMode"] | null = null;
   actorCanCollectCash = false;
   actorStages: OrderOperatorStage[] = [];
   loading = false;
@@ -434,6 +435,7 @@ export class OrdersStore {
     this.savedAddresses = [];
     this.paymentJournal = [];
     this.policy = null;
+    this.confirmationMode = null;
     this.actorCanCollectCash = false;
     this.actorStages = [];
     this.loading = false;
@@ -515,6 +517,7 @@ export class OrdersStore {
     this.savedAddresses = workspace.addresses;
     this.paymentJournal = workspace.journal;
     this.policy = workspace.policy ?? null;
+    this.confirmationMode = workspace.fulfillment?.confirmationMode ?? null;
     this.actorCanCollectCash =
       workspace.actor.role === "admin" || Boolean(workspace.actor.canCollectCash);
     this.actorStages = [...workspace.actor.stages];

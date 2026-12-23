@@ -1481,6 +1481,20 @@
   font-weight: 600;
 }
 
+.oc-publication {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  color: var(--oc-muted);
+  font-size: 14px;
+}
+
+.oc-publication strong {
+  color: var(--oc-text);
+}
+
 .oc-form-footer {
   display: flex;
   align-items: center;
@@ -1498,11 +1512,24 @@
 
 .oc-form-footer>div {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 10px;
 }
 
 @media (max-width: 1100px) {
+  .oc-header {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .oc-header-context {
+    min-width: 0;
+    max-width: 100%;
+    gap: 8px;
+  }
+
   .oc-layout {
     grid-template-columns: 210px minmax(0, 1fr);
     gap: 32px;
@@ -1511,8 +1538,17 @@
 }
 
 @media (max-width: 800px) {
-  .oc-header {
-    padding: 20px 24px;
+  .oc-header-context {
+    flex: 1 1 330px;
+    justify-content: flex-end;
+  }
+
+  .oc-header-context > .min-w-0 {
+    margin-right: auto;
+  }
+
+  .oc-sidebar {
+    position: static;
   }
 
   .oc-layout {
@@ -1588,6 +1624,16 @@
 }
 
 @media (max-width: 520px) {
+  .oc-form-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .oc-form-footer>div {
+    justify-content: space-between;
+  }
+
   .oc-step-nav button strong {
     display: none;
   }

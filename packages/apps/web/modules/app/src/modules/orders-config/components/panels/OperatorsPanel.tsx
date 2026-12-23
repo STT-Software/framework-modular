@@ -104,6 +104,7 @@ export const OperatorsPanel = observer(({ state, store }: { state: OrdersConfigS
     <>
     <div>
       <h3 className="oc-section-title">Agregar operador al equipo</h3>
+      <p className="oc-record-sub">Los cambios de equipo y permisos se aplican al guardar cada operador. No requieren publicar la configuración.</p>
       {availableCandidates.length > 0 && (
         <div className="oc-field" style={{ marginBottom: "16px" }}>
           <label htmlFor="oc-operatorCandidateSelect">

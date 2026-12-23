@@ -101,6 +101,13 @@ export interface PedidosOperatorCandidate {
 }
 
 export interface PedidosApiResponse {
+  draftRevision: string;
+  publishedPolicy: {
+    profile: OrdersProfileId;
+    modalities: ModalityType[];
+    confirmationMode: ConfirmationMode;
+    publishedAt: string;
+  } | null;
   business: PedidosApiBusiness;
   profile: {
     id: OrdersProfileId;

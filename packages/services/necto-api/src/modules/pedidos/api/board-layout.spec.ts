@@ -49,6 +49,7 @@ it('keeps column order and immutable stage IDs, trims names and rejects ambiguou
 
 it('shares the current board with operators but only lets the administrator save the expected version', async () => {
   const base = setupPedidos();
+  await base.service.complete(BOSS, BUSINESS_ID);
   const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
   const operator = { ...admin, email: 'operator@example.test', role: 'operator' as const };
   await base.service.createOperator(BOSS, BUSINESS_ID, { name: 'Operator', email: operator.email, stages: ['dispatch'] });
@@ -59,7 +60,7 @@ it('shares the current board with operators but only lets the administrator save
     },
     async requireOperator() {},
   };
-  const empty = { async findByBusinessId() { return []; } };
+  const empty = { async findByBusinessId(_businessId: string): Promise<unknown[]> { return []; } };
   const operation = new PedidosOperationService(
     access, base.directory, base.store,
     empty as PedidosOrderRepository, empty as PedidosAddressRepository, empty as PedidosPaymentJournalRepository,

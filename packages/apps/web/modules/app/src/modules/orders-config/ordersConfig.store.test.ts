@@ -12,6 +12,8 @@ function makeApiResponse(
 ): PedidosApiResponse {
   const defaults = PROFILE_DEFAULTS[profile];
   return {
+    draftRevision: overrides.draftRevision ?? "initial",
+    publishedPolicy: overrides.publishedPolicy ?? null,
     business: {
       id: "biz-1",
       name: "Restaurante Oliva",
@@ -366,17 +368,17 @@ describe("OrdersConfigStore · step progress, dirty section flushing, and profil
     const origModalities = api.updateModalities.getMockImplementation()!;
     const origFulfillment = api.updateFulfillment.getMockImplementation()!;
     const origPayments = api.updatePayments.getMockImplementation()!;
-    api.updateModalities.mockImplementationOnce(async (t, id, body) => {
+    api.updateModalities.mockImplementationOnce(async (t, id, body, revision) => {
       callOrder.push("modalities");
-      return origModalities(t, id, body);
+      return origModalities(t, id, body, revision);
     });
-    api.updateFulfillment.mockImplementationOnce(async (t, id, body) => {
+    api.updateFulfillment.mockImplementationOnce(async (t, id, body, revision) => {
       callOrder.push("fulfillment");
-      return origFulfillment(t, id, body);
+      return origFulfillment(t, id, body, revision);
     });
-    api.updatePayments.mockImplementationOnce(async (t, id, body) => {
+    api.updatePayments.mockImplementationOnce(async (t, id, body, revision) => {
       callOrder.push("payments");
-      return origPayments(t, id, body);
+      return origPayments(t, id, body, revision);
     });
 
     // Edit sla invalidly (preparationMinutes = 0), while modalities, fulfillment, and payments are valid
@@ -412,6 +414,7 @@ describe("OrdersConfigStore · step progress, dirty section flushing, and profil
         confirmationMinutes: 0,
         preparationMinutes: 30,
       }),
+      "initial",
     );
   });
 
@@ -453,6 +456,7 @@ describe("OrdersConfigStore · step progress, dirty section flushing, and profil
         freeShippingThreshold: 100_000_000,
         minimumOrderAmount: 0,
       }),
+      "initial",
     );
     expect(api.updateSla).toHaveBeenCalledWith(
       "test-token",
@@ -463,6 +467,7 @@ describe("OrdersConfigStore · step progress, dirty section flushing, and profil
         outOfHoursAutoReply: false,
         outOfHoursMessage: "x".repeat(500),
       }),
+      "initial",
     );
   });
 
@@ -483,7 +488,7 @@ describe("OrdersConfigStore · step progress, dirty section flushing, and profil
 
     const origModalities = api.updateModalities.getMockImplementation()!;
     let modalitiesCalls = 0;
-    api.updateModalities.mockImplementation(async (token, id, body) => {
+    api.updateModalities.mockImplementation(async (token, id, body, revision) => {
       modalitiesCalls += 1;
       inFlight += 1;
       maxConcurrent = Math.max(maxConcurrent, inFlight);
@@ -491,16 +496,16 @@ describe("OrdersConfigStore · step progress, dirty section flushing, and profil
         notifyFirstStarted();
         await firstGate;
       }
-      const res = await origModalities(token, id, body);
+      const res = await origModalities(token, id, body, revision);
       inFlight -= 1;
       return res;
     });
 
     const origFulfillment = api.updateFulfillment.getMockImplementation()!;
-    api.updateFulfillment.mockImplementation(async (token, id, body) => {
+    api.updateFulfillment.mockImplementation(async (token, id, body, revision) => {
       inFlight += 1;
       maxConcurrent = Math.max(maxConcurrent, inFlight);
-      const res = await origFulfillment(token, id, body);
+      const res = await origFulfillment(token, id, body, revision);
       inFlight -= 1;
       return res;
     });
@@ -525,6 +530,7 @@ describe("OrdersConfigStore · step progress, dirty section flushing, and profil
       "test-token",
       "biz-1",
       expect.objectContaining({ onSiteMode: "table_or_zone" }),
+      "initial",
     );
     expect(api.updateFulfillment).toHaveBeenCalledTimes(1);
     expect(store.state?.onSiteMode).toBe("table_or_zone");
@@ -536,7 +542,7 @@ describe("OrdersConfigStore · step progress, dirty section flushing, and profil
     await store.load("biz-1");
 
     expect(await store.setProfile("fashion")).toBe(true);
-    expect(api.changeProfile).toHaveBeenCalledWith("test-token", "biz-1", "fashion");
+    expect(api.changeProfile).toHaveBeenCalledWith("test-token", "biz-1", "fashion", "initial");
     expect(store.state?.profile).toBe("fashion");
     expect(store.state?.touched).toBe(false);
 
@@ -550,7 +556,7 @@ describe("OrdersConfigStore · step progress, dirty section flushing, and profil
 
     // With force, calls PUT /profile and resets all sections cleanly
     expect(await store.setProfile("general", { force: true })).toBe(true);
-    expect(api.changeProfile).toHaveBeenCalledWith("test-token", "biz-1", "general");
+    expect(api.changeProfile).toHaveBeenCalledWith("test-token", "biz-1", "general", "initial");
     expect(store.state?.profile).toBe("general");
     expect(store.state?.touched).toBe(false);
     expect(store.state?.payments).toEqual(PROFILE_DEFAULTS.general.payments);
@@ -699,6 +705,47 @@ describe("OrdersConfigStore · modalities, payments, operators CRUD, and complet
     expect(revoked.operator.cashRevokedAt).toBeTruthy();
   });
 
+  it("sends the acknowledged revision, ignores navigation revisions and prevents double publication", async () => {
+    const { store, api } = setup();
+    await store.load("biz-1");
+    store.updateSla({ preparationMinutes: 58 });
+    api.updateSla.mockResolvedValueOnce(makeApiResponse({ draftRevision: "edited" }));
+    api.saveProgress.mockResolvedValueOnce(makeApiResponse({ draftRevision: "other-tab" }));
+    await store.setStep("review");
+    expect(api.updateSla.mock.calls[0][3]).toBe("initial");
+    const [first, second] = await Promise.all([store.completeSetup(), store.completeSetup()]);
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(false);
+    expect(api.complete).toHaveBeenCalledExactlyOnceWith("test-token", "biz-1", "edited");
+    expect(store.busy).toBe(false);
+  });
+
+  it("keeps unsaved settings and stops on conflicts until explicit reload", async () => {
+    const { store, api } = setup();
+    await store.load("biz-1");
+    store.updateSla({ preparationMinutes: 58 });
+    api.updateSla.mockRejectedValueOnce(new PedidosError("validation", 409, "conflict", {}, "concurrent-change"));
+    expect(await store.setStep("review")).toBe(false);
+    expect(store.conflict).toBe(true);
+    expect(store.state?.sla.preparationMinutes).toBe(58);
+    expect(await store.saveBeforeLeaving()).toBe(false);
+    expect((await store.completeSetup()).ok).toBe(false);
+    expect(api.complete).not.toHaveBeenCalled();
+    await store.load("biz-1");
+    expect(store.conflict).toBe(false);
+    expect(store.hasUnsavedChanges).toBe(false);
+  });
+
+  it("allows reviewing invalid fields but blocks exiting with an unsaved section", async () => {
+    const { store } = setup();
+    await store.load("biz-1");
+    store.setConfirmationMode("agent");
+    store.setWhatsappNumber("");
+    expect(await store.saveBeforeLeaving()).toBe(false);
+    expect(await store.setStep("review")).toBe(true);
+    expect(store.hasUnsavedChanges).toBe(true);
+  });
+
   it("gates completeSetup on local validation, flushes dirty sections, and handles server completion errors", async () => {
     const { store, api } = setup();
     await store.load("biz-1");
@@ -718,7 +765,7 @@ describe("OrdersConfigStore · modalities, payments, operators CRUD, and complet
     const okRes = await store.completeSetup();
     expect(okRes).toEqual({ ok: true });
     expect(api.updateFulfillment).toHaveBeenCalledTimes(1);
-    expect(api.complete).toHaveBeenCalledWith("test-token", "biz-1");
+    expect(api.complete).toHaveBeenCalledWith("test-token", "biz-1", "initial");
     expect(store.state?.status).toBe("ready");
 
     // Server 409 concurrent-change surfaces saveError cleanly
@@ -817,8 +864,11 @@ describe("PedidosOperationStore", () => {
     expect(store.view).toBeNull();
   });
 
-  function setupAdmin() {
+  function setupAdmin(published = true) {
     const response = makeApiResponse({
+      publishedPolicy: published ? {
+        profile: "services", modalities: ["on_site"], confirmationMode: "automatic", publishedAt: "2026-01-01T00:00:00Z",
+      } : null,
       operators: [
         { id: "op_1", name: "Camila Rojas", email: "camila@oliva.co", phone: null, stages: ["confirmation"], createdAt: "2026-01-01T00:00:00.000Z" },
       ],
@@ -839,6 +889,16 @@ describe("PedidosOperationStore", () => {
     });
     return { store, response, createOperator, updateOperator, deleteOperator };
   }
+
+  it("uses only the published profile and delivery options for the administrator", async () => {
+    const { store } = setupAdmin();
+    await store.load("biz-1");
+    expect(store.view).toMatchObject({ profile: "services", modalities: ["on_site"], confirmationMode: "automatic" });
+    const pending = setupAdmin(false);
+    await pending.store.load("biz-1");
+    expect(pending.store.status).toBe("unpublished");
+    expect(pending.store.view).toBeNull();
+  });
 
   it("preserves stages when the operational editor only updates contact data", async () => {
     const { store, updateOperator } = setupAdmin();

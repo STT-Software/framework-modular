@@ -9,7 +9,6 @@ import { AdministeredBusinessProfiles, BusinessDirectory } from '../../businesse
 import {
   OPERATOR_STAGES,
   PEDIDOS_MODULE_ID,
-  suggestedProfileFor,
   type CancellationStage,
   type OnSiteMode,
   type OperatorStage,
@@ -20,7 +19,6 @@ import {
   type ShippingPricingMode,
 } from '../domain/catalog';
 import {
-  newPedidosConfiguration,
   type CarrierConfig,
   type FulfillmentSettings,
   type PaymentPoliciesSettings,
@@ -31,12 +29,12 @@ import {
   InvalidPedidosDataError,
   PedidosBusinessNotFoundError,
   PedidosIdempotencyConflictError,
+  PedidosIncompleteError,
   PedidosNotEnabledError,
   PedidosOperationForbiddenError,
   PedidosOrderNotFoundError,
   StalePedidosOrderError,
 } from '../domain/errors';
-import { ensureSeeded } from '../domain/operations';
 import type {
   OrderActor,
   OrderPaymentMethod,
@@ -733,12 +731,11 @@ export class PedidosOperationService {
   }
 
   async publishedPolicy(businessId: string) {
-    const { business, currency, config, policy } = await this.businessPolicy(businessId);
-    if (!config.publishedSnapshot && !config.readyAt) throw new PedidosBusinessNotFoundError();
+    const { business, currency, policy } = await this.businessPolicy(businessId, true);
     return { name: business.name, currency, policy };
   }
 
-  private async businessPolicy(businessId: string) {
+  private async businessPolicy(businessId: string, storefront = false) {
     const [business, storedConfig] = await Promise.all([
       this.businesses.find(businessId),
       this.configurations.findByBusinessId(businessId),
@@ -751,15 +748,16 @@ export class PedidosOperationService {
       throw new PedidosNotEnabledError();
     }
 
+    if (!storedConfig?.publishedSnapshot && !storedConfig?.readyAt) {
+      if (storefront) throw new PedidosBusinessNotFoundError();
+      throw new PedidosIncompleteError({ publication: ['Publish the configuration before opening operations'] });
+    }
+
     const profile = this.profiles ? await this.profiles.find(business.boss.email, business.id) : null;
     const currency = profile?.currency ?? FALLBACK_CURRENCY;
     const timezone = business.timezone ?? profile?.timezone ?? FALLBACK_TIMEZONE;
 
-    const now = this.clock.now();
-    const config =
-      storedConfig ??
-      ensureSeeded(newPedidosConfiguration(business.id, now), suggestedProfileFor(business.category), now);
-
+    const config = storedConfig;
     const schedule = this.scheduleReader
       ? await this.scheduleReader.forModule(business.id, PEDIDOS_MODULE_ID, timezone)
       : null;

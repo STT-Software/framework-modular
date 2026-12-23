@@ -4,8 +4,8 @@ import { MemberAccessRegistry } from '../../business-access/public';
 import { BusinessScheduleReader, type EffectiveModuleSchedule } from '../../business-setup/public';
 import { AdministeredBusinessProfiles, type AdministeredBusinessProfile } from '../../businesses/public';
 import { PEDIDOS_MODULE_ID, suggestedProfileFor, type PedidosProfileId } from '../domain/catalog';
-import type { PedidosConfiguration } from '../domain/configuration';
-import { PedidosBusinessNotFoundError, PedidosNotEnabledError } from '../domain/errors';
+import { policyContent, type PedidosConfiguration } from '../domain/configuration';
+import { ConcurrentPedidosChangeError, PedidosBusinessNotFoundError, PedidosNotEnabledError } from '../domain/errors';
 import {
   addOperator,
   changeProfile,
@@ -20,7 +20,13 @@ import {
   updateSla,
 } from '../domain/operations';
 import type { FulfillmentInput, PaymentsInput, PedidosOperatorInput, SlaInput } from '../domain/validation';
+import { fingerprintOf } from './fingerprint';
 import { PedidosConfigurationStore } from './pedidos-configuration.store';
+
+/** A review covers policy content only. Navigation, live team changes and publication retries are independent. */
+export function draftRevision(config: PedidosConfiguration): string {
+  return fingerprintOf({ businessId: config.businessId, ...policyContent(config) });
+}
 
 export interface PedidosOperatorCandidate {
   name: string;
@@ -65,8 +71,8 @@ export class PedidosConfigurationService {
     return this.change(adminEmail, businessId, (config) => config);
   }
 
-  changeProfile(adminEmail: string, businessId: string, profile: string): Promise<PedidosState> {
-    return this.change(adminEmail, businessId, (config, now) => changeProfile(config, profile, now));
+  changeProfile(adminEmail: string, businessId: string, profile: string, revision?: string): Promise<PedidosState> {
+    return this.change(adminEmail, businessId, (config, now) => changeProfile(config, profile, now), revision);
   }
 
   updateModalities(
@@ -74,20 +80,21 @@ export class PedidosConfigurationService {
     businessId: string,
     modalities: readonly string[],
     onSiteMode: string,
+    revision?: string,
   ): Promise<PedidosState> {
-    return this.change(adminEmail, businessId, (config, now) => updateModalities(config, modalities, onSiteMode, now));
+    return this.change(adminEmail, businessId, (config, now) => updateModalities(config, modalities, onSiteMode, now), revision);
   }
 
-  updateFulfillment(adminEmail: string, businessId: string, input: FulfillmentInput): Promise<PedidosState> {
-    return this.change(adminEmail, businessId, (config, now) => updateFulfillment(config, input, now));
+  updateFulfillment(adminEmail: string, businessId: string, input: FulfillmentInput, revision?: string): Promise<PedidosState> {
+    return this.change(adminEmail, businessId, (config, now) => updateFulfillment(config, input, now), revision);
   }
 
-  updatePayments(adminEmail: string, businessId: string, input: PaymentsInput): Promise<PedidosState> {
-    return this.change(adminEmail, businessId, (config, now) => updatePayments(config, input, now));
+  updatePayments(adminEmail: string, businessId: string, input: PaymentsInput, revision?: string): Promise<PedidosState> {
+    return this.change(adminEmail, businessId, (config, now) => updatePayments(config, input, now), revision);
   }
 
-  updateSla(adminEmail: string, businessId: string, input: SlaInput): Promise<PedidosState> {
-    return this.change(adminEmail, businessId, (config, now) => updateSla(config, input, now));
+  updateSla(adminEmail: string, businessId: string, input: SlaInput, revision?: string): Promise<PedidosState> {
+    return this.change(adminEmail, businessId, (config, now) => updateSla(config, input, now), revision);
   }
 
   async createOperator(adminEmail: string, businessId: string, input: PedidosOperatorInput): Promise<PedidosState> {
@@ -131,20 +138,23 @@ export class PedidosConfigurationService {
     return this.change(adminEmail, businessId, (config, now) => saveProgress(config, currentStep, visitedSteps, now));
   }
 
-  complete(adminEmail: string, businessId: string): Promise<PedidosState> {
-    return this.change(adminEmail, businessId, (config, now) => completeConfiguration(config, now));
+  complete(adminEmail: string, businessId: string, revision?: string): Promise<PedidosState> {
+    return this.change(adminEmail, businessId, (config, now) => completeConfiguration(config, now), revision);
   }
 
   private async change(
     adminEmail: string,
     businessId: string,
     transform: (config: PedidosConfiguration, now: Date) => PedidosConfiguration,
+    revision?: string,
   ): Promise<PedidosState> {
     const business = await this.requireBusiness(adminEmail, businessId);
     const suggestedProfile = suggestedProfileFor(business.category);
-    const configuration = await this.store.update(businessId, (stored, now) =>
-      transform(ensureSeeded(stored, suggestedProfile, now), now),
-    );
+    const configuration = await this.store.update(businessId, (stored, now) => {
+      const current = ensureSeeded(stored, suggestedProfile, now);
+      if (revision !== undefined && draftRevision(current) !== revision) throw new ConcurrentPedidosChangeError();
+      return transform(current, now);
+    });
     const [schedule, candidateOperators] = await Promise.all([
       this.scheduleReader.forModule(business.id, PEDIDOS_MODULE_ID, business.timezone),
       this.collectCandidateOperators(business),

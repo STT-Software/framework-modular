@@ -35,7 +35,7 @@ import type {
 } from '../domain/order';
 import { PedidosAddressRepository } from '../domain/pedidos-address.repository';
 import { ScheduledOrdersWorker } from './scheduled-orders.worker';
-import { PedidosOrderRepository, SCHEDULED_BATCH_SIZE, type ScheduledOrderRef } from '../domain/pedidos-order.repository';
+import { PedidosOrderRepository, SCHEDULED_BATCH_SIZE, type ExpiringOrderRef, type ScheduledOrderRef } from '../domain/pedidos-order.repository';
 import { PedidosPaymentJournalRepository } from '../domain/pedidos-payment-journal.repository';
 import type { Pickup, RecurringPickup } from '../domain/pickup';
 import type { PedidosPickupRepository } from '../domain/pedidos-pickup.repository';
@@ -95,6 +95,17 @@ class InMemoryPedidosOrderRepository extends PedidosOrderRepository {
       .slice(0, Math.max(0, limit));
   }
 
+  async findExpiredConfirmations(now: Date, limit: number, after?: ExpiringOrderRef) {
+    const compare = (a: ExpiringOrderRef, b: ExpiringOrderRef) =>
+      a.dueAt.getTime() - b.dueAt.getTime() || a.id.localeCompare(b.id);
+    return [...this.items.values()]
+      .flatMap(({ id, businessId, stage, workflow, scheduledFor }) =>
+        !scheduledFor && stage === 'new' && workflow?.expiryAction === 'auto_cancel' && workflow.dueAt && workflow.dueAt <= now
+          ? [{ businessId, id, dueAt: workflow.dueAt }] : [])
+      .filter(order => !after || compare(order, after) > 0)
+      .sort(compare).slice(0, limit);
+  }
+
   async findWithIncidents(businessId: string) {
     return (await this.findByBusinessId(businessId)).filter(order => order.deliveryAttempts.length);
   }
@@ -102,6 +113,11 @@ class InMemoryPedidosOrderRepository extends PedidosOrderRepository {
   async findByIncidentId(businessId: string, incidentId: string) {
     return (await this.findWithIncidents(businessId)).find(order =>
       order.deliveryAttempts.some(attempt => attempt.id === incidentId)) ?? null;
+  }
+
+  async findByReceiptId(businessId: string, receiptId: string) {
+    return structuredClone([...this.items.values()].find(order =>
+      order.businessId === businessId && order.receiptId === receiptId) ?? null);
   }
 
   async findById(businessId: string, orderId: string): Promise<PedidosOrder | null> {
@@ -190,7 +206,7 @@ class InMemoryPedidosPaymentJournalRepository extends PedidosPaymentJournalRepos
   }
 }
 
-function setupOperation(published = true) {
+function setupOperation(published = true, conversations?: PedidosConversationRepository) {
   const base = setupPedidos();
   if (published) {
     const now = base.clock.now();
@@ -230,6 +246,7 @@ function setupOperation(published = true) {
     base.boardLayouts,
     base.profiles,
     base.scheduleReader,
+    conversations,
   );
   return { ...base, access, orders, addresses, journal, operation, writes };
 }
@@ -333,6 +350,28 @@ describe('ScheduledOrdersWorker', () => {
 });
 
 describe('StorefrontService', () => {
+  it('only resolves a public reference for the pending manual order in its own business', async () => {
+    const { operation, orders, writes, clock } = setupOperation();
+    const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+    const shop = new StorefrontService({ async get() { return null; } }, operation, orders, writes, clock);
+    const key = randomUUID();
+    const order = await operation.createOrder(admin, sampleCreateCommand(), key);
+    assert.ok(order.receiptId && order.receiptId !== order.id);
+    const id = order.receiptId;
+    assert.equal((await operation.createOrder(admin, sampleCreateCommand(), key)).receiptId, id);
+    assert.deepEqual(await shop.checkout(BUSINESS_ID, id), {
+      id, code: order.code, currency: order.currency, total: order.total,
+      businessName: (await operation.publishedPolicy(BUSINESS_ID)).name,
+    });
+    await assert.rejects(shop.checkout(BUSINESS_ID, order.id), PedidosOrderNotFoundError);
+    await assert.rejects(shop.checkout(OTHER_BUSINESS_ID, id), PedidosOrderNotFoundError);
+    await operation.recordPayment(admin, order.id, { expectedVersion: 1, paid: true, receivedAmount: order.total });
+    await assert.rejects(shop.checkout(BUSINESS_ID, id), PedidosOrderNotFoundError);
+    const cancelled = await operation.createOrder(admin, sampleCreateCommand());
+    await operation.cancelOrder(admin, cancelled.id, { expectedVersion: 1, cause: 'customer_request' });
+    await assert.rejects(shop.checkout(BUSINESS_ID, cancelled.receiptId!), PedidosOrderNotFoundError);
+  });
+
   it('recovers the original receipt across item order and version changes without accepting a different purchase', async () => {
     const { service, operation, orders, writes, clock, scheduleReader } = setupOperation();
     await service.get(BOSS, BUSINESS_ID);
@@ -370,6 +409,9 @@ describe('StorefrontService', () => {
     assert.equal(stored?.customerPhone, input.customerPhone);
     assert.equal(stored?.address?.street, input.address);
     assert.equal(saved.total, 36000.75);
+    assert.deepEqual(await shop.checkout(BUSINESS_ID, saved.id), {
+      ...saved, businessName: (await operation.publishedPolicy(BUSINESS_ID)).name,
+    });
     catalog.version++;
     catalog.products[0].available = false;
     scheduleReader.openNow = false;
@@ -709,6 +751,24 @@ describe('PedidosOperationService', () => {
       operation.transitionOrder(opCaller, created.id, { expectedVersion: 3, toStage: 'ready' }),
       (error: unknown) => error instanceof PedidosOperationForbiddenError && error.code === 'pedidos-operation-forbidden',
     );
+  });
+
+  it('uses published confirmation settings across drafts, replays and scheduled activation', async () => {
+    const { service, operation, clock, orders, directory, writes } = setupOperation();
+    const admin = { email: BOSS, businessId: BUSINESS_ID, role: 'admin' as const };
+    await service.changeProfile(BOSS, BUSINESS_ID, 'general');
+    await service.complete(BOSS, BUSINESS_ID);
+    await service.changeProfile(BOSS, BUSINESS_ID, 'food');
+    const input = sampleCreateCommand();
+    const created = await operation.createOrder(admin, input, 'confirm-001');
+    assert.equal(created.stage, 'confirmed');
+    assert.deepEqual(await operation.createOrder(admin, input, 'confirm-001'), created);
+    const scheduled = await operation.createOrder(admin, { ...input, scheduledFor: new Date(clock.now().getTime() + 1000).toISOString() });
+    await service.complete(BOSS, BUSINESS_ID);
+    clock.advance(1000);
+    await new ScheduledOrdersWorker(orders, directory, writes, clock).tick();
+    assert.equal((await orders.findById(BUSINESS_ID, scheduled.id))?.stage, 'confirmed');
+    assert.equal((await operation.createOrder(admin, input)).stage, 'new');
   });
 
   it('reads active policy from publishedSnapshot during draft edits and enforces all commercial & cash rules', async () => {
@@ -1118,7 +1178,6 @@ describe('PedidosConversationsService', () => {
   const input = { channel: 'whatsapp' as const, phone: '3001234567', text: 'Hola', name: 'Cliente' };
 
   function setup() {
-    const base = setupOperation();
     const threads = new Map<string, Conversation>();
     const configs = new Map<string, ChannelConfigState>();
     const layouts = new Map<string, PipelineLayout>();
@@ -1146,6 +1205,9 @@ describe('PedidosConversationsService', () => {
       async find(businessId, id) {
         return (await this.list(businessId)).find(t => t.id === id) ?? null;
       },
+      async findLinkedOrder(businessId, orderId) {
+        return (await this.list(businessId)).find(t => t.opportunities?.some(item => item.orderId === orderId)) ?? null;
+      },
       async findContact(businessId, phone, channel) {
         return (await this.list(businessId)).find(t => t.normalizedPhone === phone && (!channel || t.channel === channel)) ?? null;
       },
@@ -1163,6 +1225,7 @@ describe('PedidosConversationsService', () => {
         return config;
       },
     };
+    const base = setupOperation(true, repository);
     const api = new PedidosConversationsService(base.operation, repository, base.orders, {
       async get() { return null; },
     }, base.writes, base.clock);
@@ -1528,6 +1591,33 @@ describe('PedidosConversationsService', () => {
     }
   });
 
+  it('routes receipts and events to the source thread and replays a repeated operation only once', async () => {
+    const { api, operation, orders } = setup();
+    const first = await api.inbound(admin, input);
+    const source = await api.inbound(admin, { ...input, channel: 'instagram' });
+    const create = sampleCreateCommand({ conversationId: source.id, customerPhone: '+57 300 123 4567' });
+    await assert.rejects(operation.createOrder(other, create), InvalidPedidosDataError);
+    await assert.rejects(operation.createOrder(admin, { ...create, customerPhone: '+1 3001234567' }), InvalidPedidosDataError);
+    assert.equal(orders.items.size, 0);
+    const order = await operation.createOrder(admin, create);
+    const event = { orderId: order.id, eventType: 'advanced' as const };
+    const sent = await api.orderEvent(admin, event);
+    assert.equal(sent.id, source.id);
+    assert.equal((await api.orderEvent(admin, event)).version, sent.version);
+    await assert.rejects(api.receipt(admin, { orderId: order.id, conversationId: first.id }), ConversationNotFoundError);
+    const request = { orderId: order.id, text: 'Resumen' };
+    const receipt = await api.receipt(admin, request);
+    assert.equal(receipt.id, source.id);
+    assert.equal((await api.receipt(admin, request)).version, receipt.version);
+    assert.equal(receipt.opportunities![0].orderId, undefined);
+    const independent = await operation.createOrder(admin, { ...create, conversationId: undefined });
+    await api.opportunity(admin, source.id, {
+      action: 'link', operationId: randomUUID(), opportunityId: receipt.opportunities![0].id,
+      orderId: independent.id, expectedVersion: receipt.version,
+    });
+    assert.equal((await api.orderEvent(admin, { ...event, orderId: independent.id })).id, source.id);
+  });
+
   it('requires an explicitly linked, paid order for the same customer and never records payment itself', async () => {
     const { api, operation } = setup();
     const order = await operation.createOrder(admin, sampleCreateCommand());
@@ -1577,8 +1667,8 @@ describe('PedidosConversationsService', () => {
     const { api, service } = setup();
     await service.updatePayments(BOSS, BUSINESS_ID, {
       methods: ['cash_on_delivery'],
-      requirePrepaymentBeforePrep: false,
       requireTransferReceipt: false,
+      requirePrepaymentBeforePrep: false,
       confirmationExpiryAction: 'alert_only',
       cancellationLimit: 'before_dispatch',
     });
@@ -1631,8 +1721,8 @@ describe('PedidosConversationsService', () => {
     // Enabling bank_transfer adds transferencia bancaria while still omitting tarjeta/enlace
     await service.updatePayments(BOSS, BUSINESS_ID, {
       methods: ['cash_on_delivery', 'bank_transfer'],
-      requirePrepaymentBeforePrep: false,
       requireTransferReceipt: false,
+      requirePrepaymentBeforePrep: false,
       confirmationExpiryAction: 'alert_only',
       cancellationLimit: 'before_dispatch',
     });

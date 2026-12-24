@@ -28,12 +28,12 @@ export const ConfirmationPanel = observer(({ state, store }: { state: OrdersConf
             {
               id: "automatic",
               title: "Automática directa",
-              desc: "Los pedidos entran confirmados directo a la cocina o bodega.",
+              desc: "Los pedidos se confirman al ingresar, salvo si requieren revisión. El equipo inicia la preparación.",
             },
             {
               id: "agent",
               title: "Por agente de WhatsApp",
-              desc: "Un asistente interactivo verifica detalles y confirma con el cliente.",
+              desc: "WhatsApp aún no está conectado. El equipo debe confirmar los pedidos manualmente.",
             },
           ] as const
         ).map((f) => {
@@ -66,7 +66,7 @@ export const ConfirmationPanel = observer(({ state, store }: { state: OrdersConf
               error={Boolean(whatsappIssue)}
               hint={
                 whatsappIssue?.message ??
-                "Línea de WhatsApp desde la que el agente confirmará pedidos con tus clientes."
+                "Guarda el número de contacto. No se enviarán mensajes automáticos."
               }
               onChange={(e) => store.setWhatsappNumber(e.target.value)}
             />

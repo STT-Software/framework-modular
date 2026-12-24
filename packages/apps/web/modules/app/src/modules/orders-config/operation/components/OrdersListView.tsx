@@ -29,6 +29,7 @@ import {
   CHANNEL_LABELS,
   formatCOP,
   formatElapsedSLA,
+  orderTiming,
   MODALITY_LABELS,
   nextOrderStage,
   PAYMENT_METHOD_LABELS,
@@ -579,6 +580,7 @@ export const OrdersListView = observer(
                     const isSelected = selectedIds.includes(order.id);
                     const isClosed =
                       order.stage === "delivered" || order.stage === "cancelled";
+                    const timing = orderTiming(order, now);
                     const rowGroup = resolveOrderListGroup(order);
                     const isScheduled = rowGroup === "scheduled";
                     const carrierObj = order.carrier
@@ -670,10 +672,15 @@ export const OrdersListView = observer(
                                 }`}
                               >
                                 <ClockIcon className="size-2.5" />
-                                {formatElapsedSLA(order.createdAt, now)}
+                                {formatElapsedSLA(timing.startedAt, now)}
                               </span>
                             )}
                           </div>
+                          {timing.message && (
+                            <span className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-300">
+                              {timing.message}
+                            </span>
+                          )}
                         </td>
 
                         {/* 3. Producto (first item + +N count) */}
@@ -914,6 +921,7 @@ export const OrdersListView = observer(
                 : null;
               const canAdvance = Boolean(
                 !isScheduled &&
+                  !orderTiming(menuOrder, now).cancelling &&
                   nextStage &&
                   canOperatorMoveTo(nextStage, allowedStages),
               );

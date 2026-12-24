@@ -120,8 +120,11 @@ interface ApiOrderResponse {
   paidWith?: number;
   paymentClosing?: OrderPaymentClosing;
   channel: OrderChannel;
+  conversationId?: string;
+  receiptId?: string;
   stage: DefaultOrderStage;
   scheduledFor: string | null;
+  workflow?: Order["workflow"];
   urgent: boolean;
   notes?: string;
   cancellation?: OrderCancellation;
@@ -232,6 +235,12 @@ interface ApiWorkspaceResponse {
 // ---------------------------------------------------------------------------
 
 export interface PedidosOperationPolicy {
+  confirmation?: {
+    mode: ConfirmationMode;
+    riskThresholdActive: boolean;
+    maxShippingCostRisk: number;
+    requireTransferReceipt: boolean;
+  };
   version: number;
   profile: OrdersProfileId;
   modalities: OrderModality[];
@@ -294,6 +303,7 @@ export interface CreateOperationOrderPayload {
   paid?: boolean;
   paidWith?: number;
   channel?: OrderChannel;
+  conversationId?: string;
   scheduledFor?: string | null;
   urgent?: boolean;
   notes?: string;
@@ -379,6 +389,10 @@ export interface RecordPaymentResponse {
 // Boundary mappers
 // ---------------------------------------------------------------------------
 
+function displayReason(reason: string) {
+  return reason === "Confirmation deadline expired" ? "Venció el plazo de confirmación" : reason;
+}
+
 function mapOrder(raw: ApiOrderResponse): Order {
   return {
     id: raw.id,
@@ -404,14 +418,20 @@ function mapOrder(raw: ApiOrderResponse): Order {
     paidWith: raw.paidWith,
     paymentClosing: raw.paymentClosing,
     channel: raw.channel,
+    conversationId: raw.conversationId,
+    receiptId: raw.receiptId,
     stage: raw.stage,
     scheduledFor: raw.scheduledFor,
+    workflow: raw.workflow,
     urgent: raw.urgent,
     notes: raw.notes,
-    cancellation: raw.cancellation,
-    cancellationReason: raw.cancellation?.reason,
+    cancellation: raw.cancellation && { ...raw.cancellation, reason: displayReason(raw.cancellation.reason) },
+    cancellationReason: raw.cancellation && displayReason(raw.cancellation.reason),
     deliveryAttempts: raw.deliveryAttempts ?? [],
-    statusHistory: raw.statusHistory ?? [],
+    statusHistory: (raw.statusHistory ?? []).map(event => ({
+      ...event,
+      ...(event.note ? { note: displayReason(event.note) } : {}),
+    })),
     automations: [],
     operatorTrail: raw.operatorTrail ?? [],
     deliveredAt: raw.deliveredAt,
@@ -430,10 +450,17 @@ function mapAddress(raw: ApiCustomerAddressResponse): SavedCustomerAddress {
   };
 }
 
-function mapPolicy(raw?: ApiOperationPolicyResponse | null): PedidosOperationPolicy | null {
+function mapPolicy(workspace: ApiWorkspaceResponse): PedidosOperationPolicy | null {
+  const raw = workspace.policy;
   if (!raw) return null;
   return {
     ...raw,
+    confirmation: workspace.configReady ? {
+      mode: workspace.fulfillment.confirmationMode,
+      riskThresholdActive: workspace.fulfillment.riskThresholdActive,
+      maxShippingCostRisk: workspace.fulfillment.maxShippingCostRisk,
+      requireTransferReceipt: workspace.payments.requireTransferReceipt,
+    } : undefined,
     modalities: raw.modalities.map(fromBackendModality),
     carriers: raw.carriers.map((carrier) => ({ ...carrier })),
     paymentMethods: [...raw.paymentMethods],
@@ -456,7 +483,7 @@ function mapWorkspace(raw: ApiWorkspaceResponse): PedidosOperationWorkspace {
     fulfillment: raw.fulfillment,
     payments: raw.payments,
     sla: raw.sla,
-    policy: mapPolicy(raw.policy),
+    policy: mapPolicy(raw),
     orders: raw.orders.map(mapOrder),
     addresses: raw.addresses.map(mapAddress),
     journal: raw.journal,
@@ -496,6 +523,7 @@ function serializeCreateOrder(payload: CreateOperationOrderPayload) {
     ...(payload.paid !== undefined ? { paid: payload.paid } : {}),
     ...(payload.paidWith !== undefined ? { paidWith: payload.paidWith } : {}),
     ...(payload.channel !== undefined ? { channel: payload.channel } : {}),
+    ...(payload.conversationId ? { conversationId: payload.conversationId } : {}),
     ...(payload.scheduledFor !== undefined ? { scheduledFor: payload.scheduledFor } : {}),
     ...(payload.urgent !== undefined ? { urgent: payload.urgent } : {}),
     ...(payload.notes !== undefined ? { notes: payload.notes } : {}),
@@ -955,7 +983,7 @@ export const catalogApi = {
   order: (id: string, json: StorefrontOrder, idempotencyKey: string) =>
     call<StorefrontReceipt>(shopPath(id) + "/orders", null, { method: "POST", json, idempotencyKey }),
   checkout: (id: string, receiptId: string) =>
-    call<StorefrontReceipt>(shopPath(id) + "/orders/" + encodeURIComponent(receiptId), null),
+    call<StorefrontReceipt & { businessName: string }>(shopPath(id) + "/orders/" + encodeURIComponent(receiptId), null),
 };
 
 export interface ConversationSession {

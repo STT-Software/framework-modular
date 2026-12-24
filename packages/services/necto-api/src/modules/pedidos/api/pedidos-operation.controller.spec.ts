@@ -285,6 +285,7 @@ describe('Pedidos operation response serializers', () => {
     assert.equal(toPedidosPaymentJournalResponse(journal).createdAt, now.toISOString());
 
     const workspaceRes = toPedidosWorkspaceResponse({
+      boardLayout: null,
       business: { id: 'biz-1', name: 'Cafe', currency: 'COP', timezone: 'America/Bogota' },
       actor: {
         id: 'op-1',
@@ -296,7 +297,6 @@ describe('Pedidos operation response serializers', () => {
       },
       configVersion: 2,
       configReady: true,
-      boardLayout: null,
       modalities: ['delivery', 'pickup'],
       onSiteMode: 'counter',
       fulfillment: {

@@ -56,7 +56,7 @@ import {
   buildPaymentMessage,
   generateQrSvgDataUrl,
 } from "./domain/orderBilling";
-import { formatCOP, type Order, type PaymentJournalEntry, type SavedCustomerAddress } from "./domain/order";
+import { formatCOP, orderTiming, type Order, type PaymentJournalEntry, type SavedCustomerAddress } from "./domain/order";
 import { moneyDifference, parseMoney } from "./domain/money";
 
 function makeServerOrder(overrides: Partial<Order> = {}): Order {
@@ -238,6 +238,50 @@ function makeMockOperationApi(
   return { api };
 }
 
+describe("confirmation and preparation", () => {
+  const workflow = {
+    mode: "manual", receiptRequired: true, highFreight: false, confirmationMinutes: 5,
+    dueAt: "2026-12-04T12:05:00.000Z", expiryAction: "alert_only",
+    preparationMinutes: 10, urgencyThresholdMinutes: 4,
+  } as const;
+
+  it("distinguishes alerts from automatic cancellation and ignores scheduled orders", () => {
+    const order = makeServerOrder({ workflow });
+    const now = new Date(workflow.dueAt);
+    expect(orderTiming(order, now)).toMatchObject({ late: true, cancelling: false });
+    expect(orderTiming(order, now).message).toContain("Verificar comprobante");
+    expect(orderTiming({ ...order, workflow: { ...workflow, expiryAction: "auto_cancel" } }, now).cancelling).toBe(true);
+    expect(orderTiming({ ...order, scheduledFor: workflow.dueAt }, now).message).toBe("");
+    expect(orderTiming(makeServerOrder(), now).message).toBe("");
+  });
+
+  it("starts preparation time at the stage change, independently of time spent confirming", () => {
+    const order = makeServerOrder({ stage: "preparing", workflow });
+    order.statusHistory.push({ ...order.statusHistory[0], stage: "preparing", at: "2026-12-04T12:20:00.000Z" });
+    expect(orderTiming(order, new Date("2026-12-04T12:21Z")).message).toBe("");
+    expect(orderTiming(order, new Date("2026-12-04T12:24Z")).message).toBe("Urgente en cola");
+    expect(orderTiming(order, new Date("2026-12-04T12:30Z")).message).toBe("Preparación fuera de tiempo");
+  });
+
+  it("requires a reference and does not count it as a payment", async () => {
+    const order = makeServerOrder({ workflow, paymentMethod: "transfer" });
+    const policy = makePolicy({ requirePrepaymentBeforePrep: true });
+    const { api } = makeMockOperationApi(makeWorkspace([order], [], [], { policy }));
+    const store = new OrdersStore("biz-srv-1", "food", { role: "admin", getToken: () => "token", api });
+    await store.loadFromServer();
+    expect((await store.advanceOrder(order.id, "Admin")).ok).toBe(false);
+    expect(api.transitionOrder).not.toHaveBeenCalled();
+    api.transitionOrder.mockResolvedValueOnce({ ...order, stage: "confirmed", version: 2 });
+    expect((await store.moveOrder(order.id, "confirmed", "Admin", undefined, "  TR-550  ")).ok).toBe(true);
+    expect(api.transitionOrder).toHaveBeenCalledWith("token", "biz-srv-1", "admin", order.id, {
+      expectedVersion: 1, toStage: "confirmed", note: "TR-550",
+    });
+    expect((await store.advanceOrder(order.id, "Admin")).ok).toBe(false);
+    expect(api.transitionOrder).toHaveBeenCalledTimes(1);
+    expect(api.recordPayment).not.toHaveBeenCalled();
+  });
+});
+
 function conversationFixture(businessId: string) {
   const now = new Date().toISOString();
   const thread: Conversation = {
@@ -278,6 +322,19 @@ function conversationFixture(businessId: string) {
 }
 
 describe("ConversationsStore server persistence", () => {
+  it("matches full country codes and opens the source chat even if another channel was more recent", async () => {
+    const { store } = conversationFixture("business");
+    await store.sendOrderReceiptToChat(makeServerOrder(), "Resumen");
+    const source = store.conversations[0];
+    const customerPhone = "3009124401";
+    const recent: Conversation = { ...source, id: "second", channel: "instagram", lastActivityAt: "2099-01-01T00:00:00.000Z" };
+    store.conversations.push(recent);
+    expect(phonesMatch("+1 3009124401", customerPhone)).toBe(false);
+    expect(store.byPhone(customerPhone)?.id).toBe(recent.id);
+    expect(store.forOrder(makeServerOrder({ conversationId: source.id, customerPhone }))?.id).toBe(source.id);
+    expect(store.forOrder(makeServerOrder({ conversationId: "missing", customerPhone }))).toBeUndefined();
+  });
+
   it("discards late Agenda responses after access changes and clears stale results on errors", async () => {
     const { store, api } = conversationFixture("business");
     let finish!: () => void;
@@ -417,8 +474,7 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
   });
 
   it("validates cents and formats exact cash, shortfalls and change without binary noise", () => {
-    const link = buildPaymentLink(makeServerOrder({ total: 75000.45000000001 }));
-    expect(new URL(link).searchParams.get("total")).toBe("75000.45");
+    expect(buildPaymentMessage(makeServerOrder({ total: 75000.45000000001 }), "Tienda")).toContain("$ 75.000,45");
     expect(parseMoney("75000.45")).toBe(75000.45);
     expect(parseMoney("75000.449")).toBeNull();
     expect(parseMoney("-10")).toBeNull();
@@ -480,12 +536,17 @@ describe("Pedidos operational stores and MongoDB persistence integration", () =>
     expect(created.courierName).toBe("Javier Moto 04");
     expect(store.getCustomerAddresses("+57 310 555 1234").length).toBe(0);
 
-    const paymentLink = buildPaymentLink(created, "https://app.necto.test", "biz-123");
-    expect(paymentLink).toContain("/checkout?");
-    expect(paymentLink).toContain(`total=${created.total}`);
-    expect(paymentLink).toContain("org=biz-123");
+    const shareable = { ...created, receiptId: "receipt-123" };
+    const paymentLink = buildPaymentLink(shareable, "https://app.necto.test", "biz-123");
+    expect(paymentLink).toBe("https://app.necto.test/checkout?org=biz-123&receipt=receipt-123");
+    expect(buildPaymentLink(created, undefined, "biz-123")).toBe("");
+    expect(buildPaymentLink({ ...shareable, paid: true }, undefined, "biz-123")).toBe("");
+    expect(buildPaymentLink({ ...shareable, stage: "cancelled" }, undefined, "biz-123")).toBe("");
 
-    const msg = buildPaymentMessage(created, "Negocio Test", "https://app.necto.test", "biz-123");
+    const msg = buildPaymentMessage(shareable, "Negocio Test", "https://app.necto.test", "biz-123");
+    expect(msg).toContain(paymentLink);
+    expect(msg).toContain("demostración");
+    expect(msg).not.toContain("pago seguro");
     expect(msg).toContain(created.code);
     expect(generateQrSvgDataUrl(paymentLink)).toMatch(/^data:image\/svg\+xml/);
 

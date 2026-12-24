@@ -108,7 +108,6 @@ export const OrdersGuide = observer(
       case "fulfillment": {
         const {
           confirmationMode,
-          whatsappNumber,
           riskThresholdActive,
           maxShippingCostRisk,
           hasOwnCourier,
@@ -129,10 +128,8 @@ export const OrdersGuide = observer(
 
         const explanation = {
           manual: "Un operador revisa cada pedido antes de prepararlo.",
-          automatic: "Los pedidos pasan automáticamente a preparación.",
-          agent: whatsappNumber.trim()
-            ? `El agente de WhatsApp (${whatsappNumber.trim()}) verifica los detalles con el cliente antes de confirmar.`
-            : "El agente de WhatsApp verifica los detalles con el cliente antes de confirmar el pedido.",
+          automatic: "Se confirma al ingresar salvo si hay que revisar el flete o el comprobante. La preparación se inicia por separado.",
+          agent: "WhatsApp aún no está conectado. El equipo debe confirmar los pedidos manualmente.",
         }[confirmationMode];
 
         const shippingRule = freightActive
@@ -228,7 +225,7 @@ export const OrdersGuide = observer(
           : "Los pedidos pueden prepararse sin pago previo confirmado.";
         const receiptNote =
           methods.includes("bank_transfer") && requireTransferReceipt
-            ? "Se solicitará comprobante para transferencias."
+            ? "Verifica el comprobante y registra su referencia al confirmar la transferencia."
             : "";
 
         return (

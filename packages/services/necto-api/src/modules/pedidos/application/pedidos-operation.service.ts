@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { conversationPhone } from '../domain/conversation-operations';
+import { PedidosConversationRepository } from '../domain/pedidos-conversation.repository';
 import { PedidosBoardLayoutRepository, validateBoardLayout, type OrderBoardColumn, type OrderBoardLayout } from '../domain/board-layout';
 import { openOrderIncident, projectIncident, requireAttempt, resolveOrderIncident, type ResolveIncidentInput } from '../domain/order-incidents';
 import { Injectable, Optional } from '@nestjs/common';
@@ -35,6 +38,7 @@ import {
   PedidosOrderNotFoundError,
   StalePedidosOrderError,
 } from '../domain/errors';
+import type { WorkflowPolicy } from '../domain/order-operations';
 import type {
   OrderActor,
   OrderPaymentMethod,
@@ -87,6 +91,7 @@ export interface PedidosOperationCaller {
 }
 
 export interface CreateOrderCommand extends Omit<CreateOrderInput, 'scheduledFor'> {
+  conversationId?: string;
   scheduledFor?: string | null;
 }
 
@@ -122,6 +127,7 @@ export interface CancelOrderCommand extends CancelOrderInput {
 }
 
 export interface PedidosOperationPolicy {
+  workflow?: WorkflowPolicy;
   version: number;
   profile: PedidosProfileId;
   modalities: PedidosModality[];
@@ -230,6 +236,7 @@ export class PedidosOperationService {
     private readonly boardLayouts: PedidosBoardLayoutRepository,
     @Optional() private readonly profiles?: AdministeredBusinessProfiles,
     @Optional() private readonly scheduleReader?: BusinessScheduleReader,
+    @Optional() private readonly conversations?: PedidosConversationRepository,
   ) {}
 
   saveBoardLayout(caller: PedidosOperationCaller, expectedVersion: number, columns: OrderBoardColumn[]) {
@@ -339,8 +346,15 @@ export class PedidosOperationService {
           now,
         );
 
+        if (input.conversationId) {
+          const thread = await this.conversations?.find(scope.business.id, input.conversationId);
+          if (!thread || thread.normalizedPhone !== conversationPhone(draft.customerPhone)) {
+            throw new InvalidPedidosDataError({ conversationId: ['Order and conversation must belong to the same contact'] });
+          }
+          draft.conversationId = thread.id;
+        }
         const code = await this.orders.nextOrderCode(scope.business.id);
-        const saved = await this.orders.insert({ ...draft, code });
+        const saved = await this.orders.insert({ ...draft, code, receiptId: randomUUID() });
         await this.completeOrderCreation(saved, input, scope.actor);
         return saved;
       };
@@ -766,6 +780,16 @@ export class PedidosOperationService {
     const snapshot = config.publishedSnapshot;
     const active = snapshot ?? config;
     const policy: PedidosOperationPolicy = {
+      workflow: snapshot || config.readyAt ? {
+        mode: active.fulfillment.confirmationMode,
+        riskThresholdActive: active.fulfillment.riskThresholdActive,
+        maxShippingCostRisk: active.fulfillment.maxShippingCostRisk,
+        requireTransferReceipt: active.payments.requireTransferReceipt,
+        expiryAction: active.payments.confirmationExpiryAction,
+        confirmationMinutes: active.sla.confirmationMinutes,
+        preparationMinutes: active.sla.preparationMinutes,
+        urgencyThresholdMinutes: active.sla.urgencyThresholdMinutes,
+      } : undefined,
       version: active.version,
       profile: active.profile,
       modalities: [...active.modalities],
@@ -813,6 +837,7 @@ export class PedidosOperationService {
 export function creationPolicy(policy: PedidosOperationPolicy) {
   return {
     modalities: policy.modalities,
+    workflow: policy.workflow,
     allowedPaymentMethods: policy.allowedOrderPaymentMethods,
     shippingPricingMode: policy.shippingPricingMode,
     flatShippingFee: policy.flatShippingFee,

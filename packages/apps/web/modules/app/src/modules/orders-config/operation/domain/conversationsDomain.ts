@@ -453,13 +453,8 @@ export function normalizePhone(phone: string): string {
 }
 
 export function phonesMatch(a: string, b: string): boolean {
-  const digitsA = a.replace(/\D/g, "");
-  const digitsB = b.replace(/\D/g, "");
-  if (!digitsA || !digitsB) return false;
-  if (digitsA.length >= 10 && digitsB.length >= 10) {
-    return digitsA.slice(-10) === digitsB.slice(-10);
-  }
-  return digitsA === digitsB;
+  const phone = normalizePhone(a);
+  return !!phone && phone === normalizePhone(b);
 }
 
 export function getInitials(name: string): string {

@@ -1,4 +1,4 @@
-import { roundMoney } from "./money";
+import { CHECKOUT_DEMO_COPY } from "../checkoutDemoCopy";
 import QRCode from "qrcode";
 import {
   formatCOP,
@@ -8,27 +8,14 @@ import {
 
 const FALLBACK_CHECKOUT_ORIGIN = "https://necto.app";
 
-/**
- * Generates a deterministic checkout URL matching CheckoutGlobalPayPage's
- * query contract (?ref=&total=&cliente=&org=).
- */
-export function buildPaymentLink(
-  order: Order,
-  origin?: string,
-  businessId?: string,
-): string {
-  const baseOrigin =
-    origin ??
-    (typeof window !== "undefined"
-      ? window.location.origin
-      : FALLBACK_CHECKOUT_ORIGIN);
-  const cleanOrigin = baseOrigin.replace(/\/+$/, "");
-  const ref = encodeURIComponent(order.code);
-  const total = Math.max(0, roundMoney(order.total));
-  const cliente = encodeURIComponent(order.customerName);
-  const orgSuffix = businessId ? `&org=${encodeURIComponent(businessId)}` : "";
+export function checkoutPathFor(businessId: string, receiptId: string): string {
+  return `/checkout?${new URLSearchParams({ org: businessId, receipt: receiptId })}`;
+}
 
-  return `${cleanOrigin}/checkout?ref=${ref}&total=${total}&cliente=${cliente}${orgSuffix}`;
+export function buildPaymentLink(order: Order, origin?: string, businessId?: string): string {
+  if (!businessId || !order.receiptId || order.paid || order.stage === "cancelled") return "";
+  const base = origin ?? (typeof window !== "undefined" ? window.location.origin : FALLBACK_CHECKOUT_ORIGIN);
+  return base.replace(/\/+$/, "") + checkoutPathFor(businessId, order.receiptId);
 }
 
 /**
@@ -65,18 +52,15 @@ export function buildPaymentMessage(
   }
 
   lines.push("");
-  lines.push(`*Total a pagar: ${formatCOP(order.total)}*`);
+  lines.push(`*Total del pedido: ${formatCOP(order.total)}*`);
   lines.push(`Medio de pago: ${PAYMENT_METHOD_LABELS[order.paymentMethod]}`);
   lines.push(
     `Estado del pago: ${order.paid ? "Pagado" : "Pendiente de pago"}`,
   );
 
-  if (!order.paid) {
-    lines.push("");
-    lines.push(
-      `Enlace de pago seguro: ${buildPaymentLink(order, origin, businessId)}`,
-    );
-    lines.push("Una vez realices el pago, envíanos el comprobante por este chat.");
+  const link = buildPaymentLink(order, origin, businessId);
+  if (link) {
+    lines.push("", CHECKOUT_DEMO_COPY.shareNotice, link);
   }
 
   return lines.join("\n");

@@ -135,6 +135,30 @@ describe(
       assert.deepEqual(await orders.findById(businessId, future.id), future);
     });
 
+    it('rechecks expiry, excludes alerts and cancels once across workers using the stored deadline', async () => {
+      const { directory, clock } = setupPedidos();
+      const businessId = scheduledBusiness;
+      directory.set(aBusiness({ id: businessId }));
+      const now = clock.now();
+      const order = createOrder(
+        { businessId, code: 'P-003', configVersion: 1, currency: 'COP', actor: ADMIN },
+        { customerName: 'Test Buyer', customerPhone: '3101234567', modality: 'pickup',
+          paymentMethod: 'cod', items: [{ name: 'Coffee', quantity: 1, unitPrice: 10000 }] }, now,
+      );
+      const workflow = { mode: 'manual', requireTransferReceipt: false, highFreight: false, confirmationMinutes: 1,
+        preparationMinutes: 15, urgencyThresholdMinutes: 10, expiryAction: 'auto_cancel', dueAt: new Date(now.getTime() + 60000) } as const;
+      const pending = await orders.insert({ ...order, workflow });
+      const alert = await orders.insert({ ...order, code: 'P-004', id: randomUUID(), workflow: { ...workflow, expiryAction: 'alert_only' } });
+      const workers = [1, 2].map(() => new ScheduledOrdersWorker(orders, directory, new PedidosWrites(), clock));
+      clock.advance(60_000);
+      await Promise.all(workers.map(worker => worker.tick()));
+      const saved = await orders.findById(businessId, pending.id);
+      assert.equal(saved?.stage, 'cancelled');
+      assert.equal(saved?.version, 2);
+      assert.equal(saved?.cancellation?.cancelledBy, 'Sistema');
+      assert.equal((await orders.findById(businessId, alert.id))?.stage, 'new');
+    });
+
     const incidentBusiness = 'incident-' + randomUUID();
 
     it('persists delivery failures, opens once and resolves atomically against the order version', async () => {

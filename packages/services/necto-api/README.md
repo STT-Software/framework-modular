@@ -1135,7 +1135,7 @@ Los importes de la API se expresan en pesos. El dominio calcula productos, recar
 | `GET /pedidos/storefront/:businessId/files/:fileId` | Descarga pública solo si el archivo pertenece al negocio y figura en la portada o galería de un producto publicado disponible. |
 | `GET /pedidos/storefront/:businessId` | Público. Devuelve información comercial, versiones, modalidades, tarifas y productos publicados disponibles del negocio activo con Pedidos publicado. |
 | `POST /pedidos/storefront/:businessId/orders` | Público, con `Idempotency-Key` obligatoria. Recibe `catalogVersion`, `policyVersion`, `customerName`, `customerPhone`, `modality`, `address` para domicilio, `promotion` (descuento del 10 % de la tienda) e `items` con `productId`, `quantity` y `variant` cuando corresponda. Valida precios y políticas en el servidor. Devuelve solo `id`, `code`, `currency` y `total`. La clave repetida con otro contenido o una versión obsoleta devuelve 409. |
-| `GET /pedidos/storefront/:businessId/orders/:id` | Consulta por UUID del comprobante de tienda para el checkout de demostración. Omite datos personales, historial y libro. |
+| `GET /pedidos/storefront/:businessId/orders/:id` | Consulta el comprobante de demostración pendiente en el negocio publicado. Devuelve únicamente la referencia pública, código, total, moneda y nombre comercial. Si el pedido se pagó o canceló, devuelve 404. |
 
 #### Borrador y fotos del catálogo
 
@@ -1285,6 +1285,12 @@ Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/
 | POST | `/order-receipt` | Registra el comprobante de `orderId` con `text` y `conversationId` opcionales. El teléfono debe corresponder al pedido. |
 | POST | `/order-event` | Genera el aviso de `eventType` a partir del pedido `orderId` del negocio. |
 | PUT | `/config` | Actualiza los campos enviados, incluidos `templates`, `faqs`, horarios, días y `masterAutoReply`. Devuelve la configuración completa. |
+
+Al crear un pedido operativo con `conversationId`, se valida que el hilo sea del mismo negocio y que el teléfono coincida antes de numerar el pedido o registrar dinero. Una discrepancia devuelve 400. Este origen determina el destino del comprobante y los avisos. Sin origen, el comprobante puede indicar un hilo del mismo contacto. En ausencia de ambos se busca primero una oportunidad vinculada a ese pedido y después el hilo más reciente del contacto. Si no existe ninguno, se crea un chat local de WhatsApp. El vínculo comercial sigue requiriendo la acción `link`.
+
+Los mensajes de un mismo hilo se deduplican por tipo de aviso, pedido y versión. El comprobante requiere además que coincida el texto. Reintentar devuelve el hilo sin agregar mensajes ni avanzar su versión. El registro es local y no acredita una entrega externa.
+
+La API asigna a cada pedido operativo nuevo un `receiptId` aleatorio distinto del identificador interno. El enlace usa `org` y `receipt`, sin nombres ni importes en la URL. La tienda conserva sus referencias anteriores. Los pedidos operativos históricos sin referencia no exponen su identificador interno para el checkout. El enlace solo permite consultar el resumen y simular el pago, sin escribir en Caja.
 
 Las mutaciones de hilos devuelven la conversación actualizada. `PedidosWrites` serializa las escrituras por negocio y MongoDB compara la versión para evitar sobrescrituras entre procesos. El ajuste `pipelineOverride` incluye `stage` y `autoSnapshot`. El ajuste `crmStageOverride` contiene la etapa comercial. Ambos admiten `null` para volver al cálculo automático.
 

@@ -11,7 +11,7 @@ const embedded = { _id: false, strict: 'throw' } as const;
 const required = { type: String, required: true };
 const message = new Schema({
   id: required, conversationId: required, author: required, authorName: String, text: String,
-  createdAt: Date, isInternalNote: Boolean, wamid: String, read: Boolean, orderId: String,
+  createdAt: Date, isInternalNote: Boolean, wamid: String, orderEventKey: String, read: Boolean, orderId: String,
   traceability: new Schema({
     flow: String, moduleTag: String, suggestedAction: String, confidence: Number, orderId: String,
   }, embedded),

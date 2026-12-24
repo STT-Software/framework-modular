@@ -125,8 +125,8 @@ const AppointmentLinks = observer(function AppointmentLinks({ id, store }: { id:
   </ActionGroup>;
 });
 
-function Editor({ sale, store, orders, run }: {
-  sale: Opportunity; store: ConversationsStore; orders: Order[]; run: Run;
+function Editor({ sale, orders, store, run, threadId }: {
+  sale: Opportunity; store: ConversationsStore; orders: Order[]; run: Run; threadId: string;
 }) {
   const [ownerId, setOwnerId] = useState(sale.owner?.id ?? "");
   const [amount, setAmount] = useState(String(sale.estimate ?? ""));
@@ -137,7 +137,8 @@ function Editor({ sale, store, orders, run }: {
   const [closing, setClosing] = useState<"lost" | "won" | null>(null);
   const [reason, setReason] = useState("");
   const order = orders.find(item => item.id === sale.orderId);
-  const canWin = order?.paid && order.stage !== "cancelled";
+  const selectionChanged = orderId !== (sale.orderId ?? "");
+  const canWin = !selectionChanged && order?.paid && order.stage !== "cancelled";
   const instant = due ? toInstant(due, store.timezone) : null;
   const validPlan = store.owners.some(owner => owner.id === ownerId)
     && ((!due && !task.trim() && !sale.nextAction) || (instant && task.trim()));
@@ -194,11 +195,13 @@ function Editor({ sale, store, orders, run }: {
       {!!orders.length && <div className="op-line">
         <select aria-label="Pedido principal" value={orderId} onChange={event => setOrderId(event.target.value)}>
           <option value="">Selecciona un pedido</option>
-          {orders.map(item => <option key={item.id} disabled={item.stage === "cancelled"} value={item.id}>{item.code} · {item.customerName}</option>)}
+          {orders.map(item => <option key={item.id} disabled={item.stage === "cancelled"} value={item.id}>{item.code} · {item.customerName}{item.conversationId === threadId ? " · De este chat" : ""}</option>)}
         </select>
         <Button size="sm" variant="outline" disabled={!orderId || orderId === sale.orderId} onClick={() => run({ action: "link", orderId })}>Vincular</Button>
       </div>}
-      {!canWin && <p>Para ganar la oportunidad, vincula un pedido con el pago completo registrado en Pedidos.</p>}
+      {selectionChanged && orderId
+        ? <p>Vincula el pedido seleccionado para usarlo en el cierre.</p>
+        : !canWin && <p>Para ganar la oportunidad, vincula un pedido con el pago completo registrado en Pedidos.</p>}
       {!closing ? <div className="op-line">
         <Button size="sm" disabled={!canWin} onClick={() => setClosing("won")}>Marcar como ganada</Button>
         <Button size="sm" variant="outline" onClick={() => setClosing("lost")}>Marcar como perdida</Button>
@@ -257,7 +260,8 @@ export const OpportunityDialog = observer(function OpportunityDialog({ store, or
 
   const taken = new Set(store.conversations.flatMap(conv =>
     conv.opportunities?.filter(other => other.id !== sale?.id && other.orderId).map(other => other.orderId) ?? []));
-  const candidates = orders.filter(order => !taken.has(order.id) && phonesMatch(thread.contact.phone, order.customerPhone));
+  const candidates = orders.filter(order => !taken.has(order.id) && phonesMatch(thread.contact.phone, order.customerPhone))
+    .sort((a, b) => Number(b.conversationId === thread.id) - Number(a.conversationId === thread.id));
   return <dialog className="op-dialog" aria-labelledby="op-title" ref={dialog}
     onCancel={event => { event.preventDefault(); if (!pending.current) onDismiss(); }}>
     <header>
@@ -275,7 +279,7 @@ export const OpportunityDialog = observer(function OpportunityDialog({ store, or
       </ActionGroup> : sale.outcome === "open" ?
         <>
           <AssistanceReview sale={sale} thread={thread} store={store} run={submit} />
-          <Editor sale={sale} orders={candidates} store={store} run={submit} />
+          <Editor sale={sale} threadId={thread.id} orders={candidates} store={store} run={submit} />
         </> :
         <ActionGroup title={sale.outcome === "won" ? "Ganada" : "Perdida"}>
           {isAdmin && !activeSale(thread) && <>

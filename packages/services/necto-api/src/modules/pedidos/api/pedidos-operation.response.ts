@@ -78,6 +78,8 @@ export function toPedidosOrderResponse(order: PedidosOrder) {
         }
       : {}),
     channel: order.channel,
+    ...(order.conversationId ? { conversationId: order.conversationId } : {}),
+    receiptId: order.receiptId ?? (order.channel === 'storefront' ? order.id : undefined),
     stage: order.stage,
     scheduledFor: order.scheduledFor ? order.scheduledFor.toISOString() : null,
     ...(order.workflow ? {

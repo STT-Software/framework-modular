@@ -363,6 +363,12 @@ export class PedidosOrderRecord {
   @Prop({ type: String, required: true, enum: ORDER_CHANNELS })
   channel: string;
 
+  @Prop({ type: String })
+  conversationId?: string;
+
+  @Prop({ type: String })
+  receiptId?: string;
+
   @Prop({ type: String, required: true, enum: ORDER_STAGES })
   stage: string;
 
@@ -410,6 +416,10 @@ export const PedidosOrderSchema = SchemaFactory.createForClass(PedidosOrderRecor
 
 PedidosOrderSchema.index({ businessId: 1, id: 1 }, { unique: true });
 PedidosOrderSchema.index({ businessId: 1, code: 1 }, { unique: true });
+PedidosOrderSchema.index(
+  { businessId: 1, receiptId: 1 },
+  { unique: true, partialFilterExpression: { receiptId: { $type: 'string' } } },
+);
 PedidosOrderSchema.index(
   { businessId: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },

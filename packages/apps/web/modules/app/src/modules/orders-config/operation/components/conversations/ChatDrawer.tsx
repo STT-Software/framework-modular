@@ -129,18 +129,18 @@ export const ChatDrawer = observer(
       let current = true;
       void store.load().then(() => {
         if (!current || store.error) return;
-        const thread = conversationId ? store.byId(conversationId) : order && store.byPhone(order.customerPhone);
+        const thread = conversationId ? store.byId(conversationId) : order && store.forOrder(order);
         if (thread?.unreadCount) void store.markRead(thread.id);
       });
       return () => { current = false; };
-    }, [open, store, conversationId, order?.customerPhone]);
+    }, [open, store, conversationId, order?.id, order?.customerPhone, order?.conversationId]);
 
     if (!open) return null;
 
     const conversation = conversationId
       ? store.byId(conversationId)
       : order
-        ? store.byPhone(order.customerPhone)
+        ? store.forOrder(order)
         : undefined;
 
     const displayName =

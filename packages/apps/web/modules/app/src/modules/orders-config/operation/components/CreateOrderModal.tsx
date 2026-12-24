@@ -1,3 +1,4 @@
+import { CHECKOUT_DEMO_COPY } from "../checkoutDemoCopy";
 import { merchandiseTotals, moneyDifference, orderTotal, parseMoney, roundMoney } from "../domain/money";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { observer } from "mobx-react-lite";
@@ -285,7 +286,9 @@ export const CreateOrderModal = observer(
       return () => document.removeEventListener("mousedown", handleOutside);
     }, [catalogDropdownOpen]);
 
-    const fullPhone = phoneDigits.trim() ? `+57 ${phoneDigits.trim()}` : "";
+    const fullPhone = initialChatId && initialCustomerPhone
+      ? initialCustomerPhone
+      : phoneDigits.trim() ? `+57 ${phoneDigits.trim()}` : "";
     const savedMatches = useMemo(
       () =>
         phoneDigits.replace(/\D/g, "").length >= 7
@@ -562,6 +565,7 @@ export const CreateOrderModal = observer(
             paidWith:
               supportsCashCalculator && parsedPaidWith > 0 ? parsedPaidWith : undefined,
             channel: "operator",
+            conversationId: initialChatId,
             confirmOnCreate: canConfirm && manualChoice && confirmOnCreate,
             saveAddressToCrm: saveAddressCrm,
             scheduledFor,
@@ -617,7 +621,7 @@ export const CreateOrderModal = observer(
     const receiptPaymentMessage = createdOrder
       ? buildPaymentMessage(createdOrder, businessName, undefined, businessId)
       : "";
-    const receiptQrUrl = createdOrder
+    const receiptQrUrl = receiptPaymentLink
       ? generateQrSvgDataUrl(receiptPaymentLink, { dark: "#190088", light: "#FFFFFF" })
       : "";
 
@@ -754,34 +758,39 @@ export const CreateOrderModal = observer(
 
                     {/* QR + Share Actions */}
                     <div className="mt-5 flex flex-col gap-4 rounded-2xl border border-gray-200/80 bg-gray-50/70 p-4 sm:flex-row sm:items-center dark:border-gray-800 dark:bg-gray-950/50">
-                      <div className="flex flex-col items-center shrink-0">
-                        <div className="rounded-xl border border-gray-200 bg-white p-2 shadow-theme-xs">
-                          <img
-                            src={receiptQrUrl}
-                            alt={`Código QR de pago para ${createdOrder.code}`}
-                            className="size-28"
-                          />
+                      {receiptQrUrl && (
+                        <div className="flex flex-col items-center shrink-0">
+                          <div className="rounded-xl border border-gray-200 bg-white p-2 shadow-theme-xs">
+                            <img
+                              src={receiptQrUrl}
+                              alt={`Código QR de demostración para ${createdOrder.code}`}
+                              className="size-28"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadQr(createdOrder, receiptQrUrl)}
+                            className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#190088] hover:underline cursor-pointer dark:text-brand-400"
+                          >
+                            <ArrowDownTrayIcon className="size-3.5" />
+                            Descargar QR
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadQr(createdOrder, receiptQrUrl)}
-                          className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#190088] hover:underline cursor-pointer dark:text-brand-400"
-                        >
-                          <ArrowDownTrayIcon className="size-3.5" />
-                          Descargar QR
-                        </button>
-                      </div>
+                      )}
 
                       <div className="flex min-w-0 flex-1 flex-col gap-2">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-ink-body dark:text-white">
                           <QrCodeIcon className="size-4 text-[#FF3F1A]" />
-                          Cobro y comprobante
+                          Comprobante del pedido
                         </div>
+                        {receiptPaymentLink && (
+                          <p className="text-xs text-amber-800 dark:text-amber-300">{CHECKOUT_DEMO_COPY.shareNotice}</p>
+                        )}
 
                         {(copyNotice || receiptSentToChat) && (
                           <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
                             <CheckIcon className="size-3.5" />
-                            {copyNotice ?? "Comprobante enviado al chat"}
+                            {copyNotice ?? "Comprobante guardado en el chat local"}
                           </div>
                         )}
 
@@ -794,11 +803,11 @@ export const CreateOrderModal = observer(
                               const sent = await onSendReceiptToChat(createdOrder, receiptPaymentMessage);
                               setSendingReceipt(false);
                               if (!sent) {
-                                setCopyNotice("No se pudo enviar el comprobante. Inténtalo de nuevo.");
+                                setCopyNotice("No se pudo guardar el comprobante en el chat. Inténtalo de nuevo.");
                                 return;
                               }
                               setReceiptSentToChat(true);
-                              setCopyNotice("Comprobante enviado al chat");
+                              setCopyNotice("Comprobante guardado en el chat local");
                               window.setTimeout(() => setCopyNotice(null), 3200);
                             }}
                             className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white shadow-theme-xs transition-colors hover:bg-emerald-700 cursor-pointer"
@@ -806,22 +815,24 @@ export const CreateOrderModal = observer(
                             <ChatBubbleLeftRightIcon className="size-4 shrink-0" />
                             <span>
                               {receiptSentToChat
-                                ? "Comprobante enviado al chat"
-                                : "Enviar comprobante al chat"}
+                                ? "Comprobante guardado en el chat local"
+                                : "Guardar comprobante en el chat local"}
                             </span>
                           </button>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void copyText(receiptPaymentLink, "Enlace de pago copiado")
-                          }
-                          className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[#FF3F1A] px-3 text-xs font-semibold text-white shadow-theme-xs transition-colors hover:bg-[#e53614] cursor-pointer"
-                        >
-                          <ClipboardDocumentIcon className="size-4" />
-                          Copiar enlace de pago
-                        </button>
+                        {receiptPaymentLink && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copyText(receiptPaymentLink, "Enlace de demostración copiado")
+                            }
+                            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[#FF3F1A] px-3 text-xs font-semibold text-white shadow-theme-xs transition-colors hover:bg-[#e53614] cursor-pointer"
+                          >
+                            <ClipboardDocumentIcon className="size-4" />
+                            Copiar enlace de demostración
+                          </button>
+                        )}
 
                         <Button
                           variant="outline"
@@ -831,11 +842,11 @@ export const CreateOrderModal = observer(
                           onClick={() =>
                             void copyText(
                               receiptPaymentMessage,
-                              "Mensaje de cobro copiado",
+                              "Resumen copiado",
                             )
                           }
                         >
-                          Copiar mensaje de cobro
+                          Copiar resumen
                         </Button>
                       </div>
                     </div>
@@ -1086,16 +1097,17 @@ export const CreateOrderModal = observer(
                           htmlFor="create-order-phone"
                           className="block text-[11.5px] font-bold text-ink-body dark:text-gray-200"
                         >
-                          Teléfono WhatsApp *
+                          {initialChatId ? "Teléfono del chat" : "Teléfono WhatsApp *"}
                         </label>
                         <div className="mt-1 flex h-10 items-center overflow-hidden rounded-xl border border-gray-300 bg-white focus-within:border-brand-300 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-gray-700 dark:bg-gray-900">
                           <span className="flex h-full items-center border-r border-gray-200 bg-gray-50 px-2.5 text-xs font-bold text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                            +57
+                            {initialChatId ? "Chat" : "+57"}
                           </span>
                           <input
                             id="create-order-phone"
                             type="tel"
-                            value={phoneDigits}
+                            value={initialChatId ? fullPhone : phoneDigits}
+                            readOnly={!!initialChatId}
                             onChange={(e) => {
                               setPhoneDigits(e.target.value);
                               if (error) setError(null);

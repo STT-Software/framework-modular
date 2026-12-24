@@ -10,7 +10,7 @@
 | `/business/app/:businessId/pedidos/:section?/:id?` | Espacio de trabajo operativo. El inicio usa `dashboard`. |
 | `/business/pedidos/:businessId/operator` y `/business/pedidos/:businessId/dashboard` | Rutas anteriores que redirigen al espacio de trabajo. |
 | `/catalogo-clientes/:businessId?` | Tienda del negocio con el catálogo publicado en el servidor. |
-| `/checkout/:ref?` | Simulador de pago con consentimiento explícito y enlace a Privacidad. |
+| `/checkout?org=…&receipt=…` | Verifica el comprobante y muestra el simulador de pago. También admite la ruta anterior de tienda con código y referencia. |
 
 El administrador entra al asistente desde «Mis módulos». El operador entra con el código enviado a su correo y aterriza en el inicio de Pedidos. El servidor consulta su asignación en cada petición para confirmar el acceso y hacer cumplir sus etapas autorizadas. [Acceso por correo](../business-access/README.md)
 
@@ -161,6 +161,12 @@ La bandeja, el chat rápido y el simulador funcionan en **modo local de demostra
 
 En **Información → Seguimiento comercial → Etapa CRM** se puede elegir una etapa manual o volver a la automática. El administrador y los operadores con Confirmación comparten mensajes, notas internas, actividad, responsable, lectura, favoritos, notas del contacto y ajustes de seguimiento y CRM. La API valida los permisos en cada solicitud. Solo el administrador puede cambiar plantillas, preguntas frecuentes, horarios y respuestas automáticas. Los comprobantes y avisos se registran en el hilo asociado al pedido. Si falla el registro en el chat, el pedido conserva su estado.
 
+#### Pedidos desde el chat y comprobantes
+
+En **Conversaciones → Más opciones de interacción → Crear pedido**, el teléfono queda fijado al contacto. Usa **Pedidos → Nuevo pedido** para vender a otra persona. El chat rápido, los avisos y el comprobante mantienen el hilo de origen aunque el mismo teléfono escriba por otro canal. Si el pedido se creó fuera del chat se prioriza la oportunidad vinculada y después el hilo más reciente del teléfono. La comparación distingue los prefijos internacionales y admite el móvil colombiano con o sin +57.
+
+En el comprobante, **Guardar comprobante en el chat local** registra el resumen en la consola. El mensaje y la pantalla avisan que tanto el enlace como el QR abren una demostración sin cobro. La URL contiene solo el negocio y la referencia pública. Los pedidos internos anteriores sin referencia y los ya pagados permiten copiar el resumen sin enlace. Al abrir un enlace anterior sin referencia, de un pedido ya cobrado o cancelado, se solicita uno vigente.
+
 #### Importes en COP
 
 El catálogo, el carrito, el comprobante, el checkout y la operación usan `formatCOP` de `operation/domain/order.ts`. Las operaciones de `domain/money.ts` normalizan a centavos antes de sumar. El descuento del 10 % se redondea al centavo más cercano antes de evaluar el envío gratis. Al confirmar, el comprobante muestra el total de la API.
@@ -174,7 +180,7 @@ En **Pedidos → Conversaciones → Seguimiento**, el administrador y los operad
 1. **Abrir.** El primer mensaje entrante de un hilo nuevo inicia el seguimiento. Un hilo anterior puede aparecer en su etapa calculada. Usa «Abrir oportunidad» para empezar a guardar su historial. Para una recompra usa «Nueva oportunidad» y selecciona el chat por nombre, canal y teléfono. Solo puede haber una abierta por hilo.
 2. **Mover.** Arrastra la tarjeta o entra en «Gestionar oportunidad», elige «Mover a» y confirma con «Mover». También puedes fijar la etapa actual. Los mensajes posteriores pueden cambiar la sugerencia. Para volver a calcular la etapa pulsa «Volver a automático». «Limpiar filtros» solo cambia la vista.
 3. **Programar.** Selecciona responsable, escribe la próxima acción y elige fecha y hora en la zona del negocio. También puedes asignar solo un responsable. Una acción vencida permanece visible hasta que se complete, reprograme o cierre la oportunidad. El historial conserva las fechas anteriores.
-4. **Vincular.** Selecciona el pedido principal y pulsa «Vincular». La coincidencia por teléfono propone candidatos. El importe solo entra en el total de abiertas al confirmar el vínculo, mientras el pedido siga vigente. El mismo pedido no se puede contar en dos oportunidades.
+4. **Vincular.** Los pedidos que se iniciaron en ese hilo aparecen primero con «De este chat». Selecciona el pedido principal y pulsa «Vincular». Si cambias la selección, debes vincularla antes de marcar la venta como ganada. La coincidencia por teléfono propone candidatos. El importe solo entra en el total de abiertas al confirmar el vínculo, mientras el pedido siga vigente. El mismo pedido no se puede contar en dos oportunidades.
 5. **Resolver.** Con el pago completo registrado en Pedidos se puede confirmar «Ganada». Para «Perdida» escribe un motivo. Ambas acciones finalizan la tarea pendiente. Si el pedido sigue activo, revisa su operación por separado en Pedidos.
 6. **Revisar.** En «Resultados» abre el historial. Si un cobro o pedido ya no respalda una venta ganada, revisa el aviso. Un administrador puede reabrir con motivo si no hay otra oportunidad abierta. La corrección queda registrada y no restaura la tarea anterior.
 
@@ -207,7 +213,7 @@ El panel del administrador agrupa propuestas por etapa sugerida, incluidas las q
 
 ##### Gestión del pipeline
 
-Los indicadores se calculan sobre el último listado autorizado. Usa «Actualizar» para recoger cambios de otras sesiones. Los hilos anteriores a la fase 1 que aún no tienen oportunidad se señalan por separado. No cuentan como ventas ni oportunidades abiertas hasta abrir su seguimiento.
+Los indicadores se calculan sobre el último listado autorizado. La bandeja y Seguimiento se sincronizan cada 30 segundos con la pestaña visible y al recuperar el foco o la conexión. Durante la edición de una oportunidad se actualizan los datos de pago sin sustituir el hilo. Usa «Actualizar» para consultar los cambios de inmediato. Los hilos anteriores a la fase 1 que aún no tienen oportunidad se señalan por separado. No cuentan como ventas ni oportunidades abiertas hasta abrir su seguimiento.
 
 | Indicador | Lectura |
 | --- | --- |

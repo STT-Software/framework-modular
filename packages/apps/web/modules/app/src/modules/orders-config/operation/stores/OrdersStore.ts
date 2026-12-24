@@ -283,6 +283,9 @@ function translateValidationError(error: PedidosOperationApiError): string {
   if (fields["address.street"]?.length) {
     return "Los pedidos a domicilio requieren una dirección de entrega.";
   }
+  if (fields.conversationId?.length) {
+    return "El teléfono debe coincidir con el del chat de origen. Para otro contacto, crea el pedido desde Pedidos.";
+  }
   if (fields.customerPhone?.length || fields.phone?.length) {
     return "Ingresa un número de teléfono válido (mínimo 7 dígitos).";
   }
@@ -957,6 +960,7 @@ export class OrdersStore {
                   ? roundMoney(input.paidWith)
                   : undefined,
               channel: input.channel ?? "operator",
+              conversationId: input.conversationId,
               scheduledFor,
               urgent: Boolean(input.urgent),
               notes: input.notes?.trim() || undefined,

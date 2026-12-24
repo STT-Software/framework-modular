@@ -212,9 +212,15 @@ export class PedidosConversationsService {
     if (!order) throw new PedidosOrderNotFoundError();
     const phone = conversationPhone(order.customerPhone);
     const address = [order.address?.street, order.address?.city].filter(Boolean).join(', ');
-    const thread = conversationId
-      ? await this.find(businessId, conversationId)
-      : await this.repository.findContact(businessId, phone) ?? newConversation(businessId, {
+    if (conversationId && order.conversationId && conversationId !== order.conversationId) {
+      throw new ConversationNotFoundError();
+    }
+    const sourceId = order.conversationId ?? conversationId;
+    const thread = sourceId
+      ? await this.find(businessId, sourceId)
+      : await this.repository.findLinkedOrder(businessId, orderId)
+        ?? await this.repository.findContact(businessId, phone)
+        ?? newConversation(businessId, {
           channel: 'whatsapp', phone: order.customerPhone, name: order.customerName, address,
         }, now);
     if (thread.normalizedPhone !== phone) throw new ConversationNotFoundError();
@@ -226,10 +232,12 @@ export class PedidosConversationsService {
     return this.write(caller, async ({ actor }, now) => {
       const { order, thread } = await this.orderThread(caller.businessId, input.orderId, now, input.conversationId);
       const text = messageText(input.text?.trim() || `Hola, aquí tienes el resumen de tu pedido ${order.code}.`);
+      const orderEventKey = `receipt:${order.id}:${order.version}`;
+      if (thread.messages.some(m => m.orderEventKey === orderEventKey && m.text === text)) return { replay: thread };
       if (!thread.assignedOperatorId) assignHuman(thread, actor);
       if (thread.status === 'closed') thread.status = 'attended';
       thread.needsAttention = false;
-      appendMessage(thread, now, { author: 'agent', authorName: actor.name, orderId: order.id, text });
+      appendMessage(thread, now, { author: 'agent', authorName: actor.name, orderId: order.id, orderEventKey, text });
       addEvent(thread, 'order_linked', `Resumen del pedido ${order.code} registrado en el chat local.`, now);
       return thread;
     });
@@ -239,6 +247,8 @@ export class PedidosConversationsService {
     return this.write(caller, async ({ business, profile, actor }, now) => {
       const { order, thread } = await this.orderThread(caller.businessId, input.orderId, now);
       const { eventType } = input;
+      const orderEventKey = `${eventType}:${order.id}:${order.version}`;
+      if (thread.messages.some(m => m.orderEventKey === orderEventKey)) return { replay: thread };
       syncOpportunity(thread, now, actor, order);
       const incident = eventType === 'delivery_incident';
       const valid = incident ? order.deliveryAttempts.length > 0
@@ -246,7 +256,7 @@ export class PedidosConversationsService {
       if (!valid) throw new InvalidPedidosDataError({ eventType: ['Event does not match the order'] });
       const config = await this.repository.getConfig(caller.businessId);
       appendMessage(thread, now, {
-        author: 'bot', authorName: config.assistantName || DEFAULT_CHANNEL_CONFIG.assistantName, orderId: order.id,
+        author: 'bot', authorName: config.assistantName || DEFAULT_CHANNEL_CONFIG.assistantName, orderId: order.id, orderEventKey,
         text: formatOrderNotificationMessage(eventType, order, business.name, profile),
         traceability: {
           flow: 'Notificación automática de pedido', moduleTag: incident ? 'Incidencias' : 'Pedidos',

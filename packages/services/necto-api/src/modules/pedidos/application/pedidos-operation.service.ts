@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { conversationPhone } from '../domain/conversation-operations';
+import { PedidosConversationRepository } from '../domain/pedidos-conversation.repository';
 import { PedidosBoardLayoutRepository, validateBoardLayout, type OrderBoardColumn, type OrderBoardLayout } from '../domain/board-layout';
 import { openOrderIncident, projectIncident, requireAttempt, resolveOrderIncident, type ResolveIncidentInput } from '../domain/order-incidents';
 import { Injectable, Optional } from '@nestjs/common';
@@ -88,6 +91,7 @@ export interface PedidosOperationCaller {
 }
 
 export interface CreateOrderCommand extends Omit<CreateOrderInput, 'scheduledFor'> {
+  conversationId?: string;
   scheduledFor?: string | null;
 }
 
@@ -232,6 +236,7 @@ export class PedidosOperationService {
     private readonly boardLayouts: PedidosBoardLayoutRepository,
     @Optional() private readonly profiles?: AdministeredBusinessProfiles,
     @Optional() private readonly scheduleReader?: BusinessScheduleReader,
+    @Optional() private readonly conversations?: PedidosConversationRepository,
   ) {}
 
   saveBoardLayout(caller: PedidosOperationCaller, expectedVersion: number, columns: OrderBoardColumn[]) {
@@ -341,8 +346,15 @@ export class PedidosOperationService {
           now,
         );
 
+        if (input.conversationId) {
+          const thread = await this.conversations?.find(scope.business.id, input.conversationId);
+          if (!thread || thread.normalizedPhone !== conversationPhone(draft.customerPhone)) {
+            throw new InvalidPedidosDataError({ conversationId: ['Order and conversation must belong to the same contact'] });
+          }
+          draft.conversationId = thread.id;
+        }
         const code = await this.orders.nextOrderCode(scope.business.id);
-        const saved = await this.orders.insert({ ...draft, code });
+        const saved = await this.orders.insert({ ...draft, code, receiptId: randomUUID() });
         await this.completeOrderCreation(saved, input, scope.actor);
         return saved;
       };

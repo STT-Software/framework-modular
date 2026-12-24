@@ -53,6 +53,7 @@ import {
   type OrderColumn,
   type OrderStage,
 } from "../domain/order";
+import { CHECKOUT_DEMO_COPY } from "../checkoutDemoCopy";
 import { buildPaymentLink, buildPaymentMessage } from "../domain/orderBilling";
 import type { OrderNotificationEventType } from "../domain/conversationsDomain";
 import type { ConversationsStore } from "../stores/ConversationsStore";
@@ -230,7 +231,7 @@ export const OrderDetailModal = observer(
     );
     const { tabs, recentChatOutbound } = orderDetailTabs(
       liveOrder.id,
-      conversationsStore ? conversationsStore.byPhone(liveOrder.customerPhone)?.messages ?? [] : undefined,
+      conversationsStore ? conversationsStore.forOrder(liveOrder)?.messages ?? [] : undefined,
       canViewIncidents ? totalIncidentCount : undefined,
     );
     const openChat = () => {
@@ -1261,18 +1262,23 @@ export const OrderDetailModal = observer(
                       {cashControl}
                       {!liveOrder.paid && !isClosed && (
                         <>
-                          <Button size="sm" variant="outline" onClick={() => void handleCopy(paymentLink, "Enlace copiado")}>
-                            <ClipboardDocumentIcon className="size-3.5" />
-                            Enlace
-                          </Button>
+                          {paymentLink && (
+                            <Button size="sm" variant="outline" onClick={() => void handleCopy(paymentLink, "Enlace de demostración copiado")}>
+                              <ClipboardDocumentIcon className="size-3.5" />
+                              Enlace de demostración
+                            </Button>
+                          )}
                           <Button size="sm" variant="outline" onClick={() => void handleCopy(paymentMessage, "Mensaje copiado")}>
                             <ClipboardDocumentIcon className="size-3.5" />
-                            Copiar mensaje de cobro
+                            Copiar resumen
                           </Button>
                         </>
                       )}
                     </div>
                   </div>
+                  {paymentLink && !isClosed && (
+                    <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">{CHECKOUT_DEMO_COPY.shareNotice}</p>
+                  )}
                   {!readOnly && !effectiveCanCollectCash && liveOrder.stage !== "cancelled" && (
                     <p className="mt-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                       Requiere permiso de caja otorgado por el administrador.

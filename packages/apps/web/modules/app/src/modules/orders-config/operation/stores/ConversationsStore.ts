@@ -373,10 +373,18 @@ export class ConversationsStore {
     return this.conversations.find((conv) => conv.id === id);
   }
 
+  forOrder(order: Order): Conversation | undefined {
+    if (order.conversationId) return this.byId(order.conversationId);
+    return this.conversations.find(thread =>
+      phonesMatch(thread.contact.phone, order.customerPhone) &&
+      thread.opportunities?.some(sale => sale.orderId === order.id),
+    ) ?? this.byPhone(order.customerPhone);
+  }
+
   byPhone(phone: string): Conversation | undefined {
-    return this.conversations.find((conv) =>
-      phonesMatch(conv.contact.phone, phone),
-    );
+    return this.conversations.reduce<Conversation | undefined>((latest, thread) =>
+      phonesMatch(thread.contact.phone, phone) && (!latest || thread.lastActivityAt > latest.lastActivityAt)
+        ? thread : latest, undefined);
   }
 
   hasConversation(phone: string): boolean {

@@ -24,6 +24,7 @@ export abstract class PedidosOrderRepository {
   abstract findExpiredConfirmations(now: Date, limit: number, after?: ExpiringOrderRef): Promise<ExpiringOrderRef[]>;
   abstract findWithIncidents(businessId: string): Promise<IncidentOrder[]>;
   abstract findByIncidentId(businessId: string, incidentId: string): Promise<PedidosOrder | null>;
+  abstract findByReceiptId(businessId: string, receiptId: string): Promise<PedidosOrder | null>;
   abstract findById(businessId: string, orderId: string): Promise<PedidosOrder | null>;
   abstract findByIdempotencyKey(businessId: string, idempotencyKey: string): Promise<PedidosOrder | null>;
   abstract insert(order: PedidosOrder): Promise<PedidosOrder>;

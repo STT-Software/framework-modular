@@ -1,6 +1,6 @@
 import { formatCOP } from "../domain/order";
-import React, { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import React, { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 import {
   ArrowPathIcon,
   BuildingOffice2Icon,
@@ -54,29 +54,19 @@ const GlobalPayLogo: React.FC<{ className?: string }> = ({
 );
 
 export const CheckoutGlobalPayPage: React.FC = () => {
-  const { ref } = useParams<{ ref?: string }>();
-  const [searchParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const businessId = params.get("org") ?? "";
+  const receiptId = params.get("receipt") ?? "";
+  return <VerifiedCheckout key={JSON.stringify([businessId, receiptId])} businessId={businessId} receiptId={receiptId} />;
+};
+
+function VerifiedCheckout({ businessId, receiptId }: { businessId: string; receiptId: string }) {
   const navigate = useNavigate();
-
-  const businessId = searchParams.get("org") || "";
-  const businessName = searchParams.get("negocio") || "Necto Pedidos";
-
-  const [firstName, setFirstName] = useState(searchParams.get("nombre") || "");
-  const [lastName, setLastName] = useState(searchParams.get("apellido") || "");
-  const [email, setEmail] = useState(searchParams.get("email") || "");
-  const [reference, setReference] = useState(
-    ref || searchParams.get("ref") || "WEB-0001",
-  );
-  const [description, setDescription] = useState(
-    searchParams.get("descripcion") || `${businessName} - Orden`,
-  );
-  const [currency, setCurrency] = useState("COP");
-  const receiptId = searchParams.get("receipt");
-  const [loadedReceipt, setLoadedReceipt] = useState("");
+  const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof catalogApi.checkout>>>();
   const [receiptFailed, setReceiptFailed] = useState(false);
-  const [total, setTotal] = useState<number>(
-    Number(searchParams.get("total")) || 56900,
-  );
+  const [firstName, setFirstName] = useState("Cliente");
+  const [lastName, setLastName] = useState("Necto");
+  const [email, setEmail] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [termsError, setTermsError] = useState<string | null>(null);
 
@@ -95,52 +85,21 @@ export const CheckoutGlobalPayPage: React.FC = () => {
   const [psePersonType, setPsePersonType] = useState("natural");
   const [pseDocument, setPseDocument] = useState("1020304050");
 
-  const initializedKeyRef = useRef<string>("");
-
   useEffect(() => {
-    const initKey = `${businessId}|${ref ?? ""}|${businessName}`;
-    if (initializedKeyRef.current === initKey) return;
-    initializedKeyRef.current = initKey;
-
-    const paramNombre = searchParams.get("nombre") || "";
-    const paramApellido = searchParams.get("apellido") || "";
-    const paramCustomer = searchParams.get("cliente");
-
-    if (paramCustomer && (!paramNombre || !paramApellido)) {
-      const parts = paramCustomer.trim().split(/\s+/);
-      if (parts.length >= 2) {
-        if (!paramNombre) setFirstName(parts[0]);
-        if (!paramApellido) setLastName(parts.slice(1).join(" "));
-      } else if (parts.length === 1) {
-        if (!paramNombre) setFirstName(parts[0]);
-        if (!paramApellido) setLastName("Cliente");
-      }
-    } else if (!paramNombre && !paramApellido) {
-      setFirstName("Cliente");
-      setLastName("Necto");
-    }
-
-  }, [businessId, ref, businessName, searchParams]);
-
-  useEffect(() => {
-    if (!receiptId) return;
+    if (!businessId || !receiptId) return;
     let active = true;
-    setReceiptFailed(false);
-    setAcceptTerms(false);
-    setApproved(false);
     void catalogApi.checkout(businessId, receiptId).then(order => {
-      if (!active) return;
-      setReference(order.code);
-      setTotal(order.total);
-      setCurrency(order.currency);
-      setDescription(`${businessName} - Orden #${order.code}`);
-      setLoadedReceipt(receiptId);
+      if (active) setReceipt(order);
     }).catch(() => { if (active) setReceiptFailed(true); });
     return () => { active = false; };
-  }, [businessId, businessName, receiptId]);
+  }, [businessId, receiptId]);
 
-  if (receiptId && receiptFailed) return <p role="alert">No pudimos verificar el pedido.</p>;
-  if (receiptId && receiptId !== loadedReceipt) return <div aria-busy="true" className="m-8 h-64 rounded-xl bg-gray-100" />;
+  if (!businessId || !receiptId || receiptFailed) {
+    return <p role="alert" className="mx-auto my-12 max-w-lg px-6">No se pudo verificar el comprobante. Solicita un enlace vigente al negocio.</p>;
+  }
+  if (!receipt) return <div aria-busy="true" className="m-8 h-64 rounded-xl bg-gray-100" />;
+  const { businessName, code: reference, total, currency } = receipt;
+  const description = `${businessName} - Orden #${reference}`;
 
   const processPayment = () => {
     if (!acceptTerms) {
@@ -331,7 +290,7 @@ export const CheckoutGlobalPayPage: React.FC = () => {
                       <input
                         type="text"
                         value={description}
-                        onChange={(e) => setDescription(e.target.value)}
+                        readOnly
                         className="w-full h-9 px-3 text-sm bg-white border border-gray-300 rounded focus:border-[#ea7a24] focus:ring-1 focus:ring-[#ea7a24] outline-none transition-all truncate"
                       />
                     </div>

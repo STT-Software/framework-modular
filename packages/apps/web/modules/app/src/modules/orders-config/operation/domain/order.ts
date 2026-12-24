@@ -218,6 +218,8 @@ export interface Order {
   paidWith?: number;
   paymentClosing?: OrderPaymentClosing;
   channel: OrderChannel;
+  conversationId?: string;
+  receiptId?: string;
   stage: OrderStage;
   scheduledFor?: string | null;
   notes?: string;
@@ -249,6 +251,7 @@ export interface CreateOrderInput {
   paid?: boolean;
   paidWith?: number;
   channel?: OrderChannel;
+  conversationId?: string;
   notes?: string;
   confirmOnCreate?: boolean;
   saveAddressToCrm?: boolean;

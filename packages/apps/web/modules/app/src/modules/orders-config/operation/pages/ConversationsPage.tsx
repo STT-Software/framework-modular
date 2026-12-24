@@ -82,7 +82,25 @@ export const ConversationsPage = observer(({
     setSearchParams(next, { replace: true });
   }, [isAdmin, requestedView, searchParams, setSearchParams]);
 
-  useEffect(() => { void store.load(); }, [store]);
+  useEffect(() => {
+    void store.load();
+    if (activeView === "config") return;
+    const refresh = () => {
+      if (document.hidden) return;
+      if (!store.saving && !store.loading && !document.querySelector("dialog[open]")) void store.load();
+      if (!ordersStore.saving && !ordersStore.loading) void ordersStore.loadFromServer();
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = window.setInterval(refresh, 30_000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
+    };
+  }, [store, ordersStore, activeView]);
 
   const [inboxOpen, setInboxOpen] = useState(true);
   const [infoOpen, setInfoOpen] = useState(false);

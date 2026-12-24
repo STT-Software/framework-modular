@@ -211,6 +211,8 @@ export interface PedidosOrder {
   paidWith?: number;
   paymentClosing?: OrderPaymentClosing;
   channel: OrderChannel;
+  conversationId?: string;
+  receiptId?: string;
   stage: OrderStage;
   scheduledFor: Date | null;
   urgent: boolean;

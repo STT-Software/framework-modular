@@ -120,6 +120,8 @@ interface ApiOrderResponse {
   paidWith?: number;
   paymentClosing?: OrderPaymentClosing;
   channel: OrderChannel;
+  conversationId?: string;
+  receiptId?: string;
   stage: DefaultOrderStage;
   scheduledFor: string | null;
   workflow?: Order["workflow"];
@@ -301,6 +303,7 @@ export interface CreateOperationOrderPayload {
   paid?: boolean;
   paidWith?: number;
   channel?: OrderChannel;
+  conversationId?: string;
   scheduledFor?: string | null;
   urgent?: boolean;
   notes?: string;
@@ -415,6 +418,8 @@ function mapOrder(raw: ApiOrderResponse): Order {
     paidWith: raw.paidWith,
     paymentClosing: raw.paymentClosing,
     channel: raw.channel,
+    conversationId: raw.conversationId,
+    receiptId: raw.receiptId,
     stage: raw.stage,
     scheduledFor: raw.scheduledFor,
     workflow: raw.workflow,
@@ -518,6 +523,7 @@ function serializeCreateOrder(payload: CreateOperationOrderPayload) {
     ...(payload.paid !== undefined ? { paid: payload.paid } : {}),
     ...(payload.paidWith !== undefined ? { paidWith: payload.paidWith } : {}),
     ...(payload.channel !== undefined ? { channel: payload.channel } : {}),
+    ...(payload.conversationId ? { conversationId: payload.conversationId } : {}),
     ...(payload.scheduledFor !== undefined ? { scheduledFor: payload.scheduledFor } : {}),
     ...(payload.urgent !== undefined ? { urgent: payload.urgent } : {}),
     ...(payload.notes !== undefined ? { notes: payload.notes } : {}),
@@ -977,7 +983,7 @@ export const catalogApi = {
   order: (id: string, json: StorefrontOrder, idempotencyKey: string) =>
     call<StorefrontReceipt>(shopPath(id) + "/orders", null, { method: "POST", json, idempotencyKey }),
   checkout: (id: string, receiptId: string) =>
-    call<StorefrontReceipt>(shopPath(id) + "/orders/" + encodeURIComponent(receiptId), null),
+    call<StorefrontReceipt & { businessName: string }>(shopPath(id) + "/orders/" + encodeURIComponent(receiptId), null),
 };
 
 export interface ConversationSession {

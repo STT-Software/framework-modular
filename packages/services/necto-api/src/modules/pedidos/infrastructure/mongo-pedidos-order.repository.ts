@@ -124,6 +124,8 @@ function toDomain(record: LeanOrder): PedidosOrder {
         }
       : {}),
     channel: record.channel as OrderChannel,
+    ...(record.conversationId ? { conversationId: record.conversationId } : {}),
+    ...(record.receiptId ? { receiptId: record.receiptId } : {}),
     stage: record.stage as OrderStage,
     scheduledFor: record.scheduledFor ?? null,
     ...(record.workflow ? { workflow: record.workflow } : {}),
@@ -243,6 +245,11 @@ export class MongoPedidosOrderRepository extends PedidosOrderRepository implemen
 
   async findByIncidentId(businessId: string, incidentId: string): Promise<PedidosOrder | null> {
     const record = await this.model.findOne({ businessId, 'deliveryAttempts.id': incidentId }).lean<LeanOrder>();
+    return record ? toDomain(record) : null;
+  }
+
+  async findByReceiptId(businessId: string, receiptId: string): Promise<PedidosOrder | null> {
+    const record = await this.model.findOne({ businessId, receiptId }).lean<LeanOrder>();
     return record ? toDomain(record) : null;
   }
 

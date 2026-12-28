@@ -8,10 +8,6 @@ export function normalizeUsername(value: string): string {
   return value.trim().toLowerCase();
 }
 
-export function normalizeIdentityDocument(value: string): string {
-  return value.replace(/[.\s]/g, "").toUpperCase();
-}
-
 export function validateIdentifier(value: string): string | null {
   const identifier = value.trim();
   if (identifier.length < 3) return "Ingresa tu usuario o correo.";
@@ -39,12 +35,6 @@ export function validateNewPassword(value: string): string | null {
   return value.length >= 8 && value.length <= 72
     ? null
     : "La contraseña debe tener entre 8 y 72 caracteres.";
-}
-
-export function validateIdentityDocument(value: string): string | null {
-  return /^[A-Z0-9-]{5,20}$/.test(normalizeIdentityDocument(value))
-    ? null
-    : "Usa de 5 a 20 caracteres: letras, números o guion.";
 }
 
 export function validatePasswordConfirmation(password: string, confirmation: string): string | null {

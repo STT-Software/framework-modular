@@ -1,21 +1,17 @@
 import { lazy } from "react";
 import type { AppModule } from "@/app/module";
-import { loadOnboardingPage, loadPhoneStepPage, loadReadyPage, loadSourceStepPage } from "./pages/loaders";
+import { loadOnboardingPage, loadReadyPage, loadSourceStepPage } from "./pages/loaders";
+import { READY_STEP_PATH, SOURCE_STEP_PATH } from "./paths";
 
-/**
- * Puerta pública del módulo onboarding: lo único que se importa desde fuera.
- * Rutas (solo con sesión de superadmin; la puerta la pone la app por `requiresSuperAdmin`):
- * /welcome (animación), /welcome/phone (paso 1: teléfono), /welcome/source (paso 2: dónde nos conociste) y
- * /welcome/ready (cierre con las formas de marca como decoración; "Comenzar" lleva al workspace).
- */
+/** The old phone URL remains protected and leads to the optional question, just like a new sign-up. */
 export const onboardingModule: AppModule = {
   id: "onboarding",
   requiresSuperAdmin: true,
   routes: [
     { path: "/welcome", component: lazy(loadOnboardingPage) },
-    { path: "/welcome/phone", component: lazy(loadPhoneStepPage) },
-    { path: "/welcome/source", component: lazy(loadSourceStepPage) },
-    { path: "/welcome/ready", component: lazy(loadReadyPage) },
+    { path: "/welcome/phone", redirectTo: SOURCE_STEP_PATH },
+    { path: SOURCE_STEP_PATH, component: lazy(loadSourceStepPage) },
+    { path: READY_STEP_PATH, component: lazy(loadReadyPage) },
   ],
 };
 

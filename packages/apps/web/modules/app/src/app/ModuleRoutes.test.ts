@@ -17,6 +17,12 @@ describe("public entry routes", () => {
   it.each([
     ["/", "landing"],
     ["/acceso", "access-entry"],
+    ["/business/app/cafe", "business-dashboard"],
+    ["/business/setup/cafe/integrations", "business-setup"],
+    ["/business/setup/cafe/integrations/whatsapp", "business-setup"],
+    ["/business/app/cafe/modules", "business-dashboard"],
+    ["/business/app/cafe/turnos/dashboard", "turnos"],
+    ["/business/app/cafe/pedidos/dashboard", "orders-config"],
     ["/super/login", "super-admin-auth"],
     ["/business/access", "business-access"],
     ["/super/register", "super-admin-auth"],
@@ -25,6 +31,19 @@ describe("public entry routes", () => {
 
     expect(isValidElement(element) && element.type).toBe(ModuleBoundary);
     expect(isValidElement<{ moduleId: string }>(element) && element.props.moduleId).toBe(moduleId);
+  });
+
+  it.each([
+    "/agendamiento/reservar/cafe",
+    "/business/agendamiento/cafe/review",
+    "/business/app/cafe/agendamiento",
+    "/business/app/cafe/agendamiento/home",
+    "/business/app/cafe/reservas",
+    "/business/app/cafe/referidos",
+    "/business/app/cafe/inventario",
+    "/business/operator/cafe/agendamiento/home",
+  ])("does not register the hidden route %s", (path) => {
+    expect(matchRoutes(publicRoutes, path)).toBeNull();
   });
 
   it("registers the public home and role selector once each", () => {

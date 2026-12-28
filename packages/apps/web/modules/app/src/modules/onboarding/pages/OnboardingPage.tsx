@@ -13,19 +13,11 @@ import { useWelcomeSequence } from "../hooks/useWelcomeSequence";
 import { hasSeenIntro, markIntroSeen } from "../introSeen";
 import { SEQUENCE } from "../sequence";
 import { nextOnboardingPath, resolveWelcomeMode } from "../flow";
-import { PHONE_STEP_PATH } from "../paths";
+import { SOURCE_STEP_PATH } from "../paths";
 import { onboardingProfileStore } from "../stores/onboardingProfile.store";
+import { preloadSourceStepPage } from "./loaders";
 
-/**
- * Entrada después de iniciar sesión (`/welcome`). Decide qué ve la persona:
- * - **Intro animada** ("Intelligence in motion"): solo a usuarios nuevos y una sola vez por cuenta, en cualquier
- *   dispositivo. Lo decide el servicio (`profile.introSeen`: ya la vio o ya completó el perfil); este navegador además
- *   lo recuerda para no esperar la consulta. Al terminar sigue al paso 1 del perfil (`/welcome/phone`).
- * - **Pantalla de carga «El cruce»** (`WorkspaceLoader`): en todos los demás inicios de sesión. Mientras se anima
- *   consulta el perfil y descarga el workspace; al terminar va a donde diga `nextOnboardingPath` (workspace, paso 2 si
- *   ya hay teléfono, o paso 1), o al paso 1 si no se pudo consultar: ahí se muestran el error y "Reintentar".
- */
-/** Antigüedad aceptable del perfil que pidió la página al abrirse, para que la pantalla de carga no lo repita. */
+/** Reuse a recent profile when the workspace loader follows the initial request. */
 const LOADER_PROFILE_MAX_AGE_MS = 10_000;
 
 /** The intro is only for new accounts: its scenes are downloaded only when `mode === "intro"` renders them. */
@@ -39,9 +31,7 @@ const OnboardingPage = observer(function OnboardingPage() {
   // Si este navegador ya sabe que la vio, se va directo a la pantalla de carga sin esperar al servicio.
   const [decision, setDecision] = useState<"loader" | "intro" | null>(() => (hasSeenIntro(accountId) ? "loader" : null));
 
-  // Se decide con el perfil fresco del servicio (`maxAgeMs: 0`; si ya hay una consulta en vuelo se reutiliza): intro
-  // solo si la cuenta no la ha visto ni completó el perfil. Si la consulta falla, pantalla de carga: lleva al paso 1,
-  // que muestra el error y "Reintentar".
+  // The loader also handles failed lookups. The profile gate offers a retry on the question page.
   useEffect(() => {
     let active = true;
     void resolveWelcomeMode(() => onboardingProfileStore.ensureLoaded({ maxAgeMs: 0 })).then((mode) => {
@@ -57,19 +47,19 @@ const OnboardingPage = observer(function OnboardingPage() {
   const mode: "loader" | "pending" | "intro" = decision ?? "pending";
   const { index, finished } = useWelcomeSequence(mode === "intro" && !reducedMotion);
 
-  // La intro se marca vista al empezar, en el servicio (vale para todos los dispositivos) y en este navegador: si se
-  // recarga a la mitad, no se repite. Al terminar sigue al paso 1; con movimiento reducido no hay intro.
+  // Starting the intro counts as viewed even when the user reloads or prefers reduced motion.
   const marked = useRef(false);
   useEffect(() => {
     if (mode !== "intro") return;
     if (!marked.current) {
       marked.current = true;
       markIntroSeen(accountId);
+      preloadSourceStepPage();
       void onboardingProfileStore.markIntroSeen();
     }
     if (reducedMotion || finished) {
       const profile = onboardingProfileStore.currentProfile;
-      navigate(profile ? nextOnboardingPath(profile) : PHONE_STEP_PATH, { replace: true });
+      navigate(profile ? nextOnboardingPath(profile) : SOURCE_STEP_PATH, { replace: true });
     }
   }, [mode, reducedMotion, finished, accountId, navigate]);
 
@@ -98,7 +88,7 @@ const OnboardingPage = observer(function OnboardingPage() {
           onCovered={() => undefined}
           onDone={() => {
             const profile = onboardingProfileStore.currentProfile;
-            navigate(profile ? nextOnboardingPath(profile) : PHONE_STEP_PATH, { replace: true });
+            navigate(profile ? nextOnboardingPath(profile) : SOURCE_STEP_PATH, { replace: true });
           }}
         />
       ) : null}

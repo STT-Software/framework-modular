@@ -10,12 +10,12 @@ import { PROFILE_SOURCES, SOURCE_OTHER_MAX_LENGTH, type ProfileSource } from '..
  */
 @Schema({ timestamps: true, collection: 'onboarding_profiles' })
 export class OnboardingProfileRecord {
-  @Prop({ required: true, unique: true })
+  @Prop({ type: String, required: true, unique: true })
   userId: string;
 
   /** Canonical E.164 of a mobile number (+573001234567). Unique: two users cannot share a number. */
-  @Prop({ required: true, unique: true })
-  phone: string;
+  @Prop({ type: String })
+  phone?: string;
 
   @Prop({ type: [String], enum: PROFILE_SOURCES, default: [] })
   sources: ProfileSource[];
@@ -29,3 +29,12 @@ export class OnboardingProfileRecord {
 }
 
 export const OnboardingProfileSchema = SchemaFactory.createForClass(OnboardingProfileRecord);
+export const PERSONAL_PHONE_INDEX = {
+  key: { phone: 1 },
+  options: {
+    name: 'unique_personal_phone_when_present',
+    unique: true,
+    partialFilterExpression: { phone: { $type: 'string' } },
+  },
+} as const;
+OnboardingProfileSchema.index(PERSONAL_PHONE_INDEX.key, PERSONAL_PHONE_INDEX.options);

@@ -80,6 +80,34 @@ describe("supportKnowledge · replyToSupportQuestion", () => {
     }
   });
 
+  it("distinguishes optional owner details from WhatsApp setup after business creation", () => {
+    const registration = replyToSupportQuestion("¿Necesito mi cédula para registrarme?");
+    expect(replyToSupportQuestion("Cómo creo mi cuenta")).toBe(registration);
+    expect(replyToSupportQuestion("Cómo crear una cuenta")).toBe(registration);
+    expect(registration).toContain("sin documento ni teléfono personal");
+    expect(registration).toContain("código de seis dígitos");
+    expect(replyToSupportQuestion("¿Dónde agrego mi teléfono personal?")).toContain("Cuenta y seguridad");
+    const whatsapp = replyToSupportQuestion("Como conecto WhatsApp a mi negocio");
+    expect(replyToSupportQuestion("Cómo configuro WhatsApp en mi negocio")).toBe(whatsapp);
+    expect(replyToSupportQuestion("Cómo configurar WhatsApp")).toBe(whatsapp);
+    expect(whatsapp).toContain("Ahora no");
+    expect(whatsapp).toContain("Configuración → Integraciones → WhatsApp");
+    expect(whatsapp).toContain("Revisar invitación");
+    expect(whatsapp).toContain("no se conecta a Meta ni envía mensajes reales");
+    expect(whatsapp).toContain("números de los clientes");
+    expect(replyToSupportQuestion("Cómo crear un negocio")).toContain("Conectar WhatsApp");
+  });
+
+  it("explains how to test WhatsApp notices per business", () => {
+    for (const query of ["Cómo configuro las plantillas de WhatsApp", "Cómo pausar avisos de WhatsApp", "reconectar WhatsApp"]) {
+      const reply = replyToSupportQuestion(query);
+      expect(reply).toContain("Configuración → Integraciones → WhatsApp");
+      expect(reply).toContain("activar o pausar cada aviso");
+      expect(reply).toContain("historial del negocio");
+      expect(reply).toContain("no envía mensajes reales");
+    }
+  });
+
   it("matches natural accent-free Spanish questions to the right FAQ", () => {
     expect(replyToSupportQuestion("Como funciona el login OTP del administrador?")).toContain("OTP");
     expect(replyToSupportQuestion("Necesito generar un codigo temporal de 10 minutos")).toContain(
@@ -87,9 +115,10 @@ describe("supportKnowledge · replyToSupportQuestion", () => {
     );
     expect(replyToSupportQuestion("Quiero pausar o reanudar un negocio")).toContain("pausado");
     expect(replyToSupportQuestion("Como exportar la lista a CSV?")).toContain("Exportar CSV");
-    expect(replyToSupportQuestion("Que modulos incluyen reservas, turnos e inventario?")).toContain(
-      "Reservas",
-    );
+    const modules = replyToSupportQuestion("Que modulos ofrece Necto?");
+    expect(modules).toContain("Turnos");
+    expect(modules).toContain("Pedidos");
+    expect(modules).not.toMatch(/reservas|agendamiento|inventario|referidos/i);
     expect(replyToSupportQuestion("Como edito la moneda y zona horaria de un negocio?")).toContain(
       "Editar configuración",
     );

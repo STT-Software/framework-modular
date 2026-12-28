@@ -3,7 +3,6 @@
  * both use the same chunk. Lives apart from `index.ts` so pages can preload without importing the module's public gate.
  */
 export const loadOnboardingPage = () => import("./OnboardingPage");
-export const loadPhoneStepPage = () => import("./PhoneStepPage");
 export const loadSourceStepPage = () => import("./SourceStepPage");
 export const loadReadyPage = () => import("./ReadyPage");
 

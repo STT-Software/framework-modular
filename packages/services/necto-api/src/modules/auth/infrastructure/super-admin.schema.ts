@@ -22,11 +22,11 @@ export class SuperAdminRecord {
   @Prop({ type: Boolean, default: true })
   enabled: boolean;
 
-  @Prop({ type: String, required: true, enum: IDENTITY_DOCUMENT_TYPES })
-  identityDocumentType: IdentityDocumentType;
+  @Prop({ type: String, enum: IDENTITY_DOCUMENT_TYPES })
+  identityDocumentType?: IdentityDocumentType;
 
-  @Prop({ type: String, required: true, trim: true })
-  identityDocument: string;
+  @Prop({ type: String, trim: true })
+  identityDocument?: string;
 
   @Prop({ type: Date, required: true })
   termsAcceptedAt: Date;
@@ -38,4 +38,12 @@ export type SuperAdminRecordDocument = HydratedDocument<SuperAdminRecord>;
 export const SuperAdminSchema = SchemaFactory.createForClass(SuperAdminRecord);
 
 // The same number can exist under two different types (a CC and a passport can match).
-SuperAdminSchema.index({ identityDocumentType: 1, identityDocument: 1 }, { unique: true });
+export const IDENTITY_DOCUMENT_INDEX = {
+  key: { identityDocumentType: 1, identityDocument: 1 },
+  options: {
+    name: 'unique_identity_document_when_present',
+    unique: true,
+    partialFilterExpression: { identityDocumentType: { $type: 'string' }, identityDocument: { $type: 'string' } },
+  },
+} as const;
+SuperAdminSchema.index(IDENTITY_DOCUMENT_INDEX.key, IDENTITY_DOCUMENT_INDEX.options);

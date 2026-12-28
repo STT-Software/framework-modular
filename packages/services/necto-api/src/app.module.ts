@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
-import { AgendamientoModule } from './modules/agendamiento/public';
+import { AgendamientoModule, AGENDAMIENTO_MODULE_ID } from './modules/agendamiento/public';
 import { AuthModule } from './modules/auth/public';
 import { BusinessAccessModule } from './modules/business-access/public';
 import { BusinessDashboardModule } from './modules/business-dashboard/public';
 import { BusinessSetupModule } from './modules/business-setup/public';
-import { BusinessesModule } from './modules/businesses/public';
+import { BusinessesModule, isBusinessModuleAvailable } from './modules/businesses/public';
 import { NectoInternalModule } from './modules/necto-internal/public';
 import { OnboardingModule } from './modules/onboarding/public';
 import { PedidosModule } from './modules/pedidos/public';
@@ -36,7 +36,7 @@ import { RateLimitModule } from './platform/security/rate-limit.module';
     BusinessDashboardModule,
     TurnosModule,
     PedidosModule,
-    AgendamientoModule,
+    ...(isBusinessModuleAvailable(AGENDAMIENTO_MODULE_ID) ? [AgendamientoModule] : []),
     NectoInternalModule,
   ],
 })

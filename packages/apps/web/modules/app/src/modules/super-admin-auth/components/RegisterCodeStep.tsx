@@ -20,7 +20,7 @@ interface RegisterCodeStepProps {
   onChangeEmail: () => void;
   /** The pending registration is gone (expired or used): register again with the same data. */
   onRestart: () => Promise<PendingRegistration>;
-  /** A username / email / document was taken meanwhile: back to the form so the field shows the conflict. */
+  /** The username or email was taken meanwhile: back to the form so the field shows the conflict. */
   onConflict: (error: SuperAdminAuthError) => void;
 }
 

@@ -19,8 +19,8 @@ export const legalDocuments: LegalDocument[] = [
     id: "terms",
     title: "Términos y Condiciones",
     summary: "Las reglas del servicio: qué te ofrecemos, qué esperamos de ti y cómo resolvemos los desacuerdos.",
-    version: "1.0",
-    effectiveDate: "14 de septiembre de 2026",
+    version: "1.1 (propuesta)",
+    effectiveDate: "28 de diciembre de 2026",
     sections: [
       {
         id: "que-es-necto",
@@ -50,7 +50,7 @@ export const legalDocuments: LegalDocument[] = [
           },
           {
             kind: "p",
-            text: "Para usar Necto necesitas crear una cuenta con un correo electrónico válido y datos verídicos, incluidos tu tipo y número de documento. Eres responsable de mantener esa información actualizada y de resguardar tu contraseña."
+            text: "Para crear tu cuenta debes elegir un nombre de usuario y una contraseña, verificar tu correo electrónico y aceptar estos términos. Los datos que proporciones deben ser verídicos. Eres responsable de mantener esa información actualizada y de resguardar tu contraseña."
           },
           {
             kind: "p",
@@ -195,8 +195,8 @@ export const legalDocuments: LegalDocument[] = [
     id: "privacy",
     title: "Política de Privacidad",
     summary: "Qué datos tratamos, para qué los usamos, con quién los compartimos y cómo puedes ejercer tus derechos.",
-    version: "1.0",
-    effectiveDate: "14 de septiembre de 2026",
+    version: "1.1 (propuesta)",
+    effectiveDate: "28 de diciembre de 2026",
     sections: [
       {
         id: "responsable",
@@ -225,15 +225,15 @@ export const legalDocuments: LegalDocument[] = [
             items: [
               {
                 term: "Datos de la cuenta",
-                description: "Nombre, apellido, tipo y número de documento de identidad o tributario, correo electrónico y contraseña (guardada siempre con hash, nunca en claro)."
+                description: "Nombre de usuario, correo electrónico, contraseña (guardada siempre con hash, nunca en claro) y fecha de aceptación de los términos. El teléfono personal y la respuesta a la encuesta de bienvenida son opcionales. Si ya facilitaste tu tipo y número de documento, estos datos forman parte de tu cuenta."
               },
               {
                 term: "Datos del negocio",
-                description: "Nombre de la organización, tipo de negocio, país, moneda y datos de contacto."
+                description: "Nombre de la organización, tipo de negocio, país, moneda, datos fiscales y de contacto del negocio. La línea comercial de WhatsApp se autoriza por separado."
               },
               {
                 term: "Datos operativos",
-                description: "Catálogo, precios, existencias, pedidos, turnos, citas y movimientos que registres en la plataforma."
+                description: "Catálogo, precios, existencias, pedidos, turnos, citas, datos de contacto de los clientes y movimientos que registres en la plataforma."
               },
               {
                 term: "Mensajes de tus clientes",

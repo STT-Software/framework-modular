@@ -40,8 +40,8 @@ export const plans: readonly Plan[] = [
     prices: { monthly: null, annual: null }, availability: {},
   },
   {
-    id: "recommended", label: "Combinación", name: "Varios módulos",
-    description: "Explora cómo conectar la atención al cliente con el trabajo de tu equipo.",
+    id: "recommended", label: "Combinación", name: "Turnos y Pedidos",
+    description: "Organiza las filas de atención y las entregas de tus pedidos.",
     prices: { monthly: null, annual: null }, availability: {},
   },
   {
@@ -55,15 +55,12 @@ const proposalCopy: Record<LandingModuleId, string> = {
   referrals: "Convierte recomendaciones en nuevas oportunidades.",
   scheduling: "Revisa la disponibilidad y los horarios de tu equipo.",
   appointments: "Confirma y organiza cada reserva sin fricción.",
-  queues: "Atención ordenada y tiempos de espera visibles.",
-  orders: "Recibe, procesa y entrega desde un solo lugar.",
+  queues: "Organiza las filas, llama a cada persona y consulta los tiempos de espera.",
+  orders: "Recibe pedidos, comprueba los pagos y sigue cada entrega desde un solo lugar.",
   inventory: "Consulta las existencias de tus productos.",
 };
 
-const moduleOrder: LandingModuleId[] = ["referrals", "scheduling", "appointments", "queues", "orders", "inventory"];
-export const commercialModules = moduleOrder.flatMap((id) =>
-  landingModules.filter((module) => module.id === id).map((module) => ({ ...module, description: proposalCopy[id] })),
-);
+export const commercialModules = landingModules.map(module => ({ ...module, description: proposalCopy[module.id] }));
 
 const comparisonGroups = [
   { id: "modules", rows: commercialModules },

@@ -52,6 +52,7 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+.nx-stage[data-pair="true"] .nx-piece { width: 30%; }
 .nx-piece > svg { width: 100%; overflow: visible; }
 .nx-piece > span {
   position: absolute;

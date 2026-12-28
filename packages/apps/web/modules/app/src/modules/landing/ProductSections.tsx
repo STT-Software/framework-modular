@@ -3,8 +3,7 @@ import { getTabIndex } from "./landingData";
 import { ProductPreview } from "./ProductPreview";
 import { dashboardView, landingModules, type LandingViewId } from "./previewData";
 
-const [referrals, appointments, orders, scheduling, queues, inventory] = landingModules;
-const platformViews = [dashboardView, referrals, scheduling, appointments, queues, orders, inventory];
+const platformViews = [dashboardView, ...landingModules];
 
 export function PlatformSection() {
   const [view, setView] = useState<LandingViewId>("dashboard");
@@ -24,7 +23,7 @@ export function PlatformSection() {
         <div className="landing-feature-header landing-platform-heading">
           <div className="landing-section-copy">
             <h2 className="landing-title" id="landing-platform-title">Así se ve Necto.</h2>
-            <p aria-live="polite">{activeModule?.description ?? "Vista de ejemplo con Pedidos y Citas."}</p>
+            <p aria-live="polite">{activeModule?.description ?? "Consulta tus pedidos y los próximos turnos de atención."}</p>
           </div>
         </div>
         <div className="landing-platform-tabs" role="tablist" aria-label="Vistas de la plataforma">

@@ -204,7 +204,7 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
     id: "primeros-pasos",
     title: "Primeros pasos",
     badge: "Base",
-    summary: "Crea tu negocio, define identidad y asigna al administrador con acceso OTP.",
+    summary: "Crea tu negocio, elige los módulos y decide quién lo administrará.",
     duration: "3 min",
     categorySlug: "negocios-y-espacios",
     deepLinkLabel: "Ver artículos sobre Negocios",
@@ -212,17 +212,22 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
       {
         title: "Crea tu negocio desde el workspace",
         detail:
-          "En el directorio principal haz clic en Crear negocio para abrir el asistente de 3 pasos: Identidad, Módulos y Jefe de negocio.",
+          "En el directorio, pulsa Crear negocio. Completa el nombre y la categoría, y revisa la moneda y la zona horaria.",
       },
       {
         title: "Activa solo los módulos que usas",
         detail:
-          "Selecciona los módulos para esa sede o marca, como Agendamiento, Pedidos o Turnos. Puedes ajustarlos después desde la ficha del negocio.",
+          "Elige Turnos, Pedidos o ambos para esa sede o marca. Puedes ajustarlos después desde la ficha del negocio.",
       },
       {
-        title: "Invita al administrador sin contraseñas",
+        title: "Elige al responsable",
         detail:
-          "Registra el nombre y correo del administrador. Necto solicita el envío de una invitación. La persona entra desde Acceso a negocios usando su correo y un código.",
+          "Selecciona Yo mismo para administrar el negocio o Asignar a otra persona para invitarla por correo. Pulsa Crear negocio.",
+      },
+      {
+        title: "Decide si quieres probar WhatsApp",
+        detail:
+          "Si administras el negocio, elige «Conectar WhatsApp» para abrir la demostración o «Ahora no» para volver al directorio. Puedes retomarla en Configuración → Integraciones → WhatsApp. Si delegaste la administración, revisa la invitación en Equipo.",
       },
       {
         title: "Cambia de negocio o pausa cuando lo necesites",

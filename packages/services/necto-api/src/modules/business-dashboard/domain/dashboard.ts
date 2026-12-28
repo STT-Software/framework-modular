@@ -4,7 +4,7 @@ import type { TurnosDashboardSummary } from '../../turnos/public';
 export type DashboardEntry = 'dashboard' | 'setup';
 export type SetupNext = { step: 'base' } | { step: 'module'; moduleId: string };
 export interface DashboardModule extends SetupOverviewModule {
-  /** The module can be operated today (its operation exists). Today only Turnos. */
+  /** The module can be operated today (its operation exists). */
   operational: boolean;
   /** Real indicators of the module, only while it is operational and its configuration is ready. Null otherwise: nothing is invented. */
   indicators: { turnos: TurnosDashboardSummary } | null;

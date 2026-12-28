@@ -1,3 +1,4 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import {
   ArchiveBoxIcon,
   CalendarDaysIcon,
@@ -12,16 +13,18 @@ const iconDirectory = "/images/landing/platform";
 
 export const dashboardView = { id: "dashboard", label: "Panel", icon: ChartBarSquareIcon, artwork: `${iconDirectory}/dashboard.svg` } as const;
 
-export const landingModules = [
-  { id: "referrals", label: "Referidos", icon: UserGroupIcon, artwork: `${iconDirectory}/referidos.svg`, description: "Organiza las recomendaciones de tus clientes." },
-  { id: "appointments", label: "Citas", icon: CalendarDaysIcon, artwork: `${iconDirectory}/citas.svg`, description: "Consulta las citas de tu negocio en un solo lugar." },
-  { id: "orders", label: "Pedidos", icon: ShoppingBagIcon, artwork: `${iconDirectory}/pedidos.svg`, description: "Consulta el estado de cada pedido." },
-  { id: "scheduling", label: "Agendamiento", icon: ClockIcon, artwork: `${iconDirectory}/agendamiento.svg`, description: "Revisa los horarios y la disponibilidad de tu equipo." },
-  { id: "queues", label: "Turnos", icon: TicketIcon, artwork: `${iconDirectory}/turnos.svg`, description: "Organiza la atención de quienes están esperando." },
-  { id: "inventory", label: "Inventario", icon: ArchiveBoxIcon, artwork: `${iconDirectory}/inventario.svg`, description: "Consulta las existencias de tus productos." },
+// Keep the public demo and stored proposal IDs independent of the business catalog IDs.
+const catalog = [
+  { id: "referrals", moduleId: "referidos", label: "Referidos", icon: UserGroupIcon, artwork: `${iconDirectory}/referidos.svg`, description: "Organiza las recomendaciones de tus clientes." },
+  { id: "appointments", moduleId: "reservas", label: "Citas", icon: CalendarDaysIcon, artwork: `${iconDirectory}/citas.svg`, description: "Consulta las citas de tu negocio en un solo lugar." },
+  { id: "orders", moduleId: "pedidos", label: "Pedidos", icon: ShoppingBagIcon, artwork: `${iconDirectory}/pedidos.svg`, description: "Consulta el estado de cada pedido." },
+  { id: "scheduling", moduleId: "agendamiento", label: "Agendamiento", icon: ClockIcon, artwork: `${iconDirectory}/agendamiento.svg`, description: "Revisa los horarios y la disponibilidad de tu equipo." },
+  { id: "queues", moduleId: "turnos", label: "Turnos", icon: TicketIcon, artwork: `${iconDirectory}/turnos.svg`, description: "Organiza la atención de quienes están esperando." },
+  { id: "inventory", moduleId: "inventario", label: "Inventario", icon: ArchiveBoxIcon, artwork: `${iconDirectory}/inventario.svg`, description: "Consulta las existencias de tus productos." },
 ] as const;
 
-export type LandingModuleId = (typeof landingModules)[number]["id"];
+export const landingModules = catalog.filter(({ moduleId }) => isModuleAvailable(moduleId));
+export type LandingModuleId = (typeof catalog)[number]["id"];
 export type LandingViewId = typeof dashboardView.id | LandingModuleId;
 
 type DemoTone = "violet" | "coral" | "mint" | "cyan";
@@ -43,14 +46,14 @@ type DemoModule = {
 
 export const dashboardMetrics: readonly DemoMetric[] = [
   { label: "Clientes", value: "1.284", tone: "coral" },
-  { label: "Crecimiento", value: "+24%", tone: "cyan" },
-  { label: "Pedidos", value: "42", tone: "violet" },
+  { label: "Turnos en espera", value: "5", tone: "cyan" },
+  { label: "Pedidos", value: "46", tone: "violet" },
 ];
 
-export const dashboardAppointments = [
-  { time: "10:30", name: "Sofía López", tone: "coral" },
-  { time: "12:00", name: "Andrés Gil", tone: "cyan" },
-  { time: "15:30", name: "Laura Díaz", tone: "violet" },
+export const dashboardQueue = [
+  { code: "A-032", name: "Sofía López", tone: "coral" },
+  { code: "A-033", name: "Andrés Gil", tone: "cyan" },
+  { code: "A-034", name: "Laura Díaz", tone: "violet" },
 ] as const;
 
 export const demoModules: Record<LandingModuleId, DemoModule> = {

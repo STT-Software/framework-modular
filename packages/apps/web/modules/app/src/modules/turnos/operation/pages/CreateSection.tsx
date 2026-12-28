@@ -129,8 +129,8 @@ export const CreateSection = observer(() => {
             <Field id="nd-client-name" label="Nombre del cliente" required>
               <input id="nd-client-name" autoComplete="name" maxLength={80} placeholder="Ej. María González" required value={name} onChange={(event) => setName(event.target.value)} />
             </Field>
-            <Field id="nd-client-phone" label="Teléfono de contacto / WhatsApp" required hint="Solo se guarda como dato de contacto del turno.">
-              <input id="nd-client-phone" type="tel" autoComplete="tel" maxLength={25} placeholder="+57 300 123 4567" required value={phone} onChange={(event) => setPhone(event.target.value)} />
+            <Field id="nd-client-phone" label="Teléfono del cliente" required hint="Solo para este turno. Registrar el número no autoriza el envío de mensajes.">
+              <input id="nd-client-phone" type="tel" autoComplete="off" maxLength={25} placeholder="+57 300 123 4567" required value={phone} onChange={(event) => setPhone(event.target.value)} />
             </Field>
             <Field id="nd-client-email" label={<>Correo del cliente <small>Opcional</small></>} hint="Con un correo, el cliente puede recibir la encuesta de satisfacción.">
               <input id="nd-client-email" type="email" autoComplete="email" maxLength={160} placeholder="cliente@example.com" value={email} onChange={(event) => setEmail(event.target.value)} />

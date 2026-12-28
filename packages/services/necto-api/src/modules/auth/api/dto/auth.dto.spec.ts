@@ -38,6 +38,22 @@ describe('auth request validation', () => {
     assert.equal(dto.identityDocument, '1032556778');
   });
 
+  it('accepts an omitted identity document and validates the whole pair when either field is sent', async () => {
+    const base = { username: 'owner', email: 'owner@example.test', password: 'correct-horse', acceptTerms: true };
+    assert.deepEqual((await check(RegisterSuperAdminDto, base)).errors, []);
+    for (const extra of [
+      { identityDocumentType: 'CC' },
+      { identityDocument: '12345' },
+      { identityDocumentType: 'CC', identityDocument: ' ' },
+      { identityDocumentType: 'unknown', identityDocument: '12345' },
+      { identityDocumentType: null, identityDocument: null },
+    ]) {
+      const { fields } = await check(RegisterSuperAdminDto, { ...base, ...extra });
+      assert.ok(fields.identityDocument || fields.identityDocumentType);
+    }
+    assert.ok((await check(RegisterSuperAdminDto, { ...base, phone: '+573001234567' })).fields.phone);
+  });
+
   it('register rejects terms not accepted and a username with "@"', async () => {
     const { fields } = await check(RegisterSuperAdminDto, {
       username: 'a@b',

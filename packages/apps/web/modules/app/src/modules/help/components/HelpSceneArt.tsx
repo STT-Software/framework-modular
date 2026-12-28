@@ -327,7 +327,7 @@ function OtpAccessArt() {
   );
 }
 
-/** 5. Horizontal verified identity credential diagram (Gestión de cuenta). */
+/** 5. Account with a verified email address (Gestión de cuenta). */
 function AccountProfileArt() {
   return (
     <svg className="help-hero-svg" viewBox="0 0 460 300" fill="none">
@@ -340,14 +340,14 @@ function AccountProfileArt() {
       <path className="sa-art-icon" d="M118 164c3-8 9-12 18-12s15 4 18 12" />
 
       <text className="sa-art-label" x="190" y="106" fontSize="6.5">
-        IDENTIDAD VERIFICADA
+        CORREO VERIFICADO
       </text>
       <text className="sa-art-text" x="190" y="124" fontSize="13">
         Cuenta Necto
       </text>
       <rect className="sa-art-soft" x="190" y="138" width="166" height="22" rx="7" />
       <text className="sa-art-label" x="202" y="152" fontSize="7">
-        DOCUMENTO: CC · CE · PA · NIT
+        CÓDIGO DE SEIS DÍGITOS
       </text>
       <rect className="sa-art-soft" x="190" y="170" width="120" height="22" rx="7" />
       <text className="sa-art-text" x="202" y="184" fontSize="8">

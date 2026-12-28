@@ -11,19 +11,16 @@ import {
   type RegisterInput,
 } from "../api/superAdminAuthApi";
 import { AuthCrossLinks } from "../components/AuthCrossLinks";
-import { DocumentField, PasswordField, TextField } from "../components/AuthFields";
+import { PasswordField, TextField } from "../components/AuthFields";
 import { FormHeading } from "../components/FormHeading";
 import { RegisterCodeStep } from "../components/RegisterCodeStep";
 import { SubmitButton } from "../components/SubmitButton";
 import { TermsCheckbox } from "../components/TermsCheckbox";
 import type { AuthLayoutContext } from "../SuperAdminAuthLayout";
 import { superAdminSessionStore } from "../stores/superAdminSession.store";
-import { DEFAULT_DOCUMENT_TYPE, type DocumentType } from "../documentTypes";
 import {
-  normalizeIdentityDocument,
   normalizeUsername,
   validateEmail,
-  validateIdentityDocument,
   validateNewPassword,
   validatePasswordConfirmation,
   validateTermsAccepted,
@@ -35,7 +32,6 @@ type FieldErrors = Partial<Record<RegisterField | "password" | "passwordConfirma
 const CONFLICT_MESSAGES: Record<RegisterField, string> = {
   username: "Ya existe una cuenta con ese usuario.",
   email: "Ya existe una cuenta con ese correo.",
-  identityDocument: "Ya existe una cuenta con ese documento de identidad.",
 };
 
 function registerFormError(error: unknown): string {
@@ -70,8 +66,6 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [email, setEmail] = useState("");
-  const [documentType, setDocumentType] = useState<DocumentType>(DEFAULT_DOCUMENT_TYPE);
-  const [identityDocument, setIdentityDocument] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -89,8 +83,6 @@ export default function RegisterPage() {
       username: normalizeUsername(username),
       email: email.trim().toLowerCase(),
       password,
-      identityDocumentType: documentType,
-      identityDocument: normalizeIdentityDocument(identityDocument),
       acceptTerms,
     };
   }
@@ -115,7 +107,6 @@ export default function RegisterPage() {
       password: validateNewPassword(password),
       passwordConfirmation: validatePasswordConfirmation(password, passwordConfirmation),
       email: validateEmail(email),
-      identityDocument: validateIdentityDocument(identityDocument),
       terms: validateTermsAccepted(acceptTerms),
     };
     setErrors(nextErrors);
@@ -158,7 +149,7 @@ export default function RegisterPage() {
         id="register-title"
         eyebrow="EMPIEZA A CONECTAR"
         title="Crea tu cuenta"
-        subtitle="Tu próxima conexión empieza aquí."
+        subtitle="Te enviaremos un código para verificar tu correo."
       />
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
@@ -204,13 +195,6 @@ export default function RegisterPage() {
           error={errors.email}
           autoComplete="email"
           maxLength={254}
-        />
-        <DocumentField
-          documentType={documentType}
-          onDocumentTypeChange={setDocumentType}
-          documentNumber={identityDocument}
-          onDocumentNumberChange={setIdentityDocument}
-          error={errors.identityDocument}
         />
         <TermsCheckbox checked={acceptTerms} onChange={setAcceptTerms} error={errors.terms} />
         <SubmitButton loading={loading}>Crear cuenta</SubmitButton>

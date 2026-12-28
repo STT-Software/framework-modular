@@ -38,17 +38,20 @@ describe('phone migration plan', () => {
     );
   });
 
+  it('ignores profiles where the personal phone was deferred', () => {
+    assert.deepEqual(planPhoneMigration([profile('1', undefined), profile('2', null)]), planPhoneMigration([]));
+  });
+
   it('reports numbers it cannot read and leaves them as they are', () => {
     const plan = planPhoneMigration([
       profile('1', '3001234567'),
       profile('2', '+5716012345'),
-      profile('3', null),
       profile('4', 573001234567),
     ]);
     assert.deepEqual(plan.updates, []);
     assert.deepEqual(
       plan.unparseable.map((p) => p.userId),
-      ['user-1', 'user-2', 'user-3', 'user-4'],
+      ['user-1', 'user-2', 'user-4'],
     );
   });
 

@@ -106,6 +106,7 @@ La integración con el proveedor está pendiente. Consulta la [guía para config
 
 En **Mis turnos → Ver detalle**, en el botón de detalle de una tarjeta del tablero y en la confirmación de un turno nuevo se muestra **Seguimiento por WhatsApp**. Requiere acceso a **Mis turnos** y a la fila. La posición cuenta a quienes siguen esperando. La espera incluye también el tiempo que queda de la atención en curso y puede cambiar al mover las tarjetas o al llamar a otra persona.
 
+- El **teléfono del cliente** se solicita para el turno. No se precarga con el teléfono del dueño ni con el contacto del negocio. Por sí solo no autoriza envíos de WhatsApp.
 - **Simular aviso** registra la vista previa en **Avisos simulados**. La vista previa cambia con los eventos del tablero y se actualiza cada 30 segundos durante la espera. La simulación funciona incluso sin teléfono y nunca contacta al cliente.
 - El historial muestra hasta diez avisos recientes, incluidos los automáticos de creación, cercanía, siguiente turno, llamado y rellamado. Los avisos son temporales. El historial operativo del turno se conserva por separado.
 - **Crear enlace privado** habilita **Copiar enlace** y **Ver como cliente**. Cada enlace dura 24 horas y permite consultar un único turno sin iniciar sesión. Quien tenga el enlace puede abrirlo. En desarrollo, un enlace a localhost solo funciona en el mismo equipo.

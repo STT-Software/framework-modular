@@ -39,6 +39,7 @@ La contraseña en `MONGODB_URI` debe ser la misma que `SUPER_ADMIN_AUTH_DB_PASSW
 base de MongoDB conservan su nombre histórico `super_admin_auth`: renombrar la aplicación no obliga a migrar datos).
 
 Configura el SMTP local en el `.env` del backend para recibir los códigos de registro y de acceso. [Configurar Mailpit](#configurar-y-probar-el-correo)
+En bases anteriores al alta simplificada, [actualiza los índices del perfil](#migración-de-los-índices-del-perfil) antes de habilitar registros.
 Desde la raíz del repo, inicia el servicio con `npm run dev:api` y comprueba `curl --fail http://localhost:8080/health`.
 
 | Comando (desde la raíz) | Qué hace |
@@ -46,7 +47,7 @@ Desde la raíz del repo, inicia el servicio con `npm run dev:api` y comprueba `c
 | `npm run db:up` / `npm run db:down` | Levanta o detiene MongoDB y Mailpit. Los datos de MongoDB se conservan en el volumen. |
 | `npm run dev:api` | Backend con recarga automática. |
 | `npm run build:api` | Compila. Luego `npm start` dentro de la carpeta del backend. |
-| `npm run test:api` | Pruebas: servicios de los módulos, DTOs, seguridad, reglas de arquitectura y el script de migración del teléfono. |
+| `npm run test:api` | Pruebas: servicios de los módulos, DTOs, seguridad, reglas de arquitectura y migraciones de teléfono e índices. |
 
 Para borrar también los datos y volver a crear las bases y usuarios:
 `docker compose -f infra/docker-compose.yml down -v`.
@@ -81,8 +82,8 @@ Si falta una variable obligatoria o el secreto es débil, el servicio no arranca
 | `POST` | `/auth/super/login` | Inicia sesión con username o email. Devuelve un JWT. |
 | `GET` | `/auth/super/me` | Perfil del superadmin autenticado (requiere `Authorization: Bearer <token>`). |
 | `GET` | `/onboarding/profile/me` | Perfil de bienvenida de quien tiene el token (requiere token). |
-| `PUT` | `/onboarding/profile/phone` | Onboarding, paso 1: guarda el teléfono (requiere token). |
-| `PUT` | `/onboarding/profile/sources` | Onboarding, paso 2 (opcional): guarda dónde nos conoció u «Omitir» (requiere token). |
+| `PUT` | `/onboarding/profile/phone` | Guarda o cambia el teléfono personal opcional (requiere token). |
+| `PUT` | `/onboarding/profile/sources` | Completa la bienvenida al responder la encuesta o elegir «Omitir» (requiere token). |
 | `PUT` | `/onboarding/profile/intro-seen` | Marca que la cuenta ya vio la intro de bienvenida (requiere token). |
 | `GET` | `/businesses/catalog` | Catálogo de módulos y categorías (superadmin). |
 | `GET` / `POST` | `/businesses` | Lista los negocios del superadmin / crea uno con su jefe y módulos (requiere cabecera `Idempotency-Key`). |
@@ -106,8 +107,7 @@ Si falta una variable obligatoria o el secreto es débil, el servicio no arranca
 | `GET` | `/business-access/businesses/:businessId/modules/:moduleId` | ¿Puede abrir ese módulo? `403 module-not-enabled` si el negocio no lo tiene. |
 | `GET` | `/health` | Estado del servicio. |
 
-Los contratos de configuración y operación de `business-setup`, `business-dashboard`, Turnos, Pedidos y Agendamiento
-aparecen en sus secciones. [Tabla de módulos y prefijos](#módulos)
+El MVP ofrece Turnos y Pedidos. Los contratos de configuración y operación de ambos módulos y de `business-setup` y `business-dashboard` aparecen en sus secciones. [Tabla de módulos y prefijos](#módulos)
 
 Los errores de validación (`400`) traen `message` (lista de textos) y `fields` (`{ "boss.email": ["..."] }`, con la ruta
 del campo) para que el formulario marque cada campo.
@@ -119,8 +119,6 @@ del campo) para que el formulario marque cada campo.
   "username": "admin.root",
   "email": "admin@company.com",
   "password": "at-least-8-characters",
-  "identityDocumentType": "CC",
-  "identityDocument": "1.032.556.778",
   "acceptTerms": true
 }
 ```
@@ -128,10 +126,11 @@ del campo) para que el formulario marque cada campo.
 - `username`: 3 a 30 caracteres (letras, números, `.`, `-`, `_`). No admite `@`. Se guarda en minúsculas.
 - `email`: válido; se guarda en minúsculas.
 - `password`: 8 a 72 caracteres. Se guarda como hash bcrypt, nunca en claro.
-- `identityDocumentType`: `CC` (cédula de ciudadanía), `CE` (cédula de extranjería), `PA` (pasaporte) o `NIT`. No distingue mayúsculas.
+- La web omite el documento. Para admitir clientes anteriores, la API acepta `identityDocumentType` e `identityDocument` solo como pareja. Si llega un solo campo, un valor nulo o un formato inválido, devuelve `400`.
+- `identityDocumentType` admite `CC` (cédula de ciudadanía), `CE` (cédula de extranjería), `PA` (pasaporte) o `NIT`. No distingue mayúsculas.
 - `identityDocument`: 5 a 20 caracteres (letras, números o guion). Se quitan puntos y espacios.
 - `acceptTerms`: debe ser `true`. El servidor guarda la fecha y hora de la aceptación (`termsAcceptedAt`).
-- `username` y `email` son únicos. El documento es único **junto con su tipo**: el mismo número puede existir con otro tipo (por ejemplo, una CC y un pasaporte). Si ya existe uno, responde `409`.
+- `username` y `email` son únicos. Si se envía, el documento es único **junto con su tipo**. El mismo número puede existir con otro tipo (por ejemplo, una CC y un pasaporte). Si ya existe uno, responde `409`.
 - Cualquier campo que no esté en la lista se rechaza con `400`.
 
 Respuesta `202` con `registrationId`, `email`, `expiresAt` y `resendAvailableAt`. La cuenta se crea al confirmar el código.
@@ -159,7 +158,7 @@ Registro con verificación por correo (el registro **no** crea la cuenta hasta c
 
 | Método | Ruta | Body | Respuesta |
 |--------|------|------|-----------|
-| `POST` | `/auth/super/register` | `username`, `email`, `password`, `identityDocumentType`, `identityDocument`, `acceptTerms` | `202 { registrationId, email, expiresAt, resendAvailableAt }` y envía el código al correo |
+| `POST` | `/auth/super/register` | `username`, `email`, `password`, `acceptTerms` y, opcionalmente, ambos campos del documento | `202 { registrationId, email, expiresAt, resendAvailableAt }` y envía el código al correo |
 | `POST` | `/auth/super/register/verify` | `registrationId`, `code` (6 dígitos) | `200 { accessToken, superAdmin }` (igual que login): crea la cuenta |
 | `POST` | `/auth/super/register/resend` | `registrationId` | `202` con la misma forma que `register`: código nuevo, intentos a cero |
 
@@ -242,9 +241,10 @@ El restablecimiento de contraseña queda pendiente. [Panel web y prueba local](.
 
 ## Módulo onboarding
 
-Guarda lo que el SuperAdmin cuenta justo después de su primer inicio de sesión: su **teléfono** y **dónde conoció
-Necto**. El frontend que lo consume es el módulo
-[`onboarding`](../../apps/web/modules/app/src/modules/onboarding/README.md).
+El [asistente de bienvenida](../../apps/web/modules/app/src/modules/onboarding/README.md) pregunta dónde conoció Necto el propietario.
+Se puede omitir la encuesta y añadir un **teléfono personal** más adelante desde «Cuenta y seguridad».
+Ese número pertenece al perfil del propietario. El teléfono de contacto del negocio, la línea comercial que se autorizará en Meta
+y los datos de cada cliente en Turnos o Pedidos se gestionan por separado. Guardar un teléfono no conecta WhatsApp.
 
 Todas sus rutas exigen `Authorization: Bearer <token>` con el token de superadmin que emite `POST /auth/super/login`
 (se verifica en el mismo proceso con los guards de `platform/security`, sin llamadas entre módulos). El id del usuario sale siempre
@@ -258,10 +258,10 @@ Las cuatro rutas responden con la misma forma:
 
 - `GET /onboarding/profile/me` sin perfil guardado responde `200` con
   `{ "phone": null, "sources": [], "sourceOther": null, "completed": false, "introSeen": false }` (no es un error).
-- `completed` pasa a `true` cuando se guarda el paso 2, también si la persona eligió **Omitir** (lista vacía). Antes es
-  `false`. El cliente nunca debe deducir el avance de `sources.length`: con teléfono y `completed: false` toca el paso 2.
+- `completed` pasa a `true` cuando se responde la encuesta o se elige **Omitir** (lista vacía), incluso con `phone: null`.
+  El cliente debe consultar `completed` para decidir si queda pendiente la encuesta.
 - `sourceOther` es el texto libre de «Otro»; `null` con cualquier otra elección.
-- `introSeen` es `true` si `completed`, si ya hay perfil (quien guardó un teléfono ya pasó la bienvenida) o si la
+- `introSeen` es `true` si `completed`, si ya hay perfil o si la
   cuenta marcó la intro como vista, en cualquier dispositivo. Así la intro solo la ven los usuarios nuevos, una vez.
 
 ### Intro vista
@@ -272,7 +272,7 @@ Las cuatro rutas responden con la misma forma:
   corresponda. La respuesta contiene el perfil con `introSeen: true`.
 - Es idempotente: llamarlo de nuevo no cambia nada y se conserva la primera fecha.
 
-### Teléfono
+### Teléfono personal opcional
 
 `PUT /onboarding/profile/phone`
 
@@ -280,7 +280,8 @@ Las cuatro rutas responden con la misma forma:
 { "phone": "+57 300 123 4567" }
 ```
 
-- Debe ser un **móvil válido de su país, con indicativo** (`+57…`). Se aceptan espacios, guiones, puntos y paréntesis;
+- Ingresar el teléfono es opcional y hacerlo no altera el progreso de bienvenida ni la respuesta a la encuesta.
+- Si se llama a esta ruta, se debe enviar un **móvil válido de su país, con indicativo** (`+57…`). Se aceptan espacios, guiones, puntos y paréntesis;
   sin `+` no se adivina el país y se rechaza.
 - Se **normaliza a E.164** (`+573001234567`) antes de validar y de guardar, con
   [`libphonenumber-js/mobile`](https://www.npmjs.com/package/libphonenumber-js) (metadatos de móviles: los fijos no
@@ -306,8 +307,7 @@ Las cuatro rutas responden con la misma forma:
   perfil. Dos opciones, valores fuera de la lista o campos de más: `400`.
 - `sourceOther` (opcional, hasta 80 caracteres, se recortan los espacios): el texto libre de «Otro». Solo se guarda con
   `["other"]`; con otra elección se descarta, así una respuesta vieja no sobrevive a un cambio de opinión.
-- Requiere haber guardado antes el teléfono; si no, responde `409` con `code: "phone-required"` (el frontend vuelve al
-  paso 1).
+- La operación crea el perfil si aún no existe y conserva el teléfono si ya se había indicado.
 - Volver a llamarlo reemplaza la respuesta y conserva la fecha en que se completó. Los perfiles guardados antes de la
   elección única pueden conservar varias opciones hasta que se vuelvan a guardar.
 
@@ -321,7 +321,6 @@ Los `409` llevan un `code` estable para que el cliente distinga el caso sin leer
 | `401` | | Sin token, token inválido o vencido. |
 | `403` | | Token válido de un usuario cuyo rol no es `superadmin`. |
 | `409` | `phone-in-use` | El teléfono ya es de otra cuenta. |
-| `409` | `phone-required` | Paso 2 sin haber guardado el teléfono. |
 | `429` | | Demasiadas peticiones. |
 
 ```json
@@ -335,14 +334,13 @@ Colección `onboarding_profiles` (un documento por usuario), en la misma base `s
 | Campo | Descripción |
 |-------|-------------|
 | `userId` | Id del superadmin (el `sub` del token). **Único.** |
-| `phone` | Móvil en E.164 canónico. **Único.** |
-| `sources` | Orígenes: vacío hasta el paso 2 y también si la persona eligió Omitir. Como máximo uno desde la elección única. |
+| `phone` | Móvil personal en E.164 canónico. Único cuando se proporciona. Su ausencia se devuelve como `null`. |
+| `sources` | Lista vacía antes de responder y al elegir «Omitir». Como máximo uno desde la elección única. |
 | `sourceOther` | Texto libre de «Otro» o `null`. Los documentos anteriores a este campo no lo tienen (se lee como `null`). |
-| `completedAt` | Fecha en que terminó los dos pasos (la del reloj del servidor, `Clock`); `null` mientras tanto. |
+| `completedAt` | Fecha de la primera respuesta u omisión de la encuesta según el reloj del servidor (`Clock`). Inicialmente vale `null`. |
 | `createdAt`, `updatedAt` | Marcas de tiempo automáticas. |
 
-Colección `onboarding_intro_views` (un documento por usuario que ya vio la intro). Va aparte porque un perfil siempre
-tiene teléfono y la intro se ve antes de darlo:
+Colección `onboarding_intro_views` (un documento por usuario que ya vio la intro). Se guarda aparte porque la bienvenida puede preceder a la creación del perfil.
 
 | Campo | Descripción |
 |-------|-------------|
@@ -350,9 +348,27 @@ tiene teléfono y la intro se ve antes de darlo:
 | `seenAt` | Cuándo vio la intro por primera vez. No cambia después. |
 | `createdAt`, `updatedAt` | Marcas de tiempo automáticas. |
 
+### Migración de los índices del perfil
+
+Antes de habilitar el alta simplificada en una base existente, revisa y aplica el cambio desde el servicio.
+El comando usa `MONGODB_URI` del entorno o del archivo `.env`. Una instalación nueva usa directamente los índices parciales.
+
+```bash
+cd packages/services/necto-api
+npm run migrate:optional-profile
+npm run migrate:optional-profile -- --apply
+npm run migrate:optional-profile
+```
+
+La primera ejecución solo informa. Con `--apply` se crean los índices únicos parciales para documentos completos
+en `super_admins` y teléfonos presentes en `onboarding_profiles`. Solo después se retiran los índices anteriores
+`identityDocumentType_1_identityDocument_1` y `phone_1`, que impedirían más de una cuenta sin esos datos.
+Si la definición anterior es inesperada se detiene la migración. Se conservan las cuentas, los perfiles y los demás índices.
+El último comando debe informar que ya no quedan índices antiguos. Se puede volver a ejecutar sin duplicar cambios.
+
 ### Migración del teléfono
 
-Los teléfonos guardados antes de la normalización pueden estar escritos de otra forma. El script
+Los perfiles sin teléfono se omiten. Los teléfonos anteriores a la normalización pueden estar escritos de otra forma. El script
 `scripts/normalize-onboarding-phones.ts` los reescribe en E.164 canónico con la misma función que usa el API:
 
 ```bash
@@ -378,8 +394,10 @@ El módulo **no consulta** la colección `super_admins`: confía en la firma del
 Negocios reales y persistidos, con su jefe y los módulos habilitados. Todas las rutas son `@SuperAdminOnly()` y **solo ven
 los negocios de quien los creó** (un negocio ajeno responde `404`, igual que uno inexistente).
 
-- **Catálogo.** Módulos: `reservas`, `turnos`, `agendamiento`, `referidos`, `inventario`, `pedidos` (de 0 a 6, sin repetir,
-  identificador desconocido = `400`). Categorías: `gastronomy`, `retail`, `professional-services`, `health-wellness`,
+- **Catálogo del MVP.** `GET /businesses/catalog` ofrece `turnos` y `pedidos`. Se admite una selección vacía. Crear o editar con un identificador repetido, desconocido u oculto devuelve `400` en `fields.modules`.
+- **Disponibilidad reversible.** [`BUSINESS_MODULE_IDS`](src/modules/businesses/domain/catalog.ts) define los módulos disponibles en la API. MongoDB sigue admitiendo los seis identificadores históricos. Al editar un negocio, el servidor conserva las asignaciones ocultas en la misma escritura con control de versión. No hay migración ni eliminación de horarios, operadores, citas o vínculos. Al volver a habilitar un módulo, sincroniza la lista con [la configuración de la web](../../apps/web/modules/app/src/config/moduleAvailability.ts) y reinicia la API. Las asignaciones existentes vuelven a aparecer.
+- **Vistas y permisos.** El directorio, las fichas, el CSV, los accesos por rol, el panel interno y la configuración muestran únicamente módulos disponibles y asignados. Una asignación oculta no habilita el acceso de un operador. Un negocio que solo tenga módulos ocultos conserva el acceso administrativo con `modules: []`.
+- **Categorías.** `gastronomy`, `retail`, `professional-services`, `health-wellness`,
   `other` (esta exige `categoryOther`). Moneda `COP` y zona `America/Bogota` por defecto.
 - **Crear (`POST /businesses`).** Exige `Idempotency-Key` (8 a 64 caracteres `A-Za-z0-9_-`). Con la misma clave y la misma
   solicitud devuelve el mismo negocio (`200`, sin segundo evento ni segundo correo); con la misma clave y otra solicitud, `409`.
@@ -412,7 +430,7 @@ Datos: colección `businesses`, índices `{ ownerId, idempotencyKey }` (único),
 
 Además del ingreso por correo, un SuperAdmin puede abrir desde su workspace un negocio activo del que sea dueño y responsable. La API consulta la cuenta autenticada y su negocio antes de emitir una sesión aparte, restringida a ese negocio y al rol de administrador. Reasignarlo o pausarlo impide continuar. Elegir «Yo mismo» omite el correo de invitación automático. Si hay un cambio de responsable, los códigos de la asignación anterior se revocan también en este caso.
 
-Acceso de los **administradores de negocio** (el jefe asignado de cada negocio) y de los **operadores** de Turnos, Pedidos y Agendamiento,
+Acceso de los **administradores de negocio** (el jefe asignado de cada negocio) y de los **operadores** de Turnos y Pedidos,
 **sin contraseña**: el correo asignado y un código de 6 dígitos enviado a ese correo. **Es el mismo login para los dos roles**: la
 identidad es el correo, y una misma persona puede administrar varios negocios y ser operadora de otros; entra una vez y elige.
 
@@ -439,7 +457,7 @@ identidad es el correo, y una misma persona puede administrar varios negocios y 
    Para un administrador, `modules` son los módulos habilitados del negocio; para un operador, **solo** el módulo al que está asignado.
 3. Con un solo acceso el cliente entra directo. Con varios muestra el selector de **negocio y rol**. El administrador entra por el
    dashboard (`GET /dashboard/businesses/:businessId`), que indica si debe terminar la configuración. El operador abre su módulo.
-   Turnos y Agendamiento usan `firstView`. Pedidos abre su inicio operativo. `GET /business-access/accesses` vuelve a consultar la lista vigente.
+   Turnos usa `firstView`. Pedidos abre su inicio operativo. `GET /business-access/accesses` vuelve a consultar la lista vigente.
 
 **Conocer el correo nunca basta**: sin un código válido no se crea ninguna sesión, y `GET /session` sin la cookie responde `401`.
 
@@ -501,9 +519,9 @@ El **dueño** del negocio puede generar un código para el jefe y entregárselo 
 - En cada petición se comprueba: sesión vigente y del mismo correo, y, por negocio, que el correo sea el **jefe vigente**, que el negocio
   esté **activo** y, por módulo, que lo tenga **habilitado**. Pausar un negocio, reemplazar al jefe o quitar un módulo cierran la
   puerta al instante. Un negocio desconocido, pausado o ajeno responde igual (`404`).
-- Para que un módulo funcional (reservas, turnos...) proteja sus rutas `/…/:businessId/…`, importa `BusinessAccessModule` y usa los
+- Para que un módulo funcional (Turnos, Pedidos) proteja sus rutas `/…/:businessId/…`, importa `BusinessAccessModule` y usa los
   decoradores de `business-access/public.ts`: `@BusinessAdminOnly()` (solo comprueba la **sesión**), `@RecentlyVerified()`,
-  `@RequiresBusinessModule('reservas')` (ser el jefe de ESE negocio y que tenga el módulo), `@AdministersBusiness()` (para lo que tiene todo
+  `@RequiresBusinessModule('turnos')` (ser el jefe de ESE negocio y que tenga el módulo), `@AdministersBusiness()` (para lo que tiene todo
   negocio, sin exigir ningún módulo: es el que usa `business-setup`) y `@OperatesModule('turnos')` (ser **operador** de ESE negocio para ese módulo).
 - **Dos roles, dos puertas.** `@RequiresBusinessModule` exige ser el jefe; `@OperatesModule` exige una asignación de operador. Ninguna
   sirve para la otra: ser jefe no convierte en operador y un operador nunca entra a una ruta de administrador (todas responden el mismo `404`).
@@ -572,8 +590,8 @@ de la base guardan datos, horarios, tipo de negocio y revisión. Los ajustes pro
 {
   "business": { "id": "…", "status": "active", "currency": "COP", "timezone": "America/Bogota" },
   "modules": [
-    { "id": "reservas", "name": "Reservas", "description": "…", "schedule": { "mode": "inherited" }, "settings": { "status": "pending" } },
-    { "id": "turnos", "name": "Turnos", "description": "…", "schedule": { "mode": "inherited" }, "settings": { "status": "ready", "summary": { "queueCount": 2, "operatorCount": 3 } } }
+    { "id": "turnos", "name": "Turnos", "description": "…", "schedule": { "mode": "inherited" }, "settings": { "status": "ready", "summary": { "queueCount": 2, "operatorCount": 3 } } },
+    { "id": "pedidos", "name": "Pedidos", "description": "…", "schedule": { "mode": "inherited" }, "settings": { "status": "pending" } }
   ],
   "profile": { "name": "…", "legalName": null, "taxId": null, "phone": null, "supportEmail": null, "address": null, "website": null, "description": null },
   "category": { "id": "gastronomy", "other": null },
@@ -583,15 +601,14 @@ de la base guardan datos, horarios, tipo de negocio y revisión. Los ajustes pro
     "timezone": "America/Bogota",
     "base": { "days": { "mon": { "open": true, "ranges": [{ "start": "08:00", "end": "18:00" }] }, "tue": {}, "…": "los 7 días" }, "saved": false, "openNow": true },
     "modules": {
-      "reservas": { "inherit": true, "days": {}, "ownDays": null, "openNow": true },
+      "pedidos": { "inherit": true, "days": {}, "ownDays": null, "openNow": true },
       "turnos": { "inherit": true, "days": {}, "ownDays": null, "openNow": true }
     }
   },
   "progress": { "currentStep": null, "visitedSteps": [], "baseReady": false, "baseReadyAt": null }
 }
 ```
-- `modules`: **solo** los módulos habilitados para el negocio, en el orden del catálogo (`reservas`, `turnos`, `agendamiento`, `referidos`,
-  `inventario`, `pedidos`). Puede ser `[]`. `schedule.mode` es `inherited` o `custom`; `settings.status` es `pending` hasta que el módulo informe que su configuración está preparada: Turnos, Pedidos y Agendamiento informan el estado mediante `ModuleSetupStatusRegistry`. Sus resúmenes incluyen, respectivamente, `queueCount`, `modalityCount` y `professionalCount`, además de `operatorCount`.
+- `modules` contiene únicamente los módulos habilitados para el negocio y disponibles en el catálogo, en el orden `turnos`, `pedidos`. Puede ser `[]`. `schedule.mode` es `inherited` o `custom`. `settings.status` es `pending` hasta que el módulo informe que su configuración está preparada. Los resúmenes incluyen `queueCount` para Turnos y `modalityCount` para Pedidos, además de `operatorCount`.
 - `turnos`: `null` si el negocio no tiene Turnos. Si lo tiene, `profile` es el perfil de atención vigente (el elegido o, si nadie eligió, el que sugiere la categoría), `suggested` el que sugiere la categoría y `profiles[]` las cinco opciones con los nombres de las filas que sugiere cada una.
 - `profile` y `category` son los datos del negocio tal como están ahora (precarga del formulario). `description` es de este módulo.
 - `logo`: `null` o `{ contentType, sizeBytes, updatedAt, url }`. **Los bytes nunca vienen en el JSON**: se piden a `url` (ver Logo).
@@ -614,6 +631,7 @@ de la base guardan datos, horarios, tipo de negocio y revisión. Los ajustes pro
 | `PUT` | `/schedule/modules/:moduleId` | Hereda o tiene horario propio un módulo asignado. |
 | `PUT` | `/progress` | Recuerda el paso actual. |
 | `POST` | `/complete` | «Guardar configuración base». |
+| `GET`, `POST` | `/integrations/whatsapp` | Consulta o actualiza la simulación local de WhatsApp del negocio. |
 
 **`PUT /profile`** reemplaza el formulario completo: `{ name, legalName?, taxId?, phone?, supportEmail?, address?, website?, description? }`.
 `name` es obligatorio (2 a 120); un campo omitido o en blanco se **borra**. Las reglas y normalizaciones son exactamente las del formulario del
@@ -665,6 +683,46 @@ uno lo dice el propio módulo en `modules[].settings.status`.
 (`code: "session-expired"`) · `403` token de superadmin, o módulo no asignado (`code: "module-not-enabled"`) · `404` negocio que no administras · `409`
 `setup-incomplete` · `413` logo de más de 1 MB.
 
+### Configuración → Integraciones → WhatsApp
+
+La ruta `/business-setup/businesses/:businessId/integrations/whatsapp` permite al administrador ensayar la configuración
+desde el alta, incluso con la base o los módulos pendientes. La simulación es independiente de la operación de Turnos y Pedidos.
+Ninguna acción comunica datos a Meta, registra plantillas externas ni envía mensajes. Tampoco cambia `baseReady`.
+
+`GET` y cada `POST` correcto devuelven `200` con el estado completo de la demo.
+
+- `businessId`, `businessName` y `mode: "demo"` identifican el negocio actual y el alcance de la prueba.
+- `demoAvailable` indica si se permite probar. Por defecto se habilita con `NODE_ENV` ausente, `development` o `test`.
+  `NECTO_WHATSAPP_DEMO=true` la habilita explícitamente y `false` la desactiva en cualquier entorno.
+  Con la demo desactivada, `GET` devuelve los valores iniciales sin actividad ni preferencias anteriores y `POST` responde
+  `403 whatsapp-demo-disabled`.
+- `version` comienza en 0. `status` comienza en `disconnected` y `line` en `null`. En `demo-connected`, la línea muestra
+  el nombre actual en `displayName` y el número ficticio `+1 202 555 0147` en `phone`. `lastCheckedAt` es una fecha ISO o `null`.
+- `events[]` devuelve `{ id, enabled, templateName, text }` por evento disponible. Turnos aporta `turn-created` (`turno_creado`)
+  y `turn-called` (`turno_llamado`). Pedidos aporta `order-confirmed` (`pedido_confirmado`) y `order-ready` (`pedido_listo`).
+  Al retirar un módulo se ocultan sus eventos y su actividad, y se conservan las preferencias por si vuelve a asignarse.
+- `history[]` muestra la actividad de las últimas 20 acciones, en orden de más reciente a más antigua.
+  Cada entrada contiene `action`, `at` en formato ISO y, si corresponde, `eventId`. El historial omite el texto de las plantillas.
+
+Cada `POST` incluye la última `version` recibida y una `action`. Solo admite los campos adicionales de la acción elegida.
+
+| Acción | Campos adicionales | Efecto local |
+|---|---|---|
+| `connect` | Ninguno | Activa la línea ficticia desde el estado desconectado y actualiza la comprobación. |
+| `reconnect` | Ninguno | Repite la conexión si ya se hizo alguna vez y actualiza la comprobación. |
+| `check` | Ninguno | Actualiza `lastCheckedAt` con la línea activa. |
+| `test` | `eventId` | Con la línea activa, registra una prueba manual incluso si el aviso automático está desactivado. |
+| `disconnect` | Ninguno | Quita la línea y pausa los avisos. Conserva las preferencias, la última comprobación y el historial. |
+| `save-event` | `eventId`, `enabled` booleano y `text` | Sustituye el aviso y la plantilla local del evento incluso sin conexión. |
+
+El texto admite de 1 a 500 caracteres después de recortar espacios. Las únicas variables permitidas son `{{negocio}}` y
+`{{codigo}}`, ambas opcionales. Usa solo datos ficticios en la demo. Los campos de teléfono, destinatario, credenciales o
+línea se rechazan. Un cuerpo inválido o un evento ajeno a los módulos asignados devuelve `400`.
+
+La colección `business_whatsapp_demos` utiliza el identificador del negocio como `_id`. La primera escritura crea el documento
+y cada acción válida incrementa la versión una vez. Si dos solicitudes usan la misma versión, solo una puede guardarse.
+Una versión obsoleta o una transición inválida devuelve `409 whatsapp-demo-conflict`. Vuelve a consultar el estado antes de reintentar.
+
 ### Cómo conectar el HTML (`necto-negocios-configuracion`)
 | Pantalla / acción del HTML | Backend |
 |----------------------------|---------|
@@ -675,7 +733,7 @@ uno lo dice el propio módulo en `modules[].settings.status`.
 | Horarios, pestañas Negocio / módulo, «Heredar» | `PUT /schedule`, `PUT /schedule/modules/:id` |
 | Tipo (`negocio-tipo`), «Otra» | `PUT /category` (`Otra` → `other` + `categoryOther`) |
 | «Perfil de atención de Turnos» (`no-turnos-profile`) | `turnos.profile` / `turnos.profiles` del estado; se guarda con `PUT /category { …, turnosProfile }` |
-| Tarjeta de Turnos, Pedidos o Agendamiento | `modules[].settings.status` (`pending` / `ready`) indica si puede entrar a la operación o debe abrir primero el asistente del módulo. |
+| Tarjeta de Turnos o Pedidos | `modules[].settings.status` (`pending` / `ready`) indica si puede entrar a la operación o debe abrir primero el asistente del módulo. |
 | Siguiente / Atrás entre pasos | `PUT /progress` |
 | «Guardar configuración base» | `POST /complete` |
 Las claves del HTML (`legal`, `tax`, `email`, `about`, categorías en español) se traducen a las del contrato en el cliente del módulo.
@@ -1013,9 +1071,7 @@ El **dashboard general** del administrador. No tiene datos propios: lee la confi
 }
 ```
 - **`entry`**: `dashboard` cuando la base está preparada **y** todo módulo asignado que ya se puede configurar tiene su configuración preparada; `setup` mientras falte algo, y `setup.next` dice qué sigue: `{ step: "base" }` o `{ step: "module", moduleId }`.
-- **Solo lo asignado.** `modules` trae únicamente los módulos del negocio. Un módulo asignado que **todavía no tiene configuración** (Reservas, Referidos, Inventario) aparece con `configurable: false`, `operational: false` y `indicators: null`, y **no** impide entrar al dashboard.
-  Pedidos cuenta para `entry` por su configuración y persiste su operación en MongoDB bajo `/pedidos/businesses/:businessId/operation/:role/*`.
-  Agendamiento tiene configuración y operación (`operational: true`). Sus indicadores se consultan en su propia API de operación.
+- **Disponibilidad.** Turnos y Pedidos figuran como operativos (`operational: true`). Solo cuentan para el progreso si están asignados. Una configuración pendiente de un módulo oculto nunca bloquea la entrada al dashboard. Sin módulos disponibles basta con completar la base.
 - **Indicadores reales.** `indicators.turnos` solo existe si Turnos está asignado y su configuración está preparada; se calculan de los turnos y respuestas del día del negocio y de los últimos 30 días (satisfacción). `null` donde no hay datos: nunca se inventa una métrica.
 ## Módulo pedidos
 La API guarda la **configuración** de Pedidos en siete pasos (perfil operativo, modalidades de entrega, despacho y logística, pagos y políticas, tiempos y alertas SLA, operadores por etapa y revisión final) y persiste la **operación** en MongoDB: pedidos versionados con códigos consecutivos por negocio, transiciones de etapa con control por rol, logística, programación, intentos fallidos de entrega, cancelaciones, direcciones reutilizables de clientes y libro inmutable de cobros (`COB-0001…`).
@@ -1278,8 +1334,8 @@ Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/
 | POST | `/inbound` | Registra `channel`, `phone`, `text` y, opcionalmente, `name`, `lid`, `address` y `operationId` (UUID v4 para deduplicar mensajes del simulador). Crea o reutiliza un hilo por negocio, teléfono normalizado y canal. |
 | POST | `/:conversationId/messages` | Recibe `text` y la marca opcional `isInternalNote`. El agente se identifica por la sesión. Las notas internas conservan el modo de atención. |
 | PATCH | `/:conversationId/state` | Aplica `action` con `takeOver`, `assign` (`operatorId`), `returnToBot`, `requestHuman`, `close`, `reopen`, `markRead`, `markUnread`, `toggleStar`, `saveContactNotes` (`notes`), `pipelineOverride` o `crmStageOverride`. |
-| GET | `/pipeline/appointments` | Devuelve las citas futuras visibles que coinciden con contactos de oportunidades abiertas. |
-| PUT | `/pipeline/appointments` | Vincula o desvincula una cita sin modificar la reserva ni el hilo. |
+| GET | `/pipeline/appointments` | Deshabilitada durante el MVP. Devuelve `404`. |
+| PUT | `/pipeline/appointments` | Deshabilitada durante el MVP. Devuelve `404`. |
 | PUT | `/pipeline` | Publica el diseño de etapas del negocio con control de versión. Solo administrador. |
 | POST | `/:conversationId/opportunities/actions` | Ejecuta un cambio comercial y devuelve el hilo actualizado. |
 | POST | `/order-receipt` | Registra el comprobante de `orderId` con `text` y `conversationId` opcionales. El teléfono debe corresponder al pedido. |
@@ -1300,7 +1356,7 @@ El motor de demostración no utiliza proveedores externos de IA. La API devuelve
 
 #### Citas del pipeline de Pedidos
 
-Las dos rutas de citas requieren administrador o permiso de Confirmación en Pedidos. Agendamiento comprueba de nuevo el negocio activo, la publicación del módulo, el rol y los profesionales asignados. Un operador necesita Agenda o Calendario. Tener solo Inicio, creación de citas o analítica no habilita esta consulta.
+Mientras Agendamiento está oculto, Pedidos no registra las rutas de citas, el servicio de vinculación ni su repositorio. Al reactivarlo, las dos rutas de citas requieren administrador o permiso de Confirmación en Pedidos. Agendamiento comprueba de nuevo el negocio activo, la publicación del módulo, el rol y los profesionales asignados. Un operador necesita Agenda o Calendario. Tener solo Inicio, creación de citas o analítica no habilita esta consulta.
 
 El contrato interno `UpcomingAppointments` de `agendamiento/public.ts` consulta citas pendientes o confirmadas desde la hora local actual. Solo recibe los teléfonos de oportunidades abiertas. Pedidos acepta el número móvil colombiano con o sin 57 y los demás números completos. Nunca se compara por los últimos dígitos. El cliente recibe `{ appointments: null }` sin conexión autorizada y `{ appointments: [] }` en una consulta válida vacía. Cada coincidencia contiene `id`, `opportunityId`, `date`, `time`, `professional`, `status`, `linked` y `withinWeek`. El intervalo termina justo antes de la misma hora local siete días después.
 
@@ -1427,12 +1483,12 @@ src/
     │   ├── public.ts            Puerta pública
     │   ├── onboarding.module.ts
     │   ├── api/                 Controlador y DTOs
-    │   ├── application/         Casos de uso: teléfono (paso 1), orígenes (paso 2) y lectura
+    │   ├── application/         Casos de uso: encuesta de origen, teléfono opcional y lectura
     │   ├── domain/              Perfil, orígenes permitidos, normalización del teléfono, errores y el puerto del repositorio
     │   └── infrastructure/      Esquemas de Mongo y repositorio de `onboarding_profiles` y `onboarding_intro_views`
     ├── businesses/              Negocios, jefe vigente y módulos habilitados (colección `businesses`)
     ├── business-access/         Acceso de administradores y operadores por OTP (`access_challenges`, `access_rate_limits`, `admin_sessions`)
-    ├── business-setup/          Configuración inicial del negocio por su administrador (`business_setups`)
+    ├── business-setup/          Configuración del negocio y demo de WhatsApp (`business_setups`, `business_whatsapp_demos`)
     ├── business-dashboard/      Dashboard general del administrador: módulos asignados, su estado real y los indicadores de los que ya operan (sin datos propios)
     ├── turnos/                  Configuración y operación de Turnos: perfil, filas, reglas, operadores y permisos, turnos, tablero, encuestas y tiempo real (`turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys`)
     ├── pedidos/                 Configuración y operación de Pedidos: perfil, modalidades, despacho, pagos, SLA, operadores, pedidos versionados, direcciones y libro de cobros (`pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules`, `pedidos_conversations`, `pedidos_conversation_configs`)
@@ -1448,15 +1504,15 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 | Módulo | Responsabilidad | Datos de los que es dueño | Rutas |
 |--------|-----------------|---------------------------|-------|
 | `auth` | Registro, acceso y recuperación de contraseña del SuperAdmin | Colecciones `super_admins`, `pending_registrations` y `super_admin_password_resets` | `/auth/super/*` |
-| `onboarding` | Teléfono (único entre usuarios), dónde conoció Necto el usuario y si ya vio la intro | Colecciones `onboarding_profiles` y `onboarding_intro_views` | `/onboarding/profile/*` |
+| `onboarding` | Teléfono personal opcional y único, encuesta de origen y estado de la intro | Colecciones `onboarding_profiles` y `onboarding_intro_views` | `/onboarding/profile/*` |
 | `businesses` | Negocios, jefe vigente, catálogo y habilitación de módulos | Colección `businesses` | `/businesses/*` |
 | `business-access` | Invitación por correo, acceso de administradores y operadores con OTP, sesiones y permisos por negocio/módulo | `access_challenges`, `access_rate_limits`, `admin_sessions` | `/business-access/*`, `/businesses/:id/invitation*` |
-| `business-setup` | Configuración inicial del negocio por su administrador: datos, logo, horarios (propios o heredados), tipo y progreso | `business_setups` | `/business-setup/businesses/:businessId/*` |
+| `business-setup` | Configuración inicial y demo local de WhatsApp por negocio | `business_setups`, `business_whatsapp_demos` | `/business-setup/businesses/:businessId/*` |
 | `business-dashboard` | Dashboard general: módulos asignados, su estado y sus indicadores reales | (ninguno) | `/dashboard/businesses/:businessId` |
 | `necto-internal` | Directorio de clientes, seguimiento de activación y casos de soporte del equipo de Necto | `necto_support_cases` | `/necto-internal/*` |
 | `turnos` | Configuración y operación de Turnos: perfil, filas con campos adicionales, reglas, operadores con vistas y estado; emitir/llamar/atender turnos, tablero, equipo, reporte CSV, pantalla de sala, encuestas y eventos en vivo | `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys` | `/turnos/businesses/:businessId/{operation,insights,…}`, `/turnos/surveys/:token` |
 | `pedidos` | Configuración y operación de Pedidos: perfil operativo, modalidades, logística, pagos/políticas, SLA, operadores y ciclo operativo de pedidos con direcciones y cierres de cobro (con login compartido y estado en `business-setup`) | `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules` | `/pedidos/businesses/:businessId/*`, `/pedidos/businesses/:businessId/operation/:role/*` |
-| `agendamiento` | Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*`, `/agendamiento/public/:businessId/*` |
+| `agendamiento` | Oculto durante el MVP. Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*`, `/agendamiento/public/:businessId/*` |
 
 - **Puertas públicas.** `modules/<módulo>/public.ts` es lo único que otro código puede importar de un módulo. Hoy exporta
   el módulo de Nest (para que `app.module.ts` lo registre) y, si otro módulo lo necesita, contratos: `businesses` exporta
@@ -1488,10 +1544,11 @@ Son tres cosas distintas y viven en lugares distintos:
 `npm run test:api` ejecuta las pruebas con el runner nativo de Node y `tsx`. La suite base funciona sin MongoDB.
 
 - **Casos de uso** de `auth` y `onboarding` con repositorios en memoria y reloj fijo (registro, duplicados, login,
-  teléfono normalizado y único entre usuarios, orden de los pasos, paso 2 opcional, texto de «Otro», intro vista, fecha de
+  documento opcional, teléfono personal único, encuesta opcional sin teléfono, texto de «Otro», intro vista, fecha de
   completado).
 - **DTOs del onboarding** con `validate()` de class-validator: normalización del teléfono, lista vacía, dos opciones y
   `sourceOther`.
+- **Índices de alta** (`scripts/optional-profile-indexes.spec.ts`) con `NECTO_TEST_MONGODB_URI` en colecciones temporales. Se valida la conservación de datos, la unicidad y la ejecución repetida.
 - **Script de migración del teléfono** (`scripts/normalize-onboarding-phones.spec.ts`): plan idempotente, colisiones sin
   fusionar y números ilegibles.
 - **Seguridad:** emisión y verificación de tokens (incluido el de administrador de negocio), `AuthenticationGuard` y `SuperAdminGuard`.
@@ -1503,7 +1560,8 @@ Son tres cosas distintas y viven en lugares distintos:
   entre negocios (incluido un mismo jefe con dos), datos del negocio escritos en el **mismo** negocio del dueño, tipo «Otra», validación de horarios con la ruta de
   cada error, herencia y excepciones de módulos, persistencia al cerrar y volver a abrir sesión, logo (firma real, 1 MB, tipo declarado), progreso y «base preparada»
   (se invalida con cualquier cambio, no con el paso), DTOs y los guards declarados en los controladores.
-  `mongo-business-setup.repository.spec.ts` también prueba el repositorio contra MongoDB real.
+  La demo de WhatsApp cubre autorización, aislamiento, validación de variables y acciones, historial, eventos y bloqueo en producción.
+  `mongo-business-setup.repository.spec.ts` y `mongo-whatsapp-demo.repository.spec.ts` prueban la persistencia y las escrituras concurrentes con MongoDB real.
 - **Login compartido** (`business-access/application/access-grants.service.spec.ts`, `turnos/shared-login.spec.ts`, `pedidos/shared-login.spec.ts`): una identidad con varios roles
   (jefe de un negocio y operadora de otro, o ambos en el mismo, e incluso operadora simultánea de Turnos y Pedidos), el flujo OTP real de un operador (código por correo, un solo uso, bloqueo por intentos, el
   código de demostración `123456` no abre nada), el guard de operador (otro negocio, otro módulo, un jefe que no es operador) y cómo se cierra el acceso
@@ -1544,6 +1602,8 @@ Para incluir las pruebas automáticas de persistencia, define `NECTO_TEST_MONGOD
 
 
 ## Agendamiento · configuración administrativa
+
+> Durante el MVP la API no registra Agendamiento ni sus operadores. Las rutas administrativas, públicas y de operación de las tres secciones siguientes responden `404`. Los contratos se conservan como referencia para cuando vuelva a habilitarse.
 
 Las rutas de configuración bajo `/agendamiento/businesses/:businessId` requieren la sesión del administrador actual de un negocio activo con Agendamiento asignado.
 

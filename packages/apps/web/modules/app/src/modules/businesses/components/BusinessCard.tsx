@@ -1,3 +1,4 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import { useState } from "react";
 import { categoryLabel, displayId, initialsOf } from "../catalog";
 import type { Business } from "../types";
@@ -13,7 +14,7 @@ interface BusinessCardProps {
 /** Summary card representing one business in the workspace directory. */
 export function BusinessCard({ business, onOpen, onEdit }: BusinessCardProps) {
   const [enterError, setEnterError] = useState<string | null>(null);
-  const modules = business.modules.length;
+  const modules = business.modules.filter(isModuleAvailable).length;
   return (
     <article className="ws-business-card">
       <div className="ws-business-card-top">

@@ -14,7 +14,7 @@ vive solo en la máquina de quien la tiene (`referencias html/`, ignorada por gi
 | `/super` | Redirige a `/super/login`. |
 | `/super/login` | Inicio de sesión con **usuario o correo** y contraseña. Enlaza al registro en `/super/register`, al acceso con código en `/business/access`, a la recuperación en `/super/forgot-password` y al selector de roles en `/acceso`. |
 | `/super/forgot-password` | Recuperación de la contraseña del dueño con un código enviado al correo. |
-| `/super/register` | Registro con usuario, contraseña (y su confirmación), correo, documento de identidad (tipo + número) y aceptación de términos; después, **paso del código** de 6 dígitos enviado al correo (ver "Registro con código"). Enlaza a `/super/login` y a `/business/access` ("¿Administras un negocio? Entra a tu negocio ↗"). |
+| `/super/register` | Registro con usuario, contraseña y confirmación, correo y aceptación de términos. Después se verifica el correo con un **código de 6 dígitos**. Enlaza a `/super/login` y a `/business/access` ("¿Administras un negocio? Entra a tu negocio ↗"). |
 
 Tras iniciar sesión se guarda la sesión y se navega a `/welcome` (módulo [`onboarding`](../onboarding/README.md)), que al terminar lleva a `/workspace`. Tras verificar el código del
 registro la cuenta queda creada, se guarda la sesión igual que en el login y también se navega a `/welcome`.
@@ -64,7 +64,6 @@ super-admin-auth/
 ├── components/                 NectoLogo, AuthFields, TermsCheckbox, SubmitButton, RegisterCodeStep, AuthThemeToggle, AuthCrossLinks, FormHeading, DecorativeCircles, RotatingBrandMessages, RegisterScenes
 ├── api/superAdminAuthApi.ts    Cliente HTTP del servicio (timeout y errores tipados)
 ├── stores/                     Sesión del superadmin (MobX + sessionStorage)
-├── documentTypes.ts            Tipos de documento (CC, CE, PA, NIT)
 ├── validation.ts               Reglas de los formularios (espejo de las del backend)
 └── styles/auth-layout.css      Estilos y animaciones del layout
 ```
@@ -86,7 +85,7 @@ Desde `@/modules/super-admin-auth`:
 
 - `access-entry` publica la ruta que usa el enlace «¿Qué rol elijo?» del componente compartido de acceso.
 - **Backend:** módulo `auth` de `necto-api` (endpoints `/auth/super/register`, `/auth/super/register/verify`, `/auth/super/register/resend`, `/auth/super/password-reset/request`, `/auth/super/password-reset/confirm`, `/auth/super/login`, `/auth/super/me`).
-- **Elements:** `Button`, `Input`, `Label`, `Alert`, `Select` y `Checkbox`. El acabado Necto (altura, foco
+- **Elements:** `Button`, `Input`, `Label`, `Alert` y `Checkbox`. El acabado Necto (altura, foco
   índigo, flecha animada) se aplica con `className` desde este módulo; los
   componentes de `src/elements/` no se modificaron.
 - **Base común:** `uiStore` (tema), `brand/InteractiveDotGrid`, `brand/DecorativeCircles`, `brand/NectoLogo`, `PageMeta`, `cn`, colores `necto-*` de `css/theme.css`.
@@ -103,7 +102,7 @@ Desde `@/modules/super-admin-auth`:
 ## Registro: campos especiales
 
 - **Confirmar contraseña:** solo se valida en el navegador (debe coincidir); no se envía al servicio.
-- **Documento de identidad:** un selector con el tipo (por defecto cédula de ciudadanía) y el campo del número. Los dos se envían al servicio.
+- **Datos personales.** La web envía solo `username`, `email`, `password` y `acceptTerms` al iniciar o reiniciar el registro. El documento queda fuera del alta. El teléfono personal se puede agregar después en «Cuenta y seguridad» y es independiente de WhatsApp del negocio.
 - **Términos y condiciones.** El interruptor y el texto abren el diálogo de lectura. Aceptar allí marca el interruptor y el formulario envía `acceptTerms`. El pie da acceso a las políticas y al PDF conjunto. [Centro legal](../legal/README.md)
 
 ## Comportamiento a tener en cuenta

@@ -1,5 +1,3 @@
-import type { DocumentType } from "../documentTypes";
-
 /**
  * Cliente HTTP del servicio super-admin-auth (ver su README para el contrato).
  *
@@ -38,8 +36,6 @@ export interface RegisterInput {
   username: string;
   email: string;
   password: string;
-  identityDocumentType: DocumentType;
-  identityDocument: string;
   /** Debe ser true: el servidor rechaza el registro si no se aceptaron los términos. */
   acceptTerms: boolean;
 }
@@ -78,7 +74,7 @@ export type AuthErrorKind =
   | "timeout"
   | "server";
 
-export type RegisterField = "username" | "email" | "identityDocument";
+export type RegisterField = "username" | "email";
 
 /** Error del servicio con un tipo claro, para que la pantalla decida qué mostrar. */
 export class SuperAdminAuthError extends Error {
@@ -98,7 +94,6 @@ export class SuperAdminAuthError extends Error {
 function conflictField(message: string): RegisterField | undefined {
   if (message.includes("username")) return "username";
   if (message.includes("email")) return "email";
-  if (message.includes("identity document")) return "identityDocument";
   return undefined;
 }
 
@@ -183,10 +178,10 @@ export const superAdminAuthApi = {
   },
 
   /** Guarda el registro como pendiente y envía un código de 6 dígitos al correo. No crea la cuenta. */
-  register(input: RegisterInput): Promise<PendingRegistration> {
+  register({ username, email, password, acceptTerms }: RegisterInput): Promise<PendingRegistration> {
     return request<PendingRegistration>("/auth/super/register", {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify({ username, email, password, acceptTerms }),
     });
   },
 

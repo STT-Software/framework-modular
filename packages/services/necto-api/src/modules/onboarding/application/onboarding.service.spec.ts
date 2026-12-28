@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { FixedClock } from '../../../platform/time/fixed-clock.spec';
-import { PhoneAlreadyInUseError, PhoneRequiredError } from '../domain/errors';
+import { PhoneAlreadyInUseError } from '../domain/errors';
 import type { OnboardingProfile } from '../domain/onboarding-profile';
 import { OnboardingProfileRepository } from '../domain/onboarding-profile.repository';
 import type { ProfileSource } from '../domain/profile-sources';
@@ -35,8 +35,7 @@ class InMemoryOnboardingProfileRepository extends OnboardingProfileRepository {
 
   async saveSources(userId: string, sources: ProfileSource[], sourceOther: string | null, completedAt: Date) {
     const profile = this.profiles.get(userId);
-    if (!profile) return null;
-    const saved = { ...profile, sources, sourceOther, completedAt };
+    const saved = { userId, phone: profile?.phone ?? null, sources, sourceOther, completedAt: profile?.completedAt ?? completedAt };
     this.profiles.set(userId, saved);
     return saved;
   }
@@ -56,7 +55,7 @@ describe('OnboardingService', () => {
     assert.deepEqual(await service.get('user-1'), EMPTY);
   });
 
-  it('saves the phone as step 1 without completing the profile, and counts it as past the intro', async () => {
+  it('saves the phone without completing the profile, and counts it as past the intro', async () => {
     const { service } = setup();
     assert.deepEqual(await service.savePhone('user-1', '+573001234567'), {
       phone: '+573001234567',
@@ -94,14 +93,19 @@ describe('OnboardingService', () => {
     assert.equal((await service.savePhone('user-2', '+573009998877')).phone, '+573009998877');
   });
 
-  it('requires the phone before the sources, with the phone-required code', async () => {
-    const { service } = setup();
-    await assert.rejects(service.saveSources('user-1', ['instagram']), (error: unknown) => {
-      assert.ok(error instanceof PhoneRequiredError);
-      assert.equal(error.code, 'phone-required');
-      return true;
-    });
-    await assert.rejects(service.saveSources('user-1', []), PhoneRequiredError, 'skipping also needs the phone');
+  it('completes multiple profiles without a phone, and keeps each answer when a phone is added later', async () => {
+    const { service, repository, clock } = setup();
+    const skipped = await service.saveSources('user-1', []);
+    assert.deepEqual(skipped, { ...EMPTY, completed: true, introSeen: true });
+    const answered = await service.saveSources('user-2', ['other'], 'A friend');
+    assert.deepEqual(answered, { ...skipped, sources: ['other'], sourceOther: 'A friend' });
+    const firstCompletedAt = clock.now();
+    clock.advance(60_000);
+    const updated = await service.savePhone('user-2', '+573001234567');
+    assert.deepEqual(updated, { ...answered, phone: '+573001234567' });
+    assert.deepEqual(repository.profiles.get('user-2')?.completedAt, firstCompletedAt);
+    await assert.rejects(service.savePhone('user-1', '+573001234567'), PhoneAlreadyInUseError);
+    assert.deepEqual(await service.get('user-1'), skipped);
   });
 
   it('completes the profile with the sources at the clock time and keeps that date when saved again', async () => {
@@ -125,7 +129,7 @@ describe('OnboardingService', () => {
     assert.deepEqual(repository.profiles.get('user-1')!.completedAt, completedAt);
   });
 
-  it('lets the person skip step 2: an empty list completes the profile too', async () => {
+  it('lets the person skip the survey: an empty list completes the profile too', async () => {
     const { service, repository, clock } = setup();
     await service.savePhone('user-1', '+573001234567');
 

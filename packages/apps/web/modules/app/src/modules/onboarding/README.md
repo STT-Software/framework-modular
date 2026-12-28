@@ -1,6 +1,6 @@
 # Onboarding
 
-Flujo posterior al inicio de sesión (`/welcome`): secuencia motion graphic continua de lanzamiento de **Necto IA** («Intelligence in motion») y registro progresivo de perfil.
+Flujo posterior al inicio de sesión (`/welcome`): secuencia motion graphic continua de lanzamiento de **Necto IA** («Intelligence in motion») y una pregunta opcional sobre cómo llegaste a Necto.
 
 ## Qué ve la persona al iniciar sesión
 
@@ -10,9 +10,9 @@ El inicio de sesión lleva a `/welcome` (`OnboardingPage`), que decide:
   decide el servicio: `GET /onboarding/profile/me` trae `introSeen` (ya la vio, o ya completó el perfil) y la intro se
   marca vista al empezar con `PUT /onboarding/profile/intro-seen`, así que recargar a la mitad o entrar desde otro
   equipo no la repite. Este navegador además lo recuerda (`introSeen.ts`, `localStorage` `necto:intro-seen:<id>`) para
-  ir directo a la pantalla de carga sin esperar al servicio. Después siguen el registro del perfil y el cierre Ready.
+  ir directo a la pantalla de carga sin esperar al servicio. Después siguen la pregunta opcional y el cierre Ready.
 - **Todas las demás veces:** la pantalla de carga «El cruce» (`WorkspaceLoader`). Mientras se anima consulta el perfil
-  y descarga el workspace. Al terminar abre el workspace si el perfil está completo o el paso pendiente. Si falla la consulta, el paso 1 permite reintentar.
+  y descarga el workspace. Al terminar abre el workspace si el perfil está completo o el paso pendiente. Si falla la consulta, la pantalla de la pregunta permite reintentar.
 
 Solo cuando la intro aún no se vio hay que esperar el perfil para decidir; mientras tanto se ve el fondo de la
 bienvenida.
@@ -31,7 +31,7 @@ detiene): en el acto 0 la onda de voz suena y el play late, el contacto está en
 flotan mientras sus datos fluyen hacia la tarjeta; en el 1 los mensajes fluyen al motor, la lupa escanea, la barra se
 llena mientras la N late y cada intención sale disparada del motor por su línea (que se traza) y enciende su check; en
 el 2 el núcleo late, traza un conector tras otro y cada tarjeta se acopla con rebote cuando el conector toca su puerto
-(que destella) y su check aparece; con las seis conectadas, los datos fluyen por todos los conectores. Las órbitas
+(que destella) y su check aparece; con ambas conectadas, los datos fluyen por todos los conectores. Las órbitas
 giran despacio y los destellos titilan. Solo se animan `translate`/`scale`/`rotate` (no pisan el `transform` de las
 piezas inclinadas), opacidad y `stroke-dashoffset`; en equipos modestos (`.ob-launch.is-lite`, que incluye cualquier equipo de 4 núcleos) solo
 se quitan el giro de las órbitas y el titileo de los destellos. Con movimiento reducido, la bienvenida pasa directamente al siguiente paso del perfil. Las cortinillas, la geometría de marca y el
@@ -39,33 +39,24 @@ cierre siguen una línea de tiempo con la Web Animations API, derivada de `SEQUE
 
 1. **`logo` (3.5 s) · Un mensaje. Mil formas.** Tarjeta de conversación inclinada con tres mensajes: texto
    (*Quiero 2 hamburguesas a domicilio*), nota de voz (play, onda, `0:12`) y foto (pastel sobre la mesa,
-   *¿Mesa para 4 y un pastel?*); satélites de micrófono, imagen y mensaje.
+   *¿Un turno para recoger el pastel?*); satélites de micrófono, imagen y mensaje.
 2. **`connect` (3.9 s) · La IA lee y enruta.** Los tres mensajes leídos entran a la tarjeta del motor **Necto IA**
    (la N como protagonista, con una lupa encima) y salen las intenciones clasificadas con check: *Pedido* (naranja),
-   *Agendamiento* (cian) y, del mismo mensaje de la foto, *Reserva* y *Pedido* a la vez.
-3. **`share` (4.0 s) · Seis motores.** Sobre la cortinilla naranja, el núcleo N y las seis tarjetas de módulos
-   (*Pedidos 128 hoy*, *Agendamiento 36 citas*, *Reservas 14 mesas*, *Inventarios 2.4k ítems*, *Turnos En fila: 8*,
-   *Referidos +21 nuevos*) conectadas por su puerto, entrando una a una alternando izquierda y derecha.
+   *Turno* (cian) y, del mismo mensaje de la foto, *Turno* y *Pedido* a la vez.
+3. **`share` (4.0 s) · Dos módulos.** Sobre la cortinilla naranja, las tarjetas de *Pedidos* y *Turnos*
+   se conectan al símbolo de Necto, una a cada lado.
 4. **`grow` (3.6 s) · Nos cruzamos. Nos unimos. Crecemos.** (lema de la marca) Sobre la cortinilla índigo, la
    **animación del logotipo**: la N llega en su recuadro, el recuadro se abre y la N se desplaza para formar el
    **logotipo completo** (letras en cascada, lema, subrayado y un brillo recortado a las letras).
-   Al terminar, quien no completó su perfil pasa al paso 1 (`/welcome/phone`).
+   Al terminar, quien tenga el perfil pendiente pasa a la pregunta opcional en `/welcome/source`.
 
 **Colores del arte.** Solo con las clases `ob-art-*` de `onboarding.css`, que leen variables por acto y tema
 (`--ob-art-paper`, `--ob-art-line`, `--ob-art-blue`, `--ob-art-cyan`, `--ob-art-accent`…): tarjetas blancas
 sobre el crema y órbitas índigo (actos 0 y 1, claro), tarjetas índigo profundo sobre `#100548` (oscuro), y sobre la
 cortinilla naranja tarjetas blancas (claro) o índigo profundo (oscuro) con órbitas blancas.
-5. **Perfil**: `/welcome/phone` (teléfono) y `/welcome/source` (dónde nos conociste; opcional: "Omitir" guarda la lista vacía, que también completa el perfil). Cada paso lleva su ilustración (`SetupArt`: `PhoneArt` y `SourceArt`) en un panel crema (índigo profundo
-   en oscuro) junto al formulario, o debajo en pantallas angostas, con el mismo lenguaje y las mismas primitivas que la
-   intro (`scenes/artPrimitives.tsx`): un teléfono con el campo de número y satélites de mensaje, privacidad y llamada;
-   y el núcleo N con los canales a su alrededor. Las tarjetas de opciones usan ese lenguaje: borde 1.3, esquinas 14,
-   glifo de línea (`SOURCE_GLYPHS`, el mismo de la ilustración) en una ficha suave que pasa a naranja al elegirla, y
-   la casilla es la insignia cian con check. Las piezas entran escalonadas y sus bucles reposan a los 14 s (`ArtStage`). Al guardar el paso 2 se
-   muestra "¡Listo!" un momento y se pasa al cierre.
-6. **Ready (`/welcome/ready`, `ReadyPage` + `ReadyScene`)**: la cortinilla índigo se retira en diagonal; aparece la N
-   en su recuadro, el recuadro se abre y de la N brotan las letras y el lema hasta quedar el logotipo completo
-   («necto grow together»); a sus lados llegan lo completado (teléfono y origen) y el negocio listo (`ReadyArt`, oculto en pantallas angostas); después entra «Todo listo. Crezcamos juntos.» y **Comencemos juntos →** lleva al workspace. Con el perfil sin completar
-   vuelve al paso 1. Con movimiento reducido se muestra directamente el logotipo completo.
+
+5. **Pregunta opcional.** En `/welcome/source` se puede elegir una opción y pulsar «Finalizar» o pulsar «Omitir» para enviar una lista vacía. Ambas acciones completan el perfil sin pedir teléfono. La ilustración `SourceArt` sitúa los canales alrededor de la marca. Sus animaciones se detienen tras 14 segundos. Al guardar se muestra «¡Listo!» y se pasa al cierre.
+6. **Cierre.** En `/welcome/ready`, `ReadyScene` muestra el logotipo de Necto junto a la confirmación del correo y la cuenta. «Comencemos juntos» lleva al workspace. Con el perfil pendiente se vuelve a la pregunta. En modo de movimiento reducido se muestra directamente el logotipo completo.
 
 **Geometría de marca (`BrandGeometry`).** El lenguaje de los aros del login (`DecorativeCircles`) y del motivo de la
 barra lateral del workspace, no del logotipo: primitivas planas de trazo grueso, cortadas por los bordes, asimétricas
@@ -102,6 +93,12 @@ Dura un mínimo de unos 3 s (y como mucho espera 8 s la descarga). Sale con una 
 así que no se ve un corte al entrar. Cuando la cortinilla tapa la pantalla final, la escena se desmonta.
 Solo anima transform y opacidad de elementos HTML. Con movimiento reducido se ve la marca quieta y se entra en cuanto
 el workspace está listo.
+
+## Perfil y teléfono personal
+
+El servidor determina mediante `completed` si se puede acceder al workspace. Ni el valor de `phone` ni el número de respuestas condicionan el acceso. Las visitas a la ruta antigua `/welcome/phone` se redirigen a `/welcome/source`, que abre el workspace si el perfil ya está completo.
+
+El propietario puede agregar o editar un teléfono personal en [Cuenta y seguridad](../workspace/README.md), en `/workspace/profile`. Solo esa acción envía el número a `PUT /onboarding/profile/phone`, en formato E.164. El teléfono sigue siendo único cuando se informa. La línea comercial de WhatsApp y los números de clientes se gestionan por separado.
 
 ## Contratos clave
 

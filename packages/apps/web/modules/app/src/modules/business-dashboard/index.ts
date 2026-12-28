@@ -10,5 +10,8 @@ import type { AppModule } from "@/app/module";
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 export const businessDashboardModule: AppModule = {
   id: "business-dashboard",
-  routes: [{ path: "/business/app/:businessId/:section?", component: DashboardPage }],
+  routes: [
+    { path: "/business/app/:businessId", component: DashboardPage },
+    { path: "/business/app/:businessId/modules", component: DashboardPage },
+  ],
 };

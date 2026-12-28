@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CodeVerificationArt } from "@/brand/CodeVerificationArt";
 import { ArtMark, ArtSpark, ArtCheckBadge, ArtOrbits } from "@/brand/SceneArt";
 import type { BrandMessage } from "./RotatingBrandMessages";
 
@@ -12,7 +13,7 @@ import type { BrandMessage } from "./RotatingBrandMessages";
  * classes in auth-layout.css, which read the panel variables (orange panel in light, indigo in dark).
  */
 
-export type RegisterSlideId = "cuenta" | "identidad" | "negocios" | "equipo" | "modulos";
+export type RegisterSlideId = "cuenta" | "correo" | "negocios" | "equipo" | "modulos";
 
 export interface RegisterSlide {
   id: RegisterSlideId;
@@ -26,8 +27,8 @@ export const REGISTER_SLIDES: readonly RegisterSlide[] = [
     message: { title: "Crea tu cuenta de Necto.", subtitle: "Un registro y todo tu ecosistema empieza a conectarse." },
   },
   {
-    id: "identidad",
-    message: { title: "Tu identidad, protegida.", subtitle: "Validamos tus datos para cuidar cada negocio que crees." },
+    id: "correo",
+    message: { title: "Verifica tu correo.", subtitle: "Ingresa el código de seis dígitos para activar tu cuenta." },
   },
   {
     id: "negocios",
@@ -39,7 +40,7 @@ export const REGISTER_SLIDES: readonly RegisterSlide[] = [
   },
   {
     id: "modulos",
-    message: { title: "Activa lo que necesitas.", subtitle: "Pedidos, agenda, reservas y más: tú eliges los módulos." },
+    message: { title: "Activa lo que necesitas.", subtitle: "Elige Turnos, Pedidos o ambos para tu negocio." },
   },
 ];
 
@@ -144,102 +145,6 @@ function CuentaArt() {
       {/* Cyan orb, lower right */}
       <circle className="sa-art-cyan-halo" cx="364" cy="232" r="11.5" />
       <circle className="sa-art-cyan" cx="364" cy="232" r="5.5" />
-    </svg>
-  );
-}
-
-/* ── Slide 2 · identidad: identity document protected ───────────────────────────── */
-
-/*
- * Slide 2 · identidad: a landscape identity document (masked number, type chip, geometric emblem instead of a
- * photo) sealed by a shield with a cyan check. A tax document (NIT) peeks out behind it. Satellites: a shield-keyhole token
- * (upper left) and a padlocked-document token (upper right).
- */
-function IdentityArt() {
-  return (
-    <svg className="sa-slide-art" viewBox="0 0 460 350" fill="none">
-      {/* Background: orbits, dotted links, sparks and base shadow */}
-      <ArtOrbits />
-      <path className="sa-art-link" strokeDasharray="1 4" d="M112 138Q120 172 138 184M350 236Q378 212 384 152" />
-      <ArtSpark cx={156} cy={52} size={14} />
-      <ArtSpark cx={380} cy={250} size={10} />
-      <ellipse className="sa-art-shadow" cx="232" cy="302" rx="122" ry="10" />
-
-      <g transform="translate(0 10)">
-      {/* Back: tax document (NIT) peeking out */}
-      <g transform="rotate(7 266 130)">
-        <rect className="sa-art-card" x="186" y="70" width="160" height="108" rx="14" />
-        <text className="sa-art-label" x="202" y="90" fontSize="6">
-          REGISTRO TRIBUTARIO
-        </text>
-        <text className="sa-art-text" x="202" y="103" fontSize="8">
-          NIT 901 ••• ••7
-        </text>
-        <rect className="sa-art-soft" x="202" y="110" width="64" height="5" rx="2.5" />
-        {/* Barcode stamp: vertical strokes of varying width */}
-        <rect className="sa-art-soft" x="298" y="80" width="34" height="24" rx="6" />
-        <path className="sa-art-icon" d="M306 86v12m4-12v12m6-12v12m5-12v12" />
-        <path className="sa-art-icon" strokeWidth="2.6" strokeLinecap="butt" d="M313 86v12m11-12v12" />
-      </g>
-
-      {/* Front: identity document */}
-      <g transform="rotate(-4 230 178)">
-        <rect className="sa-art-card" x="134" y="118" width="192" height="122" rx="16" />
-        <text className="sa-art-label" x="150" y="139" fontSize="6">
-          DOCUMENTO DE IDENTIDAD
-        </text>
-        <rect className="sa-art-orange-tint" x="286" y="128" width="26" height="15" rx="6" />
-        <text className="sa-art-orange" x="299" y="138.6" fontSize="8" fontWeight="600" textAnchor="middle">
-          CC
-        </text>
-        <path className="sa-art-rule" d="M150 151h160" />
-
-        {/* Geometric emblem block in place of a photo */}
-        <rect className="sa-art-soft" x="150" y="161" width="52" height="62" rx="10" />
-        <path className="sa-art-icon" d="M176 172 191 180.5v17L176 206l-15-8.5v-17Z" />
-        <ArtMark x={167} y={180} size={18} />
-
-        {/* Masked number and quiet data lines */}
-        <text className="sa-art-label" x="216" y="170" fontSize="6">
-          NÚMERO
-        </text>
-        <text className="sa-art-text" x="216" y="186" fontSize="11">
-          1.0•• ••• 342
-        </text>
-        <rect className="sa-art-soft" x="216" y="198" width="78" height="5" rx="2.5" />
-        <rect className="sa-art-soft" x="216" y="210" width="50" height="5" rx="2.5" />
-      </g>
-
-      {/* Shield seal overlapping the card corner */}
-      <g transform="translate(318 238) rotate(8) scale(1.12)">
-        <path className="sa-art-card" d="M0-26 22-18V-2c0 15-9.5 24-22 29-12.5-5-22-14-22-29v-16Z" />
-        <ArtCheckBadge cx={0} cy={-1} r={11} />
-      </g>
-
-      </g>
-
-      {/* Satellite: shield token with keyhole (protected data) */}
-      <g transform="translate(100 108) rotate(-12)">
-        <rect className="sa-art-card" x="-29" y="-29" width="58" height="58" rx="18" />
-        <path className="sa-art-icon" d="M0-14 11-10v8c0 7.5-4.8 12.5-11 15-6.2-2.5-11-7.5-11-15v-8Z" />
-        <circle className="sa-art-icon" cy="-3" r="3" />
-        <path className="sa-art-icon" d="M0 0v5" />
-      </g>
-
-      {/* Satellite: padlocked document token */}
-      <g transform="translate(388 118) rotate(9)">
-        <rect className="sa-art-card" x="-28" y="-28" width="56" height="56" rx="18" />
-        <path className="sa-art-icon" d="M-15-14h12l7 7v12M-6 13h-9v-27M-3-14v7h7" />
-        <path className="sa-art-icon" d="M-10-1h8m-8 5h4" />
-        <rect className="sa-art-card" x="-3" y="0" width="22" height="18" rx="5" stroke="none" />
-        <rect className="sa-art-icon-accent" x="-1" y="2" width="18" height="14" rx="4" />
-        <path className="sa-art-icon-accent" d="M8 7.5v3" />
-        <path className="sa-art-icon-accent" d="M3.5 2v-3a4.5 4.5 0 0 1 9 0v3" />
-      </g>
-
-      {/* Cyan orb */}
-      <circle className="sa-art-cyan-halo" cx="128" cy="268" r="11.5" />
-      <circle className="sa-art-cyan" cx="128" cy="268" r="5.5" />
     </svg>
   );
 }
@@ -487,73 +392,20 @@ function EquipoArt() {
 
 /* ── Slide 5 · modulos: activate the modules you need ───────────────────────────── */
 
-/*
- * Slide 5 · modulos: a wide settings panel "Módulos del negocio" with a 2-column toggle list (glyph tile + name +
- * switch). Three modules are on (orange track, knob right), two are off (soft track, knob left). The last cell is an
- * empty dashed slot, and a tilted "Referidos · Nuevo" card floats above the panel's right edge, linked to the slot by
- * a dotted arc.
- * Satellites: a "modules" grid token (upper left) and a sparkle token with the scene's only check (lower right).
- */
-
-interface ModuleCell {
-  name: string;
-  on: boolean;
-  glyph: string;
-}
-
 const PANEL_X = 115;
 const PANEL_Y = 100;
 const PANEL_W = 230;
 const PANEL_H = 150;
 const PAD = 14;
-const COL_W = 96;
-const COL_GAP = 10;
 const ROW_Y0 = 142;
-const ROW_H = 34;
+const ROW_H = 52;
 
-/* Glyphs drawn around (0,0), about 10 units wide. */
-const CELLS: ModuleCell[] = [
-  { name: "Pedidos", on: true, glyph: "M-5-1.5h10l-1 6.5h-8ZM-2.5-1.5v-1.5a2.5 2.5 0 0 1 5 0v1.5" },
-  { name: "Agenda", on: true, glyph: "M-3-5h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2ZM-5-1h10M-2.5-6.5v2.5M2.5-6.5v2.5" },
-  { name: "Reservas", on: false, glyph: "M-3.5-5h7v10l-3.5-2.6-3.5 2.6Z" },
-  { name: "Inventario", on: true, glyph: "M-5-2.5 0-5l5 2.5v5L0 5l-5-2.5ZM-5-2.5 0 0l5-2.5M0 0v5" },
-  { name: "Turnos", on: false, glyph: "M0-5a5 5 0 1 1 0 10a5 5 0 1 1 0-10ZM0-2.5V0l2 1.5" },
+const CELLS = [
+  { name: "Turnos", detail: "Filas y llamados", glyph: "M0-5a5 5 0 1 1 0 10a5 5 0 1 1 0-10ZM0-2.5V0l2 1.5" },
+  { name: "Pedidos", detail: "Solicitudes y entregas", glyph: "M-5-1.5h10l-1 6.5h-8ZM-2.5-1.5v-1.5a2.5 2.5 0 0 1 5 0v1.5" },
 ];
 
-const cellX = (col: number) => PANEL_X + PAD + col * (COL_W + COL_GAP);
-const cellCy = (row: number) => ROW_Y0 + row * ROW_H + ROW_H / 2;
-
-function Cell({ cell, index }: { cell: ModuleCell; index: number }) {
-  const x = cellX(index % 2);
-  const cy = cellCy(Math.floor(index / 2));
-  const tx = x + COL_W - 20; // toggle left edge
-  return (
-    <g>
-      <rect className={cell.on ? "sa-art-orange-tint" : "sa-art-soft"} x={x} y={cy - 9} width="18" height="18" rx="6" />
-      <path className={cell.on ? "sa-art-icon-accent" : "sa-art-icon"} transform={`translate(${x + 9} ${cy}) scale(0.78)`} d={cell.glyph} />
-      <text className="sa-art-text" x={x + 24} y={cy + 2.8} fontSize="8" opacity={cell.on ? 1 : 0.6}>
-        {cell.name}
-      </text>
-      {/* Toggle switch: orange track when on; soft track with a rule outline when off */}
-      {cell.on ? (
-        <>
-          <rect className="sa-art-orange" x={tx} y={cy - 5.5} width="20" height="11" rx="5.5" />
-          <circle className="sa-art-on-accent" cx={tx + 14.5} cy={cy} r="3.8" />
-        </>
-      ) : (
-        <>
-          <rect className="sa-art-soft" x={tx} y={cy - 5.5} width="20" height="11" rx="5.5" />
-          <rect className="sa-art-rule" x={tx} y={cy - 5.5} width="20" height="11" rx="5.5" />
-          <circle className="sa-art-ink" opacity="0.35" cx={tx + 5.5} cy={cy} r="3.8" />
-        </>
-      )}
-    </g>
-  );
-}
-
 function ModulosArt() {
-  const slotX = cellX(1);
-  const slotCy = cellCy(2);
   return (
     <svg className="sa-slide-art" viewBox="0 0 460 350" fill="none">
       {/* Background: orbits, dotted links, sparks and base shadow */}
@@ -569,52 +421,24 @@ function ModulosArt() {
         <rect className="sa-art-orange-tint" x={PANEL_X + PAD} y={PANEL_Y + 11} width="24" height="24" rx="8" />
         <ArtMark x={PANEL_X + PAD + 3.5} y={PANEL_Y + 14.5} size={17} />
         <text className="sa-art-label" x={PANEL_X + PAD + 32} y={PANEL_Y + 20} fontSize="6">
-          AJUSTES · 3 ACTIVOS
+          AJUSTES · {CELLS.length} ACTIVOS
         </text>
         <text className="sa-art-text" x={PANEL_X + PAD + 32} y={PANEL_Y + 32} fontSize="11">
           Módulos del negocio
         </text>
         <path className="sa-art-rule" d={`M${PANEL_X} ${ROW_Y0}H${PANEL_X + PANEL_W}`} />
 
-        {/* Column divider and row rules */}
-        <path className="sa-art-rule" d={`M${PANEL_X + PANEL_W / 2} ${ROW_Y0 + 8}V${PANEL_Y + PANEL_H - 10}`} />
-        {[1, 2].map((r) => (
-          <path
-            key={r}
-            className="sa-art-rule"
-            d={`M${cellX(0)} ${ROW_Y0 + r * ROW_H}h${COL_W}M${cellX(1)} ${ROW_Y0 + r * ROW_H}h${COL_W}`}
-          />
+        {CELLS.map((cell, index) => (
+          <g key={cell.name} transform={`translate(${PANEL_X + PAD} ${ROW_Y0 + (index + 0.5) * ROW_H})`}>
+            {index > 0 && <path className="sa-art-rule" d={`M0 ${-ROW_H / 2}h${PANEL_W - 2 * PAD}`} />}
+            <rect className="sa-art-orange-tint" y="-14" width="28" height="28" rx="9" />
+            <path className="sa-art-icon-accent" transform="translate(14 0) scale(1.4)" d={cell.glyph} />
+            <text className="sa-art-text" x="38" y="-2" fontSize="11">{cell.name}</text>
+            <text className="sa-art-label" x="38" y="10" fontSize="7">{cell.detail}</text>
+            <rect className="sa-art-orange" x="174" y="-8" width="28" height="16" rx="8" />
+            <circle className="sa-art-on-accent" cx="194" cy="0" r="5.5" />
+          </g>
         ))}
-
-        {CELLS.map((cell, i) => (
-          <Cell key={cell.name} cell={cell} index={i} />
-        ))}
-
-        {/* Empty dashed slot waiting for the new module */}
-        <rect className="sa-art-orange-tint sa-art-dash-accent" x={slotX - 2} y={slotCy - 11} width={COL_W + 4} height="22" rx="9" />
-        <path className="sa-art-icon-accent" d={`M${slotX + COL_W / 2} ${slotCy - 4}v8M${slotX + COL_W / 2 - 4} ${slotCy}h8`} />
-      </g>
-
-      {/* Dotted arc from the floating card into the slot */}
-      <path className="sa-art-link" strokeDasharray="1 4" d="M386 102Q408 176 356 213" />
-      <path className="sa-art-link" d="M362 213.2 356 213l2-5.8" />
-
-      {/* Floating module card, about to snap into the empty slot */}
-      <g transform="translate(350 74) rotate(8)">
-        <rect className="sa-art-card" x="-50" y="-23" width="104" height="46" rx="14" />
-        <rect className="sa-art-orange-tint" x="-40" y="-13" width="26" height="26" rx="8" />
-        {/* Share-nodes glyph */}
-        <path className="sa-art-icon-accent" d="M-30.5-3.5l6-3M-30.5 3.5l6 3" />
-        <circle className="sa-art-icon-accent" cx="-32" cy="0" r="2.6" />
-        <circle className="sa-art-icon-accent" cx="-22.5" cy="-7" r="2.6" />
-        <circle className="sa-art-icon-accent" cx="-22.5" cy="7" r="2.6" />
-        <text className="sa-art-text" x="-6" y="-1" fontSize="11">
-          Referidos
-        </text>
-        <rect className="sa-art-orange" x="-6" y="5" width="30" height="10" rx="5" />
-        <text className="sa-art-on-accent" x="9" y="12.2" fontSize="6" textAnchor="middle" fontWeight="500" letterSpacing="0.08em">
-          NUEVO
-        </text>
       </g>
 
       {/* Satellite: modules grid token */}
@@ -643,7 +467,7 @@ function ModulosArt() {
 
 const ART: Record<RegisterSlideId, () => ReactNode> = {
   cuenta: CuentaArt,
-  identidad: IdentityArt,
+  correo: () => <CodeVerificationArt classPrefix="sa" />,
   negocios: NegociosArt,
   equipo: EquipoArt,
   modulos: ModulosArt,

@@ -5,6 +5,7 @@ import type { Business, BusinessDraft, BusinessProfile, BusinessStatus } from '.
 import { BusinessRepository, type ListQuery } from '../domain/business.repository';
 import { BusinessNotFoundError, BusinessDeleteConfirmationError, ConcurrentModificationError } from '../domain/errors';
 import { BusinessDeleted } from '../domain/events';
+import { isBusinessModuleAvailable } from '../domain/catalog';
 import { normalizeEmail } from '../../../platform/text/normalize';
 import { announceBoss, newBossAssignment, planBossChange } from './boss-assignment';
 import { toCsv } from './csv';
@@ -64,8 +65,10 @@ export class BusinessService {
     const current = await this.requireOwned(ownerId, id);
     const { boss, revokedBoss } = planBossChange(current.boss, draft.boss, this.clock.now());
 
+    // The owner only edits visible assignments. Keep the rest in the same version-checked write.
+    const hidden = current.modules.filter((id) => !isBusinessModuleAvailable(id));
     const updated = await this.businesses.updateOwned(ownerId, id, current.version, {
-      profile: this.canonicalProfile(draft.profile),
+      profile: this.canonicalProfile({ ...draft.profile, modules: [...draft.profile.modules, ...hidden] }),
       boss,
       revokedBoss,
     });
@@ -114,7 +117,7 @@ export class BusinessService {
         business.category === 'other' ? (business.categoryOther ?? 'other') : business.category,
         business.currency,
         business.timezone,
-        business.modules.join(' '),
+        business.modules.filter(isBusinessModuleAvailable).join(' '),
         business.status,
         business.boss.name,
         business.boss.email,

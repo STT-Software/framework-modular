@@ -12,15 +12,7 @@ import { nextOnboardingPath } from "../flow";
 import { AFTER_ONBOARDING_PATH } from "../paths";
 import { onboardingProfileStore } from "../stores/onboardingProfile.store";
 
-/**
- * Cierre del onboarding (`/welcome/ready`): la pantalla final con las formas de marca como decoración, después de guardar el
- * teléfono y dónde nos conoció. "Comencemos juntos" abre la pantalla de carga «El cruce» (`WorkspaceLoader`), que
- * descarga el workspace mientras se anima y, al terminar, entra en él.
- *
- * Si el perfil completo ya está en memoria (recién guardado en esta pestaña) se usa tal cual, sin consultar ni
- * parpadear; si no, se asegura con `ensureLoaded`. Con el perfil sin completar va al paso que le falte
- * (`nextOnboardingPath`). Si la consulta falla se muestra igual: el workspace vuelve a comprobar el perfil al entrar.
- */
+/** Show the final screen after answering or skipping the optional question. The workspace checks completion again. */
 const ReadyPage = observer(function ReadyPage() {
   const navigate = useNavigate();
   // "show": se muestra el cierre; "pending": aún no se sabe; si el perfil está incompleto, a dónde ir.

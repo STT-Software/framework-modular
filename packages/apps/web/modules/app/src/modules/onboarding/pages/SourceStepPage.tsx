@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Navigate, useNavigate } from "react-router";
 import { Alert } from "@/elements/ui/alert";
 import { Button } from "@/elements/ui/button";
 import type { Profile } from "../api/onboardingApi";
 import { ProfileGate } from "../components/ProfileGate";
 import { ProfileSetupLayout } from "../components/ProfileSetupLayout";
 import { nextOnboardingPath } from "../flow";
-import { isPhoneRequiredError, PHONE_REQUIRED_MESSAGE, serviceErrorMessage } from "../serviceErrors";
-import { PHONE_STEP_PATH, READY_STEP_PATH, SOURCE_STEP_PATH } from "../paths";
+import { serviceErrorMessage } from "../serviceErrors";
+import { READY_STEP_PATH, SOURCE_STEP_PATH } from "../paths";
 import { SOURCE_OPTIONS, SourceIcon, type SourceId } from "../sources";
 import { SourceArt } from "../scenes/SetupArt";
 import { onboardingProfileStore } from "../stores/onboardingProfile.store";
@@ -17,20 +17,13 @@ const HEADING_ID = "source-heading";
 /** Cuánto se ve el "¡Listo!" antes de pasar a la pantalla final. */
 const ENTER_READY_DELAY_MS = 1500;
 
-/** "Elige una opción." / "1 opción seleccionada." (el servicio acepta como máximo una). */
-function selectionNote(total: number): string {
-  return total === 0 ? "Elige una opción." : "1 opción seleccionada.";
-}
-
 type Phase = "editing" | "saving" | "done";
 
 function SourceForm({ initialSources }: { initialSources: SourceId[] }) {
   const navigate = useNavigate();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const firstChoiceRef = useRef<HTMLInputElement>(null);
-  // Perfiles antiguos pueden traer varias fuentes; el servicio ahora acepta una sola, así que se conserva la primera.
-  const [selected, setSelected] = useState<SourceId[]>(initialSources.slice(0, 1));
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  // Older profiles can have multiple sources. The current form and service accept at most one.
+  const [selected, setSelected] = useState<SourceId | null>(initialSources[0] ?? null);
   const [formError, setFormError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("editing");
 
@@ -47,45 +40,25 @@ function SourceForm({ initialSources }: { initialSources: SourceId[] }) {
     return () => window.clearTimeout(timer);
   }, [phase, navigate]);
 
-  /** Selección única: marcar una opción reemplaza la anterior; marcar la misma la quita. */
-  function toggle(id: SourceId) {
-    setSelected((current) => (current.includes(id) ? [] : [id]));
-    setFieldError(null);
+  function selectSource(id: SourceId) {
+    setSelected(id);
     setFormError(null);
   }
 
-  async function handleSubmit(event: FormEvent) {
+  function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (phase !== "editing") return;
-    if (selected.length === 0) {
-      setFieldError("Selecciona al menos una opción para continuar.");
-      firstChoiceRef.current?.focus();
-      return;
-    }
-    await save(selected.slice(0, 1));
+    if (selected) void save(selected);
   }
 
-  /** Omitir: el paso es opcional; guardar la lista vacía también completa el perfil (lo decide el servicio). */
-  async function handleSkip() {
+  async function save(source: SourceId | null) {
     if (phase !== "editing") return;
-    setSelected([]);
-    await save([]);
-  }
-
-  async function save(sources: SourceId[]) {
-    setFieldError(null);
     setFormError(null);
     setPhase("saving");
     try {
-      await onboardingProfileStore.saveSources(sources);
+      await onboardingProfileStore.saveSources(source ? [source] : []);
+      setSelected(source);
       setPhase("done");
     } catch (error) {
-      if (isPhoneRequiredError(error)) {
-        // El servicio no tiene el teléfono (la copia en memoria estaba vieja): se olvida y se vuelve al paso 1 con un aviso.
-        onboardingProfileStore.invalidate();
-        navigate(PHONE_STEP_PATH, { replace: true, state: { notice: PHONE_REQUIRED_MESSAGE } });
-        return;
-      }
       setFormError(serviceErrorMessage(error));
       setPhase("editing");
     }
@@ -95,23 +68,22 @@ function SourceForm({ initialSources }: { initialSources: SourceId[] }) {
 
   return (
     <>
+      <p className="ob-setup-eyebrow">Pregunta opcional</p>
       <h1 id={HEADING_ID} ref={headingRef} tabIndex={-1}>
         ¿Dónde nos conociste?
       </h1>
-      <p className="ob-setup-description">Cuéntanos cómo llegaste a Necto.</p>
+      <p className="ob-setup-description">Elige una opción o pulsa «Omitir» para continuar.</p>
       <form onSubmit={handleSubmit} noValidate className="ob-setup-form">
-        <fieldset className="ob-setup-sources" aria-describedby={fieldError ? "source-error" : undefined} disabled={busy}>
-          <legend>Elige la opción que mejor te describa.</legend>
+        <fieldset className="ob-setup-sources" aria-labelledby={HEADING_ID} disabled={busy}>
           <div className="ob-setup-choice-grid">
-            {SOURCE_OPTIONS.map((option, index) => (
+            {SOURCE_OPTIONS.map((option) => (
               <label key={option.id} className="ob-setup-choice">
                 <input
-                  ref={index === 0 ? firstChoiceRef : undefined}
-                  type="checkbox"
+                  type="radio"
                   name="source"
                   value={option.id}
-                  checked={selected.includes(option.id)}
-                  onChange={() => toggle(option.id)}
+                  checked={selected === option.id}
+                  onChange={() => selectSource(option.id)}
                 />
                 <span className="ob-setup-app-icon" aria-hidden="true">
                   <SourceIcon id={option.id} />
@@ -121,29 +93,18 @@ function SourceForm({ initialSources }: { initialSources: SourceId[] }) {
             ))}
           </div>
         </fieldset>
-        <div className="ob-setup-selection-note" role="status" aria-live="polite">
-          {selectionNote(selected.length)}
-        </div>
-        {fieldError && (
-          <p id="source-error" className="ob-setup-error" role="alert">
-            {fieldError}
-          </p>
-        )}
         {formError && (
           <div className="ob-setup-alert" aria-live="polite">
             <Alert variant="error" title="No pudimos guardar tus respuestas" message={formError} />
           </div>
         )}
         <div className="ob-setup-actions">
-          <Link className="ob-setup-back" to={PHONE_STEP_PATH}>
-            <span aria-hidden="true">←</span> Volver
-          </Link>
           {phase === "editing" && (
-            <button type="button" className="ob-setup-skip" onClick={handleSkip}>
+            <button type="button" className="ob-setup-skip" onClick={() => void save(null)}>
               Omitir
             </button>
           )}
-          <Button type="submit" loading={phase === "saving"} disabled={phase === "done"} className="ob-setup-primary">
+          <Button type="submit" loading={phase === "saving"} disabled={busy || !selected} className="ob-setup-primary">
             {phase === "done" ? (
               "Completado ✓"
             ) : (
@@ -158,7 +119,7 @@ function SourceForm({ initialSources }: { initialSources: SourceId[] }) {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="m5 12 4 4L19 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            ¡Listo! Gracias por contarnos.
+            {selected ? "¡Listo! Gracias por contarnos." : "¡Listo!"}
           </p>
         )}
       </form>
@@ -177,14 +138,11 @@ function SourceStep({ loaded }: { loaded: Profile }) {
   return <SourceForm initialSources={initial.sources} />;
 }
 
-/** Paso 2 de 2: dónde nos conociste. Sin teléfono guardado vuelve al paso 1. */
 export default function SourceStepPage() {
   return (
     <ProfileSetupLayout
-      step={2}
       title="Necto · Dónde nos conociste"
       headingId={HEADING_ID}
-      width="wide"
       art={<SourceArt />}
       caption="Cada canal cuenta. Así sabemos dónde seguir creciendo contigo."
     >

@@ -1,7 +1,7 @@
 import "../styles/business-setup.css";
 import { observer } from "mobx-react-lite";
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Link, Navigate, useMatch, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   BusinessWorkspaceShell,
   type BusinessWorkspaceNavItem,
@@ -21,8 +21,11 @@ import {
   moduleConfigurationPath,
   operationPath,
 } from "../moduleNavigation";
+import { integrationsPath, whatsAppSetupPath } from "../public";
 import { businessSetupStore } from "../stores/businessSetup.store";
 import { SETUP_STEPS, type SetupStep } from "../types";
+
+const IntegrationsView = lazy(() => import("../integrations/IntegrationsView"));
 
 type View = SetupStep | "modules";
 
@@ -36,11 +39,15 @@ const pathOf = (businessId: string, view: View) =>
  * Initial business setup for the business administrator (authenticated via `business-access`):
  * `/business/setup/:businessId` (modules home) and `/business/setup/:businessId/:step`
  * (`data`, `schedule`, `category`, `review`). Every step saves to the server on navigation so
- * reloading or returning later restores saved progress.
+ * reloading or returning later restores saved progress. Integrations have their own routes
+ * and never become a wizard step.
  */
 const BusinessSetupPage = observer(() => {
   const { businessId, step: stepParam } = useParams();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const whatsApp = Boolean(useMatch("/business/setup/:businessId/integrations/whatsapp"));
+  const integrations = whatsApp || stepParam === "integrations";
   const store = businessSetupStore;
   const view: View = isStep(stepParam) ? stepParam : "modules";
   const [saved, setSaved] = useState(false);
@@ -89,15 +96,15 @@ const BusinessSetupPage = observer(() => {
   }, [view, firstError]);
 
   const go = useCallback(
-    async (target: View) => {
+    async (target: View | "integrations") => {
       if (!businessId || store.saving) return;
-      const result = await store.leaveStep(view, target);
+      const result = await store.leaveStep(view, target === "integrations" ? "modules" : target);
       if (!result.ok) {
         store.announce("Revisa los datos indicados.");
         navigate(pathOf(businessId, result.fix));
         return;
       }
-      navigate(pathOf(businessId, target));
+      navigate(target === "integrations" ? integrationsPath(businessId) : pathOf(businessId, target));
       window.scrollTo({ top: 0 });
     },
     [businessId, navigate, store, view],
@@ -130,7 +137,7 @@ const BusinessSetupPage = observer(() => {
     businessId,
     `${state?.progress.baseReadyAt ?? ""}|${state?.modules.map((module) => module.settings.status).join(",") ?? ""}`,
   );
-  const ready = store.status === "ready" && state !== null;
+  const ready = store.status === "ready" && state !== null && state.business.id === businessId;
   const administered = adminAccessStore.businesses;
   const name = state?.profile.name ?? "tu negocio";
   const startStep: SetupStep =
@@ -151,7 +158,7 @@ const BusinessSetupPage = observer(() => {
             name: "Espacio del negocio",
             path: pathOf(businessId, "modules"),
             icon: "home" as const,
-            active: view === "modules",
+            active: view === "modules" && !integrations,
             badgeCount: state.modules.length,
             section: "workspace" as const,
           },
@@ -174,6 +181,14 @@ const BusinessSetupPage = observer(() => {
             active: view !== "modules",
             section: "config" as const,
           },
+          {
+            id: "integrations",
+            name: "Integraciones",
+            path: integrationsPath(businessId),
+            icon: "settings" as const,
+            active: integrations,
+            section: "config" as const,
+          },
           ...state.modules.filter(hasModuleConfiguration).map((mod) => ({
             id: `config-${mod.id}`,
             name: `Configurar ${mod.name}`,
@@ -184,14 +199,18 @@ const BusinessSetupPage = observer(() => {
         ]
       : [];
 
-  const isModulesView = view === "modules";
-  const pageTitle = isModulesView
-    ? `Necto · Espacio de trabajo de ${name}`
-    : `Necto · ${STEP_TITLES[view]}`;
+  const isModulesView = view === "modules" && !integrations;
+  const section = integrations
+    ? whatsApp ? "WhatsApp" : "Integraciones"
+    : view === "modules" ? "Espacio de trabajo" : STEP_TITLES[view];
+
+  if (businessId && !stepParam && !integrations && params.get("integration") === "whatsapp") {
+    return <Navigate to={whatsAppSetupPath(businessId)} replace />;
+  }
 
   return (
     <>
-      <PageMeta title={pageTitle} />
+      <PageMeta title={`Necto · ${section} de ${name}`} />
       <BusinessWorkspaceShell
         hideSidebar
         hideBreadcrumb
@@ -199,8 +218,8 @@ const BusinessSetupPage = observer(() => {
         className="bs-setup-root"
         businessId={businessId ?? ""}
         businessName={state ? state.profile.name : name}
-        sectionLabel={isModulesView ? "Espacio de trabajo" : STEP_TITLES[view]}
-        subtitle={isModulesView ? "Espacio de trabajo" : "Configuración base"}
+        sectionLabel={section}
+        subtitle={integrations ? "Configuración" : isModulesView ? "Espacio de trabajo" : "Configuración base"}
         roleLabel="Administrador"
         personName={rawPersonName}
         personEmail={adminAccessStore.email || undefined}
@@ -222,6 +241,13 @@ const BusinessSetupPage = observer(() => {
                   onSelect: () => {
                     if (!isModulesView) void go("modules");
                   },
+                },
+                {
+                  id: "integrations",
+                  label: "Integraciones",
+                  description: "WhatsApp, plantillas y avisos del negocio",
+                  active: integrations,
+                  onSelect: () => void go("integrations"),
                 },
                 ...state.modules.filter(hasModuleConfiguration).map((mod) => ({
                   id: mod.id,
@@ -330,7 +356,13 @@ const BusinessSetupPage = observer(() => {
           />
         )}
 
-        {ready && !isModulesView && businessId && (
+        {ready && integrations && businessId && (
+          <Suspense fallback={<SkeletonGroup label="Cargando integraciones"><Skeleton height={240} radius={18} /></SkeletonGroup>}>
+            <IntegrationsView key={businessId} businessId={businessId} whatsApp={whatsApp} timezone={state.business.timezone} />
+          </Suspense>
+        )}
+
+        {ready && view !== "modules" && businessId && (
           <Wizard
             step={view}
             categoryPath={pathOf(businessId, "category")}

@@ -81,8 +81,14 @@ Texto introductorio con **énfasis**, `etiquetas de interfaz` y [enlaces interno
 - Bloques destacados `> [!TIP]` (Consejo) y `> [!NOTE]` (Ten en cuenta)
 - Separadores horizontales `---`
 
+## WhatsApp del negocio
+
+El artículo [Probar WhatsApp](content/articles/negocios-whatsapp.md) se abre en `/ayuda/preguntas/negocios-y-espacios#negocios-whatsapp`. Explica el acceso de administración desde **Configuración → Integraciones → WhatsApp**, las pruebas con línea ficticia y las preferencias por evento. La guía «Primeros pasos» y el artículo de creación de negocios también cubren la invitación cuando el dueño delega la administración.
+
 ## Canales de soporte
 
-Los artículos de documentos legales, preferencias de cookies, registro, seguridad de cuenta, Negocios, Accesos y Pedidos incluyen videotutoriales con capturas reales. Los MP4, las portadas y los subtítulos disponibles viven en `public/help/tutorials/`. El componente `ArticleTutorial` asocia cada archivo con su artículo y muestra un reproductor adaptable. Los pasos escritos siguen disponibles en cada artículo.
+Los artículos de documentos legales, preferencias de cookies, seguridad de cuenta, estado del negocio, Accesos y Pedidos incluyen videotutoriales con capturas reales. Los MP4, las portadas y los subtítulos disponibles viven en `public/help/tutorials/`. El componente `ArticleTutorial` asocia cada archivo con su artículo y muestra un reproductor adaptable.
+
+Las guías de registro y creación de negocios conservan los pasos escritos. La grabación `preparar-registro` pide un documento de identidad y se retiró del artículo. El tutorial de creación de negocios muestra los seis módulos y `featuredModules` lo mantiene oculto mientras alguno esté fuera del catálogo. Antes de publicar nuevas grabaciones, comprueba que reflejen el alta por correo y el paso opcional de WhatsApp.
 
 Los datos de contacto (WhatsApp, correo, horarios y tiempos de respuesta) viven en una única fuente de verdad en [`src/brand/supportChannels.ts`](../../brand/supportChannels.ts), compartida con el footer y el widget de soporte del workspace.

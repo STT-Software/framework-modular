@@ -102,7 +102,7 @@ export const BusinessDetailDialog = observer(function BusinessDetailDialog({ bus
         ["Razón social", business.legalName],
         ["NIT / ID fiscal", business.taxId],
         ["Categoría", categoryLabel(business.category, business.categoryOther)],
-        ["Teléfono de contacto", business.phone],
+        ["Teléfono del negocio", business.phone],
         ["Correo de asistencia", business.supportEmail],
         ["Dirección", business.address],
         ["Sitio web", websiteLink(business.website)],

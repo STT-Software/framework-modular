@@ -12,6 +12,7 @@ import {
   validateIdentity,
   type BusinessDraft,
 } from "./draft";
+import { MODULES, moduleInfo } from "./catalog";
 import type { Business } from "./types";
 
 function makeDraft(overrides: Partial<BusinessDraft> = {}): BusinessDraft {
@@ -19,7 +20,7 @@ function makeDraft(overrides: Partial<BusinessDraft> = {}): BusinessDraft {
     ...EMPTY_DRAFT,
     name: "Casa Oliva",
     category: "gastronomy",
-    modules: ["reservas"],
+    modules: ["turnos"],
     boss: { name: "Laura Martínez", email: "laura@casaoliva.com" },
     ...overrides,
   };
@@ -54,6 +55,15 @@ function makeBusiness(overrides: Partial<Business> = {}): Business {
 }
 
 describe("business draft validation and serialization", () => {
+  it("offers only available modules and keeps archived assignments out of edits", () => {
+    expect(MODULES.map(({ id }) => id)).toEqual(["turnos", "pedidos"]);
+    const business = makeBusiness({ modules: ["reservas", "agendamiento", "referidos", "inventario", "turnos"] });
+    expect(fromBusiness(business).modules).toEqual(["turnos"]);
+    expect(toInput(makeDraft({ modules: business.modules }))?.modules).toEqual(["turnos"]);
+    expect(moduleInfo("inventario")).toBeUndefined();
+    expect(business.modules).toHaveLength(5);
+  });
+
   describe("validateIdentity", () => {
     it("accepts a valid minimal draft without optional fields", () => {
       expect(validateIdentity(makeDraft())).toEqual({});
@@ -150,7 +160,7 @@ describe("business draft validation and serialization", () => {
         categoryOther: "Panadería artesanal",
         currency: "COP",
         timezone: "America/Bogota",
-        modules: ["reservas"],
+        modules: ["turnos"],
         boss: { name: "Laura Martínez", email: "laura@casaoliva.com" },
       });
     });
@@ -179,7 +189,7 @@ describe("business draft validation and serialization", () => {
         categoryOther: "",
         currency: "COP",
         timezone: "America/Bogota",
-        modules: ["reservas", "pedidos"],
+        modules: ["pedidos"],
         boss: { name: "Laura Martínez", email: "laura@casaoliva.com" },
       });
       expect(countFilledOptionalFields(draft)).toBe(4);

@@ -74,6 +74,7 @@ export class MongoSuperAdminRepository extends SuperAdminRepository {
   ): Promise<DuplicateField | null> {
     if (await this.model.exists({ username: candidate.username })) return 'username';
     if (await this.model.exists({ email: candidate.email })) return 'email';
+    if (!candidate.identityDocumentType || !candidate.identityDocument) return null;
     const document = { identityDocumentType: candidate.identityDocumentType, identityDocument: candidate.identityDocument };
     if (await this.model.exists(document)) return 'identity document';
     return null;

@@ -1,10 +1,11 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import { agendamientoOperationPath, agendamientoSetupPath } from "@/modules/agendamiento/public";
 import { turnosSetupPath } from "@/modules/turnos";
 
 type ConfigurableId = "turnos" | "pedidos" | "agendamiento";
 
 export const isConfigurableModule = (id: string): id is ConfigurableId =>
-  id === "turnos" || id === "pedidos" || id === "agendamiento";
+  isModuleAvailable(id) && (id === "turnos" || id === "pedidos" || id === "agendamiento");
 
 export const operationPath = (businessId: string, moduleId: string) =>
   moduleId === "agendamiento" ? agendamientoOperationPath(businessId) : `/business/app/${businessId}/${moduleId}/dashboard`;

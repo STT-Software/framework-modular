@@ -166,6 +166,34 @@ describe("OnboardingProfileStore · ensureLoaded", () => {
 });
 
 describe("OnboardingProfileStore · guardados", () => {
+  it("completes without a phone and lets the owner add one later without restarting onboarding", async () => {
+    const { api, store } = setup();
+    api.getProfile.mockResolvedValueOnce(profile());
+    await store.ensureLoaded();
+
+    const intro = deferred<Profile>();
+    api.markIntroSeen.mockReturnValueOnce(intro.promise);
+    const marking = store.markIntroSeen();
+
+    const done = profile({ completed: true, introSeen: true });
+    api.saveSources.mockResolvedValueOnce(done);
+    await store.saveSources([]);
+    intro.resolve(profile({ introSeen: true }));
+    await marking;
+
+    expect(api.saveSources).toHaveBeenCalledWith([], undefined);
+    expect(api.savePhone).not.toHaveBeenCalled();
+    expect(store.currentProfile).toEqual(done);
+    expect(store.justCompleted).toBe(true);
+
+    store.acknowledgeCompletion();
+    const withPhone = { ...done, phone: "+573001234567" };
+    api.savePhone.mockResolvedValueOnce(withPhone);
+    await store.savePhone(withPhone.phone);
+    expect(store.currentProfile).toEqual(withPhone);
+    expect(store.justCompleted).toBe(false);
+  });
+
   it("markIntroSeen resuelto después de savePhone no borra el teléfono", async () => {
     const { api, store } = setup();
     api.getProfile.mockResolvedValueOnce(profile());

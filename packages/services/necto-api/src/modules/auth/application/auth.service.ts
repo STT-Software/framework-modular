@@ -25,8 +25,8 @@ export interface RegisterSuperAdminCommand {
   username: string;
   email: string;
   password: string;
-  identityDocumentType: IdentityDocumentType;
-  identityDocument: string;
+  identityDocumentType?: IdentityDocumentType;
+  identityDocument?: string;
 }
 
 export interface VerifyRegistrationCommand {

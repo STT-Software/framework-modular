@@ -1,5 +1,6 @@
 import { AccessError, type AccessErrorKind } from "@/modules/business-access";
 import type { ModuleId } from "@/modules/businesses";
+import { isWhatsAppSettings, type WhatsAppAction, type WhatsAppSettings } from "../integrations/whatsapp";
 import type { SetupState, SetupStep, WeekSchedule } from "../types";
 
 /**
@@ -80,6 +81,14 @@ const root = (businessId: string) => `/business-setup/businesses/${encodeURIComp
 
 export const businessSetupApi = {
   get: (token: string, businessId: string) => json(root(businessId), token),
+  async whatsAppSettings(token: string, businessId: string, command?: WhatsAppAction & { version: number }): Promise<WhatsAppSettings> {
+    const response = await send(`${root(businessId)}/integrations/whatsapp`, token, command && { method: "POST", json: command });
+    const data: unknown = await response.json();
+    if (!isWhatsAppSettings(data, businessId) || (command && data.version <= command.version)) {
+      throw new SetupError("server", null, "Unexpected WhatsApp settings response");
+    }
+    return data;
+  },
   saveProfile: (token: string, businessId: string, body: Record<string, string | null>) =>
     json(`${root(businessId)}/profile`, token, { method: "PUT", json: body }),
   saveCategory: (token: string, businessId: string, category: string, categoryOther: string | null, turnosProfile: string | null) =>

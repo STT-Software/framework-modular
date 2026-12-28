@@ -1,3 +1,4 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import type { AppModule } from "@/app/module";
 import { accessEntryModule } from "@/modules/access-entry";
 import { agendamientoModule } from "@/modules/agendamiento/public";
@@ -26,7 +27,7 @@ export const modules: AppModule[] = [
   businessSetupModule,
   businessDashboardModule,
   turnosModule,
-  agendamientoModule,
+  ...(isModuleAvailable("agendamiento") ? [agendamientoModule] : []),
   ordersConfigModule,
   legalModule,
   helpModule,

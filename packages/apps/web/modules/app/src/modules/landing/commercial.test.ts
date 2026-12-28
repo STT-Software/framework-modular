@@ -26,14 +26,15 @@ describe("landing plan selection", () => {
       createElement(MotionStudio, { proposal: { selection, setIncluded: vi.fn() }, select: vi.fn() }),
     );
     const empty = renderStudio([]);
-    expect(empty.match(/aria-pressed="false"/g)).toHaveLength(6);
+    expect(empty.match(/aria-pressed="false"/g)).toHaveLength(2);
     expect(empty).not.toContain("nx-beam");
     expect(empty).toContain("Ejemplo · Turnos + Pedidos");
     const selected = renderStudio(["orders"]);
     expect(selected.match(/class="nx-beam"/g)).toHaveLength(1);
     expect(selected).not.toContain("nx-example");
     expect(selected).toContain("Quitar Pedidos de mi plan");
-    expect(selected).toContain("Añadir Inventario a mi plan");
+    expect(selected).toContain("Añadir Turnos a mi plan");
+    expect(selected).not.toMatch(/Inventario|Citas|Reservas|Referidos|Agendamiento/);
   });
 
   it("starts with no selected plan or highlighted comparison column", () => {
@@ -62,11 +63,13 @@ describe("landing plan selection", () => {
     const modules = renderToStaticMarkup(createElement(PlanComparison, { selectedPlan: "first", filter: "modules", onFilter: vi.fn(), onSelectPlan: vi.fn() }));
     const features = renderToStaticMarkup(createElement(PlanComparison, { selectedPlan: "first", filter: "features", onFilter: vi.fn(), onSelectPlan: vi.fn() }));
     expect(modules).toContain('aria-pressed="true">Módulos');
-    expect(modules).toContain("Referidos");
+    expect(modules).toContain("Turnos");
+    expect(modules).toContain("Pedidos");
+    expect(modules).not.toMatch(/Inventario|Citas|Reservas|Referidos|Agendamiento/);
     expect(modules).not.toContain("Reportes y seguimiento");
     expect(features).toContain('aria-pressed="true">Funcionalidades');
     expect(features).toContain("Reportes y seguimiento");
-    expect(features).not.toContain("Referidos");
+    expect(features).not.toMatch(/Turnos|Pedidos/);
   });
 });
 
@@ -89,13 +92,14 @@ describe("landing proposal", () => {
         setItem: (key: string, value: string) => values.set(key, value),
       },
     });
-    saveProposalModules(["orders", "referrals", "orders"]);
-    expect(readProposalModules()).toEqual(["referrals", "orders"]);
+    saveProposalModules(["queues", "referrals", "orders", "inventory", "scheduling", "appointments", "orders"]);
+    expect(readProposalModules()).toEqual(["orders", "queues"]);
     const page = renderToStaticMarkup(createElement(StaticRouter, { location: "/", children: createElement(ProposalPreview) }));
     expect(page).toContain("2 módulos elegidos");
     expect(page.match(/aria-label="Quitar /g)).toHaveLength(2);
     expect(page).toContain('aria-label="Quitar Pedidos"');
-    expect(page).not.toContain('aria-label="Quitar Inventario"');
+    expect(page).toContain('aria-label="Quitar Turnos"');
+    expect(page).not.toMatch(/Inventario|Citas|Reservas|Referidos|Agendamiento/);
     expect(page).toMatch(/href="mailto:[^"]*Pedidos/);
     expect(page).not.toContain('disabled=""');
   });
@@ -109,13 +113,13 @@ describe("landing proposal", () => {
   });
 
   it("encodes the email draft with only the chosen modules and an optional commercial recipient", () => {
-    const draft = getProposalDraft(["scheduling", "orders", "scheduling"]);
+    const draft = getProposalDraft(["queues", "orders", "scheduling", "orders"]);
     const url = new URL(getCommercialMailto(draft, "necto+demo@example.test"));
     expect(decodeURIComponent(url.pathname)).toBe("necto+demo@example.test");
     expect(url.searchParams.get("subject")).toBe("Solicitud de propuesta para Necto");
-    expect(url.searchParams.get("body")).toContain("- Agendamiento\r\n- Pedidos\r\n");
-    expect(url.searchParams.get("body")).not.toContain("Inventario");
-    expect(getProposalDraft(["inventory"]).subject).toBe("Consulta sobre Inventario en Necto");
+    expect(url.searchParams.get("body")).toContain("- Pedidos\r\n- Turnos\r\n");
+    expect(url.searchParams.get("body")).not.toMatch(/Agendamiento|Inventario/);
+    expect(getProposalDraft(["inventory", "queues"]).subject).toBe("Consulta sobre Turnos en Necto");
     expect(new URL(getCommercialMailto(demoDraft, "")).pathname).toBe("");
     expect(getCommercialEmail(" demo@example.test \n")).toBe("demo@example.test");
     expect(getCommercialEmail("demo@example.test?bcc=another@example.test")).toBeUndefined();

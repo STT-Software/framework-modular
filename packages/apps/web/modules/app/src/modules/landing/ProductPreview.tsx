@@ -1,7 +1,7 @@
 import { NectoLogo } from "@/brand/NectoLogo";
 import { Card } from "@/elements/ui/card";
 import {
-  dashboardAppointments,
+  dashboardQueue,
   dashboardMetrics,
   dashboardView,
   demoModules,
@@ -12,7 +12,6 @@ import { useLoopMotion, useSelectionMotion } from "./useLandingMotion";
 import "./product-preview.css";
 
 const productViews = [dashboardView, ...landingModules];
-const dashboardSidebar = [dashboardView, ...landingModules.filter(({ id }) => id === "orders" || id === "appointments")];
 const metricMarks = ["●", "↗", "◆"];
 
 function DemoMark() {
@@ -52,7 +51,7 @@ function DashboardFrame({ view }: { view: LandingViewId }) {
   const module = view === "dashboard" ? null : demoModules[view];
   const metrics = module?.metrics ?? dashboardMetrics;
   const ModuleIcon = descriptor.icon;
-  const sidebarViews = module ? [dashboardView, descriptor] : dashboardSidebar;
+  const sidebarViews = module ? [dashboardView, descriptor] : productViews;
 
   return (
     <div className="lp-preview-window">
@@ -98,10 +97,10 @@ function DashboardFrame({ view }: { view: LandingViewId }) {
             <div className="lp-preview-widgets lp-preview-widgets--dashboard">
               <ActivityChart />
               <div className="lp-preview-widget">
-                <strong>Próximas citas</strong>
-                <ul className="lp-preview-appointment-list">
-                  {dashboardAppointments.map(({ name, time, tone }) => (
-                    <li data-tone={tone} key={time}><strong>{time}</strong><small>{name}</small></li>
+                <strong>Próximos turnos</strong>
+                <ul className="lp-preview-queue-list">
+                  {dashboardQueue.map(({ name, code, tone }) => (
+                    <li data-tone={tone} key={code}><strong>{code}</strong><small>{name}</small></li>
                   ))}
                 </ul>
               </div>

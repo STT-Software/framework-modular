@@ -1,10 +1,12 @@
 import type { CSSProperties } from "react";
+import { isModuleAvailable } from "@/config/moduleAvailability";
 
 interface Tutorial {
   title: string;
   file: string;
   aspectRatio: string;
   captions?: boolean;
+  featuredModules?: string[];
 }
 
 const tutorials: Partial<Record<string, Tutorial>> = {
@@ -19,12 +21,6 @@ const tutorials: Partial<Record<string, Tutorial>> = {
     aspectRatio: "1080 / 960",
     captions: true,
   },
-  "cuenta-registro": {
-    title: "Prepara tu registro en Necto",
-    file: "preparar-registro",
-    aspectRatio: "832 / 1020",
-    captions: true,
-  },
   "cuenta-seguridad-y-cierre": {
     title: "Pide ayuda con tu cuenta",
     file: "soporte-cuenta",
@@ -34,6 +30,7 @@ const tutorials: Partial<Record<string, Tutorial>> = {
   "negocios-crear-y-editar": {
     title: "Crea y edita un negocio",
     file: "negocios-crear",
+    featuredModules: ["reservas", "turnos", "agendamiento", "referidos", "inventario", "pedidos"],
     aspectRatio: "1180 / 1080",
     captions: true,
   },
@@ -71,7 +68,7 @@ const tutorials: Partial<Record<string, Tutorial>> = {
 
 export function ArticleTutorial({ articleId }: { articleId: string }) {
   const tutorial = tutorials[articleId];
-  if (!tutorial) return null;
+  if (!tutorial || tutorial.featuredModules?.some(id => !isModuleAvailable(id))) return null;
 
   const mediaUrl = `${import.meta.env.BASE_URL}help/tutorials/${tutorial.file}`;
   const style: CSSProperties = { aspectRatio: tutorial.aspectRatio };

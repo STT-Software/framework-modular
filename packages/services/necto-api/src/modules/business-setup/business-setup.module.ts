@@ -5,6 +5,10 @@ import { TimeModule } from '../../platform/time/time.module';
 import { BusinessAccessModule } from '../business-access/public';
 import { BusinessesModule } from '../businesses/public';
 import { TurnosModule } from '../turnos/public';
+import { WhatsAppDemoController } from './api/whatsapp-demo.controller';
+import { WhatsAppDemoService } from './application/whatsapp-demo.service';
+import { WhatsAppDemoRepository } from './domain/whatsapp-demo.repository';
+import { MongoWhatsAppDemoRepository, WhatsAppDemoRecord, WhatsAppDemoSchema } from './infrastructure/mongo-whatsapp-demo.repository';
 import { BusinessSetupController } from './api/business-setup.controller';
 import { BusinessScheduleReaderService } from './application/business-schedule-reader.service';
 import { BusinessSetupCustomerDirectoryService } from './application/business-setup-customer-directory.service';
@@ -20,7 +24,7 @@ import { MongoBusinessSetupRepository } from './infrastructure/mongo-business-se
 
 /**
  * The initial configuration of a business, done by its administrator: assigned modules, business data, opening hours, type of
- * business and review. Owns the `business_setups` collection. The data of the business stays in `businesses` and is reached only
+ * business and review. Owns `business_setups` and the independent `business_whatsapp_demos`. The data of the business stays in `businesses` and is reached only
  * through its public contract; who may enter a business comes from `business-access`.
  */
 @Module({
@@ -30,11 +34,16 @@ import { MongoBusinessSetupRepository } from './infrastructure/mongo-business-se
     BusinessesModule,
     BusinessAccessModule,
     TurnosModule,
-    MongooseModule.forFeature([{ name: BusinessSetupRecord.name, schema: BusinessSetupSchema }]),
+    MongooseModule.forFeature([
+      { name: BusinessSetupRecord.name, schema: BusinessSetupSchema },
+      { name: WhatsAppDemoRecord.name, schema: WhatsAppDemoSchema },
+    ]),
   ],
-  controllers: [BusinessSetupController],
+  controllers: [BusinessSetupController, WhatsAppDemoController],
   providers: [
     BusinessSetupService,
+    WhatsAppDemoService,
+    { provide: WhatsAppDemoRepository, useClass: MongoWhatsAppDemoRepository },
     ModuleSetupStatusRegistry,
     { provide: BusinessSetupOverview, useClass: BusinessSetupOverviewService },
     { provide: BusinessSetupCustomerDirectory, useClass: BusinessSetupCustomerDirectoryService },

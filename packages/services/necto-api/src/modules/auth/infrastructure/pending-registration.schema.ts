@@ -18,11 +18,11 @@ export class PendingRegistrationRecord {
   @Prop({ type: String, required: true })
   passwordHash: string;
 
-  @Prop({ type: String, required: true, enum: IDENTITY_DOCUMENT_TYPES })
-  identityDocumentType: IdentityDocumentType;
+  @Prop({ type: String, enum: IDENTITY_DOCUMENT_TYPES })
+  identityDocumentType?: IdentityDocumentType;
 
-  @Prop({ type: String, required: true })
-  identityDocument: string;
+  @Prop({ type: String })
+  identityDocument?: string;
 
   @Prop({ type: Date, required: true })
   termsAcceptedAt: Date;

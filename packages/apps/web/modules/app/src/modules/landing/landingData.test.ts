@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ProductTrial } from "./ProductTrial";
 import { ProcessSection } from "./StorySections";
 import { stories } from "./scenes";
 import { examples, getModule } from "./moduleExamples";
@@ -18,8 +19,7 @@ describe("landing navigation", () => {
   });
 
   it("provides a connection and a trial for every module in the catalog", () => {
-    expect(landingModules).toHaveLength(6);
-    expect(Object.keys(examples).sort()).toEqual(landingModules.map(module => module.id).sort());
+    expect(landingModules.map(module => module.id)).toEqual(["orders", "queues"]);
     for (const { id } of landingModules) {
       const example = examples[id];
       expect(getModule(example.next).id).not.toBe(id);
@@ -29,16 +29,28 @@ describe("landing navigation", () => {
     }
   });
 
+  it("keeps every public trial within the available modules", () => {
+    for (const { id, label } of landingModules) {
+      const trial = renderToStaticMarkup(createElement(ProductTrial, {
+        selected: id, select: () => {}, proposal: { selection: [], setIncluded: () => {} },
+      }));
+      expect(trial).toContain(`<h3>${label}</h3>`);
+      expect(trial).toContain(examples[id].action);
+      expect(trial.match(/aria-pressed=/g)).toHaveLength(2);
+      expect(trial).not.toMatch(/Inventario|Citas|Reservas|Referidos|Agendamiento/);
+    }
+  });
+
   it("keeps the main sections in public navigation order", () => {
     expect(landingNavigation.map(item => item.target)).toEqual(["modulos", "necto", "plataforma", "planes"]);
   });
 
   it("supports wrapping and endpoints in the platform tab list", () => {
-    expect(getTabIndex("ArrowRight", 6, 7)).toBe(0);
-    expect(getTabIndex("ArrowLeft", 0, 7)).toBe(6);
-    expect(getTabIndex("Home", 3, 7)).toBe(0);
-    expect(getTabIndex("End", 3, 7)).toBe(6);
-    expect(getTabIndex("Tab", 3, 7)).toBeUndefined();
+    expect(getTabIndex("ArrowRight", 2, 3)).toBe(0);
+    expect(getTabIndex("ArrowLeft", 0, 3)).toBe(2);
+    expect(getTabIndex("Home", 1, 3)).toBe(0);
+    expect(getTabIndex("End", 1, 3)).toBe(2);
+    expect(getTabIndex("Tab", 1, 3)).toBeUndefined();
   });
 });
 

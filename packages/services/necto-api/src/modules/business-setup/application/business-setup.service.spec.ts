@@ -32,9 +32,9 @@ describe('setup: the modules assigned to the business', () => {
   it('shows only the modules the owner enabled for this business, in catalog order', async () => {
     const { service } = setupBusinessSetup();
     const state = await service.get(BOSS_EMAIL, BUSINESS_ID);
-    assert.deepEqual(state.modules.map((module) => module.id), ['reservas', 'turnos']);
+    assert.deepEqual(state.modules.map((module) => module.id), ['turnos', 'pedidos']);
     const luis = await service.get(LUIS, OTHER_BUSINESS_ID);
-    assert.deepEqual(luis.modules.map((module) => module.id), ['inventario']);
+    assert.deepEqual(luis.modules, [], 'a business with only hidden assignments has no module setup');
   });
 
   it('follows the owner: a module enabled or disabled later appears or disappears, and an empty selection is valid', async () => {
@@ -50,7 +50,7 @@ describe('setup: the modules assigned to the business', () => {
     await service.saveProfile(BOSS_EMAIL, BUSINESS_ID, form);
     await service.saveCategory(BOSS_EMAIL, BUSINESS_ID, 'retail', null, null);
     const business = profiles.businesses.get(BUSINESS_ID)!;
-    assert.deepEqual(business.modules, ['turnos', 'reservas']);
+    assert.deepEqual(business.modules, ['turnos', 'pedidos']);
     assert.equal(business.currency, 'COP');
     assert.equal(business.timezone, 'America/Bogota');
   });
@@ -211,26 +211,26 @@ describe('setup: schedules (own or inherited)', () => {
 
   it('keeps the exceptions: a module with its own schedule is not touched by changes to the business schedule', async () => {
     const { service } = setupBusinessSetup();
-    await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'reservas', { inherit: false, schedule: aWeek(NIGHT_SHIFT) });
+    await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'pedidos', { inherit: false, schedule: aWeek(NIGHT_SHIFT) });
     await service.saveBaseSchedule(BOSS_EMAIL, BUSINESS_ID, aWeek());
     const state = await service.get(BOSS_EMAIL, BUSINESS_ID);
-    const reservas = state.modules.find((module) => module.id === 'reservas')!;
+    const pedidos = state.modules.find((module) => module.id === 'pedidos')!;
     const turnos = state.modules.find((module) => module.id === 'turnos')!;
-    assert.equal(reservas.inherit, false);
-    assert.deepEqual(reservas.effectiveSchedule.mon.ranges, NIGHT_SHIFT.ranges);
+    assert.equal(pedidos.inherit, false);
+    assert.deepEqual(pedidos.effectiveSchedule.mon.ranges, NIGHT_SHIFT.ranges);
     assert.deepEqual(turnos.effectiveSchedule.mon.ranges, [{ start: '07:00', end: '16:00' }], 'the other module still follows the business');
   });
 
   it('keeps the own schedule while the module inherits, so going back to it loses nothing', async () => {
     const { service } = setupBusinessSetup();
-    await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'reservas', { inherit: false, schedule: aWeek(NIGHT_SHIFT) });
-    const inheriting = await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'reservas', { inherit: true });
-    const view = inheriting.modules.find((module) => module.id === 'reservas')!;
+    await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'pedidos', { inherit: false, schedule: aWeek(NIGHT_SHIFT) });
+    const inheriting = await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'pedidos', { inherit: true });
+    const view = inheriting.modules.find((module) => module.id === 'pedidos')!;
     assert.equal(view.inherit, true);
     assert.deepEqual(view.effectiveSchedule, inheriting.baseSchedule);
     assert.deepEqual(view.ownSchedule?.mon.ranges, NIGHT_SHIFT.ranges);
-    const back = await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'reservas', { inherit: false });
-    assert.deepEqual(back.modules.find((module) => module.id === 'reservas')!.effectiveSchedule.mon.ranges, NIGHT_SHIFT.ranges);
+    const back = await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'pedidos', { inherit: false });
+    assert.deepEqual(back.modules.find((module) => module.id === 'pedidos')!.effectiveSchedule.mon.ranges, NIGHT_SHIFT.ranges);
   });
 
   it('starts a module\'s own schedule as a copy of the business one at that moment, which no longer follows it', async () => {
@@ -254,19 +254,19 @@ describe('setup: schedules (own or inherited)', () => {
   it('survives signing out and back in, including the exceptions', async () => {
     const { service, reopen } = setupBusinessSetup();
     await service.saveBaseSchedule(BOSS_EMAIL, BUSINESS_ID, aWeek());
-    await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'reservas', { inherit: false, schedule: aWeek(NIGHT_SHIFT) });
+    await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'pedidos', { inherit: false, schedule: aWeek(NIGHT_SHIFT) });
     const again = await reopen().get(BOSS_EMAIL, BUSINESS_ID);
-    assert.deepEqual(again.modules.map((module) => [module.id, module.inherit]), [['reservas', false], ['turnos', true]]);
+    assert.deepEqual(again.modules.map((module) => [module.id, module.inherit]), [['turnos', true], ['pedidos', false]]);
   });
 
   it('ignores the schedule of a module that is no longer assigned, and brings it back if it is assigned again', async () => {
     const { service, profiles } = setupBusinessSetup();
-    await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'reservas', { inherit: false, schedule: aWeek(NIGHT_SHIFT) });
+    await service.saveModuleSchedule(BOSS_EMAIL, BUSINESS_ID, 'pedidos', { inherit: false, schedule: aWeek(NIGHT_SHIFT) });
     profiles.businesses.get(BUSINESS_ID)!.modules = ['turnos'];
     assert.deepEqual((await service.get(BOSS_EMAIL, BUSINESS_ID)).modules.map((module) => module.id), ['turnos']);
-    profiles.businesses.get(BUSINESS_ID)!.modules = ['turnos', 'reservas'];
-    const reservas = (await service.get(BOSS_EMAIL, BUSINESS_ID)).modules.find((module) => module.id === 'reservas')!;
-    assert.equal(reservas.inherit, false);
+    profiles.businesses.get(BUSINESS_ID)!.modules = ['turnos', 'pedidos'];
+    const pedidos = (await service.get(BOSS_EMAIL, BUSINESS_ID)).modules.find((module) => module.id === 'pedidos')!;
+    assert.equal(pedidos.inherit, false);
   });
 
   it('evaluates "open now" in the time zone of the business', async () => {
@@ -397,7 +397,7 @@ describe('setup: progress and saving the base', () => {
 describe('setup: the attention profile of Turnos (chosen here, stored by Turnos)', () => {
   it('offers the profile only to a business that has Turnos, with the one its category suggests', async () => {
     const { service, profiles } = setupBusinessSetup();
-    profiles.businesses.get(BUSINESS_ID)!.modules = ['reservas'];
+    profiles.businesses.get(BUSINESS_ID)!.modules = ['pedidos'];
     assert.equal((await service.get(BOSS_EMAIL, BUSINESS_ID)).turnos, null, 'no Turnos, no profile to choose');
     profiles.businesses.get(BUSINESS_ID)!.modules = ['turnos'];
     const info = (await service.get(BOSS_EMAIL, BUSINESS_ID)).turnos!;
@@ -417,7 +417,7 @@ describe('setup: the attention profile of Turnos (chosen here, stored by Turnos)
 
   it('refuses a profile for a business without Turnos and changes nothing', async () => {
     const { service, profiles, turnos } = setupBusinessSetup();
-    profiles.businesses.get(BUSINESS_ID)!.modules = ['reservas'];
+    profiles.businesses.get(BUSINESS_ID)!.modules = ['pedidos'];
     await assert.rejects(service.saveCategory(BOSS_EMAIL, BUSINESS_ID, 'retail', null, 'bank'), TurnosNotAssignedError);
     assert.equal(profiles.businesses.get(BUSINESS_ID)!.category, 'gastronomy');
     assert.equal(turnos.chosen.size, 0);
@@ -440,13 +440,13 @@ describe('setup: the attention profile of Turnos (chosen here, stored by Turnos)
 
   it('shows the module as ready (with its counts) once Turnos says its configuration is saved', async () => {
     const { service, profiles, turnos } = setupBusinessSetup();
-    profiles.businesses.get(BUSINESS_ID)!.modules = ['turnos', 'reservas'];
+    profiles.businesses.get(BUSINESS_ID)!.modules = ['turnos', 'pedidos'];
     const before = (await service.get(BOSS_EMAIL, BUSINESS_ID)).modules;
-    assert.deepEqual(before.map((module) => [module.id, module.settings.status]), [['reservas', 'pending'], ['turnos', 'pending']]);
+    assert.deepEqual(before.map((module) => [module.id, module.settings.status]), [['turnos', 'pending'], ['pedidos', 'pending']]);
     turnos.statuses.set(BUSINESS_ID, { ready: true, queueCount: 2, operatorCount: 3 });
     const after = (await service.get(BOSS_EMAIL, BUSINESS_ID)).modules;
     assert.deepEqual(after.find((module) => module.id === 'turnos')!.settings, { status: 'ready', summary: { queueCount: 2, operatorCount: 3 } });
-    assert.equal(after.find((module) => module.id === 'reservas')!.settings.status, 'pending');
+    assert.equal(after.find((module) => module.id === 'pedidos')!.settings.status, 'pending');
   });
 
   it('changing the category invalidates the saved base, like any other change', async () => {
@@ -461,7 +461,7 @@ describe('setup: the attention profile of Turnos (chosen here, stored by Turnos)
 describe('setup: registered module status sources (IoC registry)', () => {
   it('populates settings.status and settings.summary for pedidos from a registered ModuleSetupStatusSource', async () => {
     const { service, profiles, statusRegistry } = setupBusinessSetup();
-    profiles.businesses.get(BUSINESS_ID)!.modules = ['pedidos', 'reservas'];
+    profiles.businesses.get(BUSINESS_ID)!.modules = ['pedidos', 'agendamiento'];
 
     let pedidosStatus: ModuleSetupStatus = { ready: false, summary: { modalityCount: 2, operatorCount: 0 } };
     class FakePedidosStatusSource extends ModuleSetupStatusSource {
@@ -477,7 +477,7 @@ describe('setup: registered module status sources (IoC registry)', () => {
       status: 'pending',
       summary: { modalityCount: 2, operatorCount: 0 },
     });
-    assert.deepEqual(before.find((module) => module.id === 'reservas')!.settings, { status: 'pending', summary: null });
+    assert.deepEqual(before.map((module) => module.id), ['pedidos'], 'hidden modules do not take part in setup');
 
     pedidosStatus = { ready: true, summary: { modalityCount: 3, operatorCount: 2 } };
     const after = (await service.get(BOSS_EMAIL, BUSINESS_ID)).modules;

@@ -1,26 +1,9 @@
 import type { Profile } from "./api/onboardingApi";
-import { AFTER_ONBOARDING_PATH, PHONE_STEP_PATH, SOURCE_STEP_PATH } from "./paths";
+import { AFTER_ONBOARDING_PATH, SOURCE_STEP_PATH } from "./paths";
 
-/*
- * Única fuente de verdad del flujo: a dónde va la persona según su perfil. La usan `/welcome`, los pasos, Ready y la
- * puerta del workspace (`app/RequireOnboardingCompleted.tsx`). Son funciones puras, sin red ni estado.
- */
-
-/** Lo mínimo del perfil que decide el siguiente paso. */
-export type FlowProfile = Pick<Profile, "phone" | "completed">;
-
-/**
- * Siguiente pantalla del onboarding:
- * - perfil completo → workspace;
- * - con teléfono guardado → paso 2 (dónde nos conociste, opcional);
- * - sin teléfono → paso 1.
- *
- * Nunca se deduce nada de `sources`: el paso 2 se puede omitir (lista vacía) y aun así el perfil queda completo.
- */
-export function nextOnboardingPath(profile: FlowProfile): string {
-  if (profile.completed) return AFTER_ONBOARDING_PATH;
-  if (profile.phone) return SOURCE_STEP_PATH;
-  return PHONE_STEP_PATH;
+/** Only the API decides completion. Both skipping and answering the survey work without a personal phone. */
+export function nextOnboardingPath(profile: Pick<Profile, "completed">): string {
+  return profile.completed ? AFTER_ONBOARDING_PATH : SOURCE_STEP_PATH;
 }
 
 /** Qué muestra `/welcome`: la intro animada (solo la primera vez) o la pantalla de carga «El cruce». */

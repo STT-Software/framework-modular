@@ -1,8 +1,11 @@
+import { PuzzlePieceIcon } from "@heroicons/react/24/outline";
 import { observer } from "mobx-react-lite";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { WorkspaceScene } from "@/brand/WorkspaceScenes";
 import { WorkspaceAnnouncementBanner } from "@/components/configuration/WorkspaceAnnouncementBanner";
 import { Button } from "@/elements/ui/button";
+import { integrationsPath } from "../public";
 import { initialsOf } from "../initials";
 import { isConfigurableModule } from "../moduleNavigation";
 import { businessSetupStore } from "../stores/businessSetup.store";
@@ -81,6 +84,7 @@ export const ModulesView = observer(
   ({ dashboardReady, onStart, onConfigure, onOpenOperation }: ModulesViewProps) => {
     const { state, saving, logoUrl } = businessSetupStore;
     const headingRef = useRef<HTMLHeadingElement>(null);
+    const navigate = useNavigate();
     const newsRegionId = useId();
     const [newsOpen, setNewsOpen] = useState(false);
 
@@ -155,6 +159,16 @@ export const ModulesView = observer(
                 onClick={onStart}
               >
                 {primaryCtaLabel}
+              </Button>
+
+              <Button
+                variant="outline"
+                className="bs-btn-secondary"
+                disabled={saving}
+                startIcon={<PuzzlePieceIcon className="size-[18px]" aria-hidden="true" />}
+                onClick={() => navigate(integrationsPath(state.business.id))}
+              >
+                Integraciones
               </Button>
 
               {dashboardReady && (

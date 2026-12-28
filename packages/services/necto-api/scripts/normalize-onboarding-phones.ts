@@ -61,6 +61,7 @@ export function planPhoneMigration(profiles: readonly StoredProfile[]): PhoneMig
   const byCanonical = new Map<string, { profile: StoredProfile; stored: string }[]>();
 
   for (const profile of profiles) {
+    if (profile.phone == null) continue; // Profiles without a personal phone need no migration.
     const canonical = normalizePhoneNumber(profile.phone);
     if (canonical === null || typeof profile.phone !== 'string') {
       plan.unparseable.push({ id: profile.id, userId: profile.userId, stored: profile.phone });

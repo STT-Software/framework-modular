@@ -2,7 +2,7 @@
 
 El selector ofrece **Ir a mis negocios** cuando `super-admin-auth` informa de una sesión del dueño en la pestaña. El enlace abre el directorio del workspace; los permisos de la sesión del negocio siguen limitados a los accesos devueltos por la API.
 
-El acceso de los **administradores de negocio** y de los **operadores** de Turnos, Pedidos y Agendamiento usa el correo de la persona y un código
+El acceso de los **administradores de negocio** y de los **operadores** de Turnos y Pedidos usa el correo de la persona y un código
 de un solo uso. El servidor devuelve los accesos autorizados (`accesses`), con una entrada por rol de administrador del negocio o por módulo de
 operador. El diseño toma como referencia `necto-login-admin`, en `referencias html/`. [Contrato de `necto-api`](../../../../../../../services/necto-api/README.md#módulo-business-access)
 
@@ -37,7 +37,6 @@ El estado vive en un store (`stores/adminAccess.store.ts`); la dirección no cam
 | Administrador | `/business/app/:businessId`, que envía a `/business/setup/:businessId` si hay configuración pendiente. |
 | Operador de Turnos | `/business/app/:businessId/turnos/:section`, según la primera vista autorizada por el servidor. |
 | Operador de Pedidos | `/business/app/:businessId/pedidos/dashboard`. |
-| Operador de Agendamiento | `/business/operator/:businessId/agendamiento/:section`, según la primera vista autorizada por el servidor. |
 
 ## Sesión y seguridad
 
@@ -51,7 +50,7 @@ El estado vive en un store (`stores/adminAccess.store.ts`); la dirección no cam
 
 ## Espera al renovar la sesión
 
-Si `POST /business-access/session/refresh` devuelve 429 al abrir Resumen, Turnos, Agendamiento o Pedidos, la pantalla muestra **Espera para renovar tu sesión**. Con un `Retry-After` válido, el botón indica los segundos restantes. La pestaña guarda la hora del próximo intento en `sessionStorage` para respetar el plazo al recargar. Al terminar la espera, **Reintentar** vuelve a solicitar la sesión en la misma ruta.
+Si `POST /business-access/session/refresh` devuelve 429 al abrir Resumen, Turnos o Pedidos, la pantalla muestra **Espera para renovar tu sesión**. Con un `Retry-After` válido, el botón indica los segundos restantes. La pestaña guarda la hora del próximo intento en `sessionStorage` para respetar el plazo al recargar. Al terminar la espera, **Reintentar** vuelve a solicitar la sesión en la misma ruta.
 
 Cuando el servidor omite el plazo, la pantalla indica que se espere un momento. Si falla la conexión, aparece un aviso de red y se puede reintentar al recuperarla.
 

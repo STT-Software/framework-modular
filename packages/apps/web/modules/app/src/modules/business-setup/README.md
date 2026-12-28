@@ -2,15 +2,33 @@
 
 Configuración inicial (base) de un negocio para su **administrador** (quien accede mediante código OTP por correo). Todo lo relacionado con autorización, módulos asignados y validación de horarios es definido por el servidor (`necto-api`, módulo `business-setup`).
 
+El MVP ofrece Turnos y Pedidos. Las asignaciones históricas ocultas no aparecen en el horario ni en la revisión y no cuentan como configuración pendiente.
+
 ## Rutas
 
 | Ruta | Pantalla |
 |------|----------|
 | `/business/setup` | Entrada: si la persona administra un solo negocio lo abre; si no, redirige a `/business/access`. |
 | `/business/setup/:businessId` | Directorio del espacio del negocio: estado de la configuración base y módulos asignados. |
-| `/business/setup/:businessId/:step` | Asistente de 4 pasos: `data`, `schedule`, `category` o `review`. |
+| `/business/setup/:businessId/:step` | Asistente de 4 pasos para `data`, `schedule`, `category` o `review`. |
+| `/business/setup/:businessId/integrations` | Directorio de integraciones del negocio. |
+| `/business/setup/:businessId/integrations/whatsapp` | Gestión de la línea de prueba, plantillas, avisos e historial. |
 
 Estas rutas utilizan la sesión de administrador (`business-access`). Sin sesión vigente, redirigen a `/business/access`.
+
+## Configuración → Integraciones → WhatsApp
+
+El administrador entra desde el directorio del negocio, el menú de configuración del dashboard o «Conectar WhatsApp» al terminar el alta si se asignó como responsable. El enlace anterior `?integration=whatsapp` redirige a la nueva pantalla. El servidor comprueba la sesión y la autorización sobre el negocio en cada lectura y acción. Abrir Integraciones no modifica el progreso del asistente.
+
+El modo de prueba usa una línea ficticia. No solicita el teléfono del dueño, el de contacto del negocio ni los datos de clientes. Tampoco autoriza cuentas de Meta, envía mensajes o registra plantillas externas. **La demo es independiente de la operación de los módulos.** Los avisos por evento son preferencias para el ensayo. No generan envíos automáticos.
+
+- Conecta, comprueba, desconecta o reconecta la línea. La vista muestra el nombre, número, estado y última comprobación en la zona horaria del negocio.
+- El servidor ofrece eventos de los módulos asignados, incluso si su configuración está pendiente. Con solo Turnos se pueden editar «Turno creado» y «Turno llamado». Pedidos aporta «Pedido confirmado» y «Pedido listo para recoger». Sin módulos se mantiene la gestión de la línea.
+- El lápiz permite editar el texto local de cada plantilla y probar las variables opcionales `{{negocio}}` y `{{codigo}}` en la vista previa. El límite es de 500 caracteres. Usa únicamente datos de ejemplo.
+- Una prueba manual requiere la línea conectada y se registra aunque el aviso del evento esté apagado. El historial conserva las últimas 20 acciones del negocio. Al desconectar se mantienen las preferencias.
+- El cliente usa la sesión del administrador y la versión devuelta por la API. Un conflicto o una respuesta incierta exige recargar antes de repetir el cambio. Los borradores sin guardar se descartan cuando se sale de la pantalla.
+
+La [API de la demo](../../../../../../../services/necto-api/README.md#configuración--integraciones--whatsapp) controla `NECTO_WHATSAPP_DEMO`. Está activa por defecto en desarrollo y pruebas, y desactivada con `NODE_ENV=production`. Con la demostración desactivada solo se muestra la orientación para revisar las líneas en WhatsApp Manager.
 
 ## Estructura visual
 
@@ -43,6 +61,8 @@ Tanto el directorio de módulos como el asistente de 4 pasos comparten el mismo 
 ```
 business-setup/
 ├── index.ts                         Puerta pública del módulo y definición de ruta
+├── public.ts                        Rutas de Integraciones y WhatsApp para otros módulos
+├── integrations/                    Vistas, editor, cliente de estado y pruebas de WhatsApp
 ├── api/businessSetupApi.ts          Cliente HTTP de /business-setup
 ├── stores/businessSetup.store.ts    Estado, borradores, validación y guardado (MobX)
 ├── schedule.ts                      Reglas de horarios y formato legible

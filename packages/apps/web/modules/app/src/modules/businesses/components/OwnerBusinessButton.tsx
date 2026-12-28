@@ -18,6 +18,8 @@ export interface OwnerBusinessButtonProps {
   iconOnly?: boolean;
   onError?: (message: string) => void;
   onOpened?: () => void;
+  /** Optional internal route to open after the server grants the owner an administrator session. */
+  destinationPath?: string;
 }
 
 function ArrowUpRightIcon({ size = 14 }: { size?: number }) {
@@ -58,6 +60,7 @@ export const OwnerBusinessButton = observer(function OwnerBusinessButton({
   iconOnly = false,
   onError,
   onOpened,
+  destinationPath,
 }: OwnerBusinessButtonProps) {
   const navigate = useNavigate();
   const [error, setError] = useState("");
@@ -84,7 +87,7 @@ export const OwnerBusinessButton = observer(function OwnerBusinessButton({
       const destination = await adminAccessStore.enterBusinessFromOwner(business.id, ownerToken);
       if (mounted.current && ownerToken === superAdminSessionStore.accessToken) {
         onOpened?.();
-        navigate(destination);
+        navigate(destinationPath ?? destination);
       }
     } catch (failure) {
       const message = accessErrorMessage(failure);

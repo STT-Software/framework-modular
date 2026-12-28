@@ -162,7 +162,7 @@ export const DataPanel = observer(
           <div className="bs-card-head">
             <div>
               <h2>Información general y contacto</h2>
-              <p>Datos compartidos por todos los módulos asignados a tu negocio.</p>
+              <p>Los módulos comparten estos datos de contacto. La línea de WhatsApp se conecta por separado.</p>
             </div>
             <div className="bs-regional-pills">
               <span className="bs-meta-pill">
@@ -199,13 +199,13 @@ export const DataPanel = observer(
               )}
             </Field>
 
-            <Field field="phone" label="Teléfono">
+            <Field field="phone" label="Teléfono del negocio">
               {(p) => (
                 <Input
                   id={p.id}
                   type="tel"
                   value={p.value}
-                  autoComplete="tel"
+                  autoComplete="section-business work tel"
                   placeholder="+57 300 123 4567"
                   maxLength={25}
                   error={p.invalid}

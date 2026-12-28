@@ -9,7 +9,7 @@ import { DeleteBusinessDto } from './delete-business.dto';
 const valid = {
   name: 'Café Central',
   category: 'gastronomy',
-  modules: ['reservas', 'turnos', 'agendamiento', 'referidos', 'inventario', 'pedidos'],
+  modules: ['turnos', 'pedidos'],
   boss: { name: 'Ana Gómez', email: 'Ana@CafeCentral.co' },
 };
 
@@ -31,13 +31,14 @@ describe('business request validation', () => {
     assert.equal(draft.boss.email, 'ana@cafecentral.co');
   });
 
-  it('accepts from zero to six modules, and rejects unknown, repeated or malformed selections', async () => {
+  it('allows only available modules, each at most once, and permits an empty selection', async () => {
     assert.deepEqual((await check(valid)).errors, []);
     assert.deepEqual((await check({ ...valid, modules: [] })).errors, []);
-    assert.deepEqual((await check({ ...valid, modules: ['reservas', 'agendamiento'] })).errors, [], 'reservas and agendamiento are different modules');
-    assert.ok((await check({ ...valid, modules: ['reservas', 'facturacion'] })).fields.modules);
-    assert.ok((await check({ ...valid, modules: ['reservas', 'reservas'] })).fields.modules);
-    assert.ok((await check({ ...valid, modules: 'reservas' })).fields.modules);
+    for (const id of ['reservas', 'agendamiento', 'referidos', 'inventario', 'facturacion']) {
+      assert.ok((await check({ ...valid, modules: ['turnos', id] })).fields.modules, id);
+    }
+    assert.ok((await check({ ...valid, modules: ['turnos', 'turnos'] })).fields.modules);
+    assert.ok((await check({ ...valid, modules: 'turnos' })).fields.modules);
     assert.ok((await check({ ...valid, modules: undefined })).fields.modules);
   });
 

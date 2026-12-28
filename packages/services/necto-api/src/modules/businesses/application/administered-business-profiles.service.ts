@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Business } from '../domain/business';
+import { isBusinessModuleAvailable } from '../domain/catalog';
 import {
   AdministeredBusinessProfiles,
   type AdministeredBusinessProfile,
@@ -22,7 +23,7 @@ function toProfile(business: Business): AdministeredBusinessProfile {
     categoryOther: business.categoryOther,
     currency: business.currency,
     timezone: business.timezone,
-    modules: [...business.modules],
+    modules: business.modules.filter(isBusinessModuleAvailable),
     status: business.status,
     boss: {
       name: business.boss.name,

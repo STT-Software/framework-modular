@@ -1,3 +1,4 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import { assistanceMetrics, duplicateCriteria, thresholdLabels, type AutomationRule } from "../../domain/assistance";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { observer } from "mobx-react-lite";
@@ -184,10 +185,10 @@ export function Metrics({ stats, filters, projected, visits, agendaError }: {
     <div><dt>Valor abierto</dt><dd>{open > unknown ? formatCOP(total) : "Sin estimar"}</dd>
       <small>{unknown ? `${unknown} sin estimar` : "Pedidos y estimaciones"}</small></div>
     <div><dt>Vencidas</dt><dd>{overdue}</dd><small>Acciones pendientes</small></div>
-    <div><dt>Citas a 7 días</dt>
+    {isModuleAvailable("agendamiento") && <div><dt>Citas a 7 días</dt>
       {typeof visits === "number" ? <><dd>{visits}</dd><small>En abiertas visibles</small></> :
         <dd className="pipeline-agenda-state">{agendaError || (visits === null ? "Sin conexión con Agenda" : "Consultando…")}</dd>}
-    </div>
+    </div>}
     <div><dt>Tasa de cierre</dt><dd>{rate === null ? "Sin cierres" : rate.toLocaleString("es-CO") + " %"}</dd>
       <small>{period}</small></div>
     <div><dt>Resultados</dt><dd>{won} {won === 1 ? "ganada" : "ganadas"}</dd><small>{lost} {lost === 1 ? "perdida" : "perdidas"}</small></div>

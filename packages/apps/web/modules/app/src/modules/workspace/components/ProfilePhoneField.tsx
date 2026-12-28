@@ -66,7 +66,7 @@ export function ProfilePhoneField({ phone }: { phone: string | null }) {
 
   return (
     <form className="ws-account-field w-full" onSubmit={save} noValidate>
-      <label htmlFor={inputId}>Número de teléfono</label>
+      <label htmlFor={inputId}>Número personal</label>
       <div className="flex flex-wrap gap-2">
         <Select name="dialCode" aria-label="País e indicativo" options={countryOptions} defaultValue={draft.dialCode}
           disabled={saving} onChange={(dialCode) => { setDraft({ ...draft, dialCode }); setError(null); }} />

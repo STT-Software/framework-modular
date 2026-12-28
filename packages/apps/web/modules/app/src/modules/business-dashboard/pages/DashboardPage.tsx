@@ -1,7 +1,8 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import { agendamientoOperationPath, agendamientoSetupPath } from "@/modules/agendamiento/public";
 import { observer } from "mobx-react-lite";
 import { useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useMatch, useNavigate, useParams } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { WorkspaceAnnouncementBanner } from "@/components/configuration/WorkspaceAnnouncementBanner";
 import { adminAccessStore, SessionRefreshNotice } from "@/modules/business-access";
@@ -9,6 +10,7 @@ import { categoryLabel } from "@/modules/businesses";
 import type { DashboardModuleView } from "../api/dashboardApi";
 import { AppDialog } from "../components/AppDialog";
 import { ActivityList, BusinessAppShell, PageHeading } from "../components/BusinessAppShell";
+import { businessesLink, dashboardNavigation } from "../components/dashboardNavigation";
 import { moduleDescriptor, type IconName } from "../components/icons";
 import { Badge, CardHeading, Icon, InfoBox, SectionHeading, Stat } from "../components/ui";
 import { activityText } from "../components/activity";
@@ -24,7 +26,8 @@ const turnosPath = (businessId: string, section = "dashboard") => `/business/app
  * sus datos. Si falta algo por configurar, el servidor lo dice (`entry: "setup"`) y la persona continúa la configuración.
  */
 const DashboardPage = observer(() => {
-  const { businessId = "", section } = useParams();
+  const { businessId = "" } = useParams();
+  const modulesView = !!useMatch("/business/app/:businessId/modules");
   const navigate = useNavigate();
   const store = dashboardStore;
   const [detail, setDetail] = useState<DashboardModuleView | null>(null);
@@ -71,8 +74,7 @@ const DashboardPage = observer(() => {
   if (state.entry === "setup") {
     return <Navigate to={setupPath} replace />;
   }
-  const modulesView = section === "modules";
-  const readyModules = state.modules.filter((module) => module.setup.status === "ready");
+  const readyModules = state.modules.filter((module) => isModuleAvailable(module.id) && module.setup.status === "ready");
   const turnos = readyModules.find((module) => module.id === "turnos");
   const stats = turnos?.indicators?.turnos ?? null;
   const access = adminAccessStore.accesses.find((item) => item.businessId === businessId && item.role === "admin");
@@ -90,14 +92,12 @@ const DashboardPage = observer(() => {
   };
   return (
     <BusinessAppShell
+      businessId={businessId}
       businessName={state.business.name}
       businessSubtitle="Espacio de trabajo"
       navTitle="MI NEGOCIO"
-      nav={[
-        { to: `/business/app/${businessId}`, label: "Resumen", icon: "grid", current: !modulesView },
-        { to: `/business/app/${businessId}/modules`, label: "Mis módulos", icon: "grid", current: modulesView },
-      ]}
-      businessesLink={{ to: "/business/access", label: "Negocios" }}
+      nav={dashboardNavigation(businessId, modulesView, Boolean(access))}
+      businessesLink={businessesLink}
       logoTo={`/business/app/${businessId}`}
       person={{ name: personName, email: adminAccessStore.email, roleLabel: "Administrador del negocio", isAdmin: true }}
       crumbs={modulesView ? [{ label: "Mi negocio", href: `/business/app/${businessId}` }, { label: "Mis módulos" }] : [{ label: "Mi negocio" }]}

@@ -298,7 +298,7 @@ function BusinessesArt() {
       {/* Business cards */}
       <BusinessCard x={74} y={74} w={150} angle={-7} name="Panadería Sol" meta="PEDIDOS · TURNOS" glyph={BREAD} />
       <BusinessCard x={276} y={126} w={136} angle={6} name="Café Central" meta="CAJA · MESAS" glyph={CUP} />
-      <BusinessCard x={164} y={232} w={146} angle={-3} name="Sede Norte" meta="EQUIPO · INVENTARIO" glyph={BUILDING} />
+      <BusinessCard x={164} y={232} w={146} angle={-3} name="Sede Norte" meta="EQUIPO · PEDIDOS" glyph={BUILDING} />
 
       {/* Necto hub */}
       <rect className="na-art-card" x="194" y="140" width="72" height="72" rx="20" />
@@ -342,24 +342,8 @@ const TILE_H = 38;
 // Glyphs drawn around (0, 0) in a 16-unit box.
 const GLYPH = {
   bag: "M-6-2.5h12l-1 8.5h-10Z M-3-2.5v-1.5a3 3 0 0 1 6 0v1.5",
-  bookmark: "M-4.5-6.5h9v13l-4.5-3.6-4.5 3.6Z",
-  calendar: "M-5-5.5h10a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-10a2.5 2.5 0 0 1-2.5-2.5v-8a2.5 2.5 0 0 1 2.5-2.5Z M-7.5-1.5h15 M-3-7.5v3 M3-7.5v3",
   clock: "M0-7a7 7 0 1 1 0 14a7 7 0 1 1 0-14Z M0-3.5v3.5l2.8 1.8",
-  box: "M-6.5-3 0-6.5 6.5-3v6.5L0 7l-6.5-3.5Z M-6.5-3 0 .5 6.5-3 M0 .5V7",
-  referral: "M-5.5 5.5 5.5-5.5 M-1-5.5h6.5V1",
 };
-
-// Board coordinates (before the board tilt). Left column x = 116, right column x = 272; rows y = 94, 146, 198.
-const ROW_A = 94;
-const ROW_B = 146;
-const ROW_C = 198;
-const PLUGGED: Tile[] = [
-  { name: "Reservas", x: 116, y: ROW_B, glyph: GLYPH.bookmark },
-  { name: "Inventario", x: 116, y: ROW_C, glyph: GLYPH.box },
-  { name: "Agenda", x: 272, y: ROW_A, glyph: GLYPH.calendar },
-  { name: "Turnos", x: 272, y: ROW_B, glyph: GLYPH.clock },
-  { name: "Referidos", x: 272, y: ROW_C, glyph: GLYPH.referral },
-];
 
 function ModuleTile({ name, x, y, glyph, accent = false }: Tile & { accent?: boolean }) {
   return (
@@ -390,16 +374,10 @@ function ReadyArt() {
       <g transform="rotate(-5 230 174)">
         <rect className="na-art-card" x="104" y="82" width="252" height="166" rx="20" />
 
-        {/* Connectors from each slot to the core */}
-        <path className="na-art-wire" d="M184 165h10M184 217h10M266 113h6M266 165h6M266 217h6" />
-        <path className="na-art-wire" strokeDasharray="2 3" d="M184 113h10" />
-
-        {/* Empty slot waiting for the Pedidos tile */}
-        <rect className="na-art-rule" strokeDasharray="3 3" x="116" y={ROW_A} width={TILE_W} height={TILE_H} rx="11" />
-
-        {PLUGGED.map((tile) => (
-          <ModuleTile key={tile.name} {...tile} />
-        ))}
+        {/* One tile for each available module. */}
+        <path className="na-art-wire" d="M184 165h10M266 165h6" />
+        <ModuleTile name="Pedidos" x={116} y={146} glyph={GLYPH.bag} accent />
+        <ModuleTile name="Turnos" x={272} y={146} glyph={GLYPH.clock} />
 
         {/* Operating core */}
         <rect className="na-art-card" x="194" y="96" width="72" height="140" rx="16" />
@@ -412,16 +390,8 @@ function ReadyArt() {
           En línea
         </text>
         <ArtCheckBadge cx={262} cy={100} r={7.5} />
-        {/* One dot per module: five live, one joining */}
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <circle key={i} className={i === 5 ? "na-art-orange" : "na-art-cyan"} cx={215 + i * 6} cy="208" r="1.8" />
-        ))}
-      </g>
-
-      {/* Pedidos tile, lifted above its slot while it snaps in */}
-      <path className="na-art-link" strokeDasharray="1 3.5" d="M128 76Q134 86 142 96" />
-      <g transform="rotate(-10 118 50)">
-        <ModuleTile name="Pedidos" x={84} y={32} glyph={GLYPH.bag} accent />
+        <circle className="na-art-orange" cx="226" cy="208" r="2" />
+        <circle className="na-art-cyan" cx="234" cy="208" r="2" />
       </g>
 
       {/* Satellite: growth chart token */}

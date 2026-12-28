@@ -32,7 +32,7 @@ export function aProfile(overrides: Partial<AdministeredBusinessProfile> = {}): 
     categoryOther: null,
     currency: 'COP',
     timezone: 'America/Bogota',
-    modules: ['turnos', 'reservas'],
+    modules: ['turnos', 'pedidos'],
     status: 'active',
     ...overrides,
   };
@@ -158,7 +158,7 @@ export class FakeTurnosBaseSetup extends TurnosBaseSetup {
   }
 }
 
-/** A service with a business of Ana (modules turnos and reservas) and another one of Luis, all in memory. */
+/** A service with a business of Ana (modules turnos and pedidos) and another one of Luis, all in memory. */
 export function setupBusinessSetup() {
   const clock = new FixedClock('2026-03-04T15:00:00.000Z'); // Wednesday 10:00 in Bogotá (UTC-5)
   const profiles = new FakeAdministeredBusinessProfiles();

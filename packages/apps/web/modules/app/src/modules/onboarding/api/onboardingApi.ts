@@ -20,7 +20,7 @@ export interface Profile {
    * Texto libre de «Otro» (máximo 80 caracteres), o null. Opcional: un servicio anterior no lo envía.
    */
   sourceOther?: string | null;
-  /** True cuando ya terminó los dos pasos. */
+  /** True once the optional question has been answered or skipped. */
   completed: boolean;
   /**
    * True si la cuenta ya vio la intro de bienvenida (en cualquier dispositivo) o ya completó el perfil: la intro solo
@@ -38,12 +38,7 @@ export type OnboardingErrorKind =
   | "timeout"
   | "server";
 
-/**
- * Códigos que el servicio pone en `code` para distinguir errores del mismo estado HTTP (contrato en el README del API):
- * - `phone-in-use`: otra cuenta ya usa el número (409).
- * - `phone-required`: se envió el paso 2 sin teléfono guardado (409); hay que volver al paso 1.
- */
-export type OnboardingErrorCode = "phone-in-use" | "phone-required";
+export type OnboardingErrorCode = "phone-in-use";
 
 /** Error del servicio con un tipo claro, para que la pantalla decida qué mostrar. */
 export class OnboardingError extends Error {
@@ -113,10 +108,7 @@ export const onboardingApi = {
   savePhone(phone: string): Promise<Profile> {
     return request<Profile>("/onboarding/profile/phone", { method: "PUT", body: JSON.stringify({ phone }) });
   },
-  /**
-   * Paso 2. `sources` vacío es «Omitir»; `sourceOther` solo cuenta con `other` (si no se pasa, no se envía: así sigue
-   * funcionando con un servicio anterior).
-   */
+  /** An empty list skips the question. This is independent of the personal phone. */
   saveSources(sources: SourceId[], sourceOther?: string | null): Promise<Profile> {
     const body = sourceOther === undefined ? { sources } : { sources, sourceOther };
     return request<Profile>("/onboarding/profile/sources", { method: "PUT", body: JSON.stringify(body) });

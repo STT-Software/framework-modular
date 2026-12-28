@@ -7,10 +7,10 @@ import {
 } from "@heroicons/react/24/outline";
 import { Card } from "@/elements/ui/card";
 import { examples, getModule, type ModuleSelection } from "./moduleExamples";
-import type { LandingModuleId } from "./previewData";
+import { landingModules, type LandingModuleId } from "./previewData";
 import "./trial.css";
 
-const modules = (["referrals", "scheduling", "appointments", "queues", "orders", "inventory"] as const).map(getModule);
+const hasAppointments = landingModules.some(module => module.id === "appointments");
 const hours = ["09:00", "10:30", "14:00"];
 const supplies = [2, 4, 6];
 const stock = 3;
@@ -145,7 +145,7 @@ function ExampleWindow({ selected, hour, reserve, onAppointments, proposal }: {
           {done ? <span><CheckIcon aria-hidden="true" />{story?.reply ?? result}{selected === "scheduling" && " " + hours[choice] + "."}</span> :
             <p>{examples[selected].task}</p>}
         </div>
-        {done && selected === "scheduling" && (
+        {done && selected === "scheduling" && hasAppointments && (
           <button type="button" className="landing-cta landing-cta--brand trial-action" onClick={onAppointments}>
             Ver en Citas <ArrowRightIcon aria-hidden="true" />
           </button>
@@ -177,7 +177,7 @@ export function ProductTrial({ selected, select, proposal }: ModuleSelection & {
         </header>
         <div className="trial-console">
           <div className="trial-options" role="group" aria-label="Probar un módulo">
-            {modules.map(({ icon: Icon, id, label }) => (
+            {landingModules.map(({ icon: Icon, id, label }) => (
               <button key={id} type="button" onClick={() => select(id)} aria-pressed={selected === id} aria-controls="trial-stage">
                 {selected === id && <m.span className="trial-highlight" layoutId="trial-highlight" transition={{ duration: .26 }} />}
                 <Icon aria-hidden="true" />{label}

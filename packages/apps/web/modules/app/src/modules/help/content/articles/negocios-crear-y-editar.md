@@ -4,11 +4,11 @@ category: negocios-y-espacios
 group: Creación y configuración
 order: 1
 title: ¿Cómo creo y edito un negocio en Necto?
-excerpt: Usa el asistente de 3 pasos (Identidad, Módulos y Jefe de negocio) y ajústalo cuando quieras.
+excerpt: Completa Identidad, Módulos y Responsable. Después puedes probar WhatsApp o continuar sin hacerlo.
 readTime: 3 min
-updatedAt: 2026-12-02
-keywords: [crear, nuevo, negocio, editar, asistente, identidad, moneda, zona horaria, modulos, workspace]
-related: [negocios-pausar-y-exportar, accesos-otp-administradores]
+updatedAt: 2026-12-28
+keywords: [crear, nuevo, negocio, editar, asistente, identidad, moneda, zona horaria, modulos, workspace, conectar whatsapp, linea comercial, responsable]
+related: [negocios-whatsapp, negocios-pausar-y-exportar, accesos-otp-administradores]
 ---
 
 Desde tu workspace puedes administrar múltiples marcas o sedes de forma independiente, cada una con sus propios módulos y responsables.
@@ -16,9 +16,17 @@ Desde tu workspace puedes administrar múltiples marcas o sedes de forma indepen
 ## Crear un nuevo negocio
 
 1. Haz clic en **Crear negocio** desde el directorio principal, la barra lateral o el selector superior.
-2. En el paso **Identidad**, completa el nombre comercial, datos fiscales (`NIT` si aplica), contacto, categoría, moneda y zona horaria.
-3. En **Módulos**, selecciona los que usará ese negocio, como **Agendamiento**, **Pedidos** o **Turnos**.
-4. En **Jefe de negocio**, asigna al administrador con su nombre y correo. Al guardar, Necto solicita el envío de su invitación por correo.
+2. En **Identidad**, completa el nombre comercial y la categoría. Revisa la moneda y la zona horaria. Los datos fiscales y de contacto son opcionales.
+3. En **Módulos**, elige **Turnos**, **Pedidos** o ambos. También puedes activarlos más adelante.
+4. En **Responsable**, elige **Yo mismo** para administrar el negocio o **Asignar a otra persona** para invitarla con su nombre y correo. Pulsa **Crear negocio**.
+
+## WhatsApp después de crear el negocio
+
+- Si elegiste **Yo mismo**, pulsa **Conectar WhatsApp** para abrir la pantalla de WhatsApp. También puedes ir directamente a **Configurar negocio ahora**.
+- Si elegiste **Asignar a otra persona**, pulsa **Conectar WhatsApp** y luego **Revisar invitación** para consultar su estado en **Equipo**. Quien acepte la invitación podrá gestionar la integración.
+- Con **Ahora no** vuelves al directorio. Quien administra el negocio puede abrir **Configuración → Integraciones → WhatsApp** más adelante.
+
+La [demostración de WhatsApp](/ayuda/preguntas/negocios-y-espacios#negocios-whatsapp) usa una línea ficticia. Necto no se conecta a Meta ni envía mensajes reales.
 
 ## Editar una configuración existente
 

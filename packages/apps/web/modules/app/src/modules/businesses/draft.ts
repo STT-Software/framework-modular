@@ -1,3 +1,4 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import { categoryLabel } from "./catalog";
 import type { Business, BusinessInput, CategoryId, ModuleId } from "./types";
 
@@ -131,7 +132,7 @@ export function toInput(draft: BusinessDraft): BusinessInput {
     categoryOther: draft.category === "other" ? orNull(draft.categoryOther) : null,
     currency: draft.currency,
     timezone: draft.timezone,
-    modules: draft.modules,
+    modules: draft.modules.filter(isModuleAvailable),
     boss: { name: draft.boss.name.trim(), email: draft.boss.email.trim().toLowerCase() },
   };
 }
@@ -149,7 +150,7 @@ export function fromBusiness(business: Business): BusinessDraft {
     categoryOther: business.categoryOther ?? "",
     currency: business.currency,
     timezone: business.timezone,
-    modules: [...business.modules],
+    modules: business.modules.filter(isModuleAvailable),
     boss: { name: business.boss.name, email: business.boss.email },
   };
 }

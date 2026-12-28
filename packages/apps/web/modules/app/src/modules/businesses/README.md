@@ -28,7 +28,8 @@ No registra rutas propias: sus piezas se montan dentro del layout del [workspace
 - **Validación en dos lugares:** el formulario valida antes de enviar (nombre, teléfono, correos, sitio web, NIT, categoría) y, si el
   servidor rechaza un campo (`fields` en la respuesta `400`), lo marca en el paso que corresponde.
 - **Responsable del negocio.** «Yo mismo» usa el nombre y correo de la cuenta autenticada y habilita el acceso directo desde el workspace. «Asignar a otra persona» solicita nombre y correo y envía la invitación OTP. Al editar se preselecciona la asignación actual y se avisa si el responsable anterior perderá el acceso.
-- Los atajos de propietario usan los contratos públicos de `super-admin-auth` y `business-access`. El servidor comprueba la asignación en cada acceso.
+- Los atajos de propietario usan los contratos públicos de `super-admin-auth` y `business-access`. El servidor comprueba la asignación en cada acceso. `OwnerBusinessButton` admite una ruta interna de destino que solo se usa tras obtener la sesión de administrador.
+- **Teléfono del negocio.** Es un contacto opcional de la ficha. El asistente no lo toma del perfil personal ni lo usa para autorizar WhatsApp. El [workspace](../workspace/README.md) ofrece preparar la conexión después de crear el negocio.
 - **Invitación (pestaña Equipo):** muestra lo que se sabe. *Aceptada por el proveedor* **no** significa *recibida*: el texto lo dice
   expresamente. Si falló, indica el motivo (por ejemplo, correo no configurado) y permite reenviar (respetando la espera de 60 s y
   el límite por hora que impone el servidor). Mientras el envío está en curso se consulta unas veces más.
@@ -44,7 +45,7 @@ No registra rutas propias: sus piezas se montan dentro del layout del [workspace
   el directorio muestra el aviso; si la página quedó vacía, vuelve a la anterior.
 - **Exportar CSV:** se pide al servidor con el token (no es un enlace directo) y se guarda como archivo; respeta los filtros.
 - **Módulos:** el catálogo visual (nombre, descripción, color e icono) vive en `catalog.ts`; los identificadores son los que acepta el
-  servidor. Se puede crear un negocio con 0 a 6 módulos.
+  servidor. En el MVP se puede elegir Turnos, Pedidos, ambos o ninguno. El formulario envía solo las opciones disponibles. Al editar, el servidor conserva las asignaciones anteriores que estén ocultas.
 - `Select` de Elements no es controlado: al limpiar filtros se vuelve a montar con una `key` nueva.
 
 ## Estructura

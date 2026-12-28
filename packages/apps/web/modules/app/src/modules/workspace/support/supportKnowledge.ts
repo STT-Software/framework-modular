@@ -27,7 +27,7 @@ export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
     category: "Negocios",
     question: "¿Cómo creo y configuro un nuevo negocio?",
     answer:
-      "En Inicio (/workspace), selecciona Crear negocio. También puedes empezar desde el directorio, la barra lateral o el selector superior. En Identidad, completa los datos fiscales, el contacto, la categoría, la moneda y la zona horaria. Continúa con Módulos y Responsable. Al guardar, el negocio queda activo en tu workspace.",
+      "En el directorio, selecciona «Crear negocio». Completa el nombre y la categoría, revisa la moneda y la zona horaria y elige los módulos. Los datos fiscales y de contacto son opcionales. En Responsable, elige «Yo mismo» o «Asignar a otra persona». Tras crear el negocio puedes elegir «Conectar WhatsApp» o «Ahora no».",
     keywords: [
       "crear",
       "creo",
@@ -40,6 +40,49 @@ export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
       "identidad",
       "registrar",
       "alta",
+    ],
+  },
+  {
+    id: "owner-registration",
+    category: "Accesos OTP",
+    question: "¿Cómo creo mi cuenta de dueño sin documento ni teléfono personal?",
+    answer:
+      "Puedes registrarte sin documento ni teléfono personal. Elige un usuario y una contraseña, escribe tu correo y acepta los términos. Confirma tu correo con el código de seis dígitos. En la bienvenida puedes elegir Omitir. Para añadir un teléfono personal más adelante, abre Mi perfil y busca Cuenta y seguridad.",
+    keywords: [
+      "registro",
+      "registrarme",
+      "crear",
+      "cuenta",
+      "dueno",
+      "documento",
+      "cedula",
+      "telefono",
+      "personal",
+      "perfil",
+      "bienvenida",
+      "omitir",
+    ],
+  },
+  {
+    id: "business-whatsapp",
+    category: "Negocios",
+    question: "¿Cómo puedo configurar WhatsApp en mi negocio?",
+    answer:
+      "Si administras el negocio, abre Configuración → Integraciones → WhatsApp. Al crearlo puedes elegir «Conectar WhatsApp» o volver al directorio con «Ahora no». Si delegaste la administración, pulsa «Revisar invitación» en el paso de WhatsApp. La demostración usa una línea ficticia, sin el teléfono personal del dueño ni los números de los clientes. Necto no se conecta a Meta ni envía mensajes reales.",
+    keywords: [
+      "whatsapp", "conectar", "conecto", "configuro", "linea", "comercial",
+      "meta", "vincular", "ahora", "integracion", "integraciones",
+    ],
+  },
+  {
+    id: "business-whatsapp-notices",
+    category: "Negocios",
+    question: "¿Cómo configuro las plantillas y pruebo los avisos de WhatsApp?",
+    answer:
+      "Como administrador, entra en Configuración → Integraciones → WhatsApp y conecta la línea de prueba. Elige un evento de Turnos o Pedidos, edita la plantilla y guarda los cambios. Puedes activar o pausar cada aviso, simular una prueba y consultar el historial del negocio. Si desconectas la línea, puedes reconectarla sin perder las plantillas. La demostración no envía mensajes reales.",
+    keywords: [
+      "plantilla", "plantillas", "avisos", "aviso", "probar", "prueba", "historial",
+      "simular", "desconectar", "desconecto", "reconectar", "reconecto",
     ],
   },
   {
@@ -111,15 +154,11 @@ export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
     category: "Módulos",
     question: "¿Qué módulos ofrece Necto para cada negocio?",
     answer:
-      "Necto ofrece seis módulos configurables para cada negocio: Reservas (mesas, espacios o servicios), Turnos (filas y llamados en tiempo real), Agendamiento (citas por profesional y horario), Referidos (invitaciones y seguimiento), Inventario (productos, existencias y movimientos) y Pedidos (seguimiento desde la solicitud hasta la entrega).",
+      "Necto ofrece Turnos para gestionar filas y llamados en tiempo real y Pedidos para seguir cada solicitud hasta la entrega. Puedes activar uno o ambos en cada negocio.",
     keywords: [
       "modulo",
       "modulos",
-      "reservas",
       "turnos",
-      "agendamiento",
-      "referidos",
-      "inventario",
       "pedidos",
       "catalogo",
       "ofrece",
@@ -131,7 +170,7 @@ export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
     category: "Módulos",
     question: "¿Cómo activo o cambio los módulos de un negocio?",
     answer:
-      "Cada negocio puede operar con entre 0 y 6 módulos activos. Puedes seleccionarlos en el paso Módulos al crear el negocio o ajustarlos después desde Editar configuración. En la pestaña Módulos de la ficha completa puedes revisar en cualquier momento cuáles están habilitados.",
+      "Puedes activar Turnos, Pedidos o ambos. También puedes crear un negocio sin módulos y activarlos después. Puedes seleccionarlos en el paso Módulos al crear el negocio o ajustarlos después desde Editar configuración. En la pestaña Módulos de la ficha completa puedes revisar en cualquier momento cuáles están habilitados.",
     keywords: [
       "modulo",
       "modulos",

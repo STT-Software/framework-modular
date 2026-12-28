@@ -1,6 +1,6 @@
 # Conectar el seguimiento de Turnos a WhatsApp
 
-**Estado actual**. Turnos simula los avisos en MongoDB. La simulación funciona sin credenciales. El envío real, la gestión de consentimiento y el webhook de entrega están pendientes de implementación. Añadir variables de entorno por sí solo no activa ningún envío. Esta guía propone **WhatsApp Cloud API de Meta** como proveedor para los avisos de turnos. Las encuestas usan otro flujo.
+Turnos mantiene los avisos simulados en MongoDB. El [contrato compartido](../packages/services/necto-api/README.md#canal-compartido-de-whatsapp) ya admite creación y llamado. [`toWhatsAppTurnNotice`](../packages/services/necto-api/src/modules/turnos/application/whatsapp-notice.ts) convierte los datos de `TrackingDelivery` al formato del canal. La selección del proveedor real, la cola, el consentimiento y el webhook siguen pendientes. Las encuestas usan otro flujo.
 
 ## 1. Preparar el número del negocio
 
@@ -11,7 +11,7 @@
 
 ## 2. Configuración propuesta en necto-api
 
-Solo `PUBLIC_APP_URL` se usa ya en la aplicación para otros enlaces. Las claves `WHATSAPP_*` de este ejemplo requieren implementar lectura y validación. Guarda los secretos en el gestor de secretos del servidor. Exclúyelos de Git, los registros y las variables `VITE_*`.
+La API ya utiliza `PUBLIC_APP_URL` para enlaces y acepta `NECTO_WHATSAPP_ENCRYPTION_KEY` para el almacenamiento cifrado. Las claves `WHATSAPP_*` del ejemplo son propuestas para el transporte. Guarda los secretos en el gestor de secretos del servidor. Exclúyelos de Git, los registros y las variables `VITE_*`.
 
 ```dotenv
 PUBLIC_APP_URL=https://app.example.com
@@ -22,22 +22,15 @@ WHATSAPP_APP_SECRET=<secreto-de-la-aplicacion>
 WHATSAPP_VERIFY_TOKEN=<valor-aleatorio-del-webhook>
 ```
 
-Cada negocio necesita una asociación propia en el backend. Ejemplo de estructura propuesta, con una referencia al secreto del emisor.
+El repositorio privado de `whatsapp_connections` vincula el negocio con su cuenta de mensajes, línea y token cifrado. Las preferencias de plantillas se configurarán aparte. El siguiente ejemplo usa nombres pendientes de aprobación.
 
 ```json
 {
   "businessId": "<id-del-negocio>",
-  "enabled": false,
-  "wabaId": "<id-de-la-cuenta>",
-  "phoneNumberId": "<id-del-numero>",
-  "accessTokenRef": "<referencia-del-token-en-el-gestor-de-secretos>",
   "language": "es",
   "templates": {
-    "created": "turno_creado",
-    "approaching": "turno_cercano",
-    "next": "turno_siguiente",
-    "called": "turno_llamado",
-    "recalled": "turno_rellamado"
+    "turn-created": "turno_creado",
+    "turn-called": "turno_llamado"
   }
 }
 ```
@@ -46,7 +39,7 @@ Resuelve el emisor desde el `businessId` del evento confirmado. Ante un negocio 
 
 ## 3. Preparar plantillas y envío
 
-En WhatsApp Manager solicita la aprobación de las plantillas transaccionales y guarda el nombre, idioma y orden de parámetros aprobados para cada evento. Los nombres anteriores son ejemplos. Para `approaching`, una propuesta sería «Tu turno es {{1}} en {{2}}. Ahora atendemos {{3}}. Estimamos que te toca en {{4}} minutos». Define también una variante para cuando todavía no hay una atención en curso o la espera es desconocida. [Ejemplo oficial de envío de plantilla](https://www.postman.com/meta/whatsapp-business-platform/request/o65u5m5/send-message-template-text).
+En WhatsApp Manager solicita la aprobación de las plantillas transaccionales y guarda el nombre, idioma y orden de parámetros aprobados para cada evento. El MVP cubre la creación con enlace privado y el llamado. [Ejemplo oficial de envío de plantilla](https://www.postman.com/meta/whatsapp-business-platform/request/o65u5m5/send-message-template-text).
 
 - Implementa el adaptador de [TrackingChannel](../packages/services/necto-api/src/modules/turnos/domain/tracking.ts) y configura su selección en [TurnosModule](../packages/services/necto-api/src/modules/turnos/turnos.module.ts). Conserva `SimulatedWhatsAppChannel` como predeterminado y deja el botón **Simular aviso** siempre local.
 - Usa el evento de [TurnosTrackingService](../packages/services/necto-api/src/modules/turnos/application/turnos-tracking.service.ts). Verifica consentimiento y teléfono con prefijo internacional, adapta el destinatario al formato del proveedor y utiliza los datos de `snapshot`. Si se incluye seguimiento, genera una clave privada de 24 horas mediante el mismo servicio de enlaces y construye la URL con `PUBLIC_APP_URL/turnos/seguimiento#<token>`. Nunca registres la URL completa.
@@ -63,4 +56,4 @@ Implementa una ruta HTTPS pública, por ejemplo `/webhooks/whatsapp`. Configura 
 
 ## 5. Verificar y activar
 
-En pruebas, comprueba que los avisos de creación, dos personas por delante, siguiente puesto, llamado y rellamado usan el emisor correcto. Verifica dos negocios, falta de consentimiento, baja, turno cerrado, enlace vencido, error del proveedor y un webhook repetido. Confirma que **Simular aviso** nunca contacta a Meta. Activa el modo real únicamente para el negocio piloto tras verificar una entrega. Para volver a simulación, deshabilita el emisor y detén los reintentos pendientes antes de cambiar de modo.
+Comprueba que creación y llamado usan el emisor correcto. Los avisos de proximidad y los rellamados siguen en la simulación local. Verifica dos negocios, falta de consentimiento, baja, turno cerrado, enlace vencido, error del proveedor y un webhook repetido. Confirma que **Simular aviso** nunca contacta a Meta. Activa el modo real únicamente para el negocio piloto tras verificar una entrega. Para volver a simulación, deshabilita el emisor y detén los reintentos pendientes antes de cambiar de modo.

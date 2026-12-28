@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Estado del proyecto al 2026-12-28.** `origin/integration` está en `0aca753` (PR #93). Verifica el estado vigente con `git log`, `git status` y los archivos del proyecto.
+> **Estado del proyecto al 2026-12-28.** `origin/integration` está en `40804c6` (PR #94). Verifica el estado vigente con `git log`, `git status` y los archivos del proyecto.
 
 ## Índice
 
@@ -79,7 +79,7 @@ Reglas que el equipo pidió de forma explícita. Respétalas siempre.
 
 ## 3. Estado actual
 
-**Disponibilidad del MVP en `feat/mvp-preparacion-necto-integraciones`.** Necto ofrece **Turnos y Pedidos**. Cada negocio puede elegir ambos, uno o ninguno. La web usa [moduleAvailability.ts](../packages/apps/web/modules/app/src/config/moduleAvailability.ts) y la API usa [BUSINESS_MODULE_IDS](../packages/services/necto-api/src/modules/businesses/domain/catalog.ts). Mantén ambas listas sincronizadas. El catálogo almacenado conserva los seis identificadores. Al editar se mantienen las asignaciones ocultas, sin mostrarlas en el directorio, el CSV, los accesos ni la configuración. Solo los módulos disponibles pueden bloquear el ingreso al panel. No se necesita migración.
+**Disponibilidad del MVP en `integration`.** Necto ofrece **Turnos y Pedidos**. Cada negocio puede elegir ambos, uno o ninguno. La web usa [moduleAvailability.ts](../packages/apps/web/modules/app/src/config/moduleAvailability.ts) y la API usa [BUSINESS_MODULE_IDS](../packages/services/necto-api/src/modules/businesses/domain/catalog.ts). Mantén ambas listas sincronizadas. El catálogo almacenado conserva los seis identificadores. Al editar se mantienen las asignaciones ocultas, sin mostrarlas en el directorio, el CSV, los accesos ni la configuración. Solo los módulos disponibles pueden bloquear el ingreso al panel. No se necesita migración.
 
 Las rutas web y API de Agendamiento, incluida la reserva pública, quedan deshabilitadas. En Pedidos se ocultan el indicador y los vínculos de Agenda y se omiten sus consultas. Para reactivar un módulo, revisa las dos listas, las pruebas, el contenido comercial, los tutoriales y los permisos de las asignaciones históricas antes de publicar.
 
@@ -169,7 +169,9 @@ En «Cuenta y seguridad» se puede añadir o editar el teléfono personal opcion
 
 Tras crear un negocio, «Ahora no» regresa al directorio. «Conectar WhatsApp» abre [Configuración → Integraciones → WhatsApp](../packages/apps/web/modules/app/src/modules/business-setup/README.md#configuración--integraciones--whatsapp) si el dueño se asignó como administrador. Si delegó la administración, se le indica cómo revisar la invitación. El administrador también entra desde el directorio o el dashboard, incluso con solo Turnos y antes de completar la base.
 
-La pantalla está en `business-setup` y usa una **simulación por negocio**. La API autoriza cada operación y guarda preferencias, plantillas e historial en `business_whatsapp_demos`. La línea es ficticia. No hay conexión con Meta, envío real ni automatización entre módulos. La [API de WhatsApp de prueba](../packages/services/necto-api/README.md#configuración--integraciones--whatsapp) documenta `NECTO_WHATSAPP_DEMO` y los eventos disponibles. El canal compartido y la autorización de Meta quedan para la siguiente etapa.
+La pantalla está en `business-setup` y usa una **simulación por negocio**. La API autoriza cada operación y guarda preferencias, plantillas e historial en `business_whatsapp_demos`. La línea es ficticia. La [API de WhatsApp de prueba](../packages/services/necto-api/README.md#configuración--integraciones--whatsapp) documenta `NECTO_WHATSAPP_DEMO` y los eventos disponibles.
+
+**Canal compartido en `feat/whatsapp-cloud-api`.** [WhatsApp](../packages/services/necto-api/README.md#canal-compartido-de-whatsapp) expone solicitudes y eventos mediante `whatsapp/public.ts`. La clave opcional `NECTO_WHATSAPP_ENCRYPTION_KEY` protege el almacenamiento privado de tokens por negocio y línea. El simulador sigue activo en Turnos. Faltan la cola persistente, la integración con Meta, el enrutamiento y las reglas de autorización. Hasta entonces el canal devuelve `channel-unavailable` ante una solicitud válida y autorizada.
 
 El dueño puede elegir «Yo mismo» al crear un negocio. Si el negocio está activo y su correo sigue siendo el del responsable, «Configurar negocio ahora» o «Abrir negocio» inicia una sesión de administrador limitada a ese negocio. El menú de cuenta permite volver al workspace con la sesión de SuperAdmin. Al delegar o pausar el negocio, el servidor vuelve a comprobar la asignación y deniega el acceso anterior. Los responsables delegados siguen entrando por correo y OTP.
 
@@ -209,7 +211,7 @@ framework-modular/
         └── elements/               Catálogo de componentes UI instalado
 ```
 
-Los módulos backend son `auth`, `onboarding`, `businesses`, `business-access`, `business-setup`, `business-dashboard`, `turnos`, `pedidos`, `agendamiento` y `necto-internal`. En la web, `super-admin-auth` consume `auth`, `orders-config` corresponde a Pedidos y `workspace` monta las rutas de `businesses`. El [README raíz](../README.md) enlaza los documentos de cada área.
+Los módulos backend son `auth`, `onboarding`, `businesses`, `business-access`, `business-setup`, `business-dashboard`, `whatsapp`, `turnos`, `pedidos`, `agendamiento` y `necto-internal`. En la web, `super-admin-auth` consume `auth`, `orders-config` corresponde a Pedidos y `workspace` monta las rutas de `businesses`. El [README raíz](../README.md) enlaza los documentos de cada área.
 
 ## 5. Stack, lenguajes y versiones
 

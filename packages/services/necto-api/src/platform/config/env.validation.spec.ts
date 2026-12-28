@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { describe, it } from 'node:test';
+import { validateEnv } from './env.validation';
+
+const base = {
+  MONGODB_URI: 'mongodb://localhost/test',
+  JWT_SECRET: randomBytes(32).toString('hex'),
+  OTP_SECRET: randomBytes(32).toString('hex'),
+};
+
+describe('WhatsApp credential key configuration', () => {
+  it('allows the API to start without a key or with an independent 32-byte key', () => {
+    assert.doesNotThrow(() => validateEnv(base));
+    for (const key of ['', randomBytes(32).toString('hex')]) {
+      assert.doesNotThrow(() => validateEnv({ ...base, NECTO_WHATSAPP_ENCRYPTION_KEY: key }));
+    }
+  });
+
+  it('rejects malformed and reused keys without echoing their values', () => {
+    for (const key of ['a'.repeat(63), 'f'.repeat(65), 'z'.repeat(64), base.JWT_SECRET, base.OTP_SECRET.toUpperCase()]) {
+      assert.throws(
+        () => validateEnv({ ...base, NECTO_WHATSAPP_ENCRYPTION_KEY: key }),
+        (error: Error) => error.message.includes('NECTO_WHATSAPP_ENCRYPTION_KEY') && !error.message.includes(key),
+      );
+    }
+  });
+});

@@ -1489,6 +1489,7 @@ src/
     ├── businesses/              Negocios, jefe vigente y módulos habilitados (colección `businesses`)
     ├── business-access/         Acceso de administradores y operadores por OTP (`access_challenges`, `access_rate_limits`, `admin_sessions`)
     ├── business-setup/          Configuración del negocio y demo de WhatsApp (`business_setups`, `business_whatsapp_demos`)
+    ├── whatsapp/                Canal compartido y credenciales cifradas por negocio (`whatsapp_connections`)
     ├── business-dashboard/      Dashboard general del administrador: módulos asignados, su estado real y los indicadores de los que ya operan (sin datos propios)
     ├── turnos/                  Configuración y operación de Turnos: perfil, filas, reglas, operadores y permisos, turnos, tablero, encuestas y tiempo real (`turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys`)
     ├── pedidos/                 Configuración y operación de Pedidos: perfil, modalidades, despacho, pagos, SLA, operadores, pedidos versionados, direcciones y libro de cobros (`pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules`, `pedidos_conversations`, `pedidos_conversation_configs`)
@@ -1498,6 +1499,46 @@ src/
 Dentro de un módulo, las capas dependen en una sola dirección: `api` y `infrastructure` -> `application` y `domain`;
 `application` -> `domain`; el `domain` no conoce a nadie (solo usa `platform/errors`). El `application` nunca toca Mongoose:
 habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `infrastructure/`.
+
+## Canal compartido de WhatsApp
+
+El contrato interno de [`whatsapp/public.ts`](src/modules/whatsapp/public.ts) se consume desde el backend. Para usarlo,
+importa `WhatsAppModule` en el módulo consumidor e inyecta `WhatsAppChannel`. No hay ruta HTTP de envío.
+`send(request)` valida la solicitud y comprueba que el negocio esté activo y tenga habilitado el módulo de origen.
+Mientras falte la cola persistente, una solicitud válida devuelve `{ status: 'rejected', reason: 'channel-unavailable' }`.
+Ningún aviso sale a Meta. La [pantalla de prueba](#configuración--integraciones--whatsapp) y **Simular aviso** siguen siendo locales.
+
+| Origen | Solicitud | Referencia y contenido |
+| --- | --- | --- |
+| Turnos | `turn-created`, `turn-called` | `ticketId`, `code` y teléfono internacional en formato E.164. Solo la creación llevará el enlace privado, generado al despachar. |
+| Pedidos | `order-confirmed`, `order-ready` | `orderId`, `code` y contacto por teléfono o identificador de Meta (`bsuid`). |
+| Bandeja de Pedidos | `reply` | `conversationId`, `phoneNumberId` de origen, `replyToMessageId` del cliente, contacto y texto. Las notas internas quedan en la bandeja. |
+
+Cada solicitud lleva `businessId`, `module`, `event`, `occurredAt`, `recipient` y `deduplicationKey`.
+El módulo de origen verifica los permisos del operador y obtiene el negocio de la sesión o del evento confirmado.
+La clave identifica una ocurrencia dentro de ese negocio, módulo, evento y turno, pedido o conversación.
+Se conserva al reintentar. El contrato rechaza campos ajenos, incluidas credenciales y autorizaciones declaradas por el cliente.
+
+**Ejemplos ejecutables**
+
+- [Turnos](src/modules/turnos/application/turnos-tracking.service.spec.ts) crea y llama un turno con el servicio de seguimiento. El [adaptador de datos](src/modules/turnos/application/whatsapp-notice.ts) excluye la vista previa, las notas y los rellamados.
+- [Pedidos](src/modules/whatsapp/pedidos.examples.spec.ts) recibe un `WhatsAppMessageReceived` identificado por negocio, línea y mensaje, prepara la respuesta incluso sin teléfono y distingue una entrega de un fallo. Los mensajes con destino `pending` esperan la decisión de un administrador autorizado.
+- [Resultado de la solicitud](src/modules/whatsapp/application/whatsapp-channel.service.spec.ts) diferencia `queued`, `duplicate` y `rejected`. Los dos primeros conservan la referencia local `requestId`. La entrega se sigue por separado con `WhatsAppDeliveryChanged` y los estados `accepted`, `sent`, `delivered`, `read` o `failed`. Un fallo anterior a la aceptación puede carecer de identificador de Meta.
+
+Los ejemplos usan datos ficticios. El bus local sirve para probar el contrato entre módulos. La cola persistente,
+la verificación del webhook, el enrutamiento y las reglas de consentimiento y ventana de atención están pendientes.
+
+**Credenciales del servidor**
+
+`whatsapp_connections` guarda una conexión por negocio con un índice único de `phoneNumberId`. La API cifra cada token
+con AES-256-GCM, un valor aleatorio nuevo por escritura y el negocio, la cuenta de mensajes y la línea como datos autenticados.
+La lectura habitual excluye el token cifrado. Solo el repositorio interno puede descifrarlo.
+
+Para habilitar el almacenamiento, genera una clave exclusiva con `openssl rand -hex 32` y entrega los 64 caracteres
+hexadecimales como `NECTO_WHATSAPP_ENCRYPTION_KEY` mediante el gestor de secretos del servidor. Sin clave, la API
+puede iniciar y la simulación funciona, pero el repositorio rechaza guardar o recuperar tokens.
+Conserva la clave original hasta volver a cifrar todas las credenciales si la cambias. Nunca copies tokens, claves
+o enlaces privados a registros, variables `VITE_*`, capturas ni ejemplos.
 
 ## Módulos
 
@@ -1510,6 +1551,7 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 | `business-setup` | Configuración inicial y demo local de WhatsApp por negocio | `business_setups`, `business_whatsapp_demos` | `/business-setup/businesses/:businessId/*` |
 | `business-dashboard` | Dashboard general: módulos asignados, su estado y sus indicadores reales | (ninguno) | `/dashboard/businesses/:businessId` |
 | `necto-internal` | Directorio de clientes, seguimiento de activación y casos de soporte del equipo de Necto | `necto_support_cases` | `/necto-internal/*` |
+| `whatsapp` | Contrato de mensajería y custodia de credenciales por negocio | `whatsapp_connections` | Interno, sin rutas HTTP |
 | `turnos` | Configuración y operación de Turnos: perfil, filas con campos adicionales, reglas, operadores con vistas y estado; emitir/llamar/atender turnos, tablero, equipo, reporte CSV, pantalla de sala, encuestas y eventos en vivo | `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys` | `/turnos/businesses/:businessId/{operation,insights,…}`, `/turnos/surveys/:token` |
 | `pedidos` | Configuración y operación de Pedidos: perfil operativo, modalidades, logística, pagos/políticas, SLA, operadores y ciclo operativo de pedidos con direcciones y cierres de cobro (con login compartido y estado en `business-setup`) | `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules` | `/pedidos/businesses/:businessId/*`, `/pedidos/businesses/:businessId/operation/:role/*` |
 | `agendamiento` | Oculto durante el MVP. Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*`, `/agendamiento/public/:businessId/*` |

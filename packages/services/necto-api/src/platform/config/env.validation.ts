@@ -1,3 +1,12 @@
+/** Without a key the API still starts, but WhatsApp credentials cannot be stored or read. */
+export function whatsAppEncryptionKey(value: unknown): Buffer | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/i.test(value)) {
+    throw new Error('NECTO_WHATSAPP_ENCRYPTION_KEY must contain exactly 64 hexadecimal characters');
+  }
+  return Buffer.from(value, 'hex');
+}
+
 /**
  * Validates the environment variables on startup. If a required one is missing or weak, the app does
  * not start (better to fail at startup than to run with an insecure configuration).
@@ -21,6 +30,11 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   }
   if (text('OTP_SECRET') === text('JWT_SECRET')) {
     throw new Error('OTP_SECRET must be different from JWT_SECRET');
+  }
+
+  const whatsappKey = whatsAppEncryptionKey(config.NECTO_WHATSAPP_ENCRYPTION_KEY);
+  if (whatsappKey && ['JWT_SECRET', 'OTP_SECRET'].some(key => text(key).toLowerCase() === whatsappKey.toString('hex'))) {
+    throw new Error('NECTO_WHATSAPP_ENCRYPTION_KEY must be different from JWT_SECRET and OTP_SECRET');
   }
 
   const staffAccountIds = text('NECTO_STAFF_ACCOUNT_IDS');

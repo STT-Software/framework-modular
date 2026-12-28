@@ -15,7 +15,7 @@ base de datos. La web reúne los módulos de negocio y las áreas de interfaz en
 
 | Parte | Estado |
 |-------|--------|
-| Backend | `packages/services/necto-api` contiene la infraestructura en `platform/` y los módulos `auth`, `onboarding`, `businesses`, `business-access`, `business-setup`, `business-dashboard`, `turnos`, `pedidos`, `agendamiento` y `necto-internal` en `modules/`. |
+| Backend | `packages/services/necto-api` contiene la infraestructura en `platform/` y los módulos `auth`, `onboarding`, `businesses`, `business-access`, `business-setup`, `business-dashboard`, `whatsapp`, `turnos`, `pedidos`, `agendamiento` y `necto-internal` en `modules/`. |
 | Frontend | `src/modules/` reúne el acceso y onboarding del SuperAdmin, workspace y negocios, acceso de negocio, configuración base, dashboard, Turnos, Pedidos (`orders-config`), Agendamiento, el panel interno, Legal y Ayuda. `businesses` se monta desde `workspace`. `src/app/modules.ts` registra las definiciones con rutas y `ModuleRoutes` las renderiza con `ModuleBoundary`. |
 
 ## Principios
@@ -106,6 +106,7 @@ packages/services/necto-api/           ← el backend (el nombre es el de la apl
         ├── business-access/ ...       ← OTP, sesiones y permisos de administradores y operadores
         ├── business-setup/ ...        ← configuración inicial del negocio por su administrador (depende de businesses/public, business-access/public y turnos/public)
         ├── business-dashboard/ ...    ← entrada y dashboard general del administrador
+        ├── whatsapp/ ...              ← contrato compartido y credenciales cifradas por negocio
         ├── turnos/ ...                ← configuración, atención, tablero, encuestas y eventos en vivo
         ├── pedidos/ ...               ← configuración y acceso del equipo de Pedidos
         ├── agendamiento/ ...          ← configuración, disponibilidad y operación de citas
@@ -263,6 +264,8 @@ export const agendamientoModule: AppModule = {
   `sending`, `accepted` y `failed`.
 
 ## Contratos entre módulos
+
+- [`whatsapp/public.ts`](../packages/services/necto-api/src/modules/whatsapp/public.ts) expone el contrato de envío y los eventos de entrada y entrega. El canal consulta `BusinessModuleAccess`. Turnos y Pedidos conservan sus propias reglas y los datos de la operación. La simulación de `business-setup` sigue separada.
 
 - `business-access` consulta `businesses/public` para validar negocio, jefe y módulos habilitados. `businesses` publica `BossAssigned` por el bus de eventos para avisar cambios de jefe.
 - Turnos, Pedidos y Agendamiento registran sus fuentes en `MemberAccessRegistry`. `business-access` resuelve las asignaciones actuales por correo y solo concede acceso si el negocio está activo y el módulo habilitado.

@@ -1,5 +1,5 @@
 import { scheduleAnalysis, runAnalysis } from '../domain/opportunity';
-import { LINK_MODEL, LinkSchema, MongoPipelineAppointmentsRepository } from './mongo-pipeline-appointments.repository';
+import { LINK_MODEL, type LinkRecord, LinkSchema, MongoPipelineAppointmentsRepository } from './mongo-pipeline-appointments.repository';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { it } from 'node:test';
@@ -20,7 +20,7 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
   const connection = createConnection(uri!, { serverSelectionTimeoutMS: 5000 });
   const threads = connection.model<Conversation>(CONVERSATION_MODEL, ConversationSchema);
   const configs = connection.model<ConfigRecord>(CONFIG_MODEL, ConversationConfigSchema);
-  const links = connection.model(LINK_MODEL, LinkSchema);
+  const links = connection.model<LinkRecord>(LINK_MODEL, LinkSchema);
   const agenda = new MongoPipelineAppointmentsRepository(threads, links);
   const repo = new MongoPedidosConversationRepository(threads, configs);
   const businessId = randomUUID();
@@ -54,6 +54,8 @@ it('persists threads, rejects stale/duplicate writes, and isolates contacts and 
     assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1);
     const winner = (await repo.list(businessId)).find(item => item.opportunities?.length);
     assert.equal(winner?.opportunities?.[0].history[0].at.toISOString(), now.toISOString());
+    assert.equal((await repo.findLinkedOrder(businessId, orderId))?.id, winner?.id);
+    assert.equal(await repo.findLinkedOrder(other, orderId), null);
     assert.deepEqual(await repo.getAssistance(businessId), { version: 0, enabled: false });
     const enable = { version: 0, enabled: true };
     const updates = await Promise.allSettled([repo.saveAssistance(businessId, enable), repo.saveAssistance(businessId, enable)]);

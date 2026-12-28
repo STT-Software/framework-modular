@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import {
+  type OrderWorkflow,
   CANCELLATION_CAUSES,
   DELIVERY_FAILURE_MOTIVES,
   DELIVERY_FAILURE_OUTCOMES,
@@ -271,6 +272,19 @@ export class OrderOperatorTrailEntryRecord {
 }
 const OrderOperatorTrailEntrySchema = SchemaFactory.createForClass(OrderOperatorTrailEntryRecord);
 
+@Schema({ _id: false })
+class OrderWorkflowRecord implements OrderWorkflow {
+  @Prop({ type: String, required: true }) mode: OrderWorkflow['mode'];
+  @Prop({ type: Boolean, required: true }) highFreight: boolean;
+  @Prop({ type: Boolean, required: true }) requireTransferReceipt: boolean;
+  @Prop({ type: Number, required: true }) confirmationMinutes: number;
+  @Prop({ type: String, required: true }) expiryAction: OrderWorkflow['expiryAction'];
+  @Prop({ type: Number, required: true }) preparationMinutes: number;
+  @Prop({ type: Number, required: true }) urgencyThresholdMinutes: number;
+  @Prop({ type: Date, default: null }) dueAt: Date | null;
+}
+const OrderWorkflowSchema = SchemaFactory.createForClass(OrderWorkflowRecord);
+
 /** MongoDB document for an operational Pedidos order (`pedidos_orders`). */
 @Schema({ collection: 'pedidos_orders', versionKey: false })
 export class PedidosOrderRecord {
@@ -349,11 +363,20 @@ export class PedidosOrderRecord {
   @Prop({ type: String, required: true, enum: ORDER_CHANNELS })
   channel: string;
 
+  @Prop({ type: String })
+  conversationId?: string;
+
+  @Prop({ type: String })
+  receiptId?: string;
+
   @Prop({ type: String, required: true, enum: ORDER_STAGES })
   stage: string;
 
   @Prop({ type: Date, default: null })
   scheduledFor: Date | null;
+
+  @Prop({ type: OrderWorkflowSchema })
+  workflow?: OrderWorkflowRecord;
 
   @Prop({ type: Boolean, required: true, default: false })
   urgent: boolean;
@@ -394,6 +417,10 @@ export const PedidosOrderSchema = SchemaFactory.createForClass(PedidosOrderRecor
 PedidosOrderSchema.index({ businessId: 1, id: 1 }, { unique: true });
 PedidosOrderSchema.index({ businessId: 1, code: 1 }, { unique: true });
 PedidosOrderSchema.index(
+  { businessId: 1, receiptId: 1 },
+  { unique: true, partialFilterExpression: { receiptId: { $type: 'string' } } },
+);
+PedidosOrderSchema.index(
   { businessId: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
 );
@@ -402,6 +429,10 @@ PedidosOrderSchema.index({ businessId: 1, createdAt: -1 });
 PedidosOrderSchema.index(
   { scheduledFor: 1, id: 1 },
   { partialFilterExpression: { scheduledFor: { $type: 'date' } } },
+);
+PedidosOrderSchema.index(
+  { 'workflow.dueAt': 1, id: 1 },
+  { partialFilterExpression: { stage: 'new', 'workflow.expiryAction': 'auto_cancel', 'workflow.dueAt': { $type: 'date' } } },
 );
 PedidosOrderSchema.index({ businessId: 1, stage: 1, updatedAt: -1 });
 

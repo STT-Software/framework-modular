@@ -1,6 +1,5 @@
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
-import { Link } from "react-router";
 import { Checkbox } from "@/elements/form/checkbox";
 import { type PaymentMethodId } from "../../types";
 import { isConfirmationExpiryApplicable, isTransferReceiptApplicable, validateStep } from "../../validation";
@@ -88,7 +87,7 @@ export const PaymentsPanel = observer(({ state, store }: { state: OrdersConfigSt
               label="Exigir comprobante de transferencia antes de aprobar"
             />
             <span className="oc-toggle-hint">
-              Se solicitará soporte o comprobante antes de confirmar pedidos pagados por transferencia.
+              Para confirmar una transferencia, verifica el comprobante y registra su referencia. Esto no registra el pago.
             </span>
           </div>
         )}
@@ -113,7 +112,7 @@ export const PaymentsPanel = observer(({ state, store }: { state: OrdersConfigSt
         {showAutoWithoutPrepaymentNote && (
           <div className="oc-info-banner" role="note">
             <strong>Nota operativa:</strong> tienes confirmación automática activa y sin pago previo
-            obligatorio. Los pedidos pasarán directamente a preparación sin validar el pago antes.
+            obligatorio. El equipo puede iniciar la preparación sin registrar el pago.
           </div>
         )}
       </div>
@@ -132,7 +131,7 @@ export const PaymentsPanel = observer(({ state, store }: { state: OrdersConfigSt
                 {
                   id: "auto_cancel",
                   title: "Cancelar pedido automáticamente",
-                  desc: "El pedido se cancela automáticamente y se informa al cliente al vencer el plazo.",
+                  desc: "El pedido se cancela al vencer el plazo. Si ya se pagó, queda pendiente de reembolso.",
                 },
               ] as const
             ).map((option) => {

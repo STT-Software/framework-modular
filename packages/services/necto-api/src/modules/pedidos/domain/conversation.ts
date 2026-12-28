@@ -63,6 +63,7 @@ export interface ConversationMessage {
   createdAt: Date;
   isInternalNote?: boolean;
   wamid?: string;
+  orderEventKey?: string;
   read?: boolean;
   orderId?: string;
   traceability?: MessageTraceability;

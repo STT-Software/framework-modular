@@ -21,7 +21,7 @@ import { catalogApi, catalogImageUrl, type Storefront, type StorefrontReceipt } 
 import { assignSmartPhoto, type CatalogProduct } from "../domain/catalogDomain";
 import { formatCOP } from "../domain/order";
 import { storefrontTotals, toCents } from "../domain/money";
-import { generateQrSvgDataUrl } from "../domain/orderBilling";
+import { checkoutPathFor, generateQrSvgDataUrl } from "../domain/orderBilling";
 import { getProfilePreset } from "../domain/profilePresets";
 import { CHECKOUT_DEMO_COPY } from "../checkoutDemoCopy";
 import { Input } from "@/elements/form/input";
@@ -290,9 +290,7 @@ const StorefrontPage = observer(({ resolvedBusinessId }: { resolvedBusinessId: s
     subtotalCents, promoActive, totalUnits > 0 && modality === "domicilio" ? shop : null, receipt,
   );
   const orderRef = receipt?.code;
-  const checkoutPath = receipt ? `/checkout/${receipt.code}?${new URLSearchParams({
-    org: resolvedBusinessId, receipt: receipt.id, negocio: businessName,
-  })}` : "";
+  const checkoutPath = receipt ? checkoutPathFor(resolvedBusinessId, receipt.id) : "";
   const qrDataUrl = useMemo(
     () => paymentModalOpen && checkoutPath ? generateQrSvgDataUrl(window.location.origin + checkoutPath) : "",
     [paymentModalOpen, checkoutPath],

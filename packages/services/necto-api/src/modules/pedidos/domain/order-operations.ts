@@ -38,6 +38,7 @@ import {
   type OrderPaymentClosing,
   type OrderPaymentMethod,
   type OrderStage,
+  type OrderWorkflow,
   type OrderStatusHistoryEntry,
   type PedidosCustomerAddress,
   type PedidosOrder,
@@ -92,7 +93,13 @@ export interface CreateOrderInput {
   confirmOnCreate?: boolean;
 }
 
+export interface WorkflowPolicy extends Omit<OrderWorkflow, 'highFreight' | 'dueAt'> {
+  riskThresholdActive: boolean;
+  maxShippingCostRisk: number;
+}
+
 export interface OrderCreationPolicy {
+  workflow?: WorkflowPolicy;
   modalities: readonly PedidosModality[];
   allowedPaymentMethods: readonly OrderPaymentMethod[];
   shippingPricingMode: ShippingPricingMode;
@@ -403,7 +410,7 @@ export function buildCustomerAddress(
 
 /**
  * Validates input, recalculates totals server-side, and creates a new operational order.
- * Starts in `new`, or `confirmed` only when `confirmOnCreate && !scheduledFor` and caller has `admin` or `confirmation`.
+ * Immediate orders follow the published confirmation rules. Scheduled orders wait for activation.
  */
 export function createOrder(
   context: CreateOrderContext,
@@ -557,22 +564,35 @@ export function createOrder(
   if (input.paid && paidWith !== undefined && toCents(paidWith) < toCents(totals.total)) {
     throw new InvalidPedidosDataError({ paidWith: [`paidWith must be at least ${totals.total}`] });
   }
-  const autoConfirm = Boolean(
-    input.confirmOnCreate && !scheduledFor && canActorHandleStage(context.actor, 'confirmation'),
-  );
-  const stage: OrderStage = autoConfirm ? 'confirmed' : 'new';
+  const rules = context.policy?.workflow;
+  const workflow: OrderWorkflow | undefined = rules && {
+    mode: rules.mode,
+    highFreight: rules.mode !== 'manual' && modality === 'delivery' && rules.riskThresholdActive &&
+      toCents(totals.shippingFee) > toCents(rules.maxShippingCostRisk),
+    requireTransferReceipt: rules.requireTransferReceipt,
+    confirmationMinutes: rules.confirmationMinutes,
+    expiryAction: rules.expiryAction,
+    preparationMinutes: rules.preparationMinutes,
+    urgencyThresholdMinutes: rules.urgencyThresholdMinutes,
+    dueAt: null,
+  };
+  const automatic = !scheduledFor && shouldAutoConfirm(workflow, paymentMethod);
+  const confirmNow = input.confirmOnCreate && !scheduledFor && !workflow?.highFreight && !needsTransferReceipt(workflow, paymentMethod);
+  const stage: OrderStage = automatic || confirmNow ? 'confirmed' : 'new';
+  if (workflow && !scheduledFor && stage === 'new') workflow.dueAt = confirmationDeadline(workflow, now);
 
   const statusHistory: OrderStatusHistoryEntry[] = [
     buildStatusEntry(ids, { stage: 'new', at: now, actor: context.actor }),
   ];
-  if (autoConfirm) {
+  if (stage === 'confirmed') {
     statusHistory.push(
-      buildStatusEntry(ids, { fromStage: 'new', stage: 'confirmed', at: now, actor: context.actor }),
+      buildStatusEntry(ids, { fromStage: 'new', stage: 'confirmed', at: now, actor: automatic ? SCHEDULER : context.actor }),
     );
   }
 
   const operatorTrail: OrderOperatorTrailEntry[] = [
-    buildTrailEntry(ids, context.actor, autoConfirm ? 'Created and confirmed order' : 'Created order', now),
+    buildTrailEntry(ids, context.actor, confirmNow && !automatic ? 'Created and confirmed order' : 'Created order', now),
+    ...(automatic ? [buildTrailEntry(ids, SCHEDULER, 'Automatically confirmed order', now)] : []),
   ];
 
   const table = modality === 'on_site' ? optionalTrimmed(input.table) : undefined;
@@ -610,6 +630,7 @@ export function createOrder(
     channel,
     stage,
     scheduledFor,
+    ...(workflow ? { workflow } : {}),
     urgent: Boolean(input.urgent),
     ...(notes !== undefined ? { notes } : {}),
     deliveryAttempts: [],
@@ -643,6 +664,9 @@ export function transitionOrderStage(
     throw new InvalidOrderTransitionError(`Cannot transition order from terminal stage "${order.stage}"`);
   }
 
+  if (order.scheduledFor) throw new InvalidOrderTransitionError('Activate the scheduled order before changing stage');
+  if (confirmationExpired(order, now)) throw new InvalidOrderTransitionError('Confirmation deadline expired');
+
   let requiredStage: OperatorStage;
 
   if (order.stage === 'new' && toStage === 'confirmed') {
@@ -666,6 +690,10 @@ export function transitionOrderStage(
 
   requireActorStage(actor, requiredStage, `Stage "${requiredStage}" permission is required to move order to "${toStage}"`);
 
+  if (toStage === 'confirmed' && needsTransferReceipt(order.workflow, order.paymentMethod) && !optionalTrimmed(note)) {
+    throw new InvalidPedidosDataError({ note: ['A transfer receipt reference is required to confirm this order'] });
+  }
+
   if (order.stage === 'confirmed' && toStage === 'preparing' && policy?.requirePrepaymentBeforePrep && !order.paid) {
     throw new InvalidOrderTransitionError('Prepayment is required before moving order to preparation');
   }
@@ -682,6 +710,7 @@ export function transitionOrderStage(
   return {
     ...order,
     stage: toStage,
+    ...(order.workflow ? { workflow: { ...order.workflow, dueAt: null } } : {}),
     scheduledFor: null,
     statusHistory: [...order.statusHistory, statusEntry],
     operatorTrail: [...order.operatorTrail, trailEntry],
@@ -736,6 +765,29 @@ const SCHEDULER: OrderActor = {
   canCollectCash: false,
 };
 
+export function needsTransferReceipt(workflow: OrderWorkflow | undefined, method: OrderPaymentMethod): boolean {
+  return method === 'transfer' && !!workflow?.requireTransferReceipt;
+}
+
+function shouldAutoConfirm(workflow: OrderWorkflow | undefined, method: OrderPaymentMethod): boolean {
+  return workflow?.mode === 'automatic' && !workflow.highFreight && !needsTransferReceipt(workflow, method);
+}
+
+function confirmationDeadline(workflow: OrderWorkflow, now: Date): Date | null {
+  // In automatic mode the wizard hides expiry settings, even for manual exceptions.
+  return workflow.mode === 'automatic' ? null : new Date(now.getTime() + workflow.confirmationMinutes * 60_000);
+}
+
+function confirmationExpired(order: PedidosOrder, now: Date): boolean {
+  return order.stage === 'new' && !order.scheduledFor && order.workflow?.expiryAction === 'auto_cancel' &&
+    !!order.workflow.dueAt && order.workflow.dueAt <= now;
+}
+
+export function cancelExpiredConfirmation(order: PedidosOrder, now: Date): PedidosOrder | null {
+  if (!confirmationExpired(order, now)) return null;
+  return cancelOrder(order, { cause: 'other', reason: 'Confirmation deadline expired' }, SCHEDULER, now);
+}
+
 export function activateDueScheduledOrder(
   order: PedidosOrder,
   now: Date,
@@ -775,7 +827,11 @@ export function scheduleOrActivateOrder(
     }
   }
 
+  if (!scheduledFor && !order.scheduledFor) throw new InvalidOrderTransitionError('Order is not scheduled');
+  if (confirmationExpired(order, now)) throw new InvalidOrderTransitionError('Confirmation deadline expired');
   const isScheduling = scheduledFor !== null;
+  const automatic = !isScheduling && shouldAutoConfirm(order.workflow, order.paymentMethod);
+  const dueAt = !isScheduling && order.workflow ? confirmationDeadline(order.workflow, now) : null;
   const label = isScheduling ? 'Order scheduled' : 'Scheduled order activated';
   const action = isScheduling
     ? `Scheduled order for ${scheduledFor.toISOString()}`
@@ -792,10 +848,13 @@ export function scheduleOrActivateOrder(
 
   return {
     ...order,
-    stage: 'new',
+    stage: automatic ? 'confirmed' : 'new',
     scheduledFor,
-    statusHistory: [...order.statusHistory, statusEntry],
-    operatorTrail: [...order.operatorTrail, trailEntry],
+    ...(order.workflow ? { workflow: { ...order.workflow, dueAt } } : {}),
+    statusHistory: [...order.statusHistory, statusEntry, ...(automatic
+      ? [buildStatusEntry(ids, { fromStage: 'new', stage: 'confirmed', at: now, actor: SCHEDULER })] : [])],
+    operatorTrail: [...order.operatorTrail, trailEntry, ...(automatic
+      ? [buildTrailEntry(ids, SCHEDULER, 'Automatically confirmed order', now)] : [])],
     updatedAt: now,
   };
 }
@@ -1115,6 +1174,8 @@ export function recordOrderPayment(
     throw new InvalidOrderTransitionError(order.paid ? 'Order is already paid' : 'Order has no payment to reverse');
   } else if (order.stage === 'delivered' && !input.paid) {
     throw new InvalidOrderTransitionError('Cannot reverse payment on a delivered order');
+  } else if (confirmationExpired(order, now)) {
+    throw new InvalidOrderTransitionError('Confirmation deadline expired');
   }
 
   const reason = optionalTrimmed(input.note);

@@ -44,7 +44,7 @@ const modalityLabels: Record<ModalityType, string> = {
 const confirmationLabels: Record<ConfirmationMode, string> = {
   manual: "Manual",
   automatic: "Auto",
-  agent: "Agente",
+  agent: "Agente (confirmación manual)",
 };
 
 export function OperationDashboard({

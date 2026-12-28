@@ -171,8 +171,7 @@ export const SalesWorkspace = observer(({
   const openChatForOrder = (order: Order) => {
     if (!canOpenChat) return;
     setPreviewOrderId(null);
-    const existing = conversationsStore.byPhone(order.customerPhone);
-    setChatDrawerState({ order, conversationId: existing?.id ?? null });
+    setChatDrawerState({ order, conversationId: order.conversationId ?? null });
   };
 
   const openChatForPhone = (phone: string) => {
@@ -415,7 +414,7 @@ export const SalesWorkspace = observer(({
         initialChatId={createFromConv?.id}
         onOrderCreated={canOpenChat ? order => void conversationsStore.notifyOrderEvent(order, "advanced") : undefined}
         onSendReceiptToChat={canOpenChat ? async (order, message) => {
-          const result = await conversationsStore.sendOrderReceiptToChat(order, message, createFromConv?.id);
+          const result = await conversationsStore.sendOrderReceiptToChat(order, message, order.conversationId);
           if (!result.ok) return false;
           setCreateFromConv(null);
           openFullConversation(result.value.id);

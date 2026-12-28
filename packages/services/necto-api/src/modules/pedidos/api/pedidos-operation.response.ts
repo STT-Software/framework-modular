@@ -1,3 +1,4 @@
+import { needsTransferReceipt } from '../domain/order-operations';
 import type { PedidosWorkspaceState } from '../application/pedidos-operation.service';
 import type {
   OrderAddress,
@@ -77,8 +78,22 @@ export function toPedidosOrderResponse(order: PedidosOrder) {
         }
       : {}),
     channel: order.channel,
+    ...(order.conversationId ? { conversationId: order.conversationId } : {}),
+    receiptId: order.receiptId ?? (order.channel === 'storefront' ? order.id : undefined),
     stage: order.stage,
     scheduledFor: order.scheduledFor ? order.scheduledFor.toISOString() : null,
+    ...(order.workflow ? {
+      workflow: {
+        mode: order.workflow.mode,
+        highFreight: order.workflow.highFreight,
+        confirmationMinutes: order.workflow.confirmationMinutes,
+        expiryAction: order.workflow.expiryAction,
+        preparationMinutes: order.workflow.preparationMinutes,
+        urgencyThresholdMinutes: order.workflow.urgencyThresholdMinutes,
+        receiptRequired: needsTransferReceipt(order.workflow, order.paymentMethod),
+        dueAt: order.stage === 'new' ? order.workflow.dueAt?.toISOString() ?? null : null,
+      },
+    } : {}),
     urgent: order.urgent,
     ...(order.notes !== undefined ? { notes: order.notes } : {}),
     ...(order.cancellation !== undefined

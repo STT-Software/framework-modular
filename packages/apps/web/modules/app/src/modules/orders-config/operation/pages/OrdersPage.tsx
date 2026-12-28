@@ -39,6 +39,7 @@ import { CreateOrderModal } from "../components/CreateOrderModal";
 import { getOrderPermissions } from "../domain/permissions";
 import { canAccessPedidosSection } from "../sections";
 import { DeliveryIncidentModal } from "../components/DeliveryIncidentModal";
+import { useTick } from "@/hooks/useTick";
 import { OrderCard } from "../components/OrderCard";
 import {
   CancelOrderModal,
@@ -165,6 +166,8 @@ export const OrdersPage = observer(
     const { state } = useLocation();
     const [preferredView] = useState(readStoredView);
     const viewMode = parseViewParam(searchParams.get("vista")) ?? preferredView;
+    const boardNow = useTick(15_000, viewMode === "kanban");
+    const boardTime = useMemo(() => new Date(boardNow), [boardNow]);
     const { stages: selectedStages, group: activeGroup, subFilter } = useMemo(
       () => readListFilters(searchParams), [searchParams],
     );
@@ -432,16 +435,8 @@ export const OrdersPage = observer(
         setDeliverTarget(order);
         return;
       }
-      if (
-        nextStage === "preparing" &&
-        ordersStore.requirePrepaymentBeforePrep &&
-        !order.paid &&
-        order.stage === "confirmed"
-      ) {
-        showToast(
-          "Este negocio exige pago confirmado antes de iniciar la preparación.",
-          "error",
-        );
+      if (nextStage === "confirmed" && order.stage === "new" && order.workflow?.receiptRequired) {
+        setSelected(order.id);
         return;
       }
       const res = await ordersStore.moveOrder(
@@ -486,19 +481,10 @@ export const OrdersPage = observer(
         return;
       }
 
-      if (
-        targetColumn.id === "preparing" &&
-        ordersStore.requirePrepaymentBeforePrep &&
-        !order.paid &&
-        order.stage === "confirmed"
-      ) {
-        showToast(
-          "Este negocio exige pago confirmado antes de iniciar la preparación.",
-          "error",
-        );
+      if (targetColumn.id === "confirmed" && order.stage === "new" && order.workflow?.receiptRequired) {
+        setSelected(order.id);
         return;
       }
-
       const res = await ordersStore.moveOrder(
         order.id,
         targetColumn.id,
@@ -1117,6 +1103,7 @@ export const OrdersPage = observer(
                         colOrders.map((order) => (
                           <OrderCard
                             key={order.id}
+                            now={boardTime}
                             order={order}
                             columns={ordersStore.columns}
                             columnColor={column.color}

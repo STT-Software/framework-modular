@@ -1,4 +1,4 @@
-import type { OperatorStage } from './catalog';
+import type { ConfirmationExpiryAction, ConfirmationMode, OperatorStage } from './catalog';
 
 export const ORDER_STAGES = [
   'new',
@@ -173,7 +173,19 @@ export interface OrderOperatorTrailEntry {
 }
 
 /** Operational order persisted per business in `pedidos_orders`. */
+export interface OrderWorkflow {
+  mode: ConfirmationMode;
+  highFreight: boolean;
+  requireTransferReceipt: boolean;
+  confirmationMinutes: number;
+  expiryAction: ConfirmationExpiryAction;
+  preparationMinutes: number;
+  urgencyThresholdMinutes: number;
+  dueAt: Date | null;
+}
+
 export interface PedidosOrder {
+  workflow?: OrderWorkflow;
   id: string;
   businessId: string;
   code: string;
@@ -199,6 +211,8 @@ export interface PedidosOrder {
   paidWith?: number;
   paymentClosing?: OrderPaymentClosing;
   channel: OrderChannel;
+  conversationId?: string;
+  receiptId?: string;
   stage: OrderStage;
   scheduledFor: Date | null;
   urgent: boolean;

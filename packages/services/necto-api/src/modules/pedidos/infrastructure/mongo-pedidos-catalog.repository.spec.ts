@@ -17,8 +17,8 @@ const uri = process.env.NECTO_TEST_MONGODB_URI;
 
 it('isolates files, drafts, legacy catalogs and versioned publications in MongoDB', { skip: !uri }, async () => {
   const db = createConnection(uri!, { serverSelectionTimeoutMS: 5000 });
-  const catalogs = db.model(PedidosCatalogRecord.name, PedidosCatalogSchema);
-  const files = db.model(PedidosCatalogFileRecord.name, PedidosCatalogFileSchema);
+  const catalogs = db.model<PedidosCatalogRecord>(PedidosCatalogRecord.name, PedidosCatalogSchema);
+  const files = db.model<PedidosCatalogFileRecord>(PedidosCatalogFileRecord.name, PedidosCatalogFileSchema);
   const repo = new MongoPedidosCatalogRepository(catalogs, files);
   const policy = Object.assign(Object.create(PedidosOperationService.prototype), { async publishedPolicy() {} });
   const api = new CatalogService(repo, policy, new PedidosWrites(), { now: () => new Date() });

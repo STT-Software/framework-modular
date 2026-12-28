@@ -1,4 +1,5 @@
 export const CHECKOUT_DEMO_COPY = {
+  shareNotice: "El enlace y el QR abren una demostración. No cobran dinero ni registran pagos en Caja.",
   storefrontQrCaption:
     "Escanea para consultar en caja o abrir el checkout de demostración",
   storefrontNotice:

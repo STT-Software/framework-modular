@@ -30,6 +30,10 @@ export class MongoPedidosConversationRepository extends PedidosConversationRepos
     return this.threads.findOne({ businessId, id }, { _id: 0 }).lean<Conversation | null>();
   }
 
+  async findLinkedOrder(businessId: string, orderId: string) {
+    return this.threads.findOne({ businessId, opportunityOrderIds: orderId }, { _id: 0 }).lean<Conversation | null>();
+  }
+
   async findContact(businessId: string, normalizedPhone: string, channel?: ConversationChannel) {
     return this.threads.findOne({ businessId, normalizedPhone, ...(channel ? { channel } : {}) }, { _id: 0 })
       .sort({ lastActivityAt: -1 }).lean<Conversation | null>();

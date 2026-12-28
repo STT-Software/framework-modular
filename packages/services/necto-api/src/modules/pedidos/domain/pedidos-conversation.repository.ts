@@ -12,6 +12,7 @@ export abstract class PedidosConversationRepository {
   abstract saveLayout(businessId: string, layout: PipelineLayout): Promise<PipelineLayout>;
   abstract list(businessId: string): Promise<Conversation[]>;
   abstract find(businessId: string, id: string): Promise<Conversation | null>;
+  abstract findLinkedOrder(businessId: string, orderId: string): Promise<Conversation | null>;
   abstract findContact(businessId: string, normalizedPhone: string, channel?: ConversationChannel): Promise<Conversation | null>;
   abstract save(thread: Conversation): Promise<Conversation>;
   abstract getConfig(businessId: string): Promise<ChannelConfigState>;

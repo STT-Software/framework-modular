@@ -25,6 +25,7 @@ import {
   UserIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
+import { Input } from "@/elements/form/input";
 import { Button } from "@/elements/ui/button";
 import type { OrderOperatorStage } from "../../types";
 import { canAccessPedidosSection } from "../sections";
@@ -40,6 +41,7 @@ import {
   CHANNEL_LABELS,
   formatCOP,
   formatElapsedSLA,
+  orderTiming,
   MODALITY_LABELS,
   nextOrderStage,
   PAYMENT_METHOD_LABELS,
@@ -51,6 +53,7 @@ import {
   type OrderColumn,
   type OrderStage,
 } from "../domain/order";
+import { CHECKOUT_DEMO_COPY } from "../checkoutDemoCopy";
 import { buildPaymentLink, buildPaymentMessage } from "../domain/orderBilling";
 import type { OrderNotificationEventType } from "../domain/conversationsDomain";
 import type { ConversationsStore } from "../stores/ConversationsStore";
@@ -160,6 +163,7 @@ export const OrderDetailModal = observer(
     const [actionError, setActionError] = useState<string | null>(null);
     const [deliverTarget, setDeliverTarget] = useState<Order | null>(null);
     const [cashTarget, setCashTarget] = useState<Order | null>(null);
+    const [receiptReference, setReceiptReference] = useState("");
     const [actionBusy, setActionBusy] = useState(false);
     const [now, setNow] = useState(() => new Date());
 
@@ -179,6 +183,7 @@ export const OrderDetailModal = observer(
       if (open) {
         setActiveTab("summary");
         setTimelineExpanded(false);
+        setReceiptReference("");
         setCopyNotice(null);
         setActionError(null);
         setActionBusy(false);
@@ -197,8 +202,11 @@ export const OrderDetailModal = observer(
     const nextLabel = nextStage
       ? resolveStageLabel(nextStage, ordersStore.columns)
       : null;
+    const timing = orderTiming(liveOrder, now);
+    const needsReceipt = liveOrder.stage === "new" && liveOrder.workflow?.receiptRequired;
     const canAdvance = Boolean(
       !readOnly &&
+        !timing.cancelling &&
         !isClosed &&
         !liveOrder.scheduledFor &&
         nextStage &&
@@ -223,7 +231,7 @@ export const OrderDetailModal = observer(
     );
     const { tabs, recentChatOutbound } = orderDetailTabs(
       liveOrder.id,
-      conversationsStore ? conversationsStore.byPhone(liveOrder.customerPhone)?.messages ?? [] : undefined,
+      conversationsStore ? conversationsStore.forOrder(liveOrder)?.messages ?? [] : undefined,
       canViewIncidents ? totalIncidentCount : undefined,
     );
     const openChat = () => {
@@ -256,7 +264,7 @@ export const OrderDetailModal = observer(
         tone: "amber",
         text:
           liveOrder.paymentMethod === "transfer"
-            ? "Transferencia pendiente de validación antes del despacho."
+            ? "El pago por transferencia sigue pendiente en Caja."
             : "El pago aún está pendiente de verificación.",
       });
     }
@@ -337,10 +345,12 @@ export const OrderDetailModal = observer(
       setActionError(null);
       setActionBusy(true);
       try {
-        const res = await ordersStore.advanceOrder(
+        const res = await ordersStore.moveOrder(
           liveOrder.id,
+          nextStage,
           operatorName,
           isAdmin ? undefined : allowedStages,
+          needsReceipt ? receiptReference : undefined,
         );
         if (!res.ok) {
           setActionError(res.error ?? "No se pudo avanzar el pedido.");
@@ -397,12 +407,13 @@ export const OrderDetailModal = observer(
       }
     };
 
-    // Canonical 4 StockFlow milestones with 3 visual states (hecho / actual / pendiente)
+    // Show confirmation and preparation as distinct events.
     const findMilestoneEvent = (stages: OrderStage[]) =>
       liveOrder.statusHistory.find((ev) => stages.includes(ev.stage));
 
     const createdEvent = findMilestoneEvent(["new"]);
-    const confirmedPrepEvent = findMilestoneEvent(["confirmed", "preparing", "ready"]);
+    const confirmedEvent = findMilestoneEvent(["confirmed"]);
+    const preparationEvent = findMilestoneEvent(["preparing"]);
     const guideStageEvent = findMilestoneEvent(["in_transit"]);
     const guideTrailAudit = liveOrder.operatorTrail.find((aud) =>
       aud.action.toLowerCase().includes("guía") ||
@@ -427,17 +438,20 @@ export const OrderDetailModal = observer(
         detail: undefined as string | undefined,
       },
       {
-        id: "confirmed_prep",
-        label: "Confirmado / Preparación",
-        reached: Boolean(
-          confirmedPrepEvent ||
-            ["confirmed", "preparing", "ready", "in_transit", "delivered"].includes(
-              liveOrder.stage,
-            ),
-        ),
-        at: confirmedPrepEvent?.at,
-        operator: confirmedPrepEvent?.operator,
-        detail: undefined as string | undefined,
+        id: "confirmed",
+        label: "Confirmado",
+        reached: Boolean(confirmedEvent || ["confirmed", "preparing", "ready", "in_transit", "delivered"].includes(liveOrder.stage)),
+        at: confirmedEvent?.at,
+        operator: confirmedEvent?.operator,
+        detail: undefined,
+      },
+      {
+        id: "preparing",
+        label: "En preparación",
+        reached: Boolean(preparationEvent || ["preparing", "ready", "in_transit", "delivered"].includes(liveOrder.stage)),
+        at: preparationEvent?.at,
+        operator: preparationEvent?.operator,
+        detail: undefined,
       },
       {
         id: "guide_generated",
@@ -553,10 +567,15 @@ export const OrderDetailModal = observer(
                   · {liveOrder.customerPhone}
                   {!isClosed && !liveOrder.scheduledFor && (
                     <span className="ml-2 font-mono text-[11px] text-gray-400">
-                      · SLA {formatElapsedSLA(liveOrder.createdAt, now)}
+                      · {timing.startedAt === liveOrder.createdAt ? "Tiempo" : "En etapa"} {formatElapsedSLA(timing.startedAt, now)}
                     </span>
                   )}
                 </p>
+                {timing.message && (
+                  <span className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-300">
+                    {timing.message}
+                  </span>
+                )}
               </div>
 
               <button
@@ -1243,18 +1262,23 @@ export const OrderDetailModal = observer(
                       {cashControl}
                       {!liveOrder.paid && !isClosed && (
                         <>
-                          <Button size="sm" variant="outline" onClick={() => void handleCopy(paymentLink, "Enlace copiado")}>
-                            <ClipboardDocumentIcon className="size-3.5" />
-                            Enlace
-                          </Button>
+                          {paymentLink && (
+                            <Button size="sm" variant="outline" onClick={() => void handleCopy(paymentLink, "Enlace de demostración copiado")}>
+                              <ClipboardDocumentIcon className="size-3.5" />
+                              Enlace de demostración
+                            </Button>
+                          )}
                           <Button size="sm" variant="outline" onClick={() => void handleCopy(paymentMessage, "Mensaje copiado")}>
                             <ClipboardDocumentIcon className="size-3.5" />
-                            Copiar mensaje de cobro
+                            Copiar resumen
                           </Button>
                         </>
                       )}
                     </div>
                   </div>
+                  {paymentLink && !isClosed && (
+                    <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">{CHECKOUT_DEMO_COPY.shareNotice}</p>
+                  )}
                   {!readOnly && !effectiveCanCollectCash && liveOrder.stage !== "cancelled" && (
                     <p className="mt-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                       Requiere permiso de caja otorgado por el administrador.
@@ -1402,7 +1426,7 @@ export const OrderDetailModal = observer(
             {activeTab === "history" && (
               <div className="space-y-5">
                 {/* 4 Canonical Milestone cards with hecho / actual / pendiente visual states */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   {milestones.map((m) => {
                     const cardClass =
                       m.state === "hecho"
@@ -1568,7 +1592,7 @@ export const OrderDetailModal = observer(
                               />
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-xs font-bold text-ink-body dark:text-white">
-                                  {ev.label}
+                                  {ev.label.startsWith("Order ") ? resolveStageLabel(ev.stage, ordersStore.columns) : ev.label}
                                 </span>
                                 <span className="text-[11px] tabular-nums text-gray-400">
                                   {formatDateTime(ev.at)}
@@ -1579,7 +1603,7 @@ export const OrderDetailModal = observer(
                               </div>
                               {ev.note && (
                                 <p className="mt-1 rounded-lg bg-gray-50 px-2.5 py-1.5 text-[11px] text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                                  {ev.note}
+                                  {ev.stage === "confirmed" && liveOrder.workflow?.receiptRequired && "Comprobante · "}{ev.note}
                                 </p>
                               )}
                             </li>
@@ -1851,6 +1875,19 @@ export const OrderDetailModal = observer(
 
           {/* Footer quick actions */}
           <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-6 py-3.5 dark:border-gray-800">
+            {canAdvance && needsReceipt && (
+              <div className="w-full space-y-1 text-xs text-gray-600 dark:text-gray-300">
+                <label htmlFor="order-transfer-reference">Referencia del comprobante de transferencia</label>
+                <Input
+                  id="order-transfer-reference"
+                  value={receiptReference}
+                  maxLength={300}
+                  onChange={(event) => setReceiptReference(event.target.value)}
+                  placeholder="Referencia de la operación"
+                />
+                <p>Verifica el comprobante antes de confirmar. El pago se registra por separado en Caja.</p>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               {onOpenChat && (
                 <button
@@ -1917,7 +1954,7 @@ export const OrderDetailModal = observer(
                 <Button
                   size="sm"
                   variant="primary"
-                  disabled={actionBusy}
+                  disabled={actionBusy || prepaymentBlocksPrep || (needsReceipt && !receiptReference.trim())}
                   endIcon={<ArrowRightIcon className="size-3.5" />}
                   onClick={() => void handleAdvanceClick()}
                 >

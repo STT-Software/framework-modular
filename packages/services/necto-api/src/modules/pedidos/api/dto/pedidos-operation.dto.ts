@@ -8,6 +8,7 @@ import {
   IsIn,
   IsInt,
   IsISO8601,
+  IsUUID,
   IsNumber,
   IsObject,
   Max,
@@ -219,6 +220,10 @@ export class CreatePedidosOrderDto {
   @IsOptional()
   @IsIn(ORDER_CHANNELS, { message: `channel must be one of: ${ORDER_CHANNELS.join(', ')}` })
   channel?: OrderChannel;
+
+  @IsOptional()
+  @IsUUID('4')
+  conversationId?: string;
 
   @IsOptional()
   @IsISO8601({}, { message: 'scheduledFor must be an ISO-8601 timestamp' })

@@ -24,6 +24,7 @@ import {
   formatCOP,
   MODALITY_LABELS,
   nextOrderStage,
+  orderTiming,
   STAGE_COLORS,
   STAGE_LABELS,
   STAGE_PROGRESS,
@@ -33,6 +34,7 @@ import {
 } from "../domain/order";
 
 export interface OrderCardProps {
+  now: Date;
   order: Order;
   columns: OrderColumn[];
   columnColor?: string;
@@ -68,6 +70,7 @@ function resolveStageLabel(stage: OrderStage, columns: OrderColumn[]): string {
 
 export const OrderCard = observer(
   ({
+    now,
     order,
     columns,
     columnColor,
@@ -105,7 +108,8 @@ export const OrderCard = observer(
 
     const isClosed = order.stage === "delivered" || order.stage === "cancelled";
     const nextStage = nextOrderStage(order, columns);
-    const canAdvance = Boolean(nextStage && canOperatorMoveTo(nextStage, allowedStages));
+    const timing = orderTiming(order, now);
+    const canAdvance = Boolean(!order.scheduledFor && !timing.cancelling && nextStage && canOperatorMoveTo(nextStage, allowedStages));
     const defaultOpAction =
       allowedStages.includes("confirmation") || allowedStages.includes("dispatch");
     const canCancel = !isClosed && (canCancelProp ?? defaultOpAction);
@@ -351,6 +355,11 @@ export const OrderCard = observer(
           </div>
         </div>
 
+        {timing.message && (
+          <span className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-300">
+            {timing.message}
+          </span>
+        )}
         {/* Order code & customer */}
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-2">

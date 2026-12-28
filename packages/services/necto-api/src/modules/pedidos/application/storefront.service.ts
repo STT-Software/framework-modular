@@ -49,10 +49,13 @@ export class StorefrontService {
   }
 
   async checkout(businessId: string, id: string) {
-    await this.operations.publishedPolicy(businessId);
-    const order = await this.orders.findById(businessId, id);
-    if (!order || order.channel !== 'storefront') throw new PedidosOrderNotFoundError();
-    return receipt(order);
+    const { name } = await this.operations.publishedPolicy(businessId);
+    // Never accept an operational order ID as the public reference for a manual order.
+    const internal = await this.orders.findByReceiptId(businessId, id);
+    const order = internal ?? await this.orders.findById(businessId, id);
+    if (!order || (!internal && (order.channel !== 'storefront' || order.receiptId)) ||
+        order.stage === 'cancelled' || order.paid) throw new PedidosOrderNotFoundError();
+    return { ...receipt(order), id, businessName: name };
   }
 
   async placeOrder(businessId: string, request: StorefrontOrder, key?: string) {

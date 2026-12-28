@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CodeVerificationArt } from "@/brand/CodeVerificationArt";
 import { ArtMark, ArtSpark, ArtCheckBadge, ArtOrbits } from "@/brand/SceneArt";
 import type { BrandMessage } from "./RotatingBrandMessages";
 
@@ -12,7 +13,7 @@ import type { BrandMessage } from "./RotatingBrandMessages";
  * classes in auth-layout.css, which read the panel variables (orange panel in light, indigo in dark).
  */
 
-export type RegisterSlideId = "cuenta" | "identidad" | "negocios" | "equipo" | "modulos";
+export type RegisterSlideId = "cuenta" | "correo" | "negocios" | "equipo" | "modulos";
 
 export interface RegisterSlide {
   id: RegisterSlideId;
@@ -26,8 +27,8 @@ export const REGISTER_SLIDES: readonly RegisterSlide[] = [
     message: { title: "Crea tu cuenta de Necto.", subtitle: "Un registro y todo tu ecosistema empieza a conectarse." },
   },
   {
-    id: "identidad",
-    message: { title: "Tu identidad, protegida.", subtitle: "Validamos tus datos para cuidar cada negocio que crees." },
+    id: "correo",
+    message: { title: "Verifica tu correo.", subtitle: "Ingresa el código de seis dígitos para activar tu cuenta." },
   },
   {
     id: "negocios",
@@ -144,102 +145,6 @@ function CuentaArt() {
       {/* Cyan orb, lower right */}
       <circle className="sa-art-cyan-halo" cx="364" cy="232" r="11.5" />
       <circle className="sa-art-cyan" cx="364" cy="232" r="5.5" />
-    </svg>
-  );
-}
-
-/* ── Slide 2 · identidad: identity document protected ───────────────────────────── */
-
-/*
- * Slide 2 · identidad: a landscape identity document (masked number, type chip, geometric emblem instead of a
- * photo) sealed by a shield with a cyan check. A tax document (NIT) peeks out behind it. Satellites: a shield-keyhole token
- * (upper left) and a padlocked-document token (upper right).
- */
-function IdentityArt() {
-  return (
-    <svg className="sa-slide-art" viewBox="0 0 460 350" fill="none">
-      {/* Background: orbits, dotted links, sparks and base shadow */}
-      <ArtOrbits />
-      <path className="sa-art-link" strokeDasharray="1 4" d="M112 138Q120 172 138 184M350 236Q378 212 384 152" />
-      <ArtSpark cx={156} cy={52} size={14} />
-      <ArtSpark cx={380} cy={250} size={10} />
-      <ellipse className="sa-art-shadow" cx="232" cy="302" rx="122" ry="10" />
-
-      <g transform="translate(0 10)">
-      {/* Back: tax document (NIT) peeking out */}
-      <g transform="rotate(7 266 130)">
-        <rect className="sa-art-card" x="186" y="70" width="160" height="108" rx="14" />
-        <text className="sa-art-label" x="202" y="90" fontSize="6">
-          REGISTRO TRIBUTARIO
-        </text>
-        <text className="sa-art-text" x="202" y="103" fontSize="8">
-          NIT 901 ••• ••7
-        </text>
-        <rect className="sa-art-soft" x="202" y="110" width="64" height="5" rx="2.5" />
-        {/* Barcode stamp: vertical strokes of varying width */}
-        <rect className="sa-art-soft" x="298" y="80" width="34" height="24" rx="6" />
-        <path className="sa-art-icon" d="M306 86v12m4-12v12m6-12v12m5-12v12" />
-        <path className="sa-art-icon" strokeWidth="2.6" strokeLinecap="butt" d="M313 86v12m11-12v12" />
-      </g>
-
-      {/* Front: identity document */}
-      <g transform="rotate(-4 230 178)">
-        <rect className="sa-art-card" x="134" y="118" width="192" height="122" rx="16" />
-        <text className="sa-art-label" x="150" y="139" fontSize="6">
-          DOCUMENTO DE IDENTIDAD
-        </text>
-        <rect className="sa-art-orange-tint" x="286" y="128" width="26" height="15" rx="6" />
-        <text className="sa-art-orange" x="299" y="138.6" fontSize="8" fontWeight="600" textAnchor="middle">
-          CC
-        </text>
-        <path className="sa-art-rule" d="M150 151h160" />
-
-        {/* Geometric emblem block in place of a photo */}
-        <rect className="sa-art-soft" x="150" y="161" width="52" height="62" rx="10" />
-        <path className="sa-art-icon" d="M176 172 191 180.5v17L176 206l-15-8.5v-17Z" />
-        <ArtMark x={167} y={180} size={18} />
-
-        {/* Masked number and quiet data lines */}
-        <text className="sa-art-label" x="216" y="170" fontSize="6">
-          NÚMERO
-        </text>
-        <text className="sa-art-text" x="216" y="186" fontSize="11">
-          1.0•• ••• 342
-        </text>
-        <rect className="sa-art-soft" x="216" y="198" width="78" height="5" rx="2.5" />
-        <rect className="sa-art-soft" x="216" y="210" width="50" height="5" rx="2.5" />
-      </g>
-
-      {/* Shield seal overlapping the card corner */}
-      <g transform="translate(318 238) rotate(8) scale(1.12)">
-        <path className="sa-art-card" d="M0-26 22-18V-2c0 15-9.5 24-22 29-12.5-5-22-14-22-29v-16Z" />
-        <ArtCheckBadge cx={0} cy={-1} r={11} />
-      </g>
-
-      </g>
-
-      {/* Satellite: shield token with keyhole (protected data) */}
-      <g transform="translate(100 108) rotate(-12)">
-        <rect className="sa-art-card" x="-29" y="-29" width="58" height="58" rx="18" />
-        <path className="sa-art-icon" d="M0-14 11-10v8c0 7.5-4.8 12.5-11 15-6.2-2.5-11-7.5-11-15v-8Z" />
-        <circle className="sa-art-icon" cy="-3" r="3" />
-        <path className="sa-art-icon" d="M0 0v5" />
-      </g>
-
-      {/* Satellite: padlocked document token */}
-      <g transform="translate(388 118) rotate(9)">
-        <rect className="sa-art-card" x="-28" y="-28" width="56" height="56" rx="18" />
-        <path className="sa-art-icon" d="M-15-14h12l7 7v12M-6 13h-9v-27M-3-14v7h7" />
-        <path className="sa-art-icon" d="M-10-1h8m-8 5h4" />
-        <rect className="sa-art-card" x="-3" y="0" width="22" height="18" rx="5" stroke="none" />
-        <rect className="sa-art-icon-accent" x="-1" y="2" width="18" height="14" rx="4" />
-        <path className="sa-art-icon-accent" d="M8 7.5v3" />
-        <path className="sa-art-icon-accent" d="M3.5 2v-3a4.5 4.5 0 0 1 9 0v3" />
-      </g>
-
-      {/* Cyan orb */}
-      <circle className="sa-art-cyan-halo" cx="128" cy="268" r="11.5" />
-      <circle className="sa-art-cyan" cx="128" cy="268" r="5.5" />
     </svg>
   );
 }
@@ -562,7 +467,7 @@ function ModulosArt() {
 
 const ART: Record<RegisterSlideId, () => ReactNode> = {
   cuenta: CuentaArt,
-  identidad: IdentityArt,
+  correo: () => <CodeVerificationArt classPrefix="sa" />,
   negocios: NegociosArt,
   equipo: EquipoArt,
   modulos: ModulosArt,

@@ -4,8 +4,9 @@ import { ConfigModal } from "@/components/configuration/ConfigModal";
 import { Skeleton, SkeletonGroup } from "@/components/skeleton";
 import { Button } from "@/elements/ui/button";
 import { superAdminSessionStore } from "@/modules/super-admin-auth";
-import { isOwnerAdmin, OwnerBusinessButton, BusinessWizard, businessErrorMessage, businessesApi, businessesStore, BusinessesError, type Business } from "@/modules/businesses";
+import { BusinessWizard, businessErrorMessage, businessesApi, BusinessesError, type Business } from "@/modules/businesses";
 import { PageMeta } from "@/shell/meta";
+import { BusinessCreated } from "../components/BusinessCreated";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { BUSINESSES_PATH } from "../paths";
 
@@ -120,53 +121,12 @@ export default function BusinessSetupPage() {
           </div>
         </div>
       )}
-      {!id && created && (
-        <div className="bs-wiz bs-wiz-created">
-          <section className="bs-wiz-card bs-wiz-created-card" aria-label="Negocio creado">
-            <span className="bs-wiz-created-badge" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M20 6 9 17l-5-5"
-                  stroke="currentColor"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
-            <span className="bs-wiz-created-eyebrow">Negocio creado</span>
-            <h1 className="bs-wiz-created-title">{created.name} está listo</h1>
-            <p className="bs-wiz-created-subtitle">
-              Puedes entrar directamente para configurar la operación de tu negocio sin código OTP, o volver a tu directorio cuando prefieras.
-            </p>
-            <div className="bs-wiz-created-actions">
-              <OwnerBusinessButton
-                business={created}
-                variant="primary"
-                size="md"
-                className="bs-wiz-btn-primary"
-                label="Configurar negocio ahora"
-                onOpened={() => businessesStore.setNotice(null)}
-              />
-              <Button
-                variant="outline"
-                className="bs-wiz-btn-secondary"
-                onClick={() => {
-                  businessesStore.setNotice(null);
-                  goBack();
-                }}
-              >
-                Volver a mis negocios
-              </Button>
-            </div>
-          </section>
-        </div>
-      )}
+      {!id && created && <BusinessCreated business={created} onSkip={goBack} />}
       {(id || !created) && !isLoading && !isError && (
         // The key makes a different business start a fresh form instead of reusing the previous one's state.
         <BusinessWizard key={wizardBusiness?.id ?? "new"} business={wizardBusiness} onCancel={goBack} onDraftChange={onDraftChange} onSaved={(saved) => {
           dirty.current = false;
-          if (!id && isOwnerAdmin(saved, superAdminSessionStore.superAdmin?.email)) setCreated(saved);
+          if (!id) setCreated(saved);
           else goBack();
         }} />
       )}

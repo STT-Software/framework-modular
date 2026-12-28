@@ -39,6 +39,7 @@ La contraseña en `MONGODB_URI` debe ser la misma que `SUPER_ADMIN_AUTH_DB_PASSW
 base de MongoDB conservan su nombre histórico `super_admin_auth`: renombrar la aplicación no obliga a migrar datos).
 
 Configura el SMTP local en el `.env` del backend para recibir los códigos de registro y de acceso. [Configurar Mailpit](#configurar-y-probar-el-correo)
+En bases anteriores al alta simplificada, [actualiza los índices del perfil](#migración-de-los-índices-del-perfil) antes de habilitar registros.
 Desde la raíz del repo, inicia el servicio con `npm run dev:api` y comprueba `curl --fail http://localhost:8080/health`.
 
 | Comando (desde la raíz) | Qué hace |
@@ -46,7 +47,7 @@ Desde la raíz del repo, inicia el servicio con `npm run dev:api` y comprueba `c
 | `npm run db:up` / `npm run db:down` | Levanta o detiene MongoDB y Mailpit. Los datos de MongoDB se conservan en el volumen. |
 | `npm run dev:api` | Backend con recarga automática. |
 | `npm run build:api` | Compila. Luego `npm start` dentro de la carpeta del backend. |
-| `npm run test:api` | Pruebas: servicios de los módulos, DTOs, seguridad, reglas de arquitectura y el script de migración del teléfono. |
+| `npm run test:api` | Pruebas: servicios de los módulos, DTOs, seguridad, reglas de arquitectura y migraciones de teléfono e índices. |
 
 Para borrar también los datos y volver a crear las bases y usuarios:
 `docker compose -f infra/docker-compose.yml down -v`.
@@ -81,8 +82,8 @@ Si falta una variable obligatoria o el secreto es débil, el servicio no arranca
 | `POST` | `/auth/super/login` | Inicia sesión con username o email. Devuelve un JWT. |
 | `GET` | `/auth/super/me` | Perfil del superadmin autenticado (requiere `Authorization: Bearer <token>`). |
 | `GET` | `/onboarding/profile/me` | Perfil de bienvenida de quien tiene el token (requiere token). |
-| `PUT` | `/onboarding/profile/phone` | Onboarding, paso 1: guarda el teléfono (requiere token). |
-| `PUT` | `/onboarding/profile/sources` | Onboarding, paso 2 (opcional): guarda dónde nos conoció u «Omitir» (requiere token). |
+| `PUT` | `/onboarding/profile/phone` | Guarda o cambia el teléfono personal opcional (requiere token). |
+| `PUT` | `/onboarding/profile/sources` | Completa la bienvenida al responder la encuesta o elegir «Omitir» (requiere token). |
 | `PUT` | `/onboarding/profile/intro-seen` | Marca que la cuenta ya vio la intro de bienvenida (requiere token). |
 | `GET` | `/businesses/catalog` | Catálogo de módulos y categorías (superadmin). |
 | `GET` / `POST` | `/businesses` | Lista los negocios del superadmin / crea uno con su jefe y módulos (requiere cabecera `Idempotency-Key`). |
@@ -118,8 +119,6 @@ del campo) para que el formulario marque cada campo.
   "username": "admin.root",
   "email": "admin@company.com",
   "password": "at-least-8-characters",
-  "identityDocumentType": "CC",
-  "identityDocument": "1.032.556.778",
   "acceptTerms": true
 }
 ```
@@ -127,10 +126,11 @@ del campo) para que el formulario marque cada campo.
 - `username`: 3 a 30 caracteres (letras, números, `.`, `-`, `_`). No admite `@`. Se guarda en minúsculas.
 - `email`: válido; se guarda en minúsculas.
 - `password`: 8 a 72 caracteres. Se guarda como hash bcrypt, nunca en claro.
-- `identityDocumentType`: `CC` (cédula de ciudadanía), `CE` (cédula de extranjería), `PA` (pasaporte) o `NIT`. No distingue mayúsculas.
+- La web omite el documento. Para admitir clientes anteriores, la API acepta `identityDocumentType` e `identityDocument` solo como pareja. Si llega un solo campo, un valor nulo o un formato inválido, devuelve `400`.
+- `identityDocumentType` admite `CC` (cédula de ciudadanía), `CE` (cédula de extranjería), `PA` (pasaporte) o `NIT`. No distingue mayúsculas.
 - `identityDocument`: 5 a 20 caracteres (letras, números o guion). Se quitan puntos y espacios.
 - `acceptTerms`: debe ser `true`. El servidor guarda la fecha y hora de la aceptación (`termsAcceptedAt`).
-- `username` y `email` son únicos. El documento es único **junto con su tipo**: el mismo número puede existir con otro tipo (por ejemplo, una CC y un pasaporte). Si ya existe uno, responde `409`.
+- `username` y `email` son únicos. Si se envía, el documento es único **junto con su tipo**. El mismo número puede existir con otro tipo (por ejemplo, una CC y un pasaporte). Si ya existe uno, responde `409`.
 - Cualquier campo que no esté en la lista se rechaza con `400`.
 
 Respuesta `202` con `registrationId`, `email`, `expiresAt` y `resendAvailableAt`. La cuenta se crea al confirmar el código.
@@ -158,7 +158,7 @@ Registro con verificación por correo (el registro **no** crea la cuenta hasta c
 
 | Método | Ruta | Body | Respuesta |
 |--------|------|------|-----------|
-| `POST` | `/auth/super/register` | `username`, `email`, `password`, `identityDocumentType`, `identityDocument`, `acceptTerms` | `202 { registrationId, email, expiresAt, resendAvailableAt }` y envía el código al correo |
+| `POST` | `/auth/super/register` | `username`, `email`, `password`, `acceptTerms` y, opcionalmente, ambos campos del documento | `202 { registrationId, email, expiresAt, resendAvailableAt }` y envía el código al correo |
 | `POST` | `/auth/super/register/verify` | `registrationId`, `code` (6 dígitos) | `200 { accessToken, superAdmin }` (igual que login): crea la cuenta |
 | `POST` | `/auth/super/register/resend` | `registrationId` | `202` con la misma forma que `register`: código nuevo, intentos a cero |
 
@@ -241,9 +241,10 @@ El restablecimiento de contraseña queda pendiente. [Panel web y prueba local](.
 
 ## Módulo onboarding
 
-Guarda lo que el SuperAdmin cuenta justo después de su primer inicio de sesión: su **teléfono** y **dónde conoció
-Necto**. El frontend que lo consume es el módulo
-[`onboarding`](../../apps/web/modules/app/src/modules/onboarding/README.md).
+El [asistente de bienvenida](../../apps/web/modules/app/src/modules/onboarding/README.md) pregunta dónde conoció Necto el propietario.
+Se puede omitir la encuesta y añadir un **teléfono personal** más adelante desde «Cuenta y seguridad».
+Ese número pertenece al perfil del propietario. El teléfono de contacto del negocio, la línea comercial que se autorizará en Meta
+y los datos de cada cliente en Turnos o Pedidos se gestionan por separado. Guardar un teléfono no conecta WhatsApp.
 
 Todas sus rutas exigen `Authorization: Bearer <token>` con el token de superadmin que emite `POST /auth/super/login`
 (se verifica en el mismo proceso con los guards de `platform/security`, sin llamadas entre módulos). El id del usuario sale siempre
@@ -257,10 +258,10 @@ Las cuatro rutas responden con la misma forma:
 
 - `GET /onboarding/profile/me` sin perfil guardado responde `200` con
   `{ "phone": null, "sources": [], "sourceOther": null, "completed": false, "introSeen": false }` (no es un error).
-- `completed` pasa a `true` cuando se guarda el paso 2, también si la persona eligió **Omitir** (lista vacía). Antes es
-  `false`. El cliente nunca debe deducir el avance de `sources.length`: con teléfono y `completed: false` toca el paso 2.
+- `completed` pasa a `true` cuando se responde la encuesta o se elige **Omitir** (lista vacía), incluso con `phone: null`.
+  El cliente debe consultar `completed` para decidir si queda pendiente la encuesta.
 - `sourceOther` es el texto libre de «Otro»; `null` con cualquier otra elección.
-- `introSeen` es `true` si `completed`, si ya hay perfil (quien guardó un teléfono ya pasó la bienvenida) o si la
+- `introSeen` es `true` si `completed`, si ya hay perfil o si la
   cuenta marcó la intro como vista, en cualquier dispositivo. Así la intro solo la ven los usuarios nuevos, una vez.
 
 ### Intro vista
@@ -271,7 +272,7 @@ Las cuatro rutas responden con la misma forma:
   corresponda. La respuesta contiene el perfil con `introSeen: true`.
 - Es idempotente: llamarlo de nuevo no cambia nada y se conserva la primera fecha.
 
-### Teléfono
+### Teléfono personal opcional
 
 `PUT /onboarding/profile/phone`
 
@@ -279,7 +280,8 @@ Las cuatro rutas responden con la misma forma:
 { "phone": "+57 300 123 4567" }
 ```
 
-- Debe ser un **móvil válido de su país, con indicativo** (`+57…`). Se aceptan espacios, guiones, puntos y paréntesis;
+- Ingresar el teléfono es opcional y hacerlo no altera el progreso de bienvenida ni la respuesta a la encuesta.
+- Si se llama a esta ruta, se debe enviar un **móvil válido de su país, con indicativo** (`+57…`). Se aceptan espacios, guiones, puntos y paréntesis;
   sin `+` no se adivina el país y se rechaza.
 - Se **normaliza a E.164** (`+573001234567`) antes de validar y de guardar, con
   [`libphonenumber-js/mobile`](https://www.npmjs.com/package/libphonenumber-js) (metadatos de móviles: los fijos no
@@ -305,8 +307,7 @@ Las cuatro rutas responden con la misma forma:
   perfil. Dos opciones, valores fuera de la lista o campos de más: `400`.
 - `sourceOther` (opcional, hasta 80 caracteres, se recortan los espacios): el texto libre de «Otro». Solo se guarda con
   `["other"]`; con otra elección se descarta, así una respuesta vieja no sobrevive a un cambio de opinión.
-- Requiere haber guardado antes el teléfono; si no, responde `409` con `code: "phone-required"` (el frontend vuelve al
-  paso 1).
+- La operación crea el perfil si aún no existe y conserva el teléfono si ya se había indicado.
 - Volver a llamarlo reemplaza la respuesta y conserva la fecha en que se completó. Los perfiles guardados antes de la
   elección única pueden conservar varias opciones hasta que se vuelvan a guardar.
 
@@ -320,7 +321,6 @@ Los `409` llevan un `code` estable para que el cliente distinga el caso sin leer
 | `401` | | Sin token, token inválido o vencido. |
 | `403` | | Token válido de un usuario cuyo rol no es `superadmin`. |
 | `409` | `phone-in-use` | El teléfono ya es de otra cuenta. |
-| `409` | `phone-required` | Paso 2 sin haber guardado el teléfono. |
 | `429` | | Demasiadas peticiones. |
 
 ```json
@@ -334,14 +334,13 @@ Colección `onboarding_profiles` (un documento por usuario), en la misma base `s
 | Campo | Descripción |
 |-------|-------------|
 | `userId` | Id del superadmin (el `sub` del token). **Único.** |
-| `phone` | Móvil en E.164 canónico. **Único.** |
-| `sources` | Orígenes: vacío hasta el paso 2 y también si la persona eligió Omitir. Como máximo uno desde la elección única. |
+| `phone` | Móvil personal en E.164 canónico. Único cuando se proporciona. Su ausencia se devuelve como `null`. |
+| `sources` | Lista vacía antes de responder y al elegir «Omitir». Como máximo uno desde la elección única. |
 | `sourceOther` | Texto libre de «Otro» o `null`. Los documentos anteriores a este campo no lo tienen (se lee como `null`). |
-| `completedAt` | Fecha en que terminó los dos pasos (la del reloj del servidor, `Clock`); `null` mientras tanto. |
+| `completedAt` | Fecha de la primera respuesta u omisión de la encuesta según el reloj del servidor (`Clock`). Inicialmente vale `null`. |
 | `createdAt`, `updatedAt` | Marcas de tiempo automáticas. |
 
-Colección `onboarding_intro_views` (un documento por usuario que ya vio la intro). Va aparte porque un perfil siempre
-tiene teléfono y la intro se ve antes de darlo:
+Colección `onboarding_intro_views` (un documento por usuario que ya vio la intro). Se guarda aparte porque la bienvenida puede preceder a la creación del perfil.
 
 | Campo | Descripción |
 |-------|-------------|
@@ -349,9 +348,27 @@ tiene teléfono y la intro se ve antes de darlo:
 | `seenAt` | Cuándo vio la intro por primera vez. No cambia después. |
 | `createdAt`, `updatedAt` | Marcas de tiempo automáticas. |
 
+### Migración de los índices del perfil
+
+Antes de habilitar el alta simplificada en una base existente, revisa y aplica el cambio desde el servicio.
+El comando usa `MONGODB_URI` del entorno o del archivo `.env`. Una instalación nueva usa directamente los índices parciales.
+
+```bash
+cd packages/services/necto-api
+npm run migrate:optional-profile
+npm run migrate:optional-profile -- --apply
+npm run migrate:optional-profile
+```
+
+La primera ejecución solo informa. Con `--apply` se crean los índices únicos parciales para documentos completos
+en `super_admins` y teléfonos presentes en `onboarding_profiles`. Solo después se retiran los índices anteriores
+`identityDocumentType_1_identityDocument_1` y `phone_1`, que impedirían más de una cuenta sin esos datos.
+Si la definición anterior es inesperada se detiene la migración. Se conservan las cuentas, los perfiles y los demás índices.
+El último comando debe informar que ya no quedan índices antiguos. Se puede volver a ejecutar sin duplicar cambios.
+
 ### Migración del teléfono
 
-Los teléfonos guardados antes de la normalización pueden estar escritos de otra forma. El script
+Los perfiles sin teléfono se omiten. Los teléfonos anteriores a la normalización pueden estar escritos de otra forma. El script
 `scripts/normalize-onboarding-phones.ts` los reescribe en E.164 canónico con la misma función que usa el API:
 
 ```bash
@@ -1425,7 +1442,7 @@ src/
     │   ├── public.ts            Puerta pública
     │   ├── onboarding.module.ts
     │   ├── api/                 Controlador y DTOs
-    │   ├── application/         Casos de uso: teléfono (paso 1), orígenes (paso 2) y lectura
+    │   ├── application/         Casos de uso: encuesta de origen, teléfono opcional y lectura
     │   ├── domain/              Perfil, orígenes permitidos, normalización del teléfono, errores y el puerto del repositorio
     │   └── infrastructure/      Esquemas de Mongo y repositorio de `onboarding_profiles` y `onboarding_intro_views`
     ├── businesses/              Negocios, jefe vigente y módulos habilitados (colección `businesses`)
@@ -1446,7 +1463,7 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 | Módulo | Responsabilidad | Datos de los que es dueño | Rutas |
 |--------|-----------------|---------------------------|-------|
 | `auth` | Registro, acceso y recuperación de contraseña del SuperAdmin | Colecciones `super_admins`, `pending_registrations` y `super_admin_password_resets` | `/auth/super/*` |
-| `onboarding` | Teléfono (único entre usuarios), dónde conoció Necto el usuario y si ya vio la intro | Colecciones `onboarding_profiles` y `onboarding_intro_views` | `/onboarding/profile/*` |
+| `onboarding` | Teléfono personal opcional y único, encuesta de origen y estado de la intro | Colecciones `onboarding_profiles` y `onboarding_intro_views` | `/onboarding/profile/*` |
 | `businesses` | Negocios, jefe vigente, catálogo y habilitación de módulos | Colección `businesses` | `/businesses/*` |
 | `business-access` | Invitación por correo, acceso de administradores y operadores con OTP, sesiones y permisos por negocio/módulo | `access_challenges`, `access_rate_limits`, `admin_sessions` | `/business-access/*`, `/businesses/:id/invitation*` |
 | `business-setup` | Configuración inicial del negocio por su administrador: datos, logo, horarios (propios o heredados), tipo y progreso | `business_setups` | `/business-setup/businesses/:businessId/*` |
@@ -1486,10 +1503,11 @@ Son tres cosas distintas y viven en lugares distintos:
 `npm run test:api` ejecuta las pruebas con el runner nativo de Node y `tsx`. La suite base funciona sin MongoDB.
 
 - **Casos de uso** de `auth` y `onboarding` con repositorios en memoria y reloj fijo (registro, duplicados, login,
-  teléfono normalizado y único entre usuarios, orden de los pasos, paso 2 opcional, texto de «Otro», intro vista, fecha de
+  documento opcional, teléfono personal único, encuesta opcional sin teléfono, texto de «Otro», intro vista, fecha de
   completado).
 - **DTOs del onboarding** con `validate()` de class-validator: normalización del teléfono, lista vacía, dos opciones y
   `sourceOther`.
+- **Índices de alta** (`scripts/optional-profile-indexes.spec.ts`) con `NECTO_TEST_MONGODB_URI` en colecciones temporales. Se valida la conservación de datos, la unicidad y la ejecución repetida.
 - **Script de migración del teléfono** (`scripts/normalize-onboarding-phones.spec.ts`): plan idempotente, colisiones sin
   fusionar y números ilegibles.
 - **Seguridad:** emisión y verificación de tokens (incluido el de administrador de negocio), `AuthenticationGuard` y `SuperAdminGuard`.

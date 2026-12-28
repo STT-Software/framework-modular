@@ -14,6 +14,12 @@ El MVP ofrece Turnos y Pedidos. Las asignaciones históricas ocultas no aparecen
 
 Estas rutas utilizan la sesión de administrador (`business-access`). Sin sesión vigente, redirigen a `/business/access`.
 
+## Preparar WhatsApp
+
+El acceso «Preparar WhatsApp» abre una guía opcional en `/business/setup/:businessId?integration=whatsapp`. Solo se monta después de que el servidor permita consultar el negocio como administrador. Se puede abrir incluso antes de guardar la base, con solo Turnos o sin módulos. El dueño que se asignó como administrador llega a esta guía desde «Conectar WhatsApp» tras crear el negocio.
+
+La guía enlaza a WhatsApp Manager para revisar las líneas de la empresa. Aún no conecta con Meta, guarda números ni envía mensajes. Cerrar la guía devuelve al directorio del negocio sin cambiar su progreso. El teléfono de contacto de la configuración base es independiente de la línea que autorice el administrador.
+
 ## Estructura visual
 
 Tanto el directorio de módulos como el asistente de 4 pasos comparten el mismo marco (`BusinessWorkspaceShell`) sin saltos de interfaz y siguen el sistema editorial de Necto con estilos aislados en `styles/business-setup.css` (sin depender de `css/business-configuration.css`) y componentes de `src/elements/`.

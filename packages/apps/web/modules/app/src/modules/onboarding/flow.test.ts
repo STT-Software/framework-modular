@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { OnboardingError, type Profile } from "./api/onboardingApi";
 import { nextOnboardingPath, resolveWelcomeMode, welcomeMode } from "./flow";
-import { AFTER_ONBOARDING_PATH, PHONE_STEP_PATH, SOURCE_STEP_PATH } from "./paths";
+import { onboardingModule } from "./index";
+import { AFTER_ONBOARDING_PATH, SOURCE_STEP_PATH } from "./paths";
 
 const profile = (overrides: Partial<Profile> = {}): Profile => ({
   phone: null,
@@ -17,19 +18,25 @@ describe("nextOnboardingPath", () => {
     expect(nextOnboardingPath(profile({ phone: "+573001234567", completed: true }))).toBe(AFTER_ONBOARDING_PATH);
   });
 
-  it("completo aunque haya omitido el paso 2 (sin fuentes)", () => {
-    expect(nextOnboardingPath(profile({ phone: "+573001234567", sources: [], completed: true }))).toBe(
-      AFTER_ONBOARDING_PATH,
-    );
+  it("opens the workspace with no personal phone or survey response", () => {
+    expect(nextOnboardingPath(profile({ completed: true }))).toBe(AFTER_ONBOARDING_PATH);
   });
 
-  it("retoma en el paso 2 si ya guardó el teléfono", () => {
+  it("resumes the survey for existing owners who already added a phone", () => {
     expect(nextOnboardingPath(profile({ phone: "+573001234567" }))).toBe(SOURCE_STEP_PATH);
   });
 
-  it("empieza en el paso 1 sin teléfono, sin mirar las fuentes", () => {
-    expect(nextOnboardingPath(profile())).toBe(PHONE_STEP_PATH);
-    expect(nextOnboardingPath(profile({ sources: ["instagram"] }))).toBe(PHONE_STEP_PATH);
+  it("takes new accounts straight to the optional survey regardless of their phone or sources", () => {
+    expect(nextOnboardingPath(profile())).toBe(SOURCE_STEP_PATH);
+    expect(nextOnboardingPath(profile({ sources: ["instagram"] }))).toBe(SOURCE_STEP_PATH);
+  });
+
+  it("keeps legacy phone links protected and redirects them to the same survey", () => {
+    expect(onboardingModule.requiresSuperAdmin).toBe(true);
+    expect(onboardingModule.routes.find((route) => route.path === "/welcome/phone")).toEqual({
+      path: "/welcome/phone",
+      redirectTo: SOURCE_STEP_PATH,
+    });
   });
 });
 

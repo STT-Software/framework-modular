@@ -37,7 +37,7 @@ Cuando MongoDB esté listo, inicia `npm run dev:api` y `npm run dev` en terminal
 | API | `http://localhost:8080/health` |
 | Correo de prueba | `http://127.0.0.1:8025` (Mailpit) |
 
-La portada pública `/` presenta Necto y enlaza mediante «Ingresar» al selector de roles en `/acceso`. El SuperAdmin se registra en `/super/register`, inicia sesión en `/super/login` y administra sus negocios en `/workspace` después del onboarding. Los administradores y operadores entran por `/business/access` con un código por correo y eligen su espacio según los accesos asignados.
+La portada pública `/` presenta Necto y enlaza mediante «Ingresar» al selector de roles en `/acceso`. El SuperAdmin se registra en `/super/register` con verificación por correo y sin documento ni teléfono personal. Responder u omitir la encuesta permite entrar en `/workspace`. En bases anteriores, aplica la [migración de índices del perfil](packages/services/necto-api/README.md#migración-de-los-índices-del-perfil). El acceso posterior se hace desde `/super/login`. Los administradores y operadores entran por `/business/access` con un código por correo y eligen su espacio según los accesos asignados.
 
 | Área | Documentación |
 | --- | --- |

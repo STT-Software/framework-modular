@@ -21,12 +21,6 @@ const tutorials: Partial<Record<string, Tutorial>> = {
     aspectRatio: "1080 / 960",
     captions: true,
   },
-  "cuenta-registro": {
-    title: "Prepara tu registro en Necto",
-    file: "preparar-registro",
-    aspectRatio: "832 / 1020",
-    captions: true,
-  },
   "cuenta-seguridad-y-cierre": {
     title: "Pide ayuda con tu cuenta",
     file: "soporte-cuenta",

@@ -1,7 +1,6 @@
 # Módulo workspace (frontend)
 
-El **workspace de negocios**: la pantalla a la que llega el SuperAdmin cuando ya inició sesión y completó su perfil
-(teléfono y dónde nos conoció). Abre en el **inicio del workspace** (`/workspace`), un centro de bienvenida y configuración
+El **workspace de negocios**: la pantalla a la que llega el SuperAdmin cuando ya inició sesión y respondió u omitió la pregunta de bienvenida. Abre en el **inicio del workspace** (`/workspace`), un centro de bienvenida y configuración
 conectado en tiempo real al portafolio de negocios y al asistente de Necto, y enlaza con el **directorio de negocios**
 (`/workspace/businesses`) donde se consultan, filtran y gestionan los negocios reales del backend. El workspace es el marco
 (layout) y las rutas; los datos, el asistente de creación y la ficha son del módulo [`businesses`](../businesses/README.md),
@@ -10,7 +9,9 @@ que importa por su puerta pública.
 El diseño sale de la referencia visual `necto-workspace` (vive solo en la máquina de quien la tiene: `referencias html/`,
 ignorada por git): marca y colores de Necto, tipografía DM Sans, tema claro/oscuro y la animación de la tienda.
 
-Al terminar una creación con «Yo mismo», la confirmación ofrece **Configurar negocio ahora**. Desde el directorio, la ficha, el selector superior y la sección colapsable **Acceso directo** de la barra lateral expandida (hasta tres negocios activos asignados al dueño), **Abrir negocio** entra como administrador sin código OTP. El menú de cuenta del negocio permite volver al workspace.
+Al crear un negocio se ofrece **Conectar WhatsApp** o **Ahora no**. La segunda opción vuelve al directorio. Con «Yo mismo», la primera abre una sesión de administrador y muestra la guía de [preparación de WhatsApp](../business-setup/README.md) mediante `whatsAppSetupPath` de `business-setup/public.ts`. Si hay un responsable delegado, el dueño recibe instrucciones para revisar su invitación en Equipo y no obtiene una sesión de administrador.
+
+Con «Yo mismo» se mantiene el acceso directo **Configurar negocio ahora**. Desde el directorio, la ficha, el selector superior y la sección colapsable **Acceso directo** de la barra lateral expandida (hasta tres negocios activos asignados al dueño), **Abrir negocio** entra como administrador sin código OTP. El menú de cuenta del negocio permite volver al workspace.
 
 ## Ruta
 
@@ -20,7 +21,7 @@ Al terminar una creación con «Yo mismo», la confirmación ofrece **Configurar
 | `/workspace/businesses` | Directorio de negocios (lista real con filtros, exportación CSV o estado vacío animado). |
 | `/workspace/businesses/new` | Crear un negocio (asistente de 3 pasos). |
 | `/workspace/businesses/:id/edit` | Editar un negocio conservando su id. |
-| `/workspace/profile` | Cuenta y seguridad, teléfono editable, preferencias regionales y dispositivo de la sesión. |
+| `/workspace/profile` | Cuenta y seguridad, teléfono personal opcional, preferencias regionales y dispositivo de la sesión. |
 
 Solo se entra con sesión de SuperAdmin **y** con el perfil de onboarding completo; esas dos puertas las pone la app, no el módulo
 (`requiresSuperAdmin` y `requiresOnboardingCompleted` en su definición). Sin sesión lleva a `/super/login`; con sesión pero sin
@@ -43,7 +44,7 @@ En el primer acceso con perfil pendiente, `/super/login` lleva a `/welcome` y lu
 - **Animación de la tienda:** al entrar, se arma (el edificio sube, el toldo cae, una línea se dibuja y el logotipo aparece) y
   después comienza un ciclo: la casa "respira", el toldo ondea, las fichas y el logotipo flotan, la chispa pulsa y la órbita punteada
   gira. El botón de la esquina del estado vacío repite la entrada. Las animaciones respetan `prefers-reduced-motion` y se pausan al ocultar la pestaña.
-- **Mi perfil.** Se accede desde el menú lateral o el avatar. La pantalla muestra el correo, el teléfono de contacto y la cantidad de negocios. Permite reintentar una consulta fallida y guardar el teléfono con el mismo servicio y validaciones del onboarding.
+- **Mi perfil.** Se accede desde el menú lateral o el avatar. La pantalla muestra el correo, el teléfono personal opcional y la cantidad de negocios. Guardar el teléfono no vincula una línea comercial de WhatsApp ni modifica el contacto del negocio. Permite reintentar una consulta fallida y guardar el teléfono con el mismo servicio y validaciones del onboarding.
 
 ## Comportamiento a tener en cuenta
 
@@ -51,7 +52,7 @@ En el primer acceso con perfil pendiente, `/super/login` lleva a `/welcome` y lu
 
 - **Selector de negocios y ficha compartida:** `WorkspaceLayout` provee `WorkspaceDetailContext` y monta una única instancia de `BusinessDetailDialog` para todas las rutas `/workspace/*`. Tanto las tarjetas del directorio (*Ver ficha completa*) como el selector superior (`WorkspaceBusinessSwitcher`) abren la misma ficha; al pausar o reanudar se actualiza tanto el directorio como el selector (`businessesStore.replace`) y se anuncia en la región viva de `WorkspaceLayout`. El selector consulta su propia lista sin filtros (`businessesStore.loadSwitcher()`, hasta 50 negocios) sin afectar los filtros ni la paginación del directorio, y se invalida al crear o editar un negocio (`businessesStore.invalidate()`).
 - **Eliminar un negocio desde la ficha:** el diálogo de confirmación vive en el módulo `businesses` y exige el nombre exacto. Al confirmar, `WorkspaceLayout` cierra la ficha (`closeBusinessDetail()`), quita el negocio de ambas listas sin otra llamada (`businessesStore.remove`, que descuenta `total`, `switcherTotal` y `count` y retrocede de página si quedó vacía), deja el aviso *Se eliminó "…" y se revocaron sus accesos.* en el directorio y lo anuncia en la región viva. El servidor hace el borrado lógico (`deletedAt`) y revoca los códigos y accesos del negocio.
-- **Crear negocio** (el del inicio, el encabezado del directorio, el selector superior y el estado vacío) lleva a `/workspace/businesses/new`. Al guardar o cancelar, vuelve al directorio (`/workspace/businesses`) donde se muestra el aviso que se puede cerrar; el estado real de la invitación al jefe está en la ficha, pestaña Equipo.
+- **Crear negocio** (el del inicio, el encabezado del directorio, el selector superior y el estado vacío) lleva a `/workspace/businesses/new`. Al editar, cancelar o elegir «Ahora no», vuelve al directorio (`/workspace/businesses`) donde se muestra el aviso que se puede cerrar; el estado real de la invitación al jefe está en la ficha, pestaña Equipo.
 - Los **datos son del servidor**: cada superadmin ve solo sus negocios; uno ajeno o inexistente responde "no encontrado".
 - Las preferencias regionales pertenecen a la cuenta en este navegador. El dictado usa la variante de español seleccionada. Las invitaciones y los códigos temporales muestran la hora según la región y zona elegidas. La hora de inicio de la conversación del asistente usa esa zona, en formato de 24 horas.
 - **Cerrar sesión** no está en la referencia: se añadió porque el workspace no usa el `AppShell` de la app (que es donde estaba ese
@@ -90,6 +91,7 @@ workspace/
 │   ├── WorkspaceSupportWidget.tsx         Widget flotante arrastrable de soporte
 │   ├── WorkspaceNotificationsDropdown.tsx Centro de notificaciones conectado al portafolio de negocios y anuncio oficial de Necto
 │   ├── workspaceArt.tsx                   Ilustraciones de los menús (notificaciones vacías, anuncio Necto, tutoriales) e íconos por tipo de aviso, en el lenguaje de las escenas de Necto
+│   ├── BusinessCreated.tsx         Confirmación del alta, preparación opcional de WhatsApp y acceso según el responsable
 │   ├── BusinessDirectory.tsx       Encabezado, filtros, tarjetas y paginación (datos del store de `businesses`)
 │   └── BusinessEmptyState.tsx      Estado vacío editorial con fotografía de estudio 3D e invitación a crear el primer negocio
 ├── support/

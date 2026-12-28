@@ -29,6 +29,6 @@ consulta, impresión y descarga antes y después de la compra, y disponibilidad 
 descargar el resumen del pedido. La copia del centro legal contiene las políticas generales.
 [Estatuto del Consumidor, artículo 50(d)](https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_1480_2011_pr001.htm#50)
 
-Los documentos conservan el texto de la referencia aprobada. Antes de publicar el flujo de
+La propuesta 1.1 de Términos y Privacidad refleja el alta con correo verificado, sin documento obligatorio y con teléfono personal opcional. Mantiene la política de cookies en su versión 1.0. La propuesta está pendiente de revisión antes de publicarse. Antes de publicar el flujo de
 compra, revisa las cláusulas de la suscripción y alinea la política de cookies con la implementación.
 La sesión del superadministrador se guarda en `sessionStorage`.

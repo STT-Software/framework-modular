@@ -1,5 +1,8 @@
+import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
 import { observer } from "mobx-react-lite";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
+import { ConfigModal } from "@/components/configuration/ConfigModal";
 import { WorkspaceScene } from "@/brand/WorkspaceScenes";
 import { WorkspaceAnnouncementBanner } from "@/components/configuration/WorkspaceAnnouncementBanner";
 import { Button } from "@/elements/ui/button";
@@ -81,6 +84,15 @@ export const ModulesView = observer(
   ({ dashboardReady, onStart, onConfigure, onOpenOperation }: ModulesViewProps) => {
     const { state, saving, logoUrl } = businessSetupStore;
     const headingRef = useRef<HTMLHeadingElement>(null);
+    const whatsAppTitleId = useId();
+    const [params, setParams] = useSearchParams();
+    const showWhatsApp = params.get("integration") === "whatsapp";
+    const toggleWhatsApp = (open: boolean) => {
+      const next = new URLSearchParams(params);
+      if (open) next.set("integration", "whatsapp");
+      else next.delete("integration");
+      setParams(next, { replace: true });
+    };
     const newsRegionId = useId();
     const [newsOpen, setNewsOpen] = useState(false);
 
@@ -157,6 +169,16 @@ export const ModulesView = observer(
                 {primaryCtaLabel}
               </Button>
 
+              <Button
+                variant="outline"
+                className="bs-btn-secondary"
+                disabled={saving}
+                startIcon={<img className="dark:invert" src="/images/support/whatsapp.png" width="18" height="18" alt="" />}
+                onClick={() => toggleWhatsApp(true)}
+              >
+                Preparar WhatsApp
+              </Button>
+
               {dashboardReady && (
                 <Button
                   variant="outline"
@@ -175,6 +197,38 @@ export const ModulesView = observer(
             <WorkspaceScene scene="configure-modules" />
           </div>
         </header>
+
+        <ConfigModal
+          open={showWhatsApp}
+          onClose={() => toggleWhatsApp(false)}
+          labelledBy={whatsAppTitleId}
+          className="bs-saved-dialog"
+        >
+          <div className="bs-saved-inner">
+            <img className="dark:invert" src="/images/support/whatsapp.png" width="42" height="42" alt="" />
+            <h2 className="bs-saved-title" id={whatsAppTitleId}>Preparar WhatsApp</h2>
+            <p className="bs-saved-desc">
+              La conexión con Meta aún no está habilitada. Puedes seguir configurando el negocio sin vincular una línea.
+            </p>
+            <ul className="bs-whatsapp-requirements">
+              <li>Revisa que tengas acceso al portafolio de tu empresa en Meta.</li>
+              <li>Identifica la línea comercial que usarás para atender a tus clientes.</li>
+              <li>Tu teléfono personal y los números de tus clientes se mantienen separados de esa línea.</li>
+            </ul>
+            <a
+              href="https://business.facebook.com/latest/whatsapp_manager/phone-numbers/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bs-setup-state-link"
+            >
+              Revisar números en Meta <ArrowTopRightOnSquareIcon className="ml-2 size-4 shrink-0" aria-hidden="true" />
+              <span className="bs-sr-only"> (nueva pestaña)</span>
+            </a>
+            <Button variant="outline" className="bs-btn-secondary bs-saved-cta" onClick={() => toggleWhatsApp(false)}>
+              Volver al negocio
+            </Button>
+          </div>
+        </ConfigModal>
 
         {/* 2. Assigned Modules Directory */}
         <section className="bs-modules-section" aria-labelledby="bs-modules-heading">

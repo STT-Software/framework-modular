@@ -23,7 +23,7 @@ const verify = () => superAdminAuthApi.verifyRegistration({ registrationId: "a".
 describe("superAdminAuthApi registration code", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("returns the pending registration from register", async () => {
+  it("requests email verification with only the account credentials and terms acceptance", async () => {
     const pending = {
       registrationId: "a".repeat(24),
       email: "ana@correo.com",
@@ -31,16 +31,12 @@ describe("superAdminAuthApi registration code", () => {
       resendAvailableAt: "2026-01-01T00:01:00.000Z",
     };
     respondWith(202, pending);
-    await expect(
-      superAdminAuthApi.register({
-        username: "ana",
-        email: "ana@correo.com",
-        password: "x",
-        identityDocumentType: "CC",
-        identityDocument: "1",
-        acceptTerms: true,
-      }),
-    ).resolves.toEqual(pending);
+    const account = { username: "ana", email: pending.email, password: "password", acceptTerms: true };
+    const legacyForm = { ...account, identityDocumentType: "CC", identityDocument: "12345", phone: "1234567" };
+    await expect(superAdminAuthApi.register(legacyForm)).resolves.toEqual(pending);
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(String(url)).toMatch(/\/auth\/super\/register$/);
+    expect(JSON.parse(String(init?.body))).toEqual(account);
   });
 
   it.each([

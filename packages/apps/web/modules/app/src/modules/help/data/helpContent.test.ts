@@ -70,9 +70,21 @@ describe("helpContent · Markdown articles, catalog search and guides", () => {
     expect(instructions).toContain("Pedidos");
   });
 
-  it("keeps the business instructions but hides the video showing unavailable modules", () => {
+  it("keeps the written onboarding steps without showing outdated registration or business videos", () => {
     const renderTutorial = (articleId: string) => renderToStaticMarkup(createElement(ArticleTutorial, { articleId }));
-    expect(getHelpArticleById("negocios-crear-y-editar")?.plainText).toContain("Turnos");
+    const registration = searchHelpArticles("teléfono personal", "gestion-de-cuenta")[0];
+    expect(registration?.id).toBe("cuenta-registro");
+    expect(registration?.plainText).toContain("código de seis dígitos");
+    expect(registration?.plainText).toContain("Omitir");
+    expect(registration?.plainText).toContain("sin documento de identidad ni teléfono personal");
+    expect(renderTutorial("cuenta-registro")).toBe("");
+
+    const business = searchHelpArticles("Conectar WhatsApp")[0];
+    expect(business?.id).toBe("negocios-crear-y-editar");
+    expect(business?.plainText).toContain("Turnos");
+    expect(business?.plainText).toContain("Ahora no");
+    expect(business?.plainText).toContain("Preparar WhatsApp");
+    expect(searchHelpCatalog("Conectar WhatsApp").guides.map(({ id }) => id)).toContain("primeros-pasos");
     expect(renderTutorial("negocios-crear-y-editar")).toBe("");
     expect(renderTutorial("accesos-otp-administradores")).toContain("accesos-otp.mp4");
   });

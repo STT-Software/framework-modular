@@ -27,7 +27,7 @@ export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
     category: "Negocios",
     question: "¿Cómo creo y configuro un nuevo negocio?",
     answer:
-      "En Inicio (/workspace), selecciona Crear negocio. También puedes empezar desde el directorio, la barra lateral o el selector superior. En Identidad, completa los datos fiscales, el contacto, la categoría, la moneda y la zona horaria. Continúa con Módulos y Responsable. Al guardar, el negocio queda activo en tu workspace.",
+      "En el directorio, selecciona «Crear negocio». Completa el nombre y la categoría, revisa la moneda y la zona horaria y elige los módulos. Los datos fiscales y de contacto son opcionales. En Responsable, elige «Yo mismo» o «Asignar a otra persona». Tras crear el negocio puedes elegir «Conectar WhatsApp» o «Ahora no».",
     keywords: [
       "crear",
       "creo",
@@ -41,6 +41,35 @@ export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
       "registrar",
       "alta",
     ],
+  },
+  {
+    id: "owner-registration",
+    category: "Accesos OTP",
+    question: "¿Cómo creo mi cuenta de dueño sin documento ni teléfono personal?",
+    answer:
+      "Puedes registrarte sin documento ni teléfono personal. Elige un usuario y una contraseña, escribe tu correo y acepta los términos. Confirma tu correo con el código de seis dígitos. En la bienvenida puedes elegir Omitir. Para añadir un teléfono personal más adelante, abre Mi perfil y busca Cuenta y seguridad.",
+    keywords: [
+      "registro",
+      "registrarme",
+      "crear",
+      "cuenta",
+      "dueno",
+      "documento",
+      "cedula",
+      "telefono",
+      "personal",
+      "perfil",
+      "bienvenida",
+      "omitir",
+    ],
+  },
+  {
+    id: "business-whatsapp",
+    category: "Negocios",
+    question: "¿Cómo preparo la línea comercial de WhatsApp de mi negocio?",
+    answer:
+      "Si administras el negocio, elige «Conectar WhatsApp» al crearlo o «Preparar WhatsApp» más adelante para ver los requisitos. Si delegaste la administración, revisa la invitación. Con «Ahora no» vuelves al directorio. La conexión con Meta aún no está activa. La línea comercial se gestiona aparte del teléfono personal del dueño, el teléfono de contacto del negocio y los números de los clientes.",
+    keywords: ["whatsapp", "conectar", "conecto", "linea", "comercial", "meta", "vincular", "ahora"],
   },
   {
     id: "otp-admin-access",

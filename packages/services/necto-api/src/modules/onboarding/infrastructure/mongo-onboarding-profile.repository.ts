@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, type UpdateQuery, type UpdateWithAggregationPipeline } from 'mongoose';
 import { PhoneAlreadyInUseError } from '../domain/errors';
 import type { OnboardingProfile } from '../domain/onboarding-profile';
 import { OnboardingProfileRepository } from '../domain/onboarding-profile.repository';
@@ -20,7 +20,7 @@ function isDuplicateKeyError(error: unknown): error is MongoDuplicateKeyError {
 function toDomain(record: OnboardingProfileRecord): OnboardingProfile {
   return {
     userId: record.userId,
-    phone: record.phone,
+    phone: record.phone ?? null,
     sources: record.sources,
     sourceOther: record.sourceOther ?? null,
     completedAt: record.completedAt,
@@ -41,39 +41,49 @@ export class MongoOnboardingProfileRepository extends OnboardingProfileRepositor
     return record ? toDomain(record) : null;
   }
 
-  async savePhone(userId: string, phone: string): Promise<OnboardingProfile> {
-    // Two first saves of the same user can arrive together: both try to create the
-    // document and one fails on the userId index. The retry then updates it.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const record = await this.model
-          .findOneAndUpdate(
-            { userId },
-            { $set: { phone }, $setOnInsert: { sources: [], sourceOther: null, completedAt: null } },
-            { upsert: true, returnDocument: 'after' },
-          )
-          .lean();
-        return toDomain(record!);
-      } catch (error) {
-        if (!isDuplicateKeyError(error)) throw error;
-        if (error.keyPattern && 'phone' in error.keyPattern) {
-          throw new PhoneAlreadyInUseError();
-        }
-        if (attempt >= 1) throw error;
-      }
-    }
+  savePhone(userId: string, phone: string): Promise<OnboardingProfile> {
+    return this.upsert(userId, {
+      $set: { phone },
+      $setOnInsert: { sources: [], sourceOther: null, completedAt: null },
+    });
   }
 
-  async saveSources(
+  saveSources(
     userId: string,
     sources: ProfileSource[],
     sourceOther: string | null,
     completedAt: Date,
-  ): Promise<OnboardingProfile | null> {
-    const record = await this.model
-      .findOneAndUpdate({ userId }, { $set: { sources, sourceOther, completedAt } }, { returnDocument: 'after' })
-      .lean();
-    return record ? toDomain(record) : null;
+  ): Promise<OnboardingProfile> {
+    // Retain the first completion atomically, even when two tabs submit at once. Free text may start with "$".
+    return this.upsert(userId, [{
+      $set: {
+        sources: { $literal: sources },
+        sourceOther: { $literal: sourceOther },
+        completedAt: { $ifNull: ['$completedAt', completedAt] },
+        createdAt: { $ifNull: ['$createdAt', '$$NOW'] },
+      },
+    }]);
+  }
+
+  private async upsert(
+    userId: string,
+    update: UpdateQuery<OnboardingProfileRecord> | UpdateWithAggregationPipeline,
+  ): Promise<OnboardingProfile> {
+    // The survey and the phone may race to create the first profile. Retry only a collision on the owner.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const record = await this.model
+          .findOneAndUpdate({ userId }, update, {
+            upsert: true, returnDocument: 'after', updatePipeline: Array.isArray(update),
+          })
+          .lean().orFail();
+        return toDomain(record);
+      } catch (error) {
+        if (!isDuplicateKeyError(error) || !error.keyPattern) throw error;
+        if ('phone' in error.keyPattern) throw new PhoneAlreadyInUseError();
+        if (attempt >= 1 || !('userId' in error.keyPattern)) throw error;
+      }
+    }
   }
 
   async findIntroSeenAt(userId: string): Promise<Date | null> {

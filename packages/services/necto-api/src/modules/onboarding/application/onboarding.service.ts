@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../platform/time/clock';
-import { PhoneRequiredError } from '../domain/errors';
 import type { OnboardingProfile } from '../domain/onboarding-profile';
 import { OnboardingProfileRepository } from '../domain/onboarding-profile.repository';
 import { normalizePhoneNumber } from '../domain/phone-number';
@@ -20,7 +19,7 @@ export interface ProfileView {
   introSeen: boolean;
 }
 
-/** The two onboarding steps (phone, then where the user met Necto) and reading the result. */
+/** Welcome survey and optional personal phone for the signed-in owner. */
 @Injectable()
 export class OnboardingService {
   constructor(
@@ -40,7 +39,7 @@ export class OnboardingService {
   }
 
   /**
-   * Step 1: saves the phone in its canonical E.164 form. Another user already using it is a conflict (`phone-in-use`).
+   * Saves the phone in its canonical E.164 form. Another user already using it is a conflict (`phone-in-use`).
    * The DTO already normalizes it; normalizing again here keeps the rule even for callers that skip the HTTP layer.
    */
   async savePhone(userId: string, phone: string): Promise<ProfileView> {
@@ -52,25 +51,14 @@ export class OnboardingService {
     return this.toView(userId, await this.profiles.savePhone(userId, canonical));
   }
 
-  /**
-   * Step 2: saves where the user met Necto and marks the profile as completed. Requires step 1 (`phone-required`).
-   * An empty list is "Skip" and completes the profile too. `sourceOther` is kept only with `["other"]`.
-   */
+  /** Saving a source or skipping the survey completes onboarding, independently of the personal phone. */
   async saveSources(userId: string, sources: ProfileSource[], sourceOther?: string | null): Promise<ProfileView> {
-    const current = await this.profiles.findByUserId(userId);
-    if (!current) {
-      throw new PhoneRequiredError();
-    }
-    // Saving again replaces the answer but keeps the date the profile was first completed.
     const saved = await this.profiles.saveSources(
       userId,
       sources,
       sourceOtherFor(sources, sourceOther),
-      current.completedAt ?? this.clock.now(),
+      this.clock.now(),
     );
-    if (!saved) {
-      throw new PhoneRequiredError();
-    }
     return this.toView(userId, saved);
   }
 
@@ -80,7 +68,6 @@ export class OnboardingService {
       sources: profile?.sources ?? [],
       sourceOther: profile?.sourceOther ?? null,
       completed: Boolean(profile?.completedAt),
-      // A profile (complete or not) means a phone was saved, which only happens after the welcome.
       introSeen: profile !== null || (await this.profiles.findIntroSeenAt(userId)) !== null,
     };
   }

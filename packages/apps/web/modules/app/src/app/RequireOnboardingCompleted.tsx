@@ -12,7 +12,7 @@ function knownComplete(): Check {
 }
 
 /**
- * Gate for the routes that need the onboarding profile (phone and where the person met Necto) to be complete.
+ * The workspace requires a completed onboarding profile. Personal phone numbers are optional.
  * - If the store already holds this account's complete profile (the person just finished, or came from `/welcome`),
  *   the routes open at once, without asking again and without a blank screen.
  * - Otherwise it asks the backend once: complete -> the routes open; incomplete -> the next onboarding step

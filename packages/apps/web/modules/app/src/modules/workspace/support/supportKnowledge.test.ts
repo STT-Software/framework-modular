@@ -80,6 +80,20 @@ describe("supportKnowledge · replyToSupportQuestion", () => {
     }
   });
 
+  it("distinguishes optional owner details from WhatsApp setup after business creation", () => {
+    const registration = replyToSupportQuestion("¿Necesito mi cédula para registrarme?");
+    expect(replyToSupportQuestion("Cómo creo mi cuenta")).toBe(registration);
+    expect(replyToSupportQuestion("Cómo crear una cuenta")).toBe(registration);
+    expect(registration).toContain("sin documento ni teléfono personal");
+    expect(registration).toContain("código de seis dígitos");
+    expect(replyToSupportQuestion("¿Dónde agrego mi teléfono personal?")).toContain("Cuenta y seguridad");
+    const whatsapp = replyToSupportQuestion("Como conecto WhatsApp a mi negocio");
+    expect(whatsapp).toContain("Ahora no");
+    expect(whatsapp).toContain("Meta aún no está activa");
+    expect(whatsapp).toContain("números de los clientes");
+    expect(replyToSupportQuestion("Cómo crear un negocio")).toContain("Conectar WhatsApp");
+  });
+
   it("matches natural accent-free Spanish questions to the right FAQ", () => {
     expect(replyToSupportQuestion("Como funciona el login OTP del administrador?")).toContain("OTP");
     expect(replyToSupportQuestion("Necesito generar un codigo temporal de 10 minutos")).toContain(

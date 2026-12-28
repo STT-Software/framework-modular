@@ -26,7 +26,7 @@ import { REGISTRATION_CODE_PURPOSE } from '../domain/pending-registration';
 import { PasswordResetRepository, type PasswordReset } from '../domain/password-reset.repository';
 import { buildPasswordResetEmail } from './password-reset-email';
 import { PasswordResetService } from './password-reset.service';
-import { AuthService } from './auth.service';
+import { AuthService, type RegisterSuperAdminCommand } from './auth.service';
 import { RegistrationMailer } from './registration-mailer';
 
 /** In-memory repository that keeps the same uniqueness rules as the MongoDB one. */
@@ -62,6 +62,7 @@ class InMemorySuperAdminRepository extends SuperAdminRepository {
     if (this.items.some((a) => a.username === data.username)) field = 'username';
     else if (this.items.some((a) => a.email === data.email)) field = 'email';
     else if (
+      data.identityDocumentType && data.identityDocument &&
       this.items.some(
         (a) => a.identityDocumentType === data.identityDocumentType && a.identityDocument === data.identityDocument,
       )
@@ -161,7 +162,7 @@ function setup() {
   }
 
   /** Registers and confirms an account, returning the session. */
-  async function createAccount(data = registration) {
+  async function createAccount(data: RegisterSuperAdminCommand = registration) {
     const { registrationId } = await service.register(data);
     return service.verifyRegistration({ registrationId, code: await lastCode() });
   }
@@ -174,6 +175,20 @@ function wrong(code: string): string {
 }
 
 describe('AuthService registration', () => {
+  it('requires email verification for each account even when neither supplies an identity document', async () => {
+    const { repository, pending, service, lastCode, createAccount } = setup();
+    const { username, email, password } = registration;
+    const { registrationId } = await service.register({ username, email, password });
+    const code = await lastCode();
+    await assert.rejects(service.verifyRegistration({ registrationId, code: wrong(code) }), InvalidRegistrationCodeError);
+    assert.equal(repository.items.length, 0);
+    assert.equal(pending.items.get(registrationId)?.identityDocument, undefined);
+    await service.verifyRegistration({ registrationId, code });
+    await createAccount({ username: 'another', email: 'another@example.com', password });
+    assert.equal(repository.items.length, 2);
+    assert.ok(repository.items.every((item) => !item.identityDocument && !item.identityDocumentType));
+  });
+
   it('does not create the account: keeps a pending registration and emails a code', async () => {
     const { repository, pending, transport, service, lastCode, clock } = setup();
     const result = await service.register(registration);

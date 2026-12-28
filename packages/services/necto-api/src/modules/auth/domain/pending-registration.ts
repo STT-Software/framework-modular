@@ -13,8 +13,8 @@ export interface PendingRegistration {
   email: string;
   /** bcrypt hash of the password, computed when the form was sent. */
   passwordHash: string;
-  identityDocumentType: IdentityDocumentType;
-  identityDocument: string;
+  identityDocumentType?: IdentityDocumentType;
+  identityDocument?: string;
   termsAcceptedAt: Date;
   codeHmac: string;
   /** Wrong codes tried against the current code. */

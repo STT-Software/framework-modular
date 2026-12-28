@@ -17,7 +17,7 @@ import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { ProfilePhoneField } from "../components/ProfilePhoneField";
 import { initialsOf } from "../initials";
 import { BUSINESSES_PATH } from "../paths";
-import { formatPhoneDisplay, parseBrowserDevice } from "../profile/profileHelpers";
+import { parseBrowserDevice } from "../profile/profileHelpers";
 
 const FALLBACK_NAME = "Superadministrador";
 
@@ -32,14 +32,6 @@ function CheckCircleIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-    </svg>
-  );
-}
-
-function PendingCircleIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.8" strokeDasharray="3 3" />
     </svg>
   );
 }
@@ -175,7 +167,6 @@ const AccountProfile = observer(function AccountProfile() {
   const username = superAdmin?.username ?? FALLBACK_NAME;
   const email = superAdmin?.email ?? "";
   const onboardingProfile = onboardingProfileStore.currentProfile;
-  const formattedPhone = formatPhoneDisplay(onboardingProfile?.phone);
   const { status, loadError } = onboardingProfileStore;
   const profilePending = status === "idle" || status === "loading";
   const businessCount = businessesStore.count;
@@ -268,22 +259,6 @@ const AccountProfile = observer(function AccountProfile() {
                   Correo electrónico verificado{email ? ` (${email})` : ""}
                 </span>
               </li>
-              {profilePending ? (
-                <li><SkeletonGroup label="Cargando el estado del teléfono"><Skeleton width={190} /></SkeletonGroup></li>
-              ) : status === "error" ? (
-                <li>Estado del teléfono no disponible.</li>
-              ) : (
-                <li className={formattedPhone ? "is-done" : "is-pending"}>
-                  <span className="ws-account-check-icon" aria-hidden="true">
-                    {formattedPhone ? <CheckCircleIcon /> : <PendingCircleIcon />}
-                  </span>
-                  <span>
-                    {formattedPhone
-                      ? `Teléfono de contacto registrado (${formattedPhone})`
-                      : "Teléfono de contacto aún sin registrar"}
-                  </span>
-                </li>
-              )}
               <li className="is-done">
                 <span className="ws-account-check-icon" aria-hidden="true">
                   <CheckCircleIcon />
@@ -363,13 +338,16 @@ const AccountProfile = observer(function AccountProfile() {
 
             <dl className="ws-account-facts">
               <div>
-                <dt>Teléfono de contacto</dt>
-                <dd className={formattedPhone ? undefined : "is-muted"}>
+                <dt>Teléfono personal (opcional)</dt>
+                <dd className={onboardingProfile?.phone ? undefined : "is-muted"}>
                   {profilePending ? (
-                    <SkeletonGroup label="Cargando el teléfono de contacto"><Skeleton width={144} /></SkeletonGroup>
+                    <SkeletonGroup label="Cargando el teléfono personal"><Skeleton width={144} /></SkeletonGroup>
                   ) : status === "ready" && onboardingProfile ? (
                     <ProfilePhoneField phone={onboardingProfile.phone} />
                   ) : "No disponible"}
+                  <p className="ws-account-field-hint w-full">
+                    Este número es solo para tu cuenta. La línea de WhatsApp se configura por separado en cada negocio.
+                  </p>
                 </dd>
               </div>
               <div>

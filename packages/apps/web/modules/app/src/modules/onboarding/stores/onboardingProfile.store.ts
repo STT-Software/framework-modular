@@ -40,10 +40,7 @@ export class OnboardingProfileStore {
   loadedAt: number | null = null;
   status: Status = "idle";
   loadError: OnboardingError | null = null;
-  /**
-   * True solo cuando, en esta pestaña, el perfil pasó de incompleto a completo (al guardar el paso 2). Ready lo usa
-   * para saber que la persona viene de terminar; se apaga con `acknowledgeCompletion` o `reset`.
-   */
+  /** True after this tab finishes the survey, until acknowledged or reset. */
   justCompleted = false;
 
   private requestId = 0;
@@ -153,7 +150,7 @@ export class OnboardingProfileStore {
     this.apply(profile, account);
   }
 
-  /** Paso 1. Lanza `OnboardingError` (por ejemplo `code: "phone-in-use"` si otra cuenta ya usa el número). */
+  /** Optional owner contact, edited in account settings. */
   async savePhone(phone: string): Promise<void> {
     const account = this.currentAccountId();
     const profile = await this.api.savePhone(phone);
@@ -179,10 +176,7 @@ export class OnboardingProfileStore {
     }
   }
 
-  /**
-   * Paso 2. `sources` vacío es «Omitir». Completa el perfil; si antes estaba incompleto activa `justCompleted`.
-   * Lanza `OnboardingError` (`code: "phone-required"` si el servicio no tiene el teléfono).
-   */
+  /** Saving an empty answer also completes onboarding. */
   async saveSources(sources: SourceId[], sourceOther?: string | null): Promise<void> {
     const account = this.currentAccountId();
     const profile = await this.api.saveSources(sources, sourceOther);
@@ -199,10 +193,7 @@ export class OnboardingProfileStore {
     this.justCompleted = false;
   }
 
-  /**
-   * Olvida el perfil en memoria (por ejemplo, si el servicio dice que falta el teléfono y la copia local lo tiene):
-   * la próxima pantalla lo vuelve a pedir.
-   */
+  /** Drop cached profile data and ignore outstanding reads. */
   invalidate(): void {
     this.requestId++;
     this.inFlight = null;

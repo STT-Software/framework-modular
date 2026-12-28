@@ -525,6 +525,7 @@ export const BusinessWizard = observer(function BusinessWizard({ business, onCan
     label: string,
     props: {
       placeholder: string;
+      hint?: string;
       maxLength: number;
       type?: string;
       autoComplete?: string;
@@ -558,8 +559,9 @@ export const BusinessWizard = observer(function BusinessWizard({ business, onCan
           autoComplete={props.autoComplete}
           required={props.required}
           error={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-describedby={error ? `${id}-error` : props.hint ? `${id}-hint` : undefined}
         />
+        {!error && props.hint && <p className="bs-wiz-review-sub" id={`${id}-hint`}>{props.hint}</p>}
         {error && (
           <p id={`${id}-error`} className="bs-wiz-error">
             {error}
@@ -827,11 +829,12 @@ export const BusinessWizard = observer(function BusinessWizard({ business, onCan
                       placeholder: "Ej. 900.123.456-7",
                       maxLength: 40,
                     })}
-                    {renderTextField("phone", "Teléfono de contacto", {
+                    {renderTextField("phone", "Teléfono del negocio", {
+                      hint: "Solo para contacto. La línea de WhatsApp se conecta por separado.",
                       placeholder: "+57 300 123 4567",
                       maxLength: 25,
                       type: "tel",
-                      autoComplete: "tel",
+                      autoComplete: "section-business work tel",
                     })}
                     {renderTextField("supportEmail", "Correo de asistencia", {
                       placeholder: "hola@tunegocio.com",

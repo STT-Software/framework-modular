@@ -49,7 +49,7 @@ export const ReviewPanel = observer(
       : "";
 
     const details: Array<[string, string]> = [
-      ["Teléfono", trimValue(f.phone)],
+      ["Teléfono del negocio", trimValue(f.phone)],
       ["Correo de contacto", trimValue(f.supportEmail)],
       ["Dirección", trimValue(f.address)],
       ["Razón social", trimValue(f.legalName)],

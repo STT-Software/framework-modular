@@ -1092,10 +1092,10 @@
   color: var(--ws-muted);
 }
 
-/* ── Post-Create Owner Confirmation Card ─────────────────────────────────── */
+/* ── Post-Create Confirmation Card ─────────────────────────────────── */
 
 .bs-wiz-created {
-  max-width: 1020px;
+  max-width: 680px;
 }
 
 .bs-wiz-created-card {
@@ -1117,7 +1117,7 @@
   border-radius: 999px;
   border: 1px solid rgba(18, 183, 106, 0.25);
   background: #ecfdf3;
-  color: #12b76a;
+  color: #027a48;
   margin-bottom: 4px;
 }
 
@@ -1136,6 +1136,9 @@
 }
 
 .bs-wiz-created-title {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  outline: none;
   margin: 0;
   font-size: 24px;
   font-weight: 700;
@@ -1145,10 +1148,47 @@
 }
 
 .dark .ws .bs-wiz-created-title {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  outline: none;
   color: #ffffff;
 }
 
+.bs-wiz-whatsapp {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 22px;
+  border-top: 1px solid var(--ws-border);
+  overflow-wrap: anywhere;
+}
+
+.bs-wiz-whatsapp h2 {
+  color: var(--ws-ink);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ws .bs-wiz-whatsapp .bs-wiz-btn-primary {
+  background: var(--color-brand-700);
+}
+
+.ws .bs-wiz-whatsapp .bs-wiz-btn-primary:hover:not(:disabled) {
+  background: var(--color-brand-800);
+}
+
+.ws .bs-wiz-configure-link {
+  color: var(--ws-title);
+  font-size: 14px;
+}
+
 .bs-wiz-created-subtitle {
+  overflow-wrap: anywhere;
+  width: 100%;
   margin: 0;
   max-width: 48ch;
   font-size: 14px;
@@ -1538,6 +1578,12 @@
 
   .bs-wiz-created-card {
     padding: 28px 20px;
+  }
+
+  .bs-wiz-created-actions,
+  .bs-wiz-created-actions > span,
+  .bs-wiz-created-actions button {
+    width: 100%;
   }
 
   .bs-wiz-access-preview {

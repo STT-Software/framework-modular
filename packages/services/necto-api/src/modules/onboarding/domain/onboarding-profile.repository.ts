@@ -11,13 +11,13 @@ export abstract class OnboardingProfileRepository {
    */
   abstract savePhone(userId: string, phone: string): Promise<OnboardingProfile>;
 
-  /** Saves the sources, the "other" text and the completion date. Returns null if the user has no profile yet. */
+  /** Creates or updates the profile, retaining the first completion date and any existing phone. */
   abstract saveSources(
     userId: string,
     sources: ProfileSource[],
     sourceOther: string | null,
     completedAt: Date,
-  ): Promise<OnboardingProfile | null>;
+  ): Promise<OnboardingProfile>;
 
   /** When the user first saw the welcome intro, or null if they never did. */
   abstract findIntroSeenAt(userId: string): Promise<Date | null>;

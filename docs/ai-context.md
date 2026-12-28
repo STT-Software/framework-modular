@@ -4,7 +4,7 @@
 > (Kiro, Claude, Copilot, Codex u otra). Está pensado para retomar el trabajo en una
 > sesión nueva, sin el historial de la anterior. Léelo completo antes de tocar nada.
 >
-> **Estado del proyecto al 2026-12-24.** `origin/integration` está en `509d405` (PR #91). Verifica el estado vigente con `git log`, `git status` y los archivos del proyecto.
+> **Estado del proyecto al 2026-12-28.** `origin/integration` está en `5b45899` (PR #92). Verifica el estado vigente con `git log`, `git status` y los archivos del proyecto.
 
 ## Índice
 
@@ -380,6 +380,8 @@ cargada **una sola vez** en `src/app/index.tsx` con `@fontsource/dm-sans/latin-*
 **Tokens de marca** (en `src/css/theme.css`): `necto` / `secondary-600` `#190088`, `necto-hover` `#17016c`,
 `necto-dark` / `brand-500` / `necto-accent` `#ff3f1a`, `necto-dark-hover` / `brand-600` `#e5351a`,
 `necto-link` / `accent-300` `#97d6df`, `gray-100` `#ececec`, `ink-body` `#212121`, `cream` `#efe6d3`.
+
+Los botones «Escribir por WhatsApp» en Ayuda, «Continuar con mi correo» en el acceso al negocio y «Aceptar» en el aviso de cookies usan texto blanco sobre `brand-700` y cambian a `brand-800` al pasar el puntero. Para verificar el contraste, ejecuta la regla `color-contrast` de axe sobre esos controles en `/ayuda`, `/business/access` y `/super/login`, respectivamente. El mínimo es 4,5 a 1 en los tres.
 
 **Cómo está hecho el módulo** (`src/modules/super-admin-auth`, README propio):
 `SuperAdminAuthLayout` (layout compartido, el panel de marca no se reinicia al cambiar de pantalla),

@@ -357,7 +357,6 @@
 
 /* Primary Action Buttons */
 :is(.no-root, .nt-root, .oc-root, .na-root, .ag-root) :is(.no-primary, .na-primary, .nt-primary, .oc-primary, .ag-primary) {
-  background: #FF3F1A !important;
   color: #ffffff !important;
   border: 1px solid transparent !important;
   border-radius: 8px !important;
@@ -366,7 +365,11 @@
   transition: background 0.15s ease, transform 0.15s ease !important;
 }
 
-:is(.no-root, .nt-root, .oc-root, .na-root, .ag-root) :is(.no-primary, .na-primary, .nt-primary, .oc-primary, .ag-primary):not(:disabled):hover {
+:is(.no-root, .nt-root, .oc-root, .ag-root) :is(.no-primary, .nt-primary, .oc-primary, .ag-primary) {
+  background: #FF3F1A !important;
+}
+
+:is(.no-root, .nt-root, .oc-root, .ag-root) :is(.no-primary, .nt-primary, .oc-primary, .ag-primary):not(:disabled):hover {
   background: #e03413 !important;
 }
 

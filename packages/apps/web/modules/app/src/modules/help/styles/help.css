@@ -12,7 +12,6 @@
 .help-page {
   color-scheme: light;
   --hp-orange: #ff3f1a;
-  --hp-orange-hover: #e03412;
   --hp-cyan: #97d6df;
   --hp-gray: #ececec;
   --hp-indigo: #190088;
@@ -829,14 +828,14 @@
 }
 
 .help-btn-primary {
-  border: 1.5px solid var(--hp-orange);
-  background: var(--hp-orange);
+  border: 1.5px solid var(--necto-primary-button-bg);
+  background: var(--necto-primary-button-bg);
   color: #ffffff;
 }
 
 .help-btn-primary:hover {
-  background: var(--hp-orange-hover);
-  border-color: var(--hp-orange-hover);
+  background: var(--necto-primary-button-hover-bg);
+  border-color: var(--necto-primary-button-hover-bg);
 }
 
 .help-btn-outline {

@@ -231,4 +231,9 @@
   }
 }
 
+:root {
+  --necto-primary-button-bg: var(--color-brand-700);
+  --necto-primary-button-hover-bg: var(--color-brand-800);
+}
+
 @custom-variant dark (&:is(.dark *));

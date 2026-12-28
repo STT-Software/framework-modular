@@ -9,7 +9,6 @@
 .necto-cookie-bar,
 .necto-legal-dialog {
   --nl-orange: #ff3f1a;
-  --nl-orange-hover: #e03412;
   --nl-cyan: #97d6df;
   --nl-gray: #ececec;
   --nl-indigo: #190088;
@@ -701,14 +700,14 @@
 }
 
 .nc-btn-primary {
-  border: 1.25px solid var(--nl-orange);
-  background: var(--nl-orange);
+  border: 1.25px solid var(--necto-primary-button-bg);
+  background: var(--necto-primary-button-bg);
   color: #ffffff;
 }
 
 .nc-btn-primary:hover {
-  background: var(--nl-orange-hover);
-  border-color: var(--nl-orange-hover);
+  background: var(--necto-primary-button-hover-bg);
+  border-color: var(--necto-primary-button-hover-bg);
 }
 
 .nc-btn-secondary {

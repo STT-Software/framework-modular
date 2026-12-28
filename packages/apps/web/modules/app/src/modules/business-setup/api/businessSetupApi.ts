@@ -1,6 +1,13 @@
 import { AccessError, type AccessErrorKind } from "@/modules/business-access";
 import type { ModuleId } from "@/modules/businesses";
-import { isWhatsAppSettings, type WhatsAppAction, type WhatsAppSettings } from "../integrations/whatsapp";
+import { readPermissions, type MessagingPermissions, type Revocation } from "../integrations/permissions";
+import {
+  isMenuPreview, isWelcomeMenu, type MenuPreview, type PreviewMessage, type WelcomeMenu,
+} from "../integrations/menu";
+import {
+  isPendingReplies, isWhatsAppCloudTest, isWhatsAppSettings, type PendingReplies, type ReplyModule,
+  type WhatsAppAction, type WhatsAppCloudTest, type WhatsAppSettings,
+} from "../integrations/whatsapp";
 import type { SetupState, SetupStep, WeekSchedule } from "../types";
 
 /**
@@ -78,6 +85,8 @@ async function json(path: string, token: string, init?: { method?: string; json?
 }
 
 const root = (businessId: string) => `/business-setup/businesses/${encodeURIComponent(businessId)}`;
+const pendingPath = (businessId: string) => `${root(businessId)}/integrations/whatsapp/pending`;
+const menuPath = (businessId: string) => `${root(businessId)}/integrations/whatsapp/menu`;
 
 export const businessSetupApi = {
   get: (token: string, businessId: string) => json(root(businessId), token),
@@ -88,6 +97,59 @@ export const businessSetupApi = {
       throw new SetupError("server", null, "Unexpected WhatsApp settings response");
     }
     return data;
+  },
+  async whatsAppCloudTest(token: string, businessId: string, id?: string): Promise<WhatsAppCloudTest> {
+    const path = `${root(businessId)}/integrations/whatsapp/cloud-test`;
+    const response = await send(path, token, id === undefined ? undefined : { method: "POST", json: { id } });
+    const data: unknown = await response.json();
+    if (!isWhatsAppCloudTest(data)) throw new SetupError("server", null, "Unexpected WhatsApp cloud test response");
+    return data;
+  },
+  async pendingReplies(token: string, businessId: string): Promise<PendingReplies> {
+    const data: unknown = await (await send(pendingPath(businessId), token)).json();
+    if (!isPendingReplies(data)) throw new SetupError("server", null, "Unexpected pending WhatsApp replies");
+    return { ...data, items: data.items.slice(0, 20) };
+  },
+  async assignReply(token: string, businessId: string, id: string, module: ReplyModule): Promise<void> {
+    const path = `${pendingPath(businessId)}/${encodeURIComponent(id)}/assign`;
+    const response = await send(path, token, { method: "POST", json: { module } });
+    const data: unknown = await response.json();
+    if (!data || typeof data !== "object" || !("assigned" in data) || data.assigned !== true) {
+      throw new SetupError("server", null, "Unexpected WhatsApp assignment response");
+    }
+  },
+  async closeConversation(token: string, businessId: string, id: string): Promise<void> {
+    const path = `${pendingPath(businessId)}/${encodeURIComponent(id)}/close`;
+    const response = await send(path, token, { method: "POST", json: {} });
+    const data: unknown = await response.json();
+    if (!data || typeof data !== "object" || !("closed" in data) || data.closed !== true) {
+      throw new SetupError("server", null, "Unexpected WhatsApp conversation closure response");
+    }
+  },
+  async welcomeMenu(token: string, businessId: string, enabled?: boolean): Promise<WelcomeMenu> {
+    const init = enabled === undefined ? undefined : { method: "PUT", json: { enabled } };
+    const data: unknown = await (await send(menuPath(businessId), token, init)).json();
+    if (!isWelcomeMenu(data) || (enabled !== undefined && data.enabled !== enabled)) {
+      throw new SetupError("server", null, "Unexpected WhatsApp menu response");
+    }
+    return data;
+  },
+  async previewMenu(token: string, businessId: string, messages: PreviewMessage[]): Promise<MenuPreview> {
+    const response = await send(`${menuPath(businessId)}/preview`, token, { method: "POST", json: { messages } });
+    const data: unknown = await response.json();
+    if (!isMenuPreview(data)) throw new SetupError("server", null, "Unexpected WhatsApp menu preview");
+    return data;
+  },
+  async messagingPermissions(token: string, businessId: string, phone: string, purpose?: Revocation): Promise<MessagingPermissions> {
+    const action = purpose === undefined ? "lookup" : "revoke";
+    const path = `${root(businessId)}/integrations/whatsapp/permissions/${action}`;
+    const response = await send(path, token, { method: "POST", json: purpose === undefined ? { phone } : { phone, purpose } });
+    const result = readPermissions(await response.json(), phone);
+    if (!result || (purpose === "all" && !result.blocked) ||
+      (purpose && purpose !== "all" && !result.permissions.some((row) => row.purpose === purpose && row.status === "revoked"))) {
+      throw new SetupError("server", null, "Unexpected WhatsApp permissions response");
+    }
+    return result;
   },
   saveProfile: (token: string, businessId: string, body: Record<string, string | null>) =>
     json(`${root(businessId)}/profile`, token, { method: "PUT", json: body }),

@@ -10,7 +10,11 @@ import { Breadcrumb } from "@/elements/ui/breadcrumb";
 import { Button } from "@/elements/ui/button";
 import { ModuleIcon } from "../components/ModuleIcon";
 import { integrationsPath, whatsAppSetupPath } from "../public";
+import { CloudTestPanel } from "./CloudTestPanel";
 import { eventLabels, MessagePreview } from "./MessagePreview";
+import { MessagingPermissionsPanel } from "./MessagingPermissionsPanel";
+import { PendingRepliesPanel } from "./PendingRepliesPanel";
+import { WelcomeMenuPanel } from "./WelcomeMenuPanel";
 import { WhatsAppDialog, type DialogState } from "./WhatsAppDialog";
 import { useWhatsAppSettings } from "./useWhatsAppSettings";
 import type { EventId, WhatsAppAction, WhatsAppSettings } from "./whatsapp";
@@ -43,7 +47,7 @@ function Directory({ settings }: { settings: WhatsAppSettings }) {
         <div className="wa-actions"><Logo /><h2>WhatsApp</h2><Status settings={settings} /></div>
         <p>{settings.demoAvailable
             ? `Prueba la línea comercial, las plantillas y los avisos de ${settings.businessName} con datos ficticios.`
-            : "La conexión con Meta está pendiente. Revisa cómo preparar tu línea comercial."}</p>
+            : "Revisa cómo preparar tu línea comercial y las opciones de WhatsApp disponibles."}</p>
         <strong>Configurar WhatsApp <ArrowRightIcon aria-hidden="true" /></strong>
       </div>
       {event && <div aria-hidden="true"><MessagePreview businessName={settings.businessName} event={event} /></div>}
@@ -70,9 +74,13 @@ export default function IntegrationsView({ businessId, whatsApp, timezone }: Vie
         {whatsApp && <Logo />}
         <div>
           <h1 ref={heading} tabIndex={-1}>{whatsApp ? "WhatsApp" : "Integraciones"}</h1>
-          <p>{whatsApp ? "Personaliza los avisos que recibirán tus clientes." : "Administra los canales de comunicación de tu negocio."}</p>
+          <p>{whatsApp ? "Gestiona las respuestas, las pruebas y los avisos de este negocio." : "Administra los canales de comunicación de tu negocio."}</p>
         </div>
       </header>
+      {whatsApp && <PendingRepliesPanel key={businessId} businessId={businessId} dates={dateFormatter(timezone)} />}
+      {whatsApp && <CloudTestPanel businessId={businessId} dates={dateFormatter(timezone)} />}
+      {whatsApp && <WelcomeMenuPanel key={`menu-${businessId}`} businessId={businessId} />}
+      {whatsApp && <MessagingPermissionsPanel key={`permissions-${businessId}`} businessId={businessId} dates={dateFormatter(timezone)} />}
       {loading && <SkeletonGroup label="Cargando WhatsApp"><Skeleton height={245} radius={18} /></SkeletonGroup>}
       {!settings && error && (
         <div className="wa-card">
@@ -185,9 +193,9 @@ function WhatsAppPanel({ settings, timezone, saving, error, execute }: PanelProp
       <div className="wa-mode">
         <BeakerIcon aria-hidden="true" />
         {demoAvailable ? (
-          <p><strong>Modo de prueba.</strong> Necto usa una línea ficticia. No se conecta a Meta ni envía mensajes reales.</p>
+          <p><strong>Modo de prueba.</strong> La simulación usa una línea ficticia. Sus acciones no se conectan a Meta ni envían mensajes reales.</p>
         ) : (
-          <p><strong>Conexión pendiente.</strong> La demostración está desactivada en este entorno. Puedes revisar tus líneas en{" "}
+          <p><strong>Simulación desactivada.</strong> Puedes revisar tus líneas en{" "}
             <a href="https://business.facebook.com/latest/whatsapp_manager/phone-numbers/" target="_blank" rel="noopener noreferrer">
               WhatsApp Manager <ArrowUpRightIcon aria-hidden="true" />
             </a>.

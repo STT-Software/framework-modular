@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { WhatsAppTurnNotice } from '../../whatsapp/public';
 import { LAURA, MATEO, SOFIA, operationWorld } from '../fakes.spec';
 import { InvalidTicketStateError, TicketNotFoundError, ViewNotAllowedError } from '../domain/errors';
 import { trackingSnapshot, type TrackingKey, type TrackingMessage, type TrackingRepository } from '../domain/tracking';
 import { SimulatedWhatsAppChannel } from '../infrastructure/simulated-whatsapp.channel';
 import { TurnosTrackingService } from './turnos-tracking.service';
+import { toWhatsAppTurnNotice } from './whatsapp-notice';
 
 async function setup() {
   const w = await operationWorld();
@@ -33,6 +35,37 @@ async function setup() {
 }
 
 describe('customer turn tracking', () => {
+  it('maps only automatic creation and call to the shared WhatsApp contract, leaving simulation local', async () => {
+    const w = await setup();
+    const notices: WhatsAppTurnNotice[] = [];
+    w.channel.deliver = async delivery => {
+      const notice = toWhatsAppTurnNotice(delivery);
+      if (notice) notices.push(notice);
+      return false;
+    };
+    w.tracking.onModuleInit();
+    const drain = async () => { await w.tracking.onApplicationShutdown(); w.tracking.onModuleInit(); };
+    await w.issue(w.recogida.id);
+    const ticket = await w.issue(w.caja.id, { customerPhone: '+12025550123', note: 'private' });
+    await drain();
+    await w.tracking.simulate(w.scope, ticket.id);
+    await w.ticketService.call(w.scope, ticket.id);
+    await drain();
+    await w.ticketService.recall(w.scope, ticket.id);
+    await w.tracking.onApplicationShutdown();
+    assert.deepEqual(notices.map(n => [n.event, n.deduplicationKey]), [
+      ['turn-created', 'created'], ['turn-called', 'called/2'],
+    ]);
+    for (const notice of notices) {
+      assert.equal(notice.businessId, ticket.businessId);
+      assert.equal(notice.ticketId, ticket.id);
+      assert.equal(notice.code, ticket.code);
+      assert.deepEqual(notice.recipient, { kind: 'phone', value: '+12025550123' });
+      assert.doesNotMatch(JSON.stringify(notice), /private|snapshot|text|token/);
+    }
+    assert.equal(w.messages.size, 1);
+  });
+
   it('follows a manual reorder and estimates each parallel slot from the first call', async () => {
     const w = await setup();
     const issue = () => w.issue(w.recogida.id);

@@ -9,6 +9,7 @@ import { NectoInternalModule } from './modules/necto-internal/public';
 import { OnboardingModule } from './modules/onboarding/public';
 import { PedidosModule } from './modules/pedidos/public';
 import { TurnosModule } from './modules/turnos/public';
+import { WhatsAppModule } from './modules/whatsapp/public';
 import { PlatformConfigModule } from './platform/config/config.module';
 import { DatabaseModule } from './platform/database/database.module';
 import { ErrorsModule } from './platform/errors/errors.module';
@@ -34,6 +35,7 @@ import { RateLimitModule } from './platform/security/rate-limit.module';
     BusinessAccessModule,
     BusinessSetupModule,
     BusinessDashboardModule,
+    WhatsAppModule,
     TurnosModule,
     PedidosModule,
     ...(isBusinessModuleAvailable(AGENDAMIENTO_MODULE_ID) ? [AgendamientoModule] : []),

@@ -632,6 +632,14 @@ de la base guardan datos, horarios, tipo de negocio y revisión. Los ajustes pro
 | `PUT` | `/progress` | Recuerda el paso actual. |
 | `POST` | `/complete` | «Guardar configuración base». |
 | `GET`, `POST` | `/integrations/whatsapp` | Consulta o actualiza la simulación local de WhatsApp del negocio. |
+| `GET`, `POST` | `/integrations/whatsapp/cloud-test` | [Prueba de Cloud API](#canal-compartido-de-whatsapp) para un administrador del negocio piloto. El POST puede enviar una respuesta real. |
+| `GET`, `PUT` | `/integrations/whatsapp/menu` | Consulta el [menú de bienvenida](#menú-de-bienvenida-de-whatsapp) o cambia su activación para el piloto. |
+| `POST` | `/integrations/whatsapp/menu/preview` | Simula una secuencia de mensajes sin enviar ni guardar la conversación. |
+| `POST` | `/integrations/whatsapp/permissions/lookup` | Consulta los [permisos y la ventana de servicio](#reglas-de-mensajería-de-whatsapp) de un teléfono. |
+| `POST` | `/integrations/whatsapp/permissions/revoke` | Registra la baja de una finalidad o la baja total del contacto. |
+| `GET` | `/integrations/whatsapp/pending` | Respuestas pendientes de la línea del negocio. Solo para el administrador. |
+| `POST` | `/integrations/whatsapp/pending/:id/assign` | Asigna una respuesta o una solicitud de asesor a Turnos o Pedidos. |
+| `POST` | `/integrations/whatsapp/pending/:id/close` | Cierra una solicitud de asesor completa sin enviar una respuesta al cliente. |
 
 **`PUT /profile`** reemplaza el formulario completo: `{ name, legalName?, taxId?, phone?, supportEmail?, address?, website?, description? }`.
 `name` es obligatorio (2 a 120); un campo omitido o en blanco se **borra**. Las reglas y normalizaciones son exactamente las del formulario del
@@ -955,7 +963,7 @@ El administrador usa `/turnos/businesses/:businessId/insights` y el operador con
 
 ### Seguimiento y simulación de WhatsApp
 
-La [guía de conexión con WhatsApp Cloud API](../../../docs/turnos-whatsapp.md) detalla el alta del emisor por negocio, las credenciales propuestas, las plantillas, los webhooks y la verificación antes de activar el envío real.
+La [guía de conexión con WhatsApp Cloud API](../../../docs/turnos-whatsapp.md) detalla la prueba del canal compartido y los pasos pendientes antes de activar los avisos de Turnos.
 
 Sobre las rutas de `insights` y `operation`, el administrador y los operadores con **Mis turnos** pueden consultar un turno de sus filas. Se comprueba la asignación en cada petición.
 
@@ -1009,7 +1017,7 @@ La sala filtra las filas vigentes y seleccionadas antes de limitar resultados. `
 - **Ajustes** (`GET`/`PUT /insights/surveys/config`, administrador): `{ enabled, channels: { email, whatsapp }, question, allowComment, thanksMessage?, validHours 1..720, queueIds|null }`. Empiezan **apagadas**.
 - **Invitación.** Al **completar** un turno de una fila con encuesta, se crea **una** invitación (una por turno, aunque se complete dos veces) con un enlace privado `…/turnos/survey/<token>` (el token son 256 bits al azar y en la base solo se guarda su hash). Se envía por el **correo que la plataforma ya tiene** (`MailTransport`).
 - **Sin éxitos ficticios.** `delivery.email.status`: `accepted` (el proveedor aceptó el mensaje; **no** significa que llegó), `failed` (con `failureCode`), `not-configured` (no hay proveedor de correo: no se envió nada), `no-contact` (el cliente no dejó correo), `not-requested`, `pending`.
-  `delivery.whatsapp`: **no existe proveedor de WhatsApp** en este backend: pedirlo queda en `not-configured` (o `no-contact`), nunca `accepted`.
+  Las encuestas siguen sin integrar WhatsApp. `delivery.whatsapp` queda en `not-configured` o `no-contact` al solicitarlo.
 - **El cliente responde sin iniciar sesión**, solo con el enlace: `GET /turnos/surveys/:token` (`{ businessName, queueName, question, allowComment, thanksMessage, expiresAt, closed: false|"answered"|"expired" }`) y
   `POST /turnos/surveys/:token` `{ rating 1..5, comment? }`. La primera respuesta válida se guarda de forma atómica. Un segundo envío recibe `409 survey-closed` con `fields.reason: ["answered"]`. Si el enlace venció sin respuesta, el mismo error incluye `fields.reason: ["expired"]`. El GET público y los errores nunca incluyen la calificación ni el comentario. Un enlace desconocido devuelve `404`. Ambas rutas tienen límite de peticiones.
 - **Cálculos** (`GET /insights/surveys/summary` y `GET /operation/surveys/summary`, `range`/`from`/`to`, `queueId`, `operatorId` solo administrador): `overall` (`invited`, `responses`, `responseRate`, `average`, `satisfied` = % de 4 y 5, `distribution` 1 a 5), `trend` (un punto por día, `average: null` sin respuestas),
@@ -1362,7 +1370,7 @@ El contrato interno `UpcomingAppointments` de `agendamiento/public.ts` consulta 
 
 Para cambiar un vínculo, enviar por PUT los UUID v4 `opportunityId` y `appointmentId` y el booleano `linked`. La operación devuelve el mismo formato que GET y repetir el estado es idempotente. Un vínculo inválido, de otro contacto, fuera del alcance del usuario o de una oportunidad ya cerrada recibe el mismo 404. La colección privada `pedidos_appointment_links` usa una clave única por negocio, cita y oportunidad. No replica la ficha, las notas ni el teléfono de la cita. Los cambios de hora, las cancelaciones y las revocaciones se reflejan al volver a consultar. Los hilos y su historial no incluyen datos de Agenda.
 
-**Canales externos.** El ingreso actual por `/inbound` requiere sesión de negocio y no valida firmas de proveedores. Se mantiene como entrada interna. Para recibir mensajes reales hace falta elegir proveedor y cuenta, verificar la firma y el negocio de destino y deduplicar por canal e identificador del evento antes de procesar el mensaje. No se habilitó un webhook público.
+**Canales externos.** El ingreso por `/inbound` requiere sesión de negocio y se mantiene como entrada interna. El [canal compartido](#canal-compartido-de-whatsapp) recibe, verifica y dirige los mensajes de WhatsApp. Falta que la bandeja de Pedidos incorpore los eventos asignados a sus hilos.
 
 #### Asistencia del pipeline
 
@@ -1489,6 +1497,7 @@ src/
     ├── businesses/              Negocios, jefe vigente y módulos habilitados (colección `businesses`)
     ├── business-access/         Acceso de administradores y operadores por OTP (`access_challenges`, `access_rate_limits`, `admin_sessions`)
     ├── business-setup/          Configuración del negocio y demo de WhatsApp (`business_setups`, `business_whatsapp_demos`)
+    ├── whatsapp/                Cloud API, webhook, colas, menú, permisos, plantillas y credenciales cifradas
     ├── business-dashboard/      Dashboard general del administrador: módulos asignados, su estado real y los indicadores de los que ya operan (sin datos propios)
     ├── turnos/                  Configuración y operación de Turnos: perfil, filas, reglas, operadores y permisos, turnos, tablero, encuestas y tiempo real (`turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys`)
     ├── pedidos/                 Configuración y operación de Pedidos: perfil, modalidades, despacho, pagos, SLA, operadores, pedidos versionados, direcciones y libro de cobros (`pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules`, `pedidos_conversations`, `pedidos_conversation_configs`)
@@ -1498,6 +1507,196 @@ src/
 Dentro de un módulo, las capas dependen en una sola dirección: `api` y `infrastructure` -> `application` y `domain`;
 `application` -> `domain`; el `domain` no conoce a nadie (solo usa `platform/errors`). El `application` nunca toca Mongoose:
 habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `infrastructure/`.
+
+## Canal compartido de WhatsApp
+
+El contrato interno de [`whatsapp/public.ts`](src/modules/whatsapp/public.ts) se consume desde el backend. Para usarlo,
+importa `WhatsAppModule` en el módulo consumidor e inyecta `WhatsAppChannel`.
+`send(request)` valida la solicitud y comprueba que el negocio esté activo y tenga habilitado el módulo de origen.
+En desarrollo y pruebas, el piloto limita la respuesta manual, las respuestas de Pedidos y los avisos al teléfono
+principal de una única línea. Los teléfonos adicionales solo participan en el [menú de bienvenida](#menú-de-bienvenida-de-whatsapp).
+**Falta conectar los formularios y registrar las funciones de validación de Turnos y Pedidos.** Esta fase
+no creó plantillas en Meta ni envió avisos reales. **Simular aviso** y la demo de Integraciones siguen siendo locales.
+
+| Origen | Solicitud | Referencia y contenido |
+| --- | --- | --- |
+| Turnos | `turn-created`, `turn-called` | `ticketId`, `code` y teléfono internacional en formato E.164. Solo la creación llevará el enlace privado, generado al despachar. |
+| Pedidos | `order-confirmed`, `order-ready` | `orderId`, `code` y contacto por teléfono o identificador de Meta (`bsuid`). |
+| Bandeja de Pedidos | `reply` | `conversationId`, `phoneNumberId` de origen, `replyToMessageId` del cliente, contacto y texto. Las notas internas quedan en la bandeja. |
+
+Cada solicitud lleva `businessId`, `module`, `event`, `occurredAt`, `recipient` y `deduplicationKey`.
+El módulo de origen verifica los permisos del operador y obtiene el negocio de la sesión o del evento confirmado.
+La clave identifica una ocurrencia dentro de ese negocio, módulo, evento y turno, pedido o conversación.
+Se conserva al reintentar. El contrato rechaza campos ajenos, incluidas credenciales y autorizaciones declaradas por el cliente.
+
+**Ejemplos ejecutables**
+
+- [Turnos](src/modules/turnos/application/turnos-tracking.service.spec.ts) crea y llama un turno con el servicio de seguimiento. El [adaptador de datos](src/modules/turnos/application/whatsapp-notice.ts) excluye la vista previa, las notas y los rellamados.
+- [Pedidos](src/modules/whatsapp/pedidos.examples.spec.ts) recibe un `WhatsAppMessageReceived` identificado por negocio, línea y mensaje, prepara la respuesta incluso sin teléfono y distingue una entrega de un fallo. Los mensajes con destino `pending` esperan la decisión de un administrador autorizado.
+- [Resultado de la solicitud](src/modules/whatsapp/application/whatsapp-channel.service.spec.ts) diferencia `queued`, `duplicate` y `rejected`. Los dos primeros conservan la referencia local `requestId`. La entrega se sigue por separado con `WhatsAppDeliveryChanged` y los estados `accepted`, `sent`, `delivered`, `read` o `failed`. Un fallo anterior a la aceptación puede carecer de identificador de Meta.
+
+Los ejemplos usan datos ficticios. El bus local informa a otros módulos de los cambios guardados.
+
+### Reglas de mensajería de WhatsApp
+
+**Texto de servicio.** La [ventana de 24 horas](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages/#customer-service-windows)
+se cuenta desde la hora que Meta firmó para el último mensaje válido del cliente. Un envío, un recibo o un reintento
+no amplían el plazo. Al cumplirse las 24 horas se bloquea el texto libre. Una respuesta de Pedidos debe corresponder
+al último mensaje del mismo contacto y línea, asignado a Pedidos y compatible con la conversación.
+
+**Permisos.** Cada módulo debe recoger la decisión explícita del cliente en su formulario y comunicarla desde el
+servidor a [`WhatsAppConsent.record`](src/modules/whatsapp/domain/consent.ts). El servidor fija la fecha y el origen.
+La referencia identifica esa decisión y se reutiliza si se repite la misma operación. Un saludo, un número de contacto
+o elegir una opción del menú no conceden autorización para avisos. Ver la [política de WhatsApp Business](https://business.whatsapp.com/policy).
+
+El administrador vigente usa estas rutas bajo `/business-setup/businesses/:businessId/integrations/whatsapp/permissions`.
+El teléfono se envía en el cuerpo en formato E.164. Ambas devuelven el estado actualizado con HTTP 200.
+
+| Método y ruta | Cuerpo de ejemplo | Efecto |
+| --- | --- | --- |
+| `POST /lookup` | `{"phone":"+12025550123"}` | Consulta el contacto enmascarado, el bloqueo y el vencimiento de la ventana de respuesta. |
+| `POST /revoke` | `{"phone":"+12025550123","purpose":"turnos"}` | Retira un permiso concedido a `turnos` o `pedidos`. Con `all` registra la baja total incluso sin permisos previos. |
+
+La respuesta incluye `senderLabel`, `blocked`, `blockedAt`, `windowEndsAt` y `permissions` con `purpose`,
+`status` (`unknown`, `granted` o `revoked`), `at` y `source`. El administrador puede consultar y retirar permisos.
+La baja total, incluida la que llega por WhatsApp, bloquea también la prueba manual, el menú y el texto de servicio
+para ese contacto en el negocio. Solo una autorización explícita posterior puede levantar el bloqueo y habilita
+avisos únicamente para la finalidad concedida.
+
+**Avisos.** Incluso dentro de la ventana, [`WhatsAppNoticeService`](src/modules/whatsapp/application/whatsapp-notice.service.ts)
+exige un permiso vigente para la finalidad al ocurrir el evento. Al encolar y antes de cada intento consulta las
+[plantillas de la WABA](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/)
+con `whatsapp_business_management`. La plantilla debe ser `UTILITY` y `APPROVED`, en `es` o, en su defecto, `es_CO`.
+Solo se admiten parámetros [posicionales](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/overview/#parameter-formats)
+en el cuerpo. Las cabeceras y botones deben ser estáticos.
+
+| Evento | Plantilla | Parámetros del cuerpo en orden |
+| --- | --- | --- |
+| `turn-created` | `turno_creado` | `{{1}}` código, `{{2}}` enlace privado HTTPS |
+| `turn-called` | `turno_llamado` | `{{1}}` código |
+| `order-confirmed` | `pedido_confirmado` | `{{1}}` código |
+| `order-ready` | `pedido_listo` | `{{1}}` código |
+
+La cola conserva la versión del permiso y la identidad de la plantilla. Una baja, una nueva autorización,
+una plantilla distinta o una consulta fallida impiden despachar el aviso anterior. Cada módulo registra su
+validador en [`WhatsAppNoticeSources`](src/modules/whatsapp/domain/notice-sources.ts). Sin validador se rechaza
+la solicitud. La [guía de integración](../../../docs/turnos-whatsapp.md#3-preparar-plantillas-y-avisos-de-turnos)
+incluye un ejemplo de autorización y explica cómo entregar el enlace privado solo en memoria.
+
+### Destino de una respuesta
+
+El [enrutador](src/modules/whatsapp/application/whatsapp-router.ts) busca el identificador citado en la misma
+cuenta de WhatsApp, línea y negocio. Exige el mismo contacto, incluido el tipo de identificador (teléfono o
+`bsuid`). Se usa el contexto guardado de un envío aceptado, enviado, entregado o leído, o de un texto entrante
+ya asignado. Los envíos de prueba no aportan contexto de negocio. Fuera del menú, la ausencia de cita, una
+coincidencia ambigua, una ruta incompleta o un módulo deshabilitado dejan el texto en `pending`, incluso si solo
+hay un módulo disponible. El piloto puede resolver el destino por la elección del cliente o una intención clara.
+
+La asignación se guarda en `whatsapp_inbox` antes de publicar `WhatsAppMessageReceived` en el bus local. Solo
+se publican textos resueltos. Cada consumidor debe filtrar su `route.module` y deduplicar por negocio, línea y
+`messageId`. El bus en memoria no garantiza la reproducción de eventos tras un reinicio. La integración de cada
+módulo con su bandeja queda a cargo de ese módulo.
+
+| Destino | Contexto en `route` |
+| --- | --- |
+| `turnos` | `ticketId` del aviso o `null` si solo se conoce el módulo. |
+| `pedidos` | `orderId` o `conversationId` cuando se conocen. Una respuesta de asesor conserva la conversación y, si existe, el pedido. |
+
+En **Respuestas por asignar**, el administrador vigente del negocio activo usa
+`/business-setup/businesses/:businessId/integrations/whatsapp/pending`. La API vuelve a validar su sesión y la línea en cada operación.
+
+| Método y sufijo | Contrato |
+| --- | --- |
+| `GET` | Devuelve `connected`, `modules`, `total` y hasta 20 `items`, los más antiguos primero. Una fila incluye `id` local, `at`, `senderLabel` enmascarado, `text` y `quoted`. Una solicitud de asesor cuenta como una sola fila, con `advisor: true`, `messageCount` y los últimos cinco textos como máximo. |
+| `POST /:id/assign` | Solo acepta `{ "module": "turnos" }` o `{ "module": "pedidos" }`. Comprueba el módulo habilitado y asigna la entrada o el grupo completo. Devuelve `200` con `{ "assigned": true }`. |
+| `POST /:id/close` | Recibe `{}`. Cierra todo el grupo de asesor sin publicarlo para un módulo. Devuelve `200` con `{ "closed": true }`. |
+
+La resolución guarda la fecha y el identificador de la asignación vigente del administrador. Una solicitud de
+asesor usa el `id` del último mensaje del grupo. Si llega otro mensaje, otra sesión la resuelve o el destino deja
+de estar disponible, la API responde `409 whatsapp-pending-unavailable`. Vuelve a leer la lista antes de decidir.
+Estas acciones no envían WhatsApp ni crean turnos, pedidos o conversaciones en los módulos.
+
+### Menú de bienvenida de WhatsApp
+
+El menú empieza **desactivado**. Solo el administrador vigente del negocio activo puede consultar, ensayar o
+cambiar esta configuración. Las rutas parten de `/business-setup/businesses/:businessId/integrations/whatsapp/menu`.
+
+| Método y sufijo | Contrato |
+| --- | --- |
+| `GET` | Devuelve `enabled`, `available`, `modules`, `greeting` y `buttons`. `enabled` indica la activación guardada para la línea. `available` requiere un piloto configurado con al menos un módulo habilitado. Se puede consultar el saludo sin línea conectada. |
+| `PUT` | Recibe solo `{ "enabled": true }` o `{ "enabled": false }` y devuelve la configuración resultante. Activar por sí solo no envía mensajes. Si falta la línea o se intenta activar sin un piloto disponible, devuelve `409 whatsapp-menu-unavailable`. |
+| `POST /preview` | Evalúa desde el inicio el historial de `messages`. Devuelve `state`, `reply` (texto o `null`) y `buttons` del último paso. Funciona con el menú apagado, sin activar la línea, persistir mensajes ni llamar a Meta. |
+
+Ejemplo de vista previa para un negocio con ambos módulos habilitados
+
+```json
+{
+  "messages": [
+    { "text": "Hola" },
+    { "choice": "pedidos" },
+    { "text": "Menú" }
+  ]
+}
+```
+
+La vista previa admite de 1 a 20 entradas. Cada entrada incluye solo `text` (de 1 a 300 caracteres, con
+contenido) o `choice` (`turnos`, `pedidos` o `advisor`) entre los botones de la respuesta inmediatamente anterior.
+La API rechaza entradas inválidas con `400`. En el ejemplo, el último paso devuelve el estado `menu` y las opciones vigentes.
+
+**Alcance del envío real.** La [guía del piloto](../../../docs/turnos-whatsapp.md#probar-el-menú-de-bienvenida)
+describe la configuración de desarrollo y pruebas. El emisor debe coincidir con `WHATSAPP_TEST_BUSINESS_ID`,
+`WHATSAPP_TEST_WABA_ID` y `WHATSAPP_TEST_PHONE_NUMBER_ID`. Los únicos destinatarios del menú son
+`WHATSAPP_TEST_RECIPIENT` y los teléfonos opcionales de `WHATSAPP_TEST_ADDITIONAL_RECIPIENTS` en E.164,
+separados por comas. La lista adicional solo amplía el menú. La prueba manual sigue limitada al teléfono principal
+y bloquea una segunda respuesta a una entrada que ya atendió el menú. Cuando intervino el menú, la prueba real
+devuelve `lastInbound.menuState` para distinguir el destino o la baja del estado de entrega de la respuesta.
+
+**Conversación.** Las [reglas locales en español](src/modules/whatsapp/domain/welcome-menu.ts) ofrecen los
+módulos activos y Asesor. Con un único módulo, un saludo lo abre directamente. Una intención clara también
+puede abrir un módulo. Si hay dos opciones de negocio y la solicitud es ambigua, se presenta el menú. Los
+números del menú conservan su significado (`1` Turnos, `2` Pedidos, `3` Asesor). Un botón solo vale para el
+último menú de esa línea y remitente. Una cita válida puede recuperar el contexto de la operación.
+
+- Tras confirmar el destino, el menú deja de contestar a cada texto. **Menú** permite cambiar de destino y
+  **Finalizar** cierra la conversación. El siguiente saludo inicia otra.
+- **Asesor** o una segunda consulta ambigua tras mostrar las opciones abre una solicitud en **Respuestas por
+  asignar**. El menú confirma una vez y agrupa los mensajes siguientes. No hay chat humano en vivo.
+- Los comandos `STOP`, `BAJA`, `SALIR`, `CANCELAR` y `UNSUBSCRIBE` dejan el menú en `opted-out` sin respuesta.
+  En la línea piloto se respeta la baja de un contacto autorizado incluso con el menú apagado. La baja persiste
+  tras otro saludo o una nueva activación y se aplica como [baja total](#reglas-de-mensajería-de-whatsapp).
+
+La activación queda en `whatsapp_connections`. El contexto en `whatsapp_conversations` se separa por negocio,
+WABA, línea y remitente y vence tras 24 horas de inactividad, salvo la baja. El procesamiento de la entrada,
+el cambio de contexto y la posible respuesta se guardan en una transacción de MongoDB. Antes del envío se
+revalidan la activación, los módulos, el destinatario y la vigencia del último mensaje.
+
+### Recepción, cola y respuesta de prueba
+
+- `GET /webhooks/whatsapp` comprueba `WHATSAPP_VERIFY_TOKEN` y devuelve el desafío en texto plano.
+  El POST exige JSON y valida `X-Hub-Signature-256` con `WHATSAPP_APP_SECRET` sobre los bytes originales.
+  Devuelve `200` tras persistir los eventos en `whatsapp_inbox`. Una firma incorrecta da `403` y un fallo
+  de almacenamiento da `503`. De líneas desconocidas se conserva la marca de deduplicación sin el texto ni el contacto.
+- El proceso de fondo reclama entradas y salidas de forma atómica. `whatsapp_outbox` usa una clave única por negocio
+  y solicitud. Una aceptación de Cloud API se reconcilia con los recibos por línea, cuenta, negocio e identificador.
+  Un recibo repetido o atrasado no revierte una entrega o lectura. Ante un rechazo temporal explícito se permiten
+  hasta tres intentos. Una respuesta perdida o un envío interrumpido queda en `uncertain` hasta poder confirmarlo.
+- `GET /business-setup/businesses/:businessId/integrations/whatsapp/cloud-test` devuelve `enabled: false` fuera
+  de la prueba. En el negocio configurado permite consultar la preparación, el último texto y el estado de la respuesta.
+  El POST solo acepta `{ id }` con el identificador local de esa entrada. El servidor selecciona el destinatario y el
+  texto fijo, comprueba la vigencia de 24 horas y vuelve a validar antes de enviar. Ambos métodos exigen administración
+  del negocio. Consulta la [guía de prueba](../../../docs/turnos-whatsapp.md#2-probar-el-canal-compartido).
+
+### Credenciales del servidor
+
+`whatsapp_connections` guarda una conexión por negocio con un índice único de `phoneNumberId`. La API cifra cada token
+con AES-256-GCM, un valor aleatorio nuevo por escritura y el negocio, la cuenta de mensajes y la línea como datos autenticados.
+La lectura habitual excluye el token cifrado. Solo el repositorio interno puede descifrarlo.
+
+Para habilitar el almacenamiento, genera una clave exclusiva con `openssl rand -hex 32` y entrega los 64 caracteres
+hexadecimales como `NECTO_WHATSAPP_ENCRYPTION_KEY` mediante el gestor de secretos del servidor. Sin clave, la API
+puede iniciar y la simulación funciona, pero el repositorio rechaza guardar o recuperar tokens.
+Conserva la clave original hasta volver a cifrar todas las credenciales si la cambias. Nunca copies tokens, claves
+o enlaces privados a registros, variables `VITE_*`, capturas ni ejemplos.
 
 ## Módulos
 
@@ -1510,6 +1709,7 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 | `business-setup` | Configuración inicial y demo local de WhatsApp por negocio | `business_setups`, `business_whatsapp_demos` | `/business-setup/businesses/:businessId/*` |
 | `business-dashboard` | Dashboard general: módulos asignados, su estado y sus indicadores reales | (ninguno) | `/dashboard/businesses/:businessId` |
 | `necto-internal` | Directorio de clientes, seguimiento de activación y casos de soporte del equipo de Necto | `necto_support_cases` | `/necto-internal/*` |
+| `whatsapp` | Cloud API, webhook, colas, menú, permisos, plantillas y credenciales por negocio | `whatsapp_connections`, `whatsapp_inbox`, `whatsapp_outbox`, `whatsapp_conversations`, `whatsapp_permissions`, `whatsapp_permission_events` | `/webhooks/whatsapp` y `/business-setup/businesses/:businessId/integrations/whatsapp/{cloud-test,menu,menu/preview,permissions/lookup,permissions/revoke,pending,pending/:id/assign,pending/:id/close}` |
 | `turnos` | Configuración y operación de Turnos: perfil, filas con campos adicionales, reglas, operadores con vistas y estado; emitir/llamar/atender turnos, tablero, equipo, reporte CSV, pantalla de sala, encuestas y eventos en vivo | `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys` | `/turnos/businesses/:businessId/{operation,insights,…}`, `/turnos/surveys/:token` |
 | `pedidos` | Configuración y operación de Pedidos: perfil operativo, modalidades, logística, pagos/políticas, SLA, operadores y ciclo operativo de pedidos con direcciones y cierres de cobro (con login compartido y estado en `business-setup`) | `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules` | `/pedidos/businesses/:businessId/*`, `/pedidos/businesses/:businessId/operation/:role/*` |
 | `agendamiento` | Oculto durante el MVP. Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*`, `/agendamiento/public/:businessId/*` |
@@ -1562,6 +1762,7 @@ Son tres cosas distintas y viven en lugares distintos:
   (se invalida con cualquier cambio, no con el paso), DTOs y los guards declarados en los controladores.
   La demo de WhatsApp cubre autorización, aislamiento, validación de variables y acciones, historial, eventos y bloqueo en producción.
   `mongo-business-setup.repository.spec.ts` y `mongo-whatsapp-demo.repository.spec.ts` prueban la persistencia y las escrituras concurrentes con MongoDB real.
+- **`whatsapp`.** Las [pruebas del menú](src/modules/whatsapp/domain/welcome-menu.spec.ts) cubren las opciones por negocio, la intención, los cambios de destino y la baja. Las [pruebas del proceso de fondo](src/modules/whatsapp/application/whatsapp-worker.integration.spec.ts) usan MongoDB con `NECTO_TEST_MONGODB_URI` y un proveedor simulado para comprobar el aislamiento entre remitentes, los botones vencidos, la deduplicación y la resolución de consultas de asesor.
 - **Login compartido** (`business-access/application/access-grants.service.spec.ts`, `turnos/shared-login.spec.ts`, `pedidos/shared-login.spec.ts`): una identidad con varios roles
   (jefe de un negocio y operadora de otro, o ambos en el mismo, e incluso operadora simultánea de Turnos y Pedidos), el flujo OTP real de un operador (código por correo, un solo uso, bloqueo por intentos, el
   código de demostración `123456` no abre nada), el guard de operador (otro negocio, otro módulo, un jefe que no es operador) y cómo se cierra el acceso

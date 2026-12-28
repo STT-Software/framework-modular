@@ -12,6 +12,8 @@ import { ModuleIcon } from "../components/ModuleIcon";
 import { integrationsPath, whatsAppSetupPath } from "../public";
 import { CloudTestPanel } from "./CloudTestPanel";
 import { eventLabels, MessagePreview } from "./MessagePreview";
+import { PendingRepliesPanel } from "./PendingRepliesPanel";
+import { WelcomeMenuPanel } from "./WelcomeMenuPanel";
 import { WhatsAppDialog, type DialogState } from "./WhatsAppDialog";
 import { useWhatsAppSettings } from "./useWhatsAppSettings";
 import type { EventId, WhatsAppAction, WhatsAppSettings } from "./whatsapp";
@@ -71,10 +73,12 @@ export default function IntegrationsView({ businessId, whatsApp, timezone }: Vie
         {whatsApp && <Logo />}
         <div>
           <h1 ref={heading} tabIndex={-1}>{whatsApp ? "WhatsApp" : "Integraciones"}</h1>
-          <p>{whatsApp ? "Gestiona las pruebas y los avisos de este negocio." : "Administra los canales de comunicación de tu negocio."}</p>
+          <p>{whatsApp ? "Gestiona las respuestas, las pruebas y los avisos de este negocio." : "Administra los canales de comunicación de tu negocio."}</p>
         </div>
       </header>
+      {whatsApp && <PendingRepliesPanel key={businessId} businessId={businessId} dates={dateFormatter(timezone)} />}
       {whatsApp && <CloudTestPanel businessId={businessId} dates={dateFormatter(timezone)} />}
+      {whatsApp && <WelcomeMenuPanel key={`menu-${businessId}`} businessId={businessId} />}
       {loading && <SkeletonGroup label="Cargando WhatsApp"><Skeleton height={245} radius={18} /></SkeletonGroup>}
       {!settings && error && (
         <div className="wa-card">

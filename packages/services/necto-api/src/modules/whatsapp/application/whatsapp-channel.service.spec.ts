@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { WhatsAppChannel, WhatsAppOrderNotice, WhatsAppReply, WhatsAppRequest, WhatsAppTurnNotice } from '../public';
 import { WhatsAppChannelService } from './whatsapp-channel.service';
+import { moduleRoute, requestRoute, storedRoute } from '../domain/routing';
 
 const occurrence = {
   businessId: 'cafe', occurredAt: new Date('2026-12-28T20:00:00Z'), deduplicationKey: 'created',
@@ -35,6 +36,27 @@ function setup() {
 }
 
 describe('shared WhatsApp request contract', () => {
+  it('keeps only the original routing references alongside outgoing messages', () => {
+    assert.deepEqual(requestRoute(turn), { module: 'turnos', ticketId: turn.ticketId });
+    assert.deepEqual(requestRoute(order), { module: 'pedidos', orderId: order.orderId });
+    assert.deepEqual(requestRoute(reply, requestRoute(order)), {
+      module: 'pedidos', orderId: order.orderId, conversationId: reply.conversationId,
+    });
+    assert.deepEqual(requestRoute(reply, moduleRoute('pedidos')), { module: 'pedidos', conversationId: reply.conversationId });
+  });
+
+  it('distinguishes manual assignments from incomplete or contradictory outbound context', () => {
+    for (const module of ['turnos', 'pedidos'] as const) {
+      const manual = moduleRoute(module);
+      assert.deepEqual(storedRoute(manual), manual);
+      assert.equal(storedRoute(manual, module), null);
+    }
+    assert.equal(storedRoute(requestRoute(turn), 'pedidos'), null);
+    assert.equal(storedRoute({ module: 'pedidos', orderId: ' ', conversationId: 'thread' }), null);
+    assert.equal(storedRoute({ module: 'turnos', ticketId: '' }), null);
+    assert.equal(storedRoute(undefined), null);
+  });
+
   it('fails closed without a durable outbox instead of acknowledging a fictitious send', async () => {
     const channel = new WhatsAppChannelService({ async isEnabled() { return true; } });
     assert.deepEqual(await channel.send(turn), { status: 'rejected', reason: 'channel-unavailable' });

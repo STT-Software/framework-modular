@@ -2,6 +2,7 @@ import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { WhatsAppConnections } from '../domain/queue';
+import type { MenuActivation } from '../domain/conversation';
 import { WhatsAppTokenCipher, type WhatsAppTokenScope } from './whatsapp-token.cipher';
 
 interface WhatsAppCredentials extends WhatsAppTokenScope {
@@ -22,6 +23,9 @@ export class WhatsAppConnectionRecord {
 
   @Prop({ type: String, required: true, select: false })
   encryptedAccessToken: string;
+
+  @Prop({ type: Object })
+  welcomeMenu?: MenuActivation;
 }
 
 export const WhatsAppConnectionSchema = SchemaFactory.createForClass(WhatsAppConnectionRecord);

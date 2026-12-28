@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { WhatsAppCloudApi, type CloudCredentials, type CloudMessage, type CloudResult } from '../domain/cloud-api';
+import { validButtonMenu, WhatsAppCloudApi, type CloudCredentials, type CloudMessage, type CloudResult } from '../domain/cloud-api';
 
 const TIMEOUT_MS = 10_000;
 // Explicit throttling and temporary service errors from Meta's WhatsApp error code reference.
@@ -18,6 +18,14 @@ function payload({ recipient, content }: CloudMessage, requestId: string) {
       ...common, type: 'text',
       context: { message_id: content.replyToMessageId },
       text: { body: content.text, preview_url: false },
+    };
+  }
+  if (content.kind === 'buttons') {
+    const buttons = content.buttons.map(({ id, title }) => ({ type: 'reply', reply: { id, title } }));
+    return {
+      ...common, type: 'interactive',
+      context: { message_id: content.replyToMessageId },
+      interactive: { type: 'button', body: { text: content.text }, action: { buttons } },
     };
   }
   const parameters = content.parameters.map(text => ({ type: 'text', text }));
@@ -64,6 +72,9 @@ export class MetaCloudApi extends WhatsAppCloudApi {
     if (!this.version || !/^v[1-9]\d*\.\d+$/.test(this.version) || !/^\d+$/.test(phoneNumberId)
       || !accessToken || /\s/.test(accessToken)) {
       return { status: 'failed', code: 'meta-not-configured', retryable: false };
+    }
+    if (message.content.kind === 'buttons' && !validButtonMenu(message.content)) {
+      return { status: 'failed', code: 'meta-invalid-buttons', retryable: false };
     }
     const signal = AbortSignal.timeout(TIMEOUT_MS);
     try {

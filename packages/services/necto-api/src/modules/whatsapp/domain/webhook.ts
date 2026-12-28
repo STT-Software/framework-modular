@@ -1,6 +1,7 @@
 import { isValidPhoneNumber } from 'libphonenumber-js/max';
 import { DomainError } from '../../../platform/errors/domain-error';
 import type { WhatsAppContact } from './channel';
+import { isReplyButton } from './cloud-api';
 
 interface WebhookScope {
   wabaId: string;
@@ -10,7 +11,7 @@ interface WebhookScope {
 }
 
 export type WebhookEvent = WebhookScope & (
-  | { kind: 'text'; from: WhatsAppContact; text: string; replyToMessageId: string | null }
+  | { kind: 'text'; from: WhatsAppContact; text: string; replyToMessageId: string | null; buttonId?: string }
   | { kind: 'status'; status: 'sent' | 'delivered' | 'read' | 'failed'; requestId?: string; code?: string }
   | { kind: 'ignored' }
 );
@@ -56,12 +57,23 @@ function sender(message: Record<string, unknown>): WhatsAppContact {
 }
 
 function incoming(scope: WebhookScope, message: Record<string, unknown>): WebhookEvent {
-  if (identifier(message.type) !== 'text') return { ...scope, kind: 'ignored' };
-  const { body } = record(message.text);
-  if (typeof body !== 'string' || !body.trim()) throw new InvalidWebhook();
+  const type = identifier(message.type);
+  let content: { text: string; buttonId?: string };
+  if (type === 'interactive') {
+    const interactive = record(message.interactive);
+    const button = interactive.button_reply;
+    if (interactive.type !== 'button_reply' || !isReplyButton(button)) return { ...scope, kind: 'ignored' };
+    content = { text: button.title, buttonId: button.id };
+  } else if (type === 'text') {
+    const { body } = record(message.text);
+    if (typeof body !== 'string' || !body.trim()) throw new InvalidWebhook();
+    content = { text: body };
+  } else {
+    return { ...scope, kind: 'ignored' };
+  }
   const replyId = message.context === undefined ? undefined : record(message.context).id;
   return {
-    ...scope, kind: 'text', from: sender(message), text: body,
+    ...scope, kind: 'text', from: sender(message), ...content,
     replyToMessageId: replyId === undefined ? null : identifier(replyId),
   };
 }

@@ -4,13 +4,19 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Schema, type Model } from 'mongoose';
 import type { CloudResult } from '../domain/cloud-api';
 import type { WhatsAppSendResult } from '../domain/channel';
+import type { AssignedRoute } from '../domain/events';
+import { moduleRoute, storedRoute } from '../domain/routing';
 import {
   WhatsAppQueue, type Line, type IncomingJob, type OutgoingJob, type Dispatch, type PendingText, type Receipt,
+  type EventOutcome, type InboundText,
 } from '../domain/queue';
 import type { WebhookEvent } from '../domain/webhook';
+import type { MenuState } from '../domain/welcome-menu';
 
 const LEASE_MS = 60_000;
 const scope = ({ businessId, phoneNumberId, wabaId }: Line) => ({ businessId, phoneNumberId, wabaId });
+const eventKey = (wabaId: string, phoneNumberId: string, messageId: string, kind: WebhookEvent['kind'], status?: string) =>
+  createHash('sha256').update(JSON.stringify([wabaId, phoneNumberId, messageId, kind, status ?? null])).digest('hex');
 const common = {
   _id: { type: String, required: true },
   businessId: String, phoneNumberId: String, wabaId: String, attempts: Number,
@@ -21,20 +27,26 @@ export const INBOX = 'WhatsAppInbox';
 export const OUTBOX = 'WhatsAppOutbox';
 export const InboxSchema = new Schema({
   ...common, state: String, event: Schema.Types.Mixed,
+  route: Schema.Types.Mixed, assignedAt: Date, assignedBy: String, menuState: String, advisorGroup: String,
 }, { collection: 'whatsapp_inbox', versionKey: false });
 InboxSchema.index({ state: 1, dueAt: 1 });
 InboxSchema.index({ businessId: 1, phoneNumberId: 1, wabaId: 1, state: 1, 'event.from.value': 1, 'event.occurredAt': -1 });
+InboxSchema.index({ businessId: 1, phoneNumberId: 1, wabaId: 1, state: 1, 'event.occurredAt': 1, _id: 1 });
+InboxSchema.index({ advisorGroup: 1, state: 1 }, { sparse: true });
 
 export const OutboxSchema = new Schema({
   ...common, key: String, module: String, message: Schema.Types.Mixed, status: String, statusAt: Date,
-  messageId: String, code: String,
+  messageId: String, code: String, route: Schema.Types.Mixed, menuVersion: String, menuModules: String,
 }, { collection: 'whatsapp_outbox', versionKey: false, writeConcern: { w: 'majority' } });
 OutboxSchema.index({ businessId: 1, key: 1 }, { unique: true });
 OutboxSchema.index({ status: 1, dueAt: 1 });
 OutboxSchema.index({ phoneNumberId: 1, messageId: 1 }, { unique: true, partialFilterExpression: { messageId: { $type: 'string' } } });
 
-type InboxRow = IncomingJob & { state: string; dueAt?: Date; createdAt: Date };
-type OutboxRow = OutgoingJob & { dueAt?: Date; createdAt: Date };
+export type InboxRow = IncomingJob & {
+  state: string; dueAt?: Date; createdAt: Date; route?: AssignedRoute; assignedAt?: Date; assignedBy?: string;
+  menuState?: MenuState; advisorGroup?: string;
+};
+export type OutboxRow = OutgoingJob & { dueAt?: Date; createdAt: Date };
 
 function duplicate(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 11000;
@@ -53,9 +65,7 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
 
   async saveEvent(line: Line | null, event: WebhookEvent, now: Date) {
     const { wabaId, phoneNumberId, messageId, kind } = event;
-    const id = createHash('sha256').update(JSON.stringify([
-      wabaId, phoneNumberId, messageId, kind, kind === 'status' ? event.status : null,
-    ])).digest('hex');
+    const id = eventKey(wabaId, phoneNumberId, messageId, kind, kind === 'status' ? event.status : undefined);
     const process = line && kind !== 'ignored';
     try {
       await this.inbox.updateOne({ _id: id }, { $setOnInsert: {
@@ -77,22 +87,73 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
     ).lean<IncomingJob | null>();
   }
 
-  async finishEvent(job: IncomingJob, state: 'pending' | 'done' | 'ignored' | 'retry', now: Date) {
-    const retry = state === 'retry' && job.attempts < 8;
-    const update = retry
+  async finishEvent(job: IncomingJob, outcome: EventOutcome, now: Date) {
+    const done = typeof outcome === 'object'
+      ? { state: 'assigned', route: outcome, assignedAt: now }
+      : { state: outcome === 'retry' ? 'unmatched' : outcome };
+    const update = outcome === 'retry' && job.attempts < 8
       ? { $set: { dueAt: new Date(now.getTime() + 1000 * 2 ** job.attempts) } }
-      : { $set: { state: state === 'retry' ? 'unmatched' : state }, $unset: { dueAt: 1 } };
-    const result = await this.inbox.updateOne({ _id: job._id, state: 'waiting', attempts: job.attempts }, update);
+      : { $set: done, $unset: { dueAt: 1 } };
+    const result = await this.inbox.updateOne(
+      { _id: job._id, state: 'waiting', attempts: job.attempts }, update, { writeConcern: { w: 'majority' } },
+    );
     return result.modifiedCount === 1;
+  }
+
+  async quotedRoute(line: Line, { replyToMessageId: id, from, messageId }: InboundText) {
+    if (!id || id === messageId) return null;
+    const [outgoing, incoming] = await Promise.all([
+      this.outbox.findOne({
+        ...scope(line), messageId: id, 'message.recipient.kind': from.kind, 'message.recipient.value': from.value,
+      }).select('module route status').lean(),
+      this.inbox.findOne({
+        ...scope(line), _id: eventKey(line.wabaId, line.phoneNumberId, id, 'text'),
+        'event.kind': 'text', 'event.from.kind': from.kind, 'event.from.value': from.value,
+      }).select('route state').lean(),
+    ]);
+    if (outgoing && incoming) return null;
+    if (outgoing) {
+      if (!['accepted', 'sent', 'delivered', 'read'].includes(outgoing.status)
+        || (outgoing.module !== 'turnos' && outgoing.module !== 'pedidos')) return null;
+      return storedRoute(outgoing.route, outgoing.module);
+    }
+    return incoming?.state === 'assigned' ? storedRoute(incoming.route) : null;
+  }
+
+  async listPending(line: Line, limit: number) {
+    // The count and the page must describe the same rows even when another administrator is assigning.
+    type Group = { row: PendingText; count: number; recent: string[] };
+    const [page] = await this.inbox.aggregate<{ counts: { total: number }[]; items: Group[] }>([
+      { $match: { ...scope(line), state: 'pending', 'event.kind': 'text' } },
+      { $sort: { 'event.occurredAt': 1, createdAt: 1, _id: 1 } },
+      { $group: {
+        _id: { $ifNull: ['$advisorGroup', '$_id'] }, row: { $last: '$$ROOT' }, count: { $sum: 1 },
+        recent: { $lastN: { input: '$event.text', n: 5 } }, firstAt: { $first: '$event.occurredAt' },
+      } },
+      { $sort: { firstAt: 1, _id: 1 } },
+      { $facet: { counts: [{ $count: 'total' }], items: [{ $limit: limit }] } },
+    ]);
+    const items = page.items.map(({ row, count, recent }) => row.advisorGroup
+      ? { ...row, messageCount: count, event: { ...row.event, text: recent.join('\n') } }
+      : row);
+    return { total: page.counts[0]?.total ?? 0, items };
+  }
+
+  async assignPending(line: Line, id: string, module: AssignedRoute['module'], actorId: string, now: Date) {
+    return this.inbox.findOneAndUpdate(
+      { ...scope(line), _id: id, state: 'pending', 'event.kind': 'text', advisorGroup: { $exists: false } },
+      { $set: { state: 'assigned', route: moduleRoute(module), assignedBy: actorId, assignedAt: now } },
+      { returnDocument: 'after', writeConcern: { w: 'majority' } },
+    ).lean<PendingText | null>();
   }
 
   async latest(line: Line, phone: string) {
     // A newer text (including STOP) may still be waiting in another worker's batch.
     const latest = await this.inbox.findOne({
-      ...scope(line), state: { $in: ['pending', 'waiting'] },
+      ...scope(line), state: { $in: ['pending', 'assigned', 'waiting', 'handled', 'closed'] },
       'event.kind': 'text', 'event.from.kind': 'phone', 'event.from.value': phone,
     }).sort({ 'event.occurredAt': -1, createdAt: -1, _id: -1 }).lean<(PendingText & { state: string }) | null>();
-    return latest?.state === 'pending' ? latest : null;
+    return latest && latest.state !== 'waiting' ? latest : null;
   }
 
   async enqueue(dispatch: Dispatch, now: Date): Promise<WhatsAppSendResult> {
@@ -100,7 +161,7 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
     try {
       await this.outbox.create({
         _id: requestId, ...scope(dispatch), key: dispatch.key, message: dispatch.message, module: dispatch.module,
-        status: 'queued', attempts: 0, statusAt: now, createdAt: now, dueAt: now,
+        route: dispatch.route, status: 'queued', attempts: 0, statusAt: now, createdAt: now, dueAt: now,
       });
       return { status: 'queued', requestId };
     } catch (error) {

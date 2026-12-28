@@ -64,6 +64,8 @@ describe("WhatsApp Cloud API test", () => {
   it.each([
     { enabled: false }, { ...eligible, ready: false }, { ...eligible, lastInbound: null },
     { ...eligible, lastInbound: { ...lastInbound, canReply: false } },
+    { ...eligible, lastInbound: { ...lastInbound, menuState: "turnos" } },
+    { ...eligible, lastInbound: { ...lastInbound, menuState: "opted-out" } },
     { ...eligible, outbound: { status: "failed", at } }, { ...eligible, outbound: { status: "uncertain", at } },
   ])("blocks replies when the server does not offer one (%j)", async (data) => {
     const { store, close } = await open(data);
@@ -76,6 +78,8 @@ describe("WhatsApp Cloud API test", () => {
   it.each([
     { ...eligible, lastInbound: { ...lastInbound, at: "bad" } },
     { ...eligible, lastInbound: { ...lastInbound, canReply: "false" } },
+    { ...eligible, lastInbound: { ...lastInbound, menuState: "idle" } },
+    { ...eligible, lastInbound: { ...lastInbound, menuState: "unknown" } },
     { ...eligible, outbound: { status: "unknown", at } },
   ])("discards malformed responses (%j)", async (data) => {
     const { store, close } = await open(data);

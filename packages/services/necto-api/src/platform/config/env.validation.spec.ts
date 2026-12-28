@@ -44,4 +44,12 @@ describe('WhatsApp credential key configuration', () => {
   it('rejects invalid international numbers even when the syntax looks like E.164', () => {
     assert.throws(() => validateEnv({ ...base, WHATSAPP_TEST_RECIPIENT: '+999123456789' }), /WHATSAPP_TEST_RECIPIENT/);
   });
+
+  it('accepts only an explicit list of valid international pilot numbers', () => {
+    const validate = (value: string) => validateEnv({ ...base, WHATSAPP_TEST_ADDITIONAL_RECIPIENTS: value });
+    assert.doesNotThrow(() => validate('+12025550123, +12025550124'));
+    for (const invalid of ['*', '12025550123', '+999123456789', '+12025550123,', '+12025550123, *']) {
+      assert.throws(() => validate(invalid), /Invalid WHATSAPP_TEST_ADDITIONAL_RECIPIENTS/);
+    }
+  });
 });

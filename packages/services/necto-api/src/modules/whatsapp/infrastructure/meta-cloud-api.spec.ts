@@ -9,6 +9,10 @@ const reply: CloudMessage = {
   recipient: { kind: 'bsuid', value: 'CO.EXAMPLE' },
   content: { kind: 'text', text: 'Your order is ready.', replyToMessageId: 'wamid.incoming' },
 };
+const menu = {
+  kind: 'buttons', text: '¿En qué podemos ayudarte?', replyToMessageId: 'wamid.incoming',
+  buttons: [{ id: 'menu:abc:turns', title: 'Turnos' }, { id: 'menu:abc:orders', title: 'Pedidos' }],
+} satisfies CloudMessage['content'];
 const receipt = { messages: [{ id: 'wamid.outgoing' }] };
 const client = (version: string) => new MetaCloudApi(new ConfigService({ WHATSAPP_GRAPH_VERSION: version }));
 
@@ -53,6 +57,62 @@ describe('MetaCloudApi', () => {
     await api.send(credentials, { ...message, content: { ...message.content, parameters: [] } }, 'request-3');
     const body = JSON.parse(String(post.mock.calls[1].arguments[1]?.body));
     assert.deepEqual(body.template, { name: 'turn_created', language: { code: 'es_CO' } });
+  });
+
+  it('sends interactive reply buttons in order with the inbound context and a separate callback ID', async t => {
+    const post = t.mock.method(globalThis, 'fetch', async () => Response.json(receipt));
+    const buttons = menu.buttons.map(button => ({ ...button, privateField: 'not-for-graph' }));
+    const result = await api.send(credentials, {
+      recipient: { kind: 'phone', value: '+12025550123' }, content: { ...menu, buttons },
+    }, 'request-menu');
+    assert.deepEqual(result, { status: 'accepted', messageId: 'wamid.outgoing' });
+    assert.equal(post.mock.callCount(), 1);
+    const [, request] = post.mock.calls[0].arguments;
+    assert.deepEqual(JSON.parse(String(request?.body)), {
+      messaging_product: 'whatsapp', recipient_type: 'individual', to: '+12025550123',
+      biz_opaque_callback_data: 'request-menu', context: { message_id: 'wamid.incoming' },
+      type: 'interactive', interactive: {
+        type: 'button', body: { text: menu.text },
+        action: { buttons: [
+          { type: 'reply', reply: { id: 'menu:abc:turns', title: 'Turnos' } },
+          { type: 'reply', reply: { id: 'menu:abc:orders', title: 'Pedidos' } },
+        ] },
+      },
+    });
+  });
+
+  it('accepts one to three reply buttons and the inclusive Unicode character limits', async t => {
+    const post = t.mock.method(globalThis, 'fetch', async () => Response.json(receipt));
+    const last = { id: 'x'.repeat(256), title: 'Á'.repeat(20) };
+    for (const buttons of [[last], [...menu.buttons, last]]) {
+      const content = { ...menu, text: '🌐'.repeat(1024), buttons };
+      assert.equal((await api.send(credentials, { ...reply, content }, 'request-id')).status, 'accepted');
+    }
+    assert.equal(post.mock.callCount(), 2);
+    const body = JSON.parse(String(post.mock.calls[1].arguments[1]?.body));
+    assert.equal(body.recipient, reply.recipient.value);
+    assert.equal(body.to, undefined);
+    assert.equal(body.interactive.action.buttons.length, 3);
+    assert.deepEqual(body.interactive.action.buttons[2].reply, last);
+  });
+
+  it('rejects invalid or ambiguous menus before calling Graph, without echoing their contents', async t => {
+    const post = t.mock.method(globalThis, 'fetch', async () => Response.json(receipt));
+    const [first, second] = menu.buttons;
+    for (const override of [
+      { text: '  ' }, { text: 'x'.repeat(1025) }, { text: 'bad\0body' }, { replyToMessageId: '' }, { replyToMessageId: 'bad id' },
+      { buttons: null }, { buttons: [] }, { buttons: [null] },
+      { buttons: [first, second, { id: '3', title: 'Third' }, { id: '4', title: 'Fourth' }] },
+      { buttons: [first, { ...second, id: first.id }] }, { buttons: [first, { ...second, title: first.title }] },
+      { buttons: [{ ...first, id: '' }] }, { buttons: [{ ...first, id: 'x'.repeat(257) }] },
+      { buttons: [{ ...first, id: ' padded ' }] }, { buttons: [{ ...first, id: 'unsafe\nvalue' }] },
+      { buttons: [{ ...first, title: ' ' }] }, { buttons: [{ ...first, title: 'x'.repeat(21) }] },
+    ]) {
+      const content = { ...menu, ...override } as CloudMessage['content'];
+      assert.deepEqual(await api.send(credentials, { ...reply, content }, 'request-id'),
+        { status: 'failed', code: 'meta-invalid-buttons', retryable: false });
+    }
+    assert.equal(post.mock.callCount(), 0);
   });
 
   it('refuses missing or unsafe configuration before contacting Graph', async t => {

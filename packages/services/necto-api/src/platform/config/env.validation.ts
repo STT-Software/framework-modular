@@ -77,6 +77,9 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   if (text('WHATSAPP_TEST_RECIPIENT') && !isValidPhoneNumber(text('WHATSAPP_TEST_RECIPIENT'))) {
     throw new Error('Invalid WHATSAPP_TEST_RECIPIENT');
   }
+  const additional = text('WHATSAPP_TEST_ADDITIONAL_RECIPIENTS');
+  if (additional && additional.split(',').some(value => !/^\+[1-9]\d{6,14}$/.test(value.trim())
+    || !isValidPhoneNumber(value.trim()))) throw new Error('Invalid WHATSAPP_TEST_ADDITIONAL_RECIPIENTS');
   const secrets = ['JWT_SECRET', 'OTP_SECRET', 'NECTO_WHATSAPP_ENCRYPTION_KEY', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET']
     .map(text).filter(Boolean);
   if (new Set(secrets).size !== secrets.length) throw new Error('WhatsApp requires independent secrets');

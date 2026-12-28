@@ -90,6 +90,28 @@ describe('MongoWhatsAppQueue (real MongoDB)', { skip: !uri && 'set NECTO_TEST_MO
     }
   });
 
+  it('guards pending assignments by line, keeps the first decision on replay and audits the administrator', async () => {
+    await queue.saveEvent(shop, event, at());
+    const job = await queue.takeEvent(at());
+    assert.ok(job);
+    assert.equal(await queue.assignPending(shop, job._id, 'pedidos', 'early', at()), null);
+    assert.ok(await queue.finishEvent(job, 'pending', at()));
+    for (const line of [{ ...shop, businessId: 'other' }, { ...shop, phoneNumberId: '22' }, { ...shop, wabaId: '202' }]) {
+      assert.deepEqual(await queue.listPending(line, 20), { total: 0, items: [] });
+      assert.equal(await queue.assignPending(line, job._id, 'pedidos', 'foreign', at()), null);
+    }
+    const assigned = await worker().assignPending(shop, job._id, 'turnos', 'boss-assignment', at(1000));
+    assert.deepEqual(assigned?.route, { module: 'turnos', ticketId: null });
+    await queue.saveEvent(shop, event, at(2000));
+    assert.equal(await queue.assignPending(shop, job._id, 'pedidos', 'another', at(3000)), null);
+    const saved = await db.collection(inboxName).findOne({ businessId: shop.businessId });
+    assert.equal(saved?.assignedBy, 'boss-assignment');
+    assert.deepEqual(saved?.assignedAt, at(1000));
+    assert.deepEqual(saved?.route, assigned?.route);
+    assert.deepEqual(await queue.listPending(shop, 20), { total: 0, items: [] });
+    assert.equal(await queue.takeEvent(at(4000)), null);
+  });
+
   it('keeps distinct receipt stages and lines while deduplicating each concurrent replay', async () => {
     const events = [receipt('sent'), receipt('delivered'), receipt('read'), receipt('failed')];
     await Promise.all(events.flatMap(item => [

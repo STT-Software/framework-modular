@@ -24,6 +24,42 @@ function assertInvalid(payload: unknown) {
 }
 
 describe('WhatsApp webhook normalization', () => {
+  it('keeps a tapped button ID separate from its title and links it to the original menu', () => {
+    const selection = {
+      type: 'interactive', id: 'wamid.selection', timestamp, from: text.from, context: { id: 'wamid.menu', from: '101' },
+      interactive: { type: 'button_reply', button_reply: { id: 'menu:123:orders', title: 'Pedidos', extra: 'private' } },
+    };
+    const result = parseWebhook(webhook(change({ messages: [
+      selection,
+      { ...selection, id: 'wamid.bsuid', from: undefined, from_user_id: 'CO.Example', context: undefined },
+      { ...text, text: { body: 'Pedidos' }, buttonId: 'menu:123:orders', interactive: selection.interactive },
+    ] })));
+    assert.deepEqual(result, [
+      { ...scope, kind: 'text', messageId: selection.id, from: { kind: 'phone', value: '+12025550123' },
+        text: 'Pedidos', buttonId: 'menu:123:orders', replyToMessageId: 'wamid.menu' },
+      { ...scope, kind: 'text', messageId: 'wamid.bsuid', from: { kind: 'bsuid', value: 'CO.Example' },
+        text: 'Pedidos', buttonId: 'menu:123:orders', replyToMessageId: null },
+      { ...scope, kind: 'text', messageId: text.id, from: { kind: 'phone', value: '+12025550123' },
+        text: 'Pedidos', replyToMessageId: null },
+    ]);
+  });
+
+  it('ignores unsupported actions and malformed buttons without falling back to the label or an attached text field', () => {
+    const valid = { id: 'menu:1', title: 'Turnos' };
+    const actions = [
+      { type: 'list_reply', list_reply: valid }, { type: 'product', button_reply: valid }, { type: 'button_reply' },
+      ...[null, [], { title: 'Turnos' }, { id: 'only-id' }, { ...valid, id: ' ' }, { ...valid, id: 1 },
+        { ...valid, id: 'a'.repeat(257) }, { ...valid, title: 'a'.repeat(21) }, { ...valid, title: 'A\nB' },
+      ].map(button_reply => ({ type: 'button_reply', button_reply })),
+    ];
+    const messages = actions.map((interactive, i) => ({ ...text, id: 'wamid.invalid-' + i, type: 'interactive', interactive }));
+    assert.deepEqual(parseWebhook(webhook(change({ messages }))),
+      messages.map(({ id }) => ({ ...scope, kind: 'ignored', messageId: id })));
+    const selection = { ...text, type: 'interactive', interactive: { type: 'button_reply', button_reply: valid } };
+    assertInvalid(webhook(change({ messages: [{ ...selection, from: null }] })));
+    assertInvalid(webhook(change({ messages: [{ ...selection, context: { id: [] } }] })));
+  });
+
   it('keeps the account, line, contact and reply associated with each message across a batch', () => {
     const payload = webhook(
       change({

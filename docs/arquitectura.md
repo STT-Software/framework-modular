@@ -106,7 +106,7 @@ packages/services/necto-api/           ← el backend (el nombre es el de la apl
         ├── business-access/ ...       ← OTP, sesiones y permisos de administradores y operadores
         ├── business-setup/ ...        ← configuración inicial del negocio por su administrador (depende de businesses/public, business-access/public y turnos/public)
         ├── business-dashboard/ ...    ← entrada y dashboard general del administrador
-        ├── whatsapp/ ...              ← Cloud API, webhook, colas y credenciales cifradas por negocio
+        ├── whatsapp/ ...              ← Cloud API, webhook, colas, menú de bienvenida y credenciales cifradas
         ├── turnos/ ...                ← configuración, atención, tablero, encuestas y eventos en vivo
         ├── pedidos/ ...               ← configuración y acceso del equipo de Pedidos
         ├── agendamiento/ ...          ← configuración, disponibilidad y operación de citas
@@ -258,14 +258,16 @@ export const agendamientoModule: AppModule = {
 ## Decisiones tomadas
 
 - **Idioma:** todo el código y los nombres, en inglés.
-- **Jefe dentro del documento del negocio:** MongoDB de desarrollo es standalone (sin transacciones), así que un único
-  guardado atómico es lo que asegura "exactamente un jefe vigente". El historial de jefes queda en el mismo documento.
+- **Jefe dentro del documento del negocio.** Una única escritura atómica asegura que haya exactamente un jefe vigente.
+  El historial de jefes queda en el mismo documento.
 - **Estado del correo sin "entregado":** un proveedor que acepta un mensaje no prueba que llegó; solo se registran
   `sending`, `accepted` y `failed`.
 
 ## Contratos entre módulos
 
-- [`whatsapp/public.ts`](../packages/services/necto-api/src/modules/whatsapp/public.ts) expone el contrato de envío y los eventos de entrada y entrega. El canal consulta `BusinessModuleAccess`, valida el webhook de Meta, procesa las colas de MongoDB y llama a Cloud API. El acceso a la prueba real de Integraciones exige administración del negocio. Turnos y Pedidos conservan sus propias reglas y los datos de la operación. La simulación de `business-setup` sigue separada.
+- [`whatsapp/public.ts`](../packages/services/necto-api/src/modules/whatsapp/public.ts) expone el contrato de envío y los eventos de entrada y entrega. El canal consulta `BusinessModuleAccess`, valida el webhook de Meta, procesa las colas de MongoDB y llama a Cloud API. Recupera el destino por el mensaje citado dentro del mismo negocio, cuenta, línea y contacto. Guarda la asignación antes de publicar el evento. Turnos y Pedidos conservan sus reglas y los datos de la operación. La simulación de `business-setup` sigue separada.
+- El [menú de bienvenida](../packages/services/necto-api/README.md#menú-de-bienvenida-de-whatsapp) pertenece a `whatsapp`. Solo el administrador vigente puede gestionar el menú, probar la respuesta real y resolver los pendientes. La [misma función de dominio](../packages/services/necto-api/src/modules/whatsapp/domain/welcome-menu.ts) decide el siguiente paso en la vista previa y en el canal real. La vista previa procesa el historial enviado sin escribir en las colas.
+- El piloto guarda la activación por línea en `whatsapp_connections` y el estado de cada remitente en `whatsapp_conversations`. Una transacción de MongoDB reúne la entrada de `whatsapp_inbox`, el nuevo estado y la respuesta opcional de `whatsapp_outbox`. Requiere un conjunto de réplicas, como el [entorno local](ai-context.md#8-levantar-y-verificar-todo-runbook). La clave de conversación incluye negocio, cuenta de WhatsApp, línea, tipo e identificador del contacto. El contexto caduca tras 24 horas de inactividad. La baja queda sin caducidad. Una solicitud de asesor agrupa las entradas pendientes hasta su resolución y solo la asignación publica mensajes para el módulo elegido.
 
 - `business-access` consulta `businesses/public` para validar negocio, jefe y módulos habilitados. `businesses` publica `BossAssigned` por el bus de eventos para avisar cambios de jefe.
 - Turnos, Pedidos y Agendamiento registran sus fuentes en `MemberAccessRegistry`. `business-access` resuelve las asignaciones actuales por correo y solo concede acceso si el negocio está activo y el módulo habilitado.

@@ -6,11 +6,13 @@ interface MessageScope {
   occurredAt: Date;
 }
 
-/** A pending message is reserved for an authorized administrator. */
-export type WhatsAppRoute =
-  | { module: 'turnos'; ticketId: string }
-  | { module: 'pedidos'; orderId?: string }
-  | { module: 'pending' };
+/** A manual assignment selects a module without inventing a ticket, order or conversation. */
+export type AssignedRoute =
+  | { module: 'turnos'; ticketId: string | null }
+  | { module: 'pedidos'; orderId?: string; conversationId?: string };
+
+/** Pending text stays in the administrator's inbox until a destination is known. */
+export type WhatsAppRoute = AssignedRoute | { module: 'pending' };
 
 export class WhatsAppMessageReceived {
   constructor(readonly message: MessageScope & {

@@ -1,5 +1,6 @@
 import { ArrowPathIcon, ChatBubbleLeftRightIcon, PaperAirplaneIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/elements/ui/button";
+import { cloudMenuLabels } from "./menu";
 import { useWhatsAppCloudTest } from "./useWhatsAppCloudTest";
 import { cloudReplyId, type CloudDeliveryStatus } from "./whatsapp";
 
@@ -49,6 +50,9 @@ export function CloudTestPanel({ businessId, dates }: { businessId: string; date
               <strong>Último mensaje de prueba</strong>
               <time dateTime={lastInbound.at}>{dates.format(new Date(lastInbound.at))}</time>
               <p className="wa-cloud-text" dir="auto">{lastInbound.text}</p>
+              {lastInbound.menuState && (
+                <span role="status" className="wa-status">{cloudMenuLabels[lastInbound.menuState]}</span>
+              )}
             </div>
           )}
           {outbound ? (
@@ -67,7 +71,7 @@ export function CloudTestPanel({ businessId, dates }: { businessId: string; date
                 Responder por WhatsApp
               </Button>
             </div>
-          ) : ready && (
+          ) : ready && !lastInbound?.menuState && (
             <p>Ya no puedes responder a este mensaje. Envía otro texto desde la cuenta autorizada y pulsa Actualizar.</p>
           )}
         </div>

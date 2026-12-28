@@ -2,6 +2,7 @@ import { isValidPhoneNumber } from 'libphonenumber-js/max';
 import { DomainError } from '../../../platform/errors/domain-error';
 import type { WhatsAppContact } from './channel';
 import { isReplyButton } from './cloud-api';
+import { isOptOut } from './welcome-menu';
 
 interface WebhookScope {
   wabaId: string;
@@ -63,7 +64,12 @@ function incoming(scope: WebhookScope, message: Record<string, unknown>): Webhoo
     const interactive = record(message.interactive);
     const button = interactive.button_reply;
     if (interactive.type !== 'button_reply' || !isReplyButton(button)) return { ...scope, kind: 'ignored' };
-    content = { text: button.title, buttonId: button.id };
+    content = isOptOut(button.title) ? { text: button.title } : { text: button.title, buttonId: button.id };
+  } else if (type === 'button') {
+    // A template quick reply can withdraw consent. Never treat its payload as a menu choice.
+    const label = record(message.button).text;
+    if (typeof label !== 'string' || !isOptOut(label)) return { ...scope, kind: 'ignored' };
+    content = { text: label };
   } else if (type === 'text') {
     const { body } = record(message.text);
     if (typeof body !== 'string' || !body.trim()) throw new InvalidWebhook();

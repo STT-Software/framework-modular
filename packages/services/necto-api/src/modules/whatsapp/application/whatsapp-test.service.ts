@@ -4,7 +4,12 @@ import { isWhatsAppTestEnvironment } from '../../../platform/config/env.validati
 import { DomainError } from '../../../platform/errors/domain-error';
 import { Clock } from '../../../platform/time/clock';
 import type { WhatsAppContact, WhatsAppRequest, WhatsAppSendResult } from '../domain/channel';
-import { menuKey, WINDOW_MS } from '../domain/conversation';
+import { menuKey } from '../domain/conversation';
+import type { CloudCredentials } from '../domain/cloud-api';
+import { windowEndsAt } from '../domain/messaging-rules';
+import { isOptOut } from '../domain/welcome-menu';
+import { WhatsAppNoticeService } from './whatsapp-notice.service';
+import { WhatsAppPolicyService } from './whatsapp-policy.service';
 import { WhatsAppOutbox } from '../domain/request';
 import { requestRoute } from '../domain/routing';
 import {
@@ -20,7 +25,7 @@ class UnavailableTest extends DomainError {
   constructor() { super('Refresh the WhatsApp test before replying'); }
 }
 
-/** Only the configured pilot can respond while the shared consent registry is under development. */
+/** The pilot allowlist is an extra restriction and never substitutes for consent. */
 @Injectable()
 export class WhatsAppTestService extends WhatsAppOutbox {
   constructor(
@@ -28,6 +33,8 @@ export class WhatsAppTestService extends WhatsAppOutbox {
     private readonly connections: WhatsAppConnections,
     private readonly queue: WhatsAppQueue,
     private readonly clock: Clock,
+    private readonly policy: WhatsAppPolicyService,
+    private readonly notices: WhatsAppNoticeService,
   ) { super(); }
 
   private enabled(businessId: string) {
@@ -62,9 +69,11 @@ export class WhatsAppTestService extends WhatsAppOutbox {
     return { line, inbound };
   }
 
-  private canReply({ event, menuState }: PendingText) {
-    const age = this.clock.now().getTime() - event.occurredAt.getTime();
-    return age >= 0 && age < WINDOW_MS && menuState !== 'opted-out' && !/^(stop|baja|salir|cancelar|unsubscribe)$/i.test(event.text.trim());
+  private async canReply(entry: PendingText) {
+    const { event, menuState } = entry;
+    if (menuState === 'opted-out' || (!event.buttonId && isOptOut(event.text))) return false;
+    const permissions = await this.policy.status(entry, event.from);
+    return !permissions.blockedAt && !!windowEndsAt(event.occurredAt, this.clock.now());
   }
 
   async view(businessId: string) {
@@ -75,7 +84,7 @@ export class WhatsAppTestService extends WhatsAppOutbox {
     return {
       enabled: true, ready: !!context,
       lastInbound: entry ? {
-        id: entry._id, text: entry.event.text, at: entry.event.occurredAt.toISOString(), canReply: !entry.menuState && this.canReply(entry),
+        id: entry._id, text: entry.event.text, at: entry.event.occurredAt.toISOString(), canReply: !entry.menuState && await this.canReply(entry),
         ...(entry.menuState && { menuState: entry.menuState }),
       } : null,
       outbound: outgoing ? { status: outgoing.status, at: outgoing.statusAt.toISOString() } : null,
@@ -85,7 +94,7 @@ export class WhatsAppTestService extends WhatsAppOutbox {
   async reply(businessId: string, id: string) {
     const context = await this.context(businessId);
     const entry = context?.inbound;
-    if (!entry || entry.menuState || entry._id !== id || !this.canReply(entry)) throw new UnavailableTest();
+    if (!entry || entry.menuState || entry._id !== id || !await this.canReply(entry)) throw new UnavailableTest();
     const result = await this.queue.enqueue({
       ...context.line, module: 'test', key: testKey(entry),
       message: { recipient: entry.event.from, content: { kind: 'text', text: REPLY, replyToMessageId: entry.event.messageId } },
@@ -95,16 +104,23 @@ export class WhatsAppTestService extends WhatsAppOutbox {
   }
 
   async enqueue(key: string, request: WhatsAppRequest): Promise<WhatsAppSendResult> {
+    if (request.event !== 'reply') {
+      const pilot = await this.pilotLine(request.businessId);
+      if (!pilot || request.recipient.kind !== 'phone' || request.recipient.value !== pilot.phone) {
+        return { status: 'rejected', reason: 'channel-unavailable' };
+      }
+      return this.notices.enqueue(pilot.line, key, request);
+    }
     const context = await this.context(request.businessId);
     if (!context) return { status: 'rejected', reason: 'channel-unavailable' };
-    if (request.event !== 'reply') return { status: 'rejected', reason: 'consent-required' };
     if (request.phoneNumberId !== context.line.phoneNumberId) return { status: 'rejected', reason: 'line-mismatch' };
     const { inbound } = context;
+    if ((await this.policy.status(context.line, request.recipient)).blockedAt) return { status: 'rejected', reason: 'opted-out' };
     if (!inbound || !this.matches(inbound, request.replyToMessageId, request.recipient)
       || !this.inConversation(inbound, request.conversationId)) {
       return { status: 'rejected', reason: 'stale-event' };
     }
-    if (!this.canReply(inbound)) return { status: 'rejected', reason: 'template-required' };
+    if (!await this.canReply(inbound)) return { status: 'rejected', reason: 'template-required' };
     return this.queue.enqueue({
       ...context.line, key, module: request.module, route: requestRoute(request, inbound.route),
       message: { recipient: inbound.event.from, content: { kind: 'text', text: request.text, replyToMessageId: request.replyToMessageId } },
@@ -119,11 +135,18 @@ export class WhatsAppTestService extends WhatsAppOutbox {
     return route?.module === 'pedidos' && (!route.conversationId || route.conversationId === id);
   }
 
+  async prepareNotice(job: OutgoingJob, credentials: CloudCredentials) {
+    const pilot = await this.pilotLine(job.businessId);
+    if (!pilot || !sameLine(pilot.line, job) || job.message.recipient.kind !== 'phone'
+      || job.message.recipient.value !== pilot.phone) return 'channel-unavailable' as const;
+    return this.notices.prepare(job, credentials);
+  }
+
   async stillAllowed(job: OutgoingJob, line: Line) {
     if (!sameLine(line, job)) return false;
     const context = await this.context(job.businessId);
     const { content, recipient } = job.message;
-    return !!context?.inbound && sameLine(context.line, job) && this.canReply(context.inbound)
+    return !!context?.inbound && sameLine(context.line, job) && await this.canReply(context.inbound)
       && content.kind === 'text' && this.matches(context.inbound, content.replyToMessageId, recipient)
       && ((job.module === 'test' && !context.inbound.menuState && job.key === testKey(context.inbound) && content.text === REPLY)
         || (job.module === 'pedidos' && job.route?.module === 'pedidos' && !!job.route.conversationId

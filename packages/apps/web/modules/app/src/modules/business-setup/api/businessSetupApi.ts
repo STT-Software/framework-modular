@@ -1,5 +1,6 @@
 import { AccessError, type AccessErrorKind } from "@/modules/business-access";
 import type { ModuleId } from "@/modules/businesses";
+import { readPermissions, type MessagingPermissions, type Revocation } from "../integrations/permissions";
 import {
   isMenuPreview, isWelcomeMenu, type MenuPreview, type PreviewMessage, type WelcomeMenu,
 } from "../integrations/menu";
@@ -138,6 +139,17 @@ export const businessSetupApi = {
     const data: unknown = await response.json();
     if (!isMenuPreview(data)) throw new SetupError("server", null, "Unexpected WhatsApp menu preview");
     return data;
+  },
+  async messagingPermissions(token: string, businessId: string, phone: string, purpose?: Revocation): Promise<MessagingPermissions> {
+    const action = purpose === undefined ? "lookup" : "revoke";
+    const path = `${root(businessId)}/integrations/whatsapp/permissions/${action}`;
+    const response = await send(path, token, { method: "POST", json: purpose === undefined ? { phone } : { phone, purpose } });
+    const result = readPermissions(await response.json(), phone);
+    if (!result || (purpose === "all" && !result.blocked) ||
+      (purpose && purpose !== "all" && !result.permissions.some((row) => row.purpose === purpose && row.status === "revoked"))) {
+      throw new SetupError("server", null, "Unexpected WhatsApp permissions response");
+    }
+    return result;
   },
   saveProfile: (token: string, businessId: string, body: Record<string, string | null>) =>
     json(`${root(businessId)}/profile`, token, { method: "PUT", json: body }),

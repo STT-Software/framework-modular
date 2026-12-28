@@ -1,8 +1,9 @@
 import type { CloudCredentials, CloudMessage, CloudResult } from './cloud-api';
-import type { WhatsAppSendResult } from './channel';
+import type { WhatsAppContact, WhatsAppSendResult } from './channel';
 import type { AssignedRoute } from './events';
 import type { WebhookEvent } from './webhook';
 import type { MenuState } from './welcome-menu';
+import type { WhatsAppNotice } from './notice-sources';
 
 export type Line = Omit<CloudCredentials, 'accessToken'>;
 export type InboundText = Extract<WebhookEvent, { kind: 'text' }>;
@@ -30,6 +31,7 @@ export type EventOutcome = 'pending' | 'done' | 'ignored' | 'retry' | AssignedRo
 export type DeliveryStatus = 'queued' | 'sending' | 'uncertain' | 'accepted' | Receipt['status'];
 export interface Dispatch extends Line {
   module: 'turnos' | 'pedidos' | 'test' | 'menu';
+  notice?: { request: WhatsAppNotice; permissionVersion: string; templateId: string };
   menuVersion?: string;
   menuModules?: string;
   route?: AssignedRoute;
@@ -53,6 +55,7 @@ export abstract class WhatsAppQueue {
   abstract listPending(line: Line, limit: number): Promise<{ total: number; items: PendingText[] }>;
   abstract assignPending(line: Line, id: string, module: AssignedRoute['module'], actorId: string, now: Date): Promise<PendingText | null>;
   abstract latest(line: Line, phone: string): Promise<PendingText | null>;
+  abstract hasPendingOptOut(businessId: string, contact: WhatsAppContact): Promise<boolean>;
   abstract enqueue(dispatch: Dispatch, now: Date): Promise<WhatsAppSendResult>;
   abstract findOutgoing(line: Line, key: string): Promise<OutgoingJob | null>;
   abstract takeOutgoing(now: Date): Promise<OutgoingJob | null>;

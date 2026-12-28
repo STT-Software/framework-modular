@@ -7,6 +7,7 @@ import {
   type Conversation, type MenuActivation, menuKey, type MenuStep, WhatsAppMenuStore, WINDOW_MS,
 } from '../domain/conversation';
 import type { AssignedRoute } from '../domain/events';
+import { windowEndsAt } from '../domain/messaging-rules';
 import { type Line, type OutgoingJob, type PendingText, sameLine } from '../domain/queue';
 import { WhatsAppConnectionRecord } from './mongo-whatsapp-connection.repository';
 import { INBOX, type InboxRow, OUTBOX, type OutboxRow } from './mongo-whatsapp-queue';
@@ -33,6 +34,11 @@ export class MongoWhatsAppMenuStore extends WhatsAppMenuStore {
     @InjectModel(CONVERSATIONS) private readonly conversations: Model<RecordState>,
     @InjectModel(WhatsAppConnectionRecord.name) private readonly connections: Model<WhatsAppConnectionRecord>,
   ) { super(); }
+
+  async lastOptOut(line: Line, contact: WhatsAppContact) {
+    const row = await this.conversations.findOne({ _id: sessionKey(line, contact), state: 'opted-out' }).select('lastAt').lean();
+    return row?.lastAt ?? null;
+  }
 
   async activation(line: Line) {
     const row = await this.connections.findOne(binding(line)).select('welcomeMenu').lean();
@@ -104,7 +110,7 @@ export class MongoWhatsAppMenuStore extends WhatsAppMenuStore {
     const contact = job.message.recipient;
     const current = await this.conversations.findById(sessionKey(job, contact)).lean();
     if (!current || current.state === 'opted-out' || current.version !== job.menuVersion
-      || menuKey(current.sourceId) !== job.key || now.getTime() - current.lastAt.getTime() >= WINDOW_MS) return false;
+      || menuKey(current.sourceId) !== job.key || !windowEndsAt(current.lastAt, now)) return false;
     const latest = await this.inbox.findOne({
       ...scope(job), 'event.kind': 'text', 'event.from.kind': contact.kind, 'event.from.value': contact.value,
       state: { $ne: 'ignored' },

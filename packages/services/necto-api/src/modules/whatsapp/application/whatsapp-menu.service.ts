@@ -9,6 +9,7 @@ import { routeMenu } from '../domain/menu-routing';
 import { type Line, type OutgoingJob, type PendingText, sameLine, WhatsAppConnections } from '../domain/queue';
 import { decideMenu, type MenuInput, type MenuModule, type MenuResult, welcomeMenu } from '../domain/welcome-menu';
 import { WhatsAppTestService } from './whatsapp-test.service';
+import { WhatsAppPolicyService } from './whatsapp-policy.service';
 
 const destinations: MenuModule[] = ['turnos', 'pedidos'];
 const options = (business: BusinessAccessView) => destinations.filter(id => business.modules.includes(id));
@@ -49,6 +50,7 @@ export class WhatsAppMenuService {
     private readonly tests: WhatsAppTestService,
     private readonly businesses: BusinessDirectory,
     private readonly clock: Clock,
+    private readonly policy: WhatsAppPolicyService,
   ) {}
 
   private async business(email: string, id: string) {
@@ -93,18 +95,25 @@ export class WhatsAppMenuService {
 
   async handle(entry: PendingText, business: BusinessAccessView, quoted: AssignedRoute | null, now: Date) {
     const modules = options(business);
+    // Retry the idempotent write after a crash between persisting a webhook and acknowledging it.
+    await this.policy.capture(entry, entry.event);
+    const permissions = await this.policy.status(entry, entry.event.from);
+    if (permissions.blockedAt) {
+      return this.store.transition(entry, null, now, () => ({ state: 'opted-out', modules: '' }));
+    }
     if (!await this.tests.permitsMenu(entry, entry.event.from)) return undefined;
-    // Honor a pilot recipient's opt-out even between activations, including the manual test.
     const activation = modules.length ? await this.store.activation(entry) : null;
+    if (!activation) return undefined;
     return this.store.transition(entry, activation, now, (previous, prompt) =>
-      routeMenu(business.name, modules, entry, previous, prompt, quoted));
+      routeMenu(business.name, modules, entry, previous?.state === 'opted-out' ? null : previous, prompt, quoted));
   }
 
   async stillAllowed(job: OutgoingJob, line: Line, business: BusinessAccessView) {
     if (!sameLine(line, job) || options(business).join(',') !== job.menuModules
       || !await this.tests.permitsMenu(job, job.message.recipient)) return false;
     const activation = await this.store.activation(job);
-    return !!activation && activation.version === job.menuVersion && this.store.canDispatch(job, this.clock.now());
+    return !!activation && activation.version === job.menuVersion
+      && !(await this.policy.status(job, job.message.recipient)).blockedAt && this.store.canDispatch(job, this.clock.now());
   }
 
   resolveAdvisor(line: Line, id: string, route: AssignedRoute | null, actorId: string, now: Date) {

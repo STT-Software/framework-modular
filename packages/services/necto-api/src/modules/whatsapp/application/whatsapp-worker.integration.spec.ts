@@ -4,7 +4,10 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { ConfigService } from '@nestjs/config';
 import { createConnection, type Connection } from 'mongoose';
 import { EventBus } from '../../../platform/events/event-bus';
-import type { BusinessAccessView, BusinessDirectory } from '../../businesses/public';
+import type { BusinessAccessView, BusinessDirectory, BusinessModuleAccess } from '../../businesses/public';
+import { TEMPLATE_NAMES, type WhatsAppTemplateDirectory } from '../domain/approved-template';
+import { WhatsAppNoticeSources } from '../domain/notice-sources';
+import type { WhatsAppTurnNotice, WhatsAppOrderNotice } from '../domain/channel';
 import type { WhatsAppContact, WhatsAppReply } from '../domain/channel';
 import type { CloudResult, WhatsAppCloudApi } from '../domain/cloud-api';
 import { WhatsAppDeliveryChanged, WhatsAppMessageReceived } from '../domain/events';
@@ -14,6 +17,12 @@ import { WhatsAppConnectionRecord, WhatsAppConnectionSchema } from '../infrastru
 import { CONVERSATIONS, ConversationSchema, MongoWhatsAppMenuStore } from '../infrastructure/mongo-whatsapp-menu.store';
 import { INBOX, InboxSchema, MongoWhatsAppQueue, OUTBOX, OutboxSchema } from '../infrastructure/mongo-whatsapp-queue';
 import { WhatsAppInboxService } from './whatsapp-inbox.service';
+import { WhatsAppChannelService } from './whatsapp-channel.service';
+import { WhatsAppNoticeService } from './whatsapp-notice.service';
+import { WhatsAppPolicyService } from './whatsapp-policy.service';
+import {
+  MongoWhatsAppPermissionStore, PERMISSIONS, PERMISSION_EVENTS, PermissionSchema, PermissionEventSchema,
+} from '../infrastructure/mongo-whatsapp-permission.store';
 import { WhatsAppMenuService } from './whatsapp-menu.service';
 import { WhatsAppPendingService } from './whatsapp-pending.service';
 import { WhatsAppRouter } from './whatsapp-router';
@@ -46,7 +55,7 @@ function quote(id: string, target: string) {
 
 const providerId = (index: number) => index === 0 ? 'wamid.out' : 'wamid.out.' + index;
 
-function setupWorker(queue: MongoWhatsAppQueue, menuStore: MongoWhatsAppMenuStore) {
+function setupWorker(queue: MongoWhatsAppQueue, menuStore: MongoWhatsAppMenuStore, permissions: MongoWhatsAppPermissionStore) {
   let now = start;
   const clock = { now: () => new Date(now) };
   const lines = new Map([shop, other].map(line => [line.businessId, line]));
@@ -92,9 +101,22 @@ function setupWorker(queue: MongoWhatsAppQueue, menuStore: MongoWhatsAppMenuStor
       return results.shift() ?? { status: 'accepted', messageId: providerId(sends.length - 1) };
     },
   };
-  const inbox = new WhatsAppInboxService(connections, queue, clock, directory);
-  const tests = new WhatsAppTestService(config, connections, queue, clock);
-  const menus = new WhatsAppMenuService(menuStore, connections, tests, directory, clock);
+  const access: BusinessModuleAccess = {
+    async isEnabled(id, module) {
+      const found = await directory.find(id);
+      return !!found && found.status === 'active' && found.modules.includes(module);
+    },
+  };
+  const templates: WhatsAppTemplateDirectory = {
+    async approved(_, event) { return { id: '123', name: TEMPLATE_NAMES[event], language: 'es_CO' }; },
+  };
+  const sources = new WhatsAppNoticeSources();
+  const policy = new WhatsAppPolicyService(permissions, directory, connections, queue, menuStore, clock);
+  const notices = new WhatsAppNoticeService(policy, templates, sources, connections, queue, access, clock);
+  const inbox = new WhatsAppInboxService(connections, queue, clock, directory, policy);
+  const tests = new WhatsAppTestService(config, connections, queue, clock, policy, notices);
+  const channel = new WhatsAppChannelService(access, tests);
+  const menus = new WhatsAppMenuService(menuStore, connections, tests, directory, clock, policy);
   const router = new WhatsAppRouter(queue, directory, bus, menus);
   const pending = new WhatsAppPendingService(directory, connections, queue, router, clock, menus);
   const worker = new WhatsAppWorker(queue, connections, directory, tests, cloud, bus, clock, router);
@@ -111,7 +133,7 @@ function setupWorker(queue: MongoWhatsAppQueue, menuStore: MongoWhatsAppMenuStor
   const advance = (ms: number) => { now += ms; };
   return {
     lines, business, connections, cloud, worker, inbox, pending, tests, menus, view, reply, queueReply,
-    clock, advance, received, delivered, sends, results,
+    clock, advance, received, delivered, sends, results, policy, templates, sources, channel,
   };
 }
 
@@ -121,11 +143,14 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
   const outboxName = 'test_whatsapp_worker_out_' + run;
   const conversationsName = 'test_whatsapp_worker_conversations_' + run;
   const connectionsName = 'test_whatsapp_worker_connections_' + run;
-  const collections = [inboxName, outboxName, conversationsName, connectionsName];
+  const permissionName = 'test_whatsapp_worker_permissions_' + run;
+  const historyName = 'test_whatsapp_worker_history_' + run;
+  const collections = [inboxName, outboxName, conversationsName, connectionsName, permissionName, historyName];
   let db: Connection;
   let queue: MongoWhatsAppQueue;
   let menuStore: MongoWhatsAppMenuStore;
-  const setup = () => setupWorker(queue, menuStore);
+  let permissions: MongoWhatsAppPermissionStore;
+  const setup = () => setupWorker(queue, menuStore, permissions);
   before(async () => {
     db = await createConnection(uri!, { serverSelectionTimeoutMS: 5000 }).asPromise();
     type Models = ConstructorParameters<typeof MongoWhatsAppMenuStore>;
@@ -139,7 +164,10 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
     const connections = db.model<unknown, Models[3]>(WhatsAppConnectionRecord.name);
     queue = new MongoWhatsAppQueue(inbox, outbox);
     menuStore = new MongoWhatsAppMenuStore(inbox, outbox, conversations, connections);
-    await Promise.all([queue.onModuleInit(), conversations.init(), connections.init()]);
+    permissions = new MongoWhatsAppPermissionStore(
+      db.model(PERMISSIONS, PermissionSchema, permissionName), db.model(PERMISSION_EVENTS, PermissionEventSchema, historyName),
+    );
+    await Promise.all([queue.onModuleInit(), conversations.init(), connections.init(), permissions.onModuleInit()]);
   });
   beforeEach(async () => {
     await Promise.all(collections.map(name => db.collection(name).deleteMany({})));
@@ -189,6 +217,175 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
     }
     return { ...app, receive, select, buttons, configure, email };
   }
+
+  function noticeFixture() {
+    const app = setup();
+    app.business.modules = ['turnos', 'pedidos'];
+    const recipient = { kind: 'phone', value: phone } as const;
+    const base = { businessId: shop.businessId, recipient };
+    const grant = (purpose: 'turnos' | 'pedidos', reference = randomUUID()) =>
+      app.policy.record({ ...base, purpose, decision: 'granted', reference });
+    const ticket = (event: WhatsAppTurnNotice['event'] = 'turn-called'): WhatsAppTurnNotice => ({
+      ...base, event, module: 'turnos', code: 'T-24', ticketId: 't1', deduplicationKey: 'once', occurredAt: app.clock.now(),
+    });
+    const order = (): WhatsAppOrderNotice => ({
+      ...base, event: 'order-ready', module: 'pedidos', code: 'P-5', orderId: 'o1', deduplicationKey: 'once', occurredAt: app.clock.now(),
+    });
+    return { ...app, recipient, grant, ticket, order, email: app.business.boss.email };
+  }
+
+  it('keeps a customer-initiated conversation separate from opt-in and the two purposes separate from each other', async () => {
+    const { policy, email, inbox, worker, channel, grant, ticket, order, sources, sends, advance } = noticeFixture();
+    sources.register('turnos', async () => ({}));
+    await inbox.receive(webhook(shop, { messages: [text()] }));
+    await worker.tick();
+    assert.equal((await policy.lookup(email, shop.businessId, phone)).windowEndsAt, new Date(start + day).toISOString());
+    assert.deepEqual(await channel.send(ticket()), { status: 'rejected', reason: 'consent-required' });
+    await grant('turnos');
+    assert.deepEqual(await channel.send(order()), { status: 'rejected', reason: 'consent-required' });
+    const view = await policy.lookup(email, shop.businessId, phone);
+    assert.equal(view.permissions[0].source, 'turnos-form');
+    assert.equal(view.permissions[1].status, 'unknown');
+    assert.equal(JSON.stringify(view).includes(phone), false);
+    assert.equal((await policy.lookup(email, other.businessId, phone)).permissions[0].status, 'unknown');
+    await assert.rejects(policy.revoke('other@example.test', shop.businessId, phone, 'all'), { kind: 'not-found' });
+    advance(day);
+    assert.equal((await policy.lookup(email, shop.businessId, phone)).windowEndsAt, null);
+    assert.equal((await channel.send(ticket())).status, 'queued');
+    assert.equal((await channel.send(ticket())).status, 'duplicate');
+    await worker.tick();
+    assert.equal(sends.length, 1);
+    assert.deepEqual(sends[0][1].content, { kind: 'template', name: 'turno_llamado', language: 'es_CO', parameters: ['T-24'] });
+  });
+
+  it('requires an approved template and a registered source, and rechecks approval before sending', async () => {
+    const { grant, templates, sources, order, channel, worker, sends, delivered } = noticeFixture();
+    const approved = templates.approved;
+    await grant('pedidos');
+    assert.deepEqual(await channel.send(order()), { status: 'rejected', reason: 'channel-unavailable' });
+    sources.register('pedidos', async () => ({}));
+    templates.approved = async () => null;
+    assert.deepEqual(await channel.send(order()), { status: 'rejected', reason: 'template-required' });
+    templates.approved = approved;
+    assert.equal((await channel.send(order())).status, 'queued');
+    templates.approved = async () => ({ id: 'replacement', name: 'pedido_listo', language: 'es_CO' });
+    await worker.tick();
+    assert.equal(sends.length, 0);
+    assert.ok(delivered.some(item => item.status === 'failed' && item.code === 'template-required'));
+  });
+
+  it('rejects a free-form response exactly at expiry and opens a new window only on the next customer message', async () => {
+    const { policy, email, inbox, worker, channel, pending, advance, sends } = noticeFixture();
+    await inbox.receive(webhook(shop, { messages: [text()] }));
+    await worker.tick();
+    const [row] = (await queue.listPending(shop, 5)).items;
+    await pending.assign(email, shop.businessId, row._id, 'pedidos');
+    const reply: WhatsAppReply = {
+      businessId: shop.businessId, module: 'pedidos', event: 'reply', recipient: { kind: 'phone', value: phone },
+      phoneNumberId: shop.phoneNumberId, conversationId: 'id', replyToMessageId: 'wamid.in', text: 'Your order is ready',
+      occurredAt: new Date(start), deduplicationKey: 'reply',
+    };
+    advance(day - 1);
+    assert.equal((await channel.send(reply)).status, 'queued');
+    advance(1);
+    await worker.tick();
+    assert.equal(sends.length, 0);
+    assert.deepEqual(await channel.send({ ...reply, occurredAt: new Date(start + day) }),
+      { status: 'rejected', reason: 'template-required' });
+    assert.equal((await policy.lookup(email, shop.businessId, phone)).windowEndsAt, null);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.new', 'Hello', start + day)] }));
+    await worker.tick();
+    assert.equal((await policy.lookup(email, shop.businessId, phone)).windowEndsAt, new Date(start + 2 * day).toISOString());
+    assert.deepEqual(await channel.send(reply), { status: 'rejected', reason: 'stale-event' });
+  });
+
+  it('never persists tracking links and asks for a new one at each attempt', async () => {
+    const { grant, sources, ticket, channel, worker, sends, advance, results } = noticeFixture();
+    await grant('turnos');
+    let links = 0;
+    sources.register('turnos', async notice => notice.ticketId === 't1'
+      ? { trackingUrl: 'https://example.test/private/' + ++links } : null);
+    results.push(temporary);
+    assert.equal((await channel.send(ticket('turn-created'))).status, 'queued');
+    assert.equal(links, 0);
+    await worker.tick();
+    advance(30_000);
+    await worker.tick();
+    assert.deepEqual(sends.map(([, msg]) => msg.content.kind === 'template' && msg.content.parameters[1]),
+      ['https://example.test/private/1', 'https://example.test/private/2']);
+    assert.equal(JSON.stringify(await db.collection(outboxName).find({}).toArray()).includes('/private/'), false);
+  });
+
+  it('does not restart an earlier attempt after revocation, a replayed form or a fresh grant', async () => {
+    const { grant, sources, ticket, channel, worker, sends, advance, results, policy, email, delivered } = noticeFixture();
+    const reference = randomUUID();
+    await grant('turnos', reference);
+    sources.register('turnos', async () => ({}));
+    results.push(temporary);
+    const first = ticket();
+    await channel.send(first);
+    await worker.tick();
+    advance(1000);
+    await policy.revoke(email, shop.businessId, phone, 'turnos');
+    advance(1000);
+    await grant('turnos', reference);
+    assert.deepEqual(await channel.send(ticket()), { status: 'rejected', reason: 'opted-out' });
+    await grant('turnos');
+    assert.deepEqual(await channel.send(first), { status: 'rejected', reason: 'stale-event' });
+    advance(30_000);
+    await worker.tick();
+    assert.equal(sends.length, 1);
+    assert.ok(delivered.some(item => item.status === 'failed' && item.code === 'stale-event'));
+  });
+
+  it('blocks template jobs as soon as a signed opt-out reaches the inbox, before the worker handles it', async () => {
+    const { policy, email, grant, order, channel, sources, inbox, worker, sends, advance, view } = noticeFixture();
+    await grant('turnos');
+    await grant('pedidos');
+    sources.register('pedidos', async () => ({}));
+    assert.equal((await channel.send(order())).status, 'queued');
+    advance(1000);
+    const stop = webhook(shop, { messages: [text('wamid.optout', 'No quiero recibir más mensajes', start + 1000)] });
+    await Promise.all([inbox.receive(stop), inbox.receive(stop)]);
+    assert.equal((await policy.lookup(email, shop.businessId, phone)).blocked, true);
+    assert.equal(await db.collection(historyName).countDocuments({ source: 'whatsapp' }), 1);
+    assert.deepEqual(await channel.send(order()), { status: 'rejected', reason: 'opted-out' });
+    await worker.tick();
+    advance(1000);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.after', 'Hola', start + 2000)] }));
+    await worker.tick();
+    assert.equal((await view()).lastInbound?.canReply, false);
+    assert.equal(sends.length, 0);
+    advance(1000);
+    await grant('pedidos');
+    const active = await policy.lookup(email, shop.businessId, phone);
+    assert.equal(active.blocked, false);
+    assert.deepEqual(active.permissions.map(item => item.status), ['revoked', 'granted']);
+  });
+
+  it('rechecks the register after preparing the notice and blocks the menu after an off-channel opt-out', async () => {
+    const { policy, email, grant, ticket, channel, sources, worker, sends, advance, inbox, menus } = noticeFixture();
+    await grant('turnos');
+    sources.register('turnos', async () => {
+      advance(1000);
+      await policy.revoke(email, shop.businessId, phone, 'all');
+      return {};
+    });
+    assert.equal((await channel.send(ticket())).status, 'queued');
+    await worker.tick();
+    await menus.configure(email, shop.businessId, true);
+    advance(1000);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.blocked', 'Hola', start + 2000)] }));
+    await worker.tick();
+    assert.equal(sends.length, 0);
+    assert.equal((await queue.latest(shop, phone))?.menuState, 'opted-out');
+    advance(1000);
+    await grant('turnos');
+    advance(1000);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.fresh', 'Hola', start + 4000)] }));
+    await worker.tick();
+    assert.equal(sends[0]?.[1].content.kind, 'buttons');
+  });
 
   it('greets once, follows the selected module, switches on Menú and resets on Finalizar', async () => {
     const { receive, buttons, select, sends, received, delivered, inbox, worker, view, reply } = await setupMenu();

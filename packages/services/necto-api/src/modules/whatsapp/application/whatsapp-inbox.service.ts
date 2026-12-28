@@ -3,6 +3,7 @@ import { Clock } from '../../../platform/time/clock';
 import { BusinessDirectory } from '../../businesses/public';
 import { type Line, WhatsAppConnections, WhatsAppQueue } from '../domain/queue';
 import { parseWebhook } from '../domain/webhook';
+import { WhatsAppPolicyService } from './whatsapp-policy.service';
 
 @Injectable()
 export class WhatsAppInboxService {
@@ -11,6 +12,7 @@ export class WhatsAppInboxService {
     private readonly queue: WhatsAppQueue,
     private readonly clock: Clock,
     private readonly businesses: BusinessDirectory,
+    private readonly policy: WhatsAppPolicyService,
   ) {}
 
   async receive(payload: unknown): Promise<void> {
@@ -24,7 +26,9 @@ export class WhatsAppInboxService {
         lines.set(key, business?.status === 'active' ? line : null);
       }
       // Acknowledge only after every write. A partial failure is safe to replay.
-      await this.queue.saveEvent(lines.get(key)!, event, this.clock.now());
+      const line = lines.get(key)!;
+      await this.queue.saveEvent(line, event, this.clock.now());
+      if (line && event.kind === 'text') await this.policy.capture(line, event);
     }
   }
 }

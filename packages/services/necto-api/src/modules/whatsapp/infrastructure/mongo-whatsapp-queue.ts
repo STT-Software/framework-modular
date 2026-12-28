@@ -3,7 +3,7 @@ import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Schema, type Model } from 'mongoose';
 import type { CloudResult } from '../domain/cloud-api';
-import type { WhatsAppSendResult } from '../domain/channel';
+import type { WhatsAppContact, WhatsAppSendResult } from '../domain/channel';
 import type { AssignedRoute } from '../domain/events';
 import { moduleRoute, storedRoute } from '../domain/routing';
 import {
@@ -11,7 +11,7 @@ import {
   type EventOutcome, type InboundText,
 } from '../domain/queue';
 import type { WebhookEvent } from '../domain/webhook';
-import type { MenuState } from '../domain/welcome-menu';
+import { isOptOut, type MenuState } from '../domain/welcome-menu';
 
 const LEASE_MS = 60_000;
 const scope = ({ businessId, phoneNumberId, wabaId }: Line) => ({ businessId, phoneNumberId, wabaId });
@@ -26,16 +26,17 @@ const common = {
 export const INBOX = 'WhatsAppInbox';
 export const OUTBOX = 'WhatsAppOutbox';
 export const InboxSchema = new Schema({
-  ...common, state: String, event: Schema.Types.Mixed,
+  ...common, state: String, event: Schema.Types.Mixed, optOut: Boolean,
   route: Schema.Types.Mixed, assignedAt: Date, assignedBy: String, menuState: String, advisorGroup: String,
 }, { collection: 'whatsapp_inbox', versionKey: false });
 InboxSchema.index({ state: 1, dueAt: 1 });
 InboxSchema.index({ businessId: 1, phoneNumberId: 1, wabaId: 1, state: 1, 'event.from.value': 1, 'event.occurredAt': -1 });
 InboxSchema.index({ businessId: 1, phoneNumberId: 1, wabaId: 1, state: 1, 'event.occurredAt': 1, _id: 1 });
 InboxSchema.index({ advisorGroup: 1, state: 1 }, { sparse: true });
+InboxSchema.index({ businessId: 1, 'event.from.value': 1 }, { partialFilterExpression: { optOut: true, state: 'waiting' } });
 
 export const OutboxSchema = new Schema({
-  ...common, key: String, module: String, message: Schema.Types.Mixed, status: String, statusAt: Date,
+  ...common, key: String, module: String, message: Schema.Types.Mixed, notice: Schema.Types.Mixed, status: String, statusAt: Date,
   messageId: String, code: String, route: Schema.Types.Mixed, menuVersion: String, menuModules: String,
 }, { collection: 'whatsapp_outbox', versionKey: false, writeConcern: { w: 'majority' } });
 OutboxSchema.index({ businessId: 1, key: 1 }, { unique: true });
@@ -44,7 +45,7 @@ OutboxSchema.index({ phoneNumberId: 1, messageId: 1 }, { unique: true, partialFi
 
 export type InboxRow = IncomingJob & {
   state: string; dueAt?: Date; createdAt: Date; route?: AssignedRoute; assignedAt?: Date; assignedBy?: string;
-  menuState?: MenuState; advisorGroup?: string;
+  menuState?: MenuState; advisorGroup?: string; optOut?: boolean;
 };
 export type OutboxRow = OutgoingJob & { dueAt?: Date; createdAt: Date };
 
@@ -72,6 +73,7 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
         businessId: line?.businessId, phoneNumberId, wabaId,
         // Do not retain personal data from unknown lines or attribute it to a future tenant.
         event: process ? event : { kind: 'ignored', occurredAt: event.occurredAt },
+        ...(process && event.kind === 'text' && !event.buttonId && isOptOut(event.text) && { optOut: true }),
         state: process ? 'waiting' : 'ignored', attempts: 0, dueAt: now, createdAt: now,
       } }, { upsert: true, writeConcern: { w: 'majority' } });
     } catch (error) {
@@ -147,6 +149,12 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
     ).lean<PendingText | null>();
   }
 
+  async hasPendingOptOut(businessId: string, contact: WhatsAppContact) {
+    return !!await this.inbox.exists({
+      businessId, 'event.from.kind': contact.kind, 'event.from.value': contact.value, optOut: true, state: 'waiting',
+    });
+  }
+
   async latest(line: Line, phone: string) {
     // A newer text (including STOP) may still be waiting in another worker's batch.
     const latest = await this.inbox.findOne({
@@ -161,7 +169,7 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
     try {
       await this.outbox.create({
         _id: requestId, ...scope(dispatch), key: dispatch.key, message: dispatch.message, module: dispatch.module,
-        route: dispatch.route, status: 'queued', attempts: 0, statusAt: now, createdAt: now, dueAt: now,
+        route: dispatch.route, notice: dispatch.notice, status: 'queued', attempts: 0, statusAt: now, createdAt: now, dueAt: now,
       });
       return { status: 'queued', requestId };
     } catch (error) {

@@ -78,6 +78,27 @@
 }
 .wa-card > p { font-size: 13.5px; }
 .wa-card h2 + p { margin-top: -7px; }
+.wa-card.wa-permissions { padding-block: 12px; }
+.wa-permissions h2 button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; text-align: left; }
+.wa-permissions h2 button svg:last-child { margin-left: auto; }
+.wa-permissions-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; padding-bottom: 8px; font-size: 13.5px; }
+.wa-permissions-body h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.wa-permissions-body :is(strong, label, h3) { color: var(--ws-ink); }
+.wa-permissions-search {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) auto;
+  justify-content: start;
+  align-items: end;
+  gap: 5px 10px;
+}
+.wa-permissions-search small { grid-column: 1 / -1; }
+.wa-permissions-search input { background: var(--ws-surface); border-color: var(--ws-border); color: var(--ws-ink); }
+.wa-permissions-search input:focus-visible { outline: 3px solid var(--ws-blue); outline-offset: 2px; }
+.wa-permission-list li { border-top: 1px solid var(--ws-divider); padding-block: 12px; }
+.wa-permission-list li:last-child { border-bottom: 1px solid var(--ws-divider); }
+.wa-permission-list li > div { display: grid; grid-template-columns: 75px minmax(0, 1fr); gap: 3px 10px; }
+.wa-permission-list small { grid-column: 2; }
+.wa-permissions .wa-error time { color: inherit; }
 .wa-menu-toggle { display: inline-flex; align-items: center; min-height: 40px; gap: 5px; padding-inline: 6px; }
 .wa-menu-summary {
   display: grid;
@@ -368,6 +389,9 @@
   .wa-pending-list li { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
   .wa-pending > .wa-row > button { width: 100%; }
   .wa-menu-test form { grid-template-columns: minmax(0, 1fr); }
+  .wa-permissions-search { grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 8px; }
+  .wa-permissions-search small { grid-row: 2; }
+  .wa-permission-list li > button { width: 100%; }
   .wa-menu-toggle { padding-inline: 0; }
   .wa-menu .wa-row > .wa-actions { width: 100%; justify-content: space-between; }
   .wa-events li { gap: 5px; }

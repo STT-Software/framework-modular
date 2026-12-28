@@ -36,6 +36,12 @@ function normalize(text: string): string {
     .replace(/^por favor /, '').replace(/ (?:por favor|porfa|gracias)$/, '');
 }
 
+export function isOptOut(message: string): boolean {
+  const text = normalize(message);
+  return /^(?:stop|baja|salir|cancelar|unsubscribe|darme de baja|dame de baja|quiero darme de baja|no me escriban(?: mas)?)$/.test(text)
+    || /^(?:no (?:quiero |deseo )?recibir|(?:quiero )?dejar de recibir|no mas) (?:mas )?(?:mensajes|avisos|notificaciones)(?: por whatsapp)?$/.test(text);
+}
+
 function asksForAdvisor(text: string): boolean {
   return /^(?:una? )?(?:asesora?(?: human[oa])?|agente(?: humano)?|humano|persona|atencion humana)$/.test(text)
     || /\b(?:hablar|comunicarme|conversar|chatear|contactar|pasame|pasar|me pasas|comunicame|me atiend[ae]) (?:con |a )?(?:una? |el |la )?(?:asesora?|agente|persona|humano|ser humano|alguien|operadora?)\b/.test(text)
@@ -66,7 +72,7 @@ function intent(text: string): MenuModule | null {
 export function decideMenu(name: string, modules: readonly MenuModule[], state: MenuState, input: MenuInput,
   quoted?: MenuModule | null): MenuResult {
   const text = 'text' in input ? normalize(input.text) : '';
-  if (state === 'opted-out' || /^(?:stop|baja|salir|cancelar|unsubscribe)$/.test(text)) return result('opted-out');
+  if (state === 'opted-out' || ('text' in input && isOptOut(input.text))) return result('opted-out');
   if (/^(?:finalizar|cerrar|terminar|fin)(?: (?:la |el )?(?:conversacion|chat))?$/.test(text)) {
     return result('closed', 'Conversación finalizada.');
   }

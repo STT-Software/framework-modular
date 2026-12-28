@@ -24,6 +24,16 @@ function assertInvalid(payload: unknown) {
 }
 
 describe('WhatsApp webhook normalization', () => {
+  it('recognizes explicit opt-out buttons but never trusts a template payload as a destination', () => {
+    const events = parseWebhook(webhook(change({ messages: [
+      { ...text, type: 'button', button: { text: 'BAJA', payload: 'external' } },
+      { ...text, type: 'button', button: { text: 'Pedidos', payload: 'menu' } },
+      { ...text, type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'external', title: 'STOP' } } },
+    ] })));
+    assert.deepEqual(events.map(event => event.kind === 'text' ? [event.text, event.buttonId] : event.kind),
+      [['BAJA', undefined], 'ignored', ['STOP', undefined]]);
+  });
+
   it('keeps a tapped button ID separate from its title and links it to the original menu', () => {
     const selection = {
       type: 'interactive', id: 'wamid.selection', timestamp, from: text.from, context: { id: 'wamid.menu', from: '101' },

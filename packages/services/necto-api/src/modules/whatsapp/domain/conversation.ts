@@ -1,4 +1,5 @@
 import type { CloudMessage } from './cloud-api';
+import type { WhatsAppContact } from './channel';
 import type { AssignedRoute } from './events';
 import type { Line, OutgoingJob, PendingText } from './queue';
 import type { MenuState } from './welcome-menu';
@@ -28,6 +29,7 @@ export interface MenuStep {
 }
 
 export abstract class WhatsAppMenuStore {
+  abstract lastOptOut(line: Line, contact: WhatsAppContact): Promise<Date | null>;
   abstract activation(line: Line): Promise<MenuActivation | null>;
   abstract configure(line: Line, enabled: boolean, now: Date): Promise<boolean>;
   /** undefined delegates to ordinary routing, null means the entry was already handled or lost its lease. */

@@ -12,7 +12,7 @@ El MVP ofrece Turnos y Pedidos. Las asignaciones históricas ocultas no aparecen
 | `/business/setup/:businessId` | Directorio del espacio del negocio: estado de la configuración base y módulos asignados. |
 | `/business/setup/:businessId/:step` | Asistente de 4 pasos para `data`, `schedule`, `category` o `review`. |
 | `/business/setup/:businessId/integrations` | Directorio de integraciones del negocio. |
-| `/business/setup/:businessId/integrations/whatsapp` | Respuestas por asignar, menú de bienvenida, prueba real de Cloud API y simulación de línea, plantillas, avisos e historial. |
+| `/business/setup/:businessId/integrations/whatsapp` | Respuestas por asignar, menú de bienvenida, permisos de mensajería, prueba real de Cloud API y simulación de línea, plantillas, avisos e historial. |
 
 Estas rutas utilizan la sesión de administrador (`business-access`). Sin sesión vigente, redirigen a `/business/access`.
 
@@ -54,6 +54,16 @@ La tarjeta aparece al administrador cuando el servidor habilita el negocio para 
 4. Pulsa **Actualizar** para consultar el estado. «Aceptada por Meta» indica que el proveedor recibió la solicitud. «Entregada» y «Leída» requieren la confirmación correspondiente. Ante un envío sin confirmar, consulta su estado antes de continuar.
 
 La tarjeta consulta `GET /business-setup/businesses/:businessId/integrations/whatsapp/cloud-test` al abrir la pantalla de WhatsApp y al actualizar. Si recibe `enabled: false`, queda oculta. Solo el botón de respuesta ejecuta `POST` en la misma ruta con el identificador de la entrada visible (`{ id }`). El servidor determina el destinatario y el texto. El navegador no solicita números ni credenciales de Meta y no guarda el mensaje en almacenamiento local.
+
+### Permisos de mensajería
+
+Cada mensaje del cliente abre una ventana de 24 horas para responder. Los avisos requieren autorización para la finalidad correspondiente y una plantilla aprobada. Si el cliente escribe **BAJA** o **STOP**, se bloquean todos los envíos a ese contacto.
+
+1. Abre **Permisos de mensajería** con la sesión de administrador del negocio. Escribe el teléfono en formato internacional E.164, con `+`, código de país y número, sin espacios ni guiones. Pulsa **Consultar permisos**.
+2. Revisa el contacto enmascarado, el bloqueo o la ventana de respuesta y los permisos de cada finalidad. La fecha y la fuente aparecen cuando existen. Los horarios se muestran en la zona del negocio.
+3. Para retirar un permiso concedido, pulsa **Revocar permiso de Turnos** o **Revocar permiso de Pedidos** y confirma la revocación. Para bloquear todos los envíos a ese contacto, incluso si no hay permisos previos, pulsa **Registrar baja total** y después **Confirmar baja total**. Si la baja ya está registrada, no se ofrecen cambios. Esta pantalla no permite otorgar permisos.
+
+El apartado solo consulta al pulsar el botón. Usa `POST /business-setup/businesses/:businessId/integrations/whatsapp/permissions/lookup` con `phone`. Tras confirmar, usa `POST` en `/permissions/revoke` bajo la misma integración con `phone` y `purpose` (`turnos`, `pedidos` o `all`). El teléfono no aparece en la URL ni se guarda en el almacenamiento del navegador. **Nueva consulta**, plegar la sección o salir del negocio descartan el número y los resultados. Si la confirmación falla, vuelve a consultar antes de repetir la acción.
 
 ### Simulación
 

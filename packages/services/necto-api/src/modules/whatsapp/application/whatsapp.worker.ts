@@ -76,13 +76,19 @@ export class WhatsAppWorker implements OnModuleInit, OnModuleDestroy {
 
   private async dispatch(job: OutgoingJob): Promise<CloudResult> {
     let credentials: CloudCredentials | null;
+    let message = job.message;
     try {
       const business = await this.businesses.find(job.businessId);
       if (business?.status !== 'active' || (job.module !== 'test' && job.module !== 'menu' && !business.modules.includes(job.module))) {
         return { status: 'failed', code: 'module-disabled', retryable: false };
       }
       credentials = await this.connections.findCredentials(job.businessId);
-      if (!credentials || !(job.module === 'menu' ? await this.router.canDispatchMenu(job, credentials, business)
+      if (!credentials) return { status: 'failed', code: 'stale-event', retryable: false };
+      if (job.notice || job.message.content.kind === 'template') {
+        const prepared = await this.tests.prepareNotice(job, credentials);
+        if (typeof prepared === 'string') return { status: 'failed', code: prepared, retryable: false };
+        message = prepared;
+      } else if (!(job.module === 'menu' ? await this.router.canDispatchMenu(job, credentials, business)
         : await this.tests.stillAllowed(job, credentials))) {
         return { status: 'failed', code: 'stale-event', retryable: false };
       }
@@ -91,7 +97,7 @@ export class WhatsAppWorker implements OnModuleInit, OnModuleDestroy {
       return { status: 'failed', code: 'dispatch-preparation-failed', retryable: false };
     }
     try {
-      return await this.cloud.send(credentials, job.message, job._id);
+      return await this.cloud.send(credentials, message, job._id);
     } catch {
       return { status: 'uncertain', code: 'meta-unconfirmed' };
     }

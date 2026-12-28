@@ -4,11 +4,11 @@ category: negocios-y-espacios
 group: Creación y configuración
 order: 1
 title: ¿Cómo creo y edito un negocio en Necto?
-excerpt: Completa Identidad, Módulos y Responsable. Después puedes revisar cómo conectar WhatsApp o continuar sin hacerlo.
+excerpt: Completa Identidad, Módulos y Responsable. Después puedes probar WhatsApp o continuar sin hacerlo.
 readTime: 3 min
 updatedAt: 2026-12-28
 keywords: [crear, nuevo, negocio, editar, asistente, identidad, moneda, zona horaria, modulos, workspace, conectar whatsapp, linea comercial, responsable]
-related: [negocios-pausar-y-exportar, accesos-otp-administradores]
+related: [negocios-whatsapp, negocios-pausar-y-exportar, accesos-otp-administradores]
 ---
 
 Desde tu workspace puedes administrar múltiples marcas o sedes de forma independiente, cada una con sus propios módulos y responsables.
@@ -22,11 +22,11 @@ Desde tu workspace puedes administrar múltiples marcas o sedes de forma indepen
 
 ## WhatsApp después de crear el negocio
 
-- Si elegiste **Yo mismo**, pulsa **Conectar WhatsApp** para abrir la guía de preparación. También puedes ir directamente a **Configurar negocio ahora**.
-- Si elegiste **Asignar a otra persona**, puedes revisar la invitación. El administrador encontrará **Preparar WhatsApp** en el espacio del negocio.
-- Con **Ahora no** vuelves al directorio de negocios. El administrador podrá abrir la guía más adelante desde **Preparar WhatsApp**.
+- Si elegiste **Yo mismo**, pulsa **Conectar WhatsApp** para abrir la pantalla de WhatsApp. También puedes ir directamente a **Configurar negocio ahora**.
+- Si elegiste **Asignar a otra persona**, pulsa **Conectar WhatsApp** y luego **Revisar invitación** para consultar su estado en **Equipo**. Quien acepte la invitación podrá gestionar la integración.
+- Con **Ahora no** vuelves al directorio. Quien administra el negocio puede abrir **Configuración → Integraciones → WhatsApp** más adelante.
 
-La guía explica qué necesitas para vincular una línea comercial. Todavía no activa la conexión con Meta ni envía mensajes. El teléfono de contacto del negocio y el teléfono personal del dueño se guardan por separado. El número de cada cliente corresponde a su turno o pedido.
+La [demostración de WhatsApp](/ayuda/preguntas/negocios-y-espacios#negocios-whatsapp) usa una línea ficticia. Necto no se conecta a Meta ni envía mensajes reales.
 
 ## Editar una configuración existente
 

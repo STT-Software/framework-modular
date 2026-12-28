@@ -27,13 +27,13 @@ function confirmation(email: string) {
 }
 
 describe("optional WhatsApp setup after creating a business", () => {
-  it("offers the guide and normal setup for a Turnos-only owner without using the contact as a line", () => {
+  it("offers the integration and normal setup for a Turnos-only owner without using the contact as a line", () => {
     const html = confirmation("owner@example.test");
     expect(html).toContain("Conectar WhatsApp");
     expect(html).toContain("Ahora no");
     expect(html).toContain("Configurar negocio ahora");
     expect(html).not.toContain("+573001112233");
-    expect(whatsAppSetupPath("cafe")).toBe("/business/setup/cafe?integration=whatsapp");
+    expect(whatsAppSetupPath("cafe")).toBe("/business/setup/cafe/integrations/whatsapp");
   });
 
   it("explains the assignment without giving delegated administrators' privileges to the owner", () => {

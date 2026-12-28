@@ -66,10 +66,24 @@ export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
   {
     id: "business-whatsapp",
     category: "Negocios",
-    question: "¿Cómo preparo la línea comercial de WhatsApp de mi negocio?",
+    question: "¿Cómo puedo configurar WhatsApp en mi negocio?",
     answer:
-      "Si administras el negocio, elige «Conectar WhatsApp» al crearlo o «Preparar WhatsApp» más adelante para ver los requisitos. Si delegaste la administración, revisa la invitación. Con «Ahora no» vuelves al directorio. La conexión con Meta aún no está activa. La línea comercial se gestiona aparte del teléfono personal del dueño, el teléfono de contacto del negocio y los números de los clientes.",
-    keywords: ["whatsapp", "conectar", "conecto", "linea", "comercial", "meta", "vincular", "ahora"],
+      "Si administras el negocio, abre Configuración → Integraciones → WhatsApp. Al crearlo puedes elegir «Conectar WhatsApp» o volver al directorio con «Ahora no». Si delegaste la administración, pulsa «Revisar invitación» en el paso de WhatsApp. La demostración usa una línea ficticia, sin el teléfono personal del dueño ni los números de los clientes. Necto no se conecta a Meta ni envía mensajes reales.",
+    keywords: [
+      "whatsapp", "conectar", "conecto", "configuro", "linea", "comercial",
+      "meta", "vincular", "ahora", "integracion", "integraciones",
+    ],
+  },
+  {
+    id: "business-whatsapp-notices",
+    category: "Negocios",
+    question: "¿Cómo configuro las plantillas y pruebo los avisos de WhatsApp?",
+    answer:
+      "Como administrador, entra en Configuración → Integraciones → WhatsApp y conecta la línea de prueba. Elige un evento de Turnos o Pedidos, edita la plantilla y guarda los cambios. Puedes activar o pausar cada aviso, simular una prueba y consultar el historial del negocio. Si desconectas la línea, puedes reconectarla sin perder las plantillas. La demostración no envía mensajes reales.",
+    keywords: [
+      "plantilla", "plantillas", "avisos", "aviso", "probar", "prueba", "historial",
+      "simular", "desconectar", "desconecto", "reconectar", "reconecto",
+    ],
   },
   {
     id: "otp-admin-access",

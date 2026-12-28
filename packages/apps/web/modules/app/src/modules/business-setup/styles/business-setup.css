@@ -2283,28 +2283,6 @@ input:focus-visible + .bs-switch {
   color: var(--ws-muted);
 }
 
-.bs-saved-dialog .bs-setup-state-link {
-  width: 100%;
-  background: var(--color-brand-700);
-}
-
-.bs-saved-dialog .bs-setup-state-link:hover {
-  background: var(--color-brand-800);
-}
-
-.bs-whatsapp-requirements {
-  display: grid;
-  gap: 8px;
-  padding: 16px 16px 16px 32px;
-  border-radius: 12px;
-  background: var(--ws-control);
-  color: var(--ws-ink);
-  text-align: left;
-  list-style: disc;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
 .bs-saved-cta {
   width: 100%;
 }

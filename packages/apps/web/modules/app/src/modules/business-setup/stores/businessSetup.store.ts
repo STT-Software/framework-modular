@@ -101,14 +101,16 @@ class BusinessSetupStore {
   private dirtyModules = new Set<string>();
 
   private logoStamp = "";
+  private loadId = 0;
 
   constructor() {
-    makeAutoObservable<BusinessSetupStore, "formDirty" | "categoryDirty" | "baseDirty" | "dirtyModules" | "logoStamp">(this, {
+    makeAutoObservable<BusinessSetupStore, "formDirty" | "categoryDirty" | "baseDirty" | "dirtyModules" | "logoStamp" | "loadId">(this, {
       formDirty: false,
       categoryDirty: false,
       baseDirty: false,
       dirtyModules: false,
       logoStamp: false,
+      loadId: false,
     });
   }
 
@@ -116,22 +118,27 @@ class BusinessSetupStore {
 
   /** Abre (o recupera) la configuración de un negocio. Sin sesión vigente no pregunta nada: avisa para ir al acceso. */
   async load(businessId: string): Promise<void> {
+    // A late response must never reopen a business after switching routes or sessions.
+    const loadId = ++this.loadId;
     this.status = "loading";
     this.businessId = businessId;
     this.error = null;
     try {
-      if (!(await adminAccessStore.ensureSession())) {
+      const hasSession = await adminAccessStore.ensureSession();
+      if (this.loadId !== loadId) return;
+      if (!hasSession) {
         runInAction(() => (this.status = "signed-out"));
         return;
       }
       const state = await adminAccessStore.withToken((token) => businessSetupApi.get(token, businessId));
+      if (this.loadId !== loadId) return;
       runInAction(() => {
         this.hydrateAll(state);
         this.status = "ready";
       });
       await this.refreshLogo();
     } catch (error) {
-      runInAction(() => this.failLoad(error));
+      if (this.loadId === loadId) runInAction(() => this.failLoad(error));
     }
   }
 
@@ -145,6 +152,7 @@ class BusinessSetupStore {
   }
 
   reset(): void {
+    this.loadId++;
     this.dropLogoUrl();
     this.status = "idle";
     this.businessId = null;

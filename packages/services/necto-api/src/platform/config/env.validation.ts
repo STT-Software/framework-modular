@@ -35,6 +35,11 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     throw new Error('NECTO_INTERNAL_LOCAL_ACCESS requires NODE_ENV=development');
   }
 
+  const whatsappDemo = text('NECTO_WHATSAPP_DEMO');
+  if (whatsappDemo && whatsappDemo !== 'true' && whatsappDemo !== 'false') {
+    throw new Error('NECTO_WHATSAPP_DEMO must be true or false');
+  }
+
   // Mail is optional, but if an SMTP host is set the rest has to make sense.
   if (text('MAIL_SMTP_HOST') !== '') {
     if (text('MAIL_FROM') === '') {

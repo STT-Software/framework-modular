@@ -31,9 +31,9 @@ export function BusinessCreated({ business, onSkip }: { business: Business; onSk
           <h2>¿Quieres usar WhatsApp en tu negocio?</h2>
           <p className="bs-wiz-created-subtitle" aria-live="polite">
             {self
-              ? "Prepara la conexión de tu línea comercial. También puedes hacerlo más tarde desde el espacio del negocio."
+              ? "Explora WhatsApp con una línea de prueba. Puedes hacerlo más tarde desde Integraciones."
               : showDelegate
-                ? `Pídele a ${business.boss.name} que entre con su correo y elija «Preparar WhatsApp» en el espacio del negocio. Puedes revisar su invitación en Equipo.`
+                ? `Pídele a ${business.boss.name} que entre con su correo y abra «Integraciones → WhatsApp» en el espacio del negocio. Puedes revisar su invitación en Equipo.`
                 : `${business.boss.name} administrará este negocio. Solo quien lo administra puede autorizar la línea comercial.`}
           </p>
           <div className="bs-wiz-created-actions">

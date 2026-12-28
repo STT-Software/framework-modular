@@ -10,6 +10,7 @@ import { categoryLabel } from "@/modules/businesses";
 import type { DashboardModuleView } from "../api/dashboardApi";
 import { AppDialog } from "../components/AppDialog";
 import { ActivityList, BusinessAppShell, PageHeading } from "../components/BusinessAppShell";
+import { businessesLink, dashboardNavigation } from "../components/dashboardNavigation";
 import { moduleDescriptor, type IconName } from "../components/icons";
 import { Badge, CardHeading, Icon, InfoBox, SectionHeading, Stat } from "../components/ui";
 import { activityText } from "../components/activity";
@@ -91,14 +92,12 @@ const DashboardPage = observer(() => {
   };
   return (
     <BusinessAppShell
+      businessId={businessId}
       businessName={state.business.name}
       businessSubtitle="Espacio de trabajo"
       navTitle="MI NEGOCIO"
-      nav={[
-        { to: `/business/app/${businessId}`, label: "Resumen", icon: "grid", current: !modulesView },
-        { to: `/business/app/${businessId}/modules`, label: "Mis módulos", icon: "grid", current: modulesView },
-      ]}
-      businessesLink={{ to: "/business/access", label: "Negocios" }}
+      nav={dashboardNavigation(businessId, modulesView, Boolean(access))}
+      businessesLink={businessesLink}
       logoTo={`/business/app/${businessId}`}
       person={{ name: personName, email: adminAccessStore.email, roleLabel: "Administrador del negocio", isAdmin: true }}
       crumbs={modulesView ? [{ label: "Mi negocio", href: `/business/app/${businessId}` }, { label: "Mis módulos" }] : [{ label: "Mi negocio" }]}

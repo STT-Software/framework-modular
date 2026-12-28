@@ -10,8 +10,11 @@ El diseño sale de la referencia `necto-dashboard-admin` (carpeta `referencias h
 
 Tras iniciar sesión o guardar Turnos o Pedidos, el administrador entra al dashboard si la base y los módulos configurables están listos. Si el servidor devuelve `entry: "setup"`, vuelve al directorio `/business/setup/:businessId` para elegir qué configurar. El directorio ofrece acceso a cada módulo que ya está listo, incluso mientras queden otros pendientes. Los indicadores del resumen general provienen de Turnos cuando está listo.
 
+En «Resumen» y «Mis módulos», quien administra ese negocio puede abrir **Configuración → Integraciones** y elegir WhatsApp. El menú contraído conserva el acceso junto a «Ajustes». El enlace requiere una asignación de administrador para el negocio actual y se oculta a operadores. La pantalla también está disponible desde la configuración inicial del negocio.
+
 ## Dependencias entre módulos
 - `business-access` (por su `index.ts`): sesión, `AccessError`.
+- `business-setup/public.ts` aporta `integrationsPath` para abrir las integraciones del negocio.
 - `businesses` (por su `index.ts`): `categoryLabel`.
 - `businesses/public.ts` comparte el catálogo visual con el asistente de negocios. Agendamiento permanece oculto en el MVP.
 - `workspace` aporta el menú y el widget de soporte.

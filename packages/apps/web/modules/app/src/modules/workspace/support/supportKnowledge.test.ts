@@ -88,10 +88,24 @@ describe("supportKnowledge · replyToSupportQuestion", () => {
     expect(registration).toContain("código de seis dígitos");
     expect(replyToSupportQuestion("¿Dónde agrego mi teléfono personal?")).toContain("Cuenta y seguridad");
     const whatsapp = replyToSupportQuestion("Como conecto WhatsApp a mi negocio");
+    expect(replyToSupportQuestion("Cómo configuro WhatsApp en mi negocio")).toBe(whatsapp);
+    expect(replyToSupportQuestion("Cómo configurar WhatsApp")).toBe(whatsapp);
     expect(whatsapp).toContain("Ahora no");
-    expect(whatsapp).toContain("Meta aún no está activa");
+    expect(whatsapp).toContain("Configuración → Integraciones → WhatsApp");
+    expect(whatsapp).toContain("Revisar invitación");
+    expect(whatsapp).toContain("no se conecta a Meta ni envía mensajes reales");
     expect(whatsapp).toContain("números de los clientes");
     expect(replyToSupportQuestion("Cómo crear un negocio")).toContain("Conectar WhatsApp");
+  });
+
+  it("explains how to test WhatsApp notices per business", () => {
+    for (const query of ["Cómo configuro las plantillas de WhatsApp", "Cómo pausar avisos de WhatsApp", "reconectar WhatsApp"]) {
+      const reply = replyToSupportQuestion(query);
+      expect(reply).toContain("Configuración → Integraciones → WhatsApp");
+      expect(reply).toContain("activar o pausar cada aviso");
+      expect(reply).toContain("historial del negocio");
+      expect(reply).toContain("no envía mensajes reales");
+    }
   });
 
   it("matches natural accent-free Spanish questions to the right FAQ", () => {

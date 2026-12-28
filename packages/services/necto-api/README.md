@@ -631,6 +631,7 @@ de la base guardan datos, horarios, tipo de negocio y revisión. Los ajustes pro
 | `PUT` | `/schedule/modules/:moduleId` | Hereda o tiene horario propio un módulo asignado. |
 | `PUT` | `/progress` | Recuerda el paso actual. |
 | `POST` | `/complete` | «Guardar configuración base». |
+| `GET`, `POST` | `/integrations/whatsapp` | Consulta o actualiza la simulación local de WhatsApp del negocio. |
 
 **`PUT /profile`** reemplaza el formulario completo: `{ name, legalName?, taxId?, phone?, supportEmail?, address?, website?, description? }`.
 `name` es obligatorio (2 a 120); un campo omitido o en blanco se **borra**. Las reglas y normalizaciones son exactamente las del formulario del
@@ -681,6 +682,46 @@ uno lo dice el propio módulo en `modules[].settings.status`.
 `400` validación (`message` lista de textos y `fields` por campo, como el resto de la API) · `401` sin token o sesión terminada
 (`code: "session-expired"`) · `403` token de superadmin, o módulo no asignado (`code: "module-not-enabled"`) · `404` negocio que no administras · `409`
 `setup-incomplete` · `413` logo de más de 1 MB.
+
+### Configuración → Integraciones → WhatsApp
+
+La ruta `/business-setup/businesses/:businessId/integrations/whatsapp` permite al administrador ensayar la configuración
+desde el alta, incluso con la base o los módulos pendientes. La simulación es independiente de la operación de Turnos y Pedidos.
+Ninguna acción comunica datos a Meta, registra plantillas externas ni envía mensajes. Tampoco cambia `baseReady`.
+
+`GET` y cada `POST` correcto devuelven `200` con el estado completo de la demo.
+
+- `businessId`, `businessName` y `mode: "demo"` identifican el negocio actual y el alcance de la prueba.
+- `demoAvailable` indica si se permite probar. Por defecto se habilita con `NODE_ENV` ausente, `development` o `test`.
+  `NECTO_WHATSAPP_DEMO=true` la habilita explícitamente y `false` la desactiva en cualquier entorno.
+  Con la demo desactivada, `GET` devuelve los valores iniciales sin actividad ni preferencias anteriores y `POST` responde
+  `403 whatsapp-demo-disabled`.
+- `version` comienza en 0. `status` comienza en `disconnected` y `line` en `null`. En `demo-connected`, la línea muestra
+  el nombre actual en `displayName` y el número ficticio `+1 202 555 0147` en `phone`. `lastCheckedAt` es una fecha ISO o `null`.
+- `events[]` devuelve `{ id, enabled, templateName, text }` por evento disponible. Turnos aporta `turn-created` (`turno_creado`)
+  y `turn-called` (`turno_llamado`). Pedidos aporta `order-confirmed` (`pedido_confirmado`) y `order-ready` (`pedido_listo`).
+  Al retirar un módulo se ocultan sus eventos y su actividad, y se conservan las preferencias por si vuelve a asignarse.
+- `history[]` muestra la actividad de las últimas 20 acciones, en orden de más reciente a más antigua.
+  Cada entrada contiene `action`, `at` en formato ISO y, si corresponde, `eventId`. El historial omite el texto de las plantillas.
+
+Cada `POST` incluye la última `version` recibida y una `action`. Solo admite los campos adicionales de la acción elegida.
+
+| Acción | Campos adicionales | Efecto local |
+|---|---|---|
+| `connect` | Ninguno | Activa la línea ficticia desde el estado desconectado y actualiza la comprobación. |
+| `reconnect` | Ninguno | Repite la conexión si ya se hizo alguna vez y actualiza la comprobación. |
+| `check` | Ninguno | Actualiza `lastCheckedAt` con la línea activa. |
+| `test` | `eventId` | Con la línea activa, registra una prueba manual incluso si el aviso automático está desactivado. |
+| `disconnect` | Ninguno | Quita la línea y pausa los avisos. Conserva las preferencias, la última comprobación y el historial. |
+| `save-event` | `eventId`, `enabled` booleano y `text` | Sustituye el aviso y la plantilla local del evento incluso sin conexión. |
+
+El texto admite de 1 a 500 caracteres después de recortar espacios. Las únicas variables permitidas son `{{negocio}}` y
+`{{codigo}}`, ambas opcionales. Usa solo datos ficticios en la demo. Los campos de teléfono, destinatario, credenciales o
+línea se rechazan. Un cuerpo inválido o un evento ajeno a los módulos asignados devuelve `400`.
+
+La colección `business_whatsapp_demos` utiliza el identificador del negocio como `_id`. La primera escritura crea el documento
+y cada acción válida incrementa la versión una vez. Si dos solicitudes usan la misma versión, solo una puede guardarse.
+Una versión obsoleta o una transición inválida devuelve `409 whatsapp-demo-conflict`. Vuelve a consultar el estado antes de reintentar.
 
 ### Cómo conectar el HTML (`necto-negocios-configuracion`)
 | Pantalla / acción del HTML | Backend |
@@ -1447,7 +1488,7 @@ src/
     │   └── infrastructure/      Esquemas de Mongo y repositorio de `onboarding_profiles` y `onboarding_intro_views`
     ├── businesses/              Negocios, jefe vigente y módulos habilitados (colección `businesses`)
     ├── business-access/         Acceso de administradores y operadores por OTP (`access_challenges`, `access_rate_limits`, `admin_sessions`)
-    ├── business-setup/          Configuración inicial del negocio por su administrador (`business_setups`)
+    ├── business-setup/          Configuración del negocio y demo de WhatsApp (`business_setups`, `business_whatsapp_demos`)
     ├── business-dashboard/      Dashboard general del administrador: módulos asignados, su estado real y los indicadores de los que ya operan (sin datos propios)
     ├── turnos/                  Configuración y operación de Turnos: perfil, filas, reglas, operadores y permisos, turnos, tablero, encuestas y tiempo real (`turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys`)
     ├── pedidos/                 Configuración y operación de Pedidos: perfil, modalidades, despacho, pagos, SLA, operadores, pedidos versionados, direcciones y libro de cobros (`pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules`, `pedidos_conversations`, `pedidos_conversation_configs`)
@@ -1466,7 +1507,7 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 | `onboarding` | Teléfono personal opcional y único, encuesta de origen y estado de la intro | Colecciones `onboarding_profiles` y `onboarding_intro_views` | `/onboarding/profile/*` |
 | `businesses` | Negocios, jefe vigente, catálogo y habilitación de módulos | Colección `businesses` | `/businesses/*` |
 | `business-access` | Invitación por correo, acceso de administradores y operadores con OTP, sesiones y permisos por negocio/módulo | `access_challenges`, `access_rate_limits`, `admin_sessions` | `/business-access/*`, `/businesses/:id/invitation*` |
-| `business-setup` | Configuración inicial del negocio por su administrador: datos, logo, horarios (propios o heredados), tipo y progreso | `business_setups` | `/business-setup/businesses/:businessId/*` |
+| `business-setup` | Configuración inicial y demo local de WhatsApp por negocio | `business_setups`, `business_whatsapp_demos` | `/business-setup/businesses/:businessId/*` |
 | `business-dashboard` | Dashboard general: módulos asignados, su estado y sus indicadores reales | (ninguno) | `/dashboard/businesses/:businessId` |
 | `necto-internal` | Directorio de clientes, seguimiento de activación y casos de soporte del equipo de Necto | `necto_support_cases` | `/necto-internal/*` |
 | `turnos` | Configuración y operación de Turnos: perfil, filas con campos adicionales, reglas, operadores con vistas y estado; emitir/llamar/atender turnos, tablero, equipo, reporte CSV, pantalla de sala, encuestas y eventos en vivo | `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys` | `/turnos/businesses/:businessId/{operation,insights,…}`, `/turnos/surveys/:token` |
@@ -1519,7 +1560,8 @@ Son tres cosas distintas y viven en lugares distintos:
   entre negocios (incluido un mismo jefe con dos), datos del negocio escritos en el **mismo** negocio del dueño, tipo «Otra», validación de horarios con la ruta de
   cada error, herencia y excepciones de módulos, persistencia al cerrar y volver a abrir sesión, logo (firma real, 1 MB, tipo declarado), progreso y «base preparada»
   (se invalida con cualquier cambio, no con el paso), DTOs y los guards declarados en los controladores.
-  `mongo-business-setup.repository.spec.ts` también prueba el repositorio contra MongoDB real.
+  La demo de WhatsApp cubre autorización, aislamiento, validación de variables y acciones, historial, eventos y bloqueo en producción.
+  `mongo-business-setup.repository.spec.ts` y `mongo-whatsapp-demo.repository.spec.ts` prueban la persistencia y las escrituras concurrentes con MongoDB real.
 - **Login compartido** (`business-access/application/access-grants.service.spec.ts`, `turnos/shared-login.spec.ts`, `pedidos/shared-login.spec.ts`): una identidad con varios roles
   (jefe de un negocio y operadora de otro, o ambos en el mismo, e incluso operadora simultánea de Turnos y Pedidos), el flujo OTP real de un operador (código por correo, un solo uso, bloqueo por intentos, el
   código de demostración `123456` no abre nada), el guard de operador (otro negocio, otro módulo, un jefe que no es operador) y cómo se cierra el acceso

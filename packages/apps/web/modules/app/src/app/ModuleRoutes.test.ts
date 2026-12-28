@@ -18,6 +18,8 @@ describe("public entry routes", () => {
     ["/", "landing"],
     ["/acceso", "access-entry"],
     ["/business/app/cafe", "business-dashboard"],
+    ["/business/setup/cafe/integrations", "business-setup"],
+    ["/business/setup/cafe/integrations/whatsapp", "business-setup"],
     ["/business/app/cafe/modules", "business-dashboard"],
     ["/business/app/cafe/turnos/dashboard", "turnos"],
     ["/business/app/cafe/pedidos/dashboard", "orders-config"],

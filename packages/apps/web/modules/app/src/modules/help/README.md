@@ -81,6 +81,10 @@ Texto introductorio con **énfasis**, `etiquetas de interfaz` y [enlaces interno
 - Bloques destacados `> [!TIP]` (Consejo) y `> [!NOTE]` (Ten en cuenta)
 - Separadores horizontales `---`
 
+## WhatsApp del negocio
+
+El artículo [Probar WhatsApp](content/articles/negocios-whatsapp.md) se abre en `/ayuda/preguntas/negocios-y-espacios#negocios-whatsapp`. Explica el acceso de administración desde **Configuración → Integraciones → WhatsApp**, las pruebas con línea ficticia y las preferencias por evento. La guía «Primeros pasos» y el artículo de creación de negocios también cubren la invitación cuando el dueño delega la administración.
+
 ## Canales de soporte
 
 Los artículos de documentos legales, preferencias de cookies, seguridad de cuenta, estado del negocio, Accesos y Pedidos incluyen videotutoriales con capturas reales. Los MP4, las portadas y los subtítulos disponibles viven en `public/help/tutorials/`. El componente `ArticleTutorial` asocia cada archivo con su artículo y muestra un reproductor adaptable.

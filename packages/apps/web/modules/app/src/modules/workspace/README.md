@@ -9,7 +9,7 @@ que importa por su puerta pública.
 El diseño sale de la referencia visual `necto-workspace` (vive solo en la máquina de quien la tiene: `referencias html/`,
 ignorada por git): marca y colores de Necto, tipografía DM Sans, tema claro/oscuro y la animación de la tienda.
 
-Al crear un negocio se ofrece **Conectar WhatsApp** o **Ahora no**. La segunda opción vuelve al directorio. Con «Yo mismo», la primera abre una sesión de administrador y muestra la guía de [preparación de WhatsApp](../business-setup/README.md) mediante `whatsAppSetupPath` de `business-setup/public.ts`. Si hay un responsable delegado, el dueño recibe instrucciones para revisar su invitación en Equipo y no obtiene una sesión de administrador.
+Al crear un negocio se ofrece **Conectar WhatsApp** o **Ahora no**. La segunda opción vuelve al directorio. Con «Yo mismo», la primera abre una sesión de administrador y abre [Integraciones → WhatsApp](../business-setup/README.md#configuración--integraciones--whatsapp) en el negocio mediante `whatsAppSetupPath` de `business-setup/public.ts`. Si hay un responsable delegado, el dueño recibe instrucciones para revisar su invitación en Equipo y no obtiene una sesión de administrador.
 
 Con «Yo mismo» se mantiene el acceso directo **Configurar negocio ahora**. Desde el directorio, la ficha, el selector superior y la sección colapsable **Acceso directo** de la barra lateral expandida (hasta tres negocios activos asignados al dueño), **Abrir negocio** entra como administrador sin código OTP. El menú de cuenta del negocio permite volver al workspace.
 

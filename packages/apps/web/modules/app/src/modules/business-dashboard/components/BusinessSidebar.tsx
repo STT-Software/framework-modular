@@ -22,6 +22,7 @@ export interface SidebarItem {
   label: string;
   icon: IconName | ReactElement;
   group?: string;
+  railShortcut?: boolean;
   current?: boolean;
   count?: number;
 }
@@ -559,6 +560,18 @@ const BusinessSidebarContent = observer((props: BusinessSidebarProps) => {
         {/* Footer: Línea separadora, Ajustes (setup del módulo), Ayuda y Cerrar sesión */}
         <div className="border-t border-gray-200/70 dark:border-white/5 pt-2 pb-1 mt-2">
           <ul className="flex flex-col gap-1.5 items-center">
+            {items.filter((item) => item.railShortcut).map((item) => (
+              <li key={item.to}>
+                <Link
+                  to={item.to}
+                  title={item.label}
+                  aria-label={item.label}
+                  className="grid size-10 place-items-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white"
+                >
+                  <NavIcon name={item.icon} />
+                </Link>
+              </li>
+            ))}
             {settingsItem && (
               <li>
                 <Link

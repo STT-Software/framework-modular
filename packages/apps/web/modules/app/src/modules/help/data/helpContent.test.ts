@@ -16,9 +16,9 @@ import {
 } from "./helpContent";
 
 describe("helpContent · Markdown articles, catalog search and guides", () => {
-  it("loads and parses all 12 Markdown articles across the 6 categories", () => {
+  it("loads and parses all Markdown articles across the 6 categories", () => {
     expect(HELP_CATEGORIES).toHaveLength(6);
-    expect(HELP_ARTICLES).toHaveLength(12);
+    expect(HELP_ARTICLES).toHaveLength(13);
 
     for (const category of HELP_CATEGORIES) {
       const items = getArticlesByCategory(category.slug);
@@ -79,14 +79,27 @@ describe("helpContent · Markdown articles, catalog search and guides", () => {
     expect(registration?.plainText).toContain("sin documento de identidad ni teléfono personal");
     expect(renderTutorial("cuenta-registro")).toBe("");
 
-    const business = searchHelpArticles("Conectar WhatsApp")[0];
+    const business = searchHelpArticles("crear negocio")[0];
     expect(business?.id).toBe("negocios-crear-y-editar");
     expect(business?.plainText).toContain("Turnos");
     expect(business?.plainText).toContain("Ahora no");
-    expect(business?.plainText).toContain("Preparar WhatsApp");
+    expect(business?.plainText).toContain("Revisar invitación");
+    expect(business?.plainText).toContain("Configuración → Integraciones → WhatsApp");
+    expect(business?.relatedIds).toContain("negocios-whatsapp");
     expect(searchHelpCatalog("Conectar WhatsApp").guides.map(({ id }) => id)).toContain("primeros-pasos");
     expect(renderTutorial("negocios-crear-y-editar")).toBe("");
     expect(renderTutorial("accesos-otp-administradores")).toContain("accesos-otp.mp4");
+  });
+
+  it("finds the WhatsApp demo without suggesting real deliveries or customer numbers", () => {
+    const whatsapp = searchHelpArticles("Conectar WhatsApp")[0];
+    expect(whatsapp?.id).toBe("negocios-whatsapp");
+    expect(searchHelpArticles("plantillas de WhatsApp")[0]).toBe(whatsapp);
+    expect(whatsapp?.plainText).toContain("Configuración → Integraciones → WhatsApp");
+    expect(whatsapp?.plainText).toContain("línea ficticia");
+    expect(whatsapp?.plainText).toContain("no se conecta a Meta ni envía mensajes reales");
+    expect(whatsapp?.plainText).toContain("{{codigo}}");
+    expect(whatsapp?.plainText).toContain("Los operadores no tienen acceso");
   });
 
   it("provides complete step-by-step NECTO guides with category deep links", () => {

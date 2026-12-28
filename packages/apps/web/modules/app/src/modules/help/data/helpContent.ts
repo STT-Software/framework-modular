@@ -225,9 +225,9 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
           "Selecciona Yo mismo para administrar el negocio o Asignar a otra persona para invitarla por correo. Pulsa Crear negocio.",
       },
       {
-        title: "Decide si quieres preparar WhatsApp",
+        title: "Decide si quieres probar WhatsApp",
         detail:
-          "Elige «Conectar WhatsApp» para revisar los requisitos o «Ahora no» para volver al directorio. El administrador puede consultar la guía en «Preparar WhatsApp».",
+          "Si administras el negocio, elige «Conectar WhatsApp» para abrir la demostración o «Ahora no» para volver al directorio. Puedes retomarla en Configuración → Integraciones → WhatsApp. Si delegaste la administración, revisa la invitación en Equipo.",
       },
       {
         title: "Cambia de negocio o pausa cuando lo necesites",

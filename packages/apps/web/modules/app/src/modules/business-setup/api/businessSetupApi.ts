@@ -1,6 +1,8 @@
 import { AccessError, type AccessErrorKind } from "@/modules/business-access";
 import type { ModuleId } from "@/modules/businesses";
-import { isWhatsAppSettings, type WhatsAppAction, type WhatsAppSettings } from "../integrations/whatsapp";
+import {
+  isWhatsAppCloudTest, isWhatsAppSettings, type WhatsAppAction, type WhatsAppCloudTest, type WhatsAppSettings,
+} from "../integrations/whatsapp";
 import type { SetupState, SetupStep, WeekSchedule } from "../types";
 
 /**
@@ -87,6 +89,13 @@ export const businessSetupApi = {
     if (!isWhatsAppSettings(data, businessId) || (command && data.version <= command.version)) {
       throw new SetupError("server", null, "Unexpected WhatsApp settings response");
     }
+    return data;
+  },
+  async whatsAppCloudTest(token: string, businessId: string, id?: string): Promise<WhatsAppCloudTest> {
+    const path = `${root(businessId)}/integrations/whatsapp/cloud-test`;
+    const response = await send(path, token, id === undefined ? undefined : { method: "POST", json: { id } });
+    const data: unknown = await response.json();
+    if (!isWhatsAppCloudTest(data)) throw new SetupError("server", null, "Unexpected WhatsApp cloud test response");
     return data;
   },
   saveProfile: (token: string, businessId: string, body: Record<string, string | null>) =>

@@ -1,0 +1,50 @@
+import type { CloudCredentials, CloudMessage, CloudResult } from './cloud-api';
+import type { WhatsAppSendResult } from './channel';
+import type { WebhookEvent } from './webhook';
+
+export type Line = Omit<CloudCredentials, 'accessToken'>;
+export type InboundText = Extract<WebhookEvent, { kind: 'text' }>;
+export type Receipt = Extract<WebhookEvent, { kind: 'status' }>;
+
+export abstract class WhatsAppConnections {
+  abstract find(businessId: string): Promise<Line | null>;
+  abstract findByLine(wabaId: string, phoneNumberId: string): Promise<Line | null>;
+  abstract findCredentials(businessId: string): Promise<CloudCredentials | null>;
+}
+
+export function sameLine(a: Line | null, b: Line): boolean {
+  return a !== null && a.businessId === b.businessId && a.wabaId === b.wabaId && a.phoneNumberId === b.phoneNumberId;
+}
+
+export interface IncomingJob extends Line {
+  _id: string;
+  event: WebhookEvent;
+  attempts: number;
+}
+export type PendingText = IncomingJob & { event: InboundText };
+export type DeliveryStatus = 'queued' | 'sending' | 'uncertain' | 'accepted' | Receipt['status'];
+export interface Dispatch extends Line {
+  module: 'turnos' | 'pedidos' | 'test';
+  message: CloudMessage;
+  key: string;
+}
+export interface OutgoingJob extends Dispatch {
+  _id: string;
+  attempts: number;
+  status: DeliveryStatus;
+  statusAt: Date;
+  messageId?: string;
+  code?: string;
+}
+
+export abstract class WhatsAppQueue {
+  abstract saveEvent(line: Line | null, event: WebhookEvent, now: Date): Promise<void>;
+  abstract takeEvent(now: Date): Promise<IncomingJob | null>;
+  abstract finishEvent(job: IncomingJob, state: 'pending' | 'done' | 'ignored' | 'retry', now: Date): Promise<boolean>;
+  abstract latest(line: Line, phone: string): Promise<PendingText | null>;
+  abstract enqueue(dispatch: Dispatch, now: Date): Promise<WhatsAppSendResult>;
+  abstract findOutgoing(line: Line, key: string): Promise<OutgoingJob | null>;
+  abstract takeOutgoing(now: Date): Promise<OutgoingJob | null>;
+  abstract finishOutgoing(job: OutgoingJob, result: CloudResult, now: Date): Promise<OutgoingJob | null>;
+  abstract receipt(line: Line, event: Receipt): Promise<OutgoingJob | 'unmatched' | null>;
+}

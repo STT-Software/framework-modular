@@ -106,7 +106,7 @@ packages/services/necto-api/           ← el backend (el nombre es el de la apl
         ├── business-access/ ...       ← OTP, sesiones y permisos de administradores y operadores
         ├── business-setup/ ...        ← configuración inicial del negocio por su administrador (depende de businesses/public, business-access/public y turnos/public)
         ├── business-dashboard/ ...    ← entrada y dashboard general del administrador
-        ├── whatsapp/ ...              ← contrato compartido y credenciales cifradas por negocio
+        ├── whatsapp/ ...              ← Cloud API, webhook, colas y credenciales cifradas por negocio
         ├── turnos/ ...                ← configuración, atención, tablero, encuestas y eventos en vivo
         ├── pedidos/ ...               ← configuración y acceso del equipo de Pedidos
         ├── agendamiento/ ...          ← configuración, disponibilidad y operación de citas
@@ -265,7 +265,7 @@ export const agendamientoModule: AppModule = {
 
 ## Contratos entre módulos
 
-- [`whatsapp/public.ts`](../packages/services/necto-api/src/modules/whatsapp/public.ts) expone el contrato de envío y los eventos de entrada y entrega. El canal consulta `BusinessModuleAccess`. Turnos y Pedidos conservan sus propias reglas y los datos de la operación. La simulación de `business-setup` sigue separada.
+- [`whatsapp/public.ts`](../packages/services/necto-api/src/modules/whatsapp/public.ts) expone el contrato de envío y los eventos de entrada y entrega. El canal consulta `BusinessModuleAccess`, valida el webhook de Meta, procesa las colas de MongoDB y llama a Cloud API. El acceso a la prueba real de Integraciones exige administración del negocio. Turnos y Pedidos conservan sus propias reglas y los datos de la operación. La simulación de `business-setup` sigue separada.
 
 - `business-access` consulta `businesses/public` para validar negocio, jefe y módulos habilitados. `businesses` publica `BossAssigned` por el bus de eventos para avisar cambios de jefe.
 - Turnos, Pedidos y Agendamiento registran sus fuentes en `MemberAccessRegistry`. `business-access` resuelve las asignaciones actuales por correo y solo concede acceso si el negocio está activo y el módulo habilitado.

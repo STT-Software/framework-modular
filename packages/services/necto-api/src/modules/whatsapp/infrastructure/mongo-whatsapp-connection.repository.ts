@@ -1,6 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
+import type { WhatsAppConnections } from '../domain/queue';
 import { WhatsAppTokenCipher, type WhatsAppTokenScope } from './whatsapp-token.cipher';
 
 interface WhatsAppCredentials extends WhatsAppTokenScope {
@@ -30,7 +31,7 @@ function toScope(record: WhatsAppConnectionRecord): WhatsAppTokenScope {
 }
 
 @Injectable()
-export class MongoWhatsAppConnectionRepository implements OnModuleInit {
+export class MongoWhatsAppConnectionRepository implements OnModuleInit, WhatsAppConnections {
   constructor(
     @InjectModel(WhatsAppConnectionRecord.name) private readonly model: Model<WhatsAppConnectionRecord>,
     private readonly cipher: WhatsAppTokenCipher,
@@ -40,11 +41,11 @@ export class MongoWhatsAppConnectionRepository implements OnModuleInit {
     await this.model.init();
   }
 
-  async save({ businessId, wabaId, phoneNumberId, accessToken }: WhatsAppCredentials): Promise<void> {
+  async save({ businessId, wabaId, phoneNumberId, accessToken }: WhatsAppCredentials, sameLineOnly = false): Promise<void> {
     const encryptedAccessToken = this.cipher.encrypt({ businessId, wabaId, phoneNumberId }, accessToken);
     try {
       await this.model.updateOne(
-        { _id: businessId },
+        { _id: businessId, ...(sameLineOnly && { wabaId, phoneNumberId }) },
         { $set: { wabaId, phoneNumberId, encryptedAccessToken } },
         { upsert: true, runValidators: true },
       );
@@ -59,6 +60,11 @@ export class MongoWhatsAppConnectionRepository implements OnModuleInit {
   async find(businessId: string): Promise<WhatsAppTokenScope | null> {
     if (typeof businessId !== 'string' || !businessId) return null;
     const record = await this.model.findById(businessId).lean();
+    return record ? toScope(record) : null;
+  }
+
+  async findByLine(wabaId: string, phoneNumberId: string): Promise<WhatsAppTokenScope | null> {
+    const record = await this.model.findOne({ wabaId, phoneNumberId }).lean();
     return record ? toScope(record) : null;
   }
 

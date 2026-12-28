@@ -12,13 +12,26 @@ El MVP ofrece Turnos y Pedidos. Las asignaciones históricas ocultas no aparecen
 | `/business/setup/:businessId` | Directorio del espacio del negocio: estado de la configuración base y módulos asignados. |
 | `/business/setup/:businessId/:step` | Asistente de 4 pasos para `data`, `schedule`, `category` o `review`. |
 | `/business/setup/:businessId/integrations` | Directorio de integraciones del negocio. |
-| `/business/setup/:businessId/integrations/whatsapp` | Gestión de la línea de prueba, plantillas, avisos e historial. |
+| `/business/setup/:businessId/integrations/whatsapp` | Simulación de línea, plantillas, avisos e historial. Prueba real de Cloud API para el negocio habilitado. |
 
 Estas rutas utilizan la sesión de administrador (`business-access`). Sin sesión vigente, redirigen a `/business/access`.
 
 ## Configuración → Integraciones → WhatsApp
 
 El administrador entra desde el directorio del negocio, el menú de configuración del dashboard o «Conectar WhatsApp» al terminar el alta si se asignó como responsable. El enlace anterior `?integration=whatsapp` redirige a la nueva pantalla. El servidor comprueba la sesión y la autorización sobre el negocio en cada lectura y acción. Abrir Integraciones no modifica el progreso del asistente.
+
+### Prueba real de Cloud API
+
+La tarjeta aparece al administrador cuando el servidor habilita el negocio para la prueba. Es independiente de la simulación y no activa avisos de Turnos ni de Pedidos. Antes de probar, el equipo técnico debe preparar la línea, el destinatario autorizado y las claves en el servidor, y suscribir el webhook de mensajes en Meta.
+
+1. Envía un texto por WhatsApp desde la cuenta de prueba autorizada a la línea configurada. Usa datos ficticios.
+2. Pulsa **Actualizar** para ver el último mensaje de prueba y su fecha en la zona horaria del negocio.
+3. Si la línea está lista, el servidor permite responder y todavía no hay un envío para ese mensaje, revisa el texto fijo «Recibimos tu mensaje de prueba en Necto.» y pulsa **Responder por WhatsApp**. Esta acción solicita un envío real.
+4. Pulsa **Actualizar** para consultar el estado. «Aceptada por Meta» indica que el proveedor recibió la solicitud. «Entregada» y «Leída» requieren la confirmación correspondiente. Ante un envío sin confirmar, consulta su estado antes de continuar.
+
+La tarjeta consulta `GET /business-setup/businesses/:businessId/integrations/whatsapp/cloud-test` al abrir la pantalla de WhatsApp y al actualizar. Si recibe `enabled: false`, queda oculta. Solo el botón de respuesta ejecuta `POST` en la misma ruta con el identificador de la entrada visible (`{ id }`). El servidor determina el destinatario y el texto. El navegador no solicita números ni credenciales de Meta y no guarda el mensaje en almacenamiento local.
+
+### Simulación
 
 El modo de prueba usa una línea ficticia. No solicita el teléfono del dueño, el de contacto del negocio ni los datos de clientes. Tampoco autoriza cuentas de Meta, envía mensajes o registra plantillas externas. **La demo es independiente de la operación de los módulos.** Los avisos por evento son preferencias para el ensayo. No generan envíos automáticos.
 
@@ -28,7 +41,7 @@ El modo de prueba usa una línea ficticia. No solicita el teléfono del dueño, 
 - Una prueba manual requiere la línea conectada y se registra aunque el aviso del evento esté apagado. El historial conserva las últimas 20 acciones del negocio. Al desconectar se mantienen las preferencias.
 - El cliente usa la sesión del administrador y la versión devuelta por la API. Un conflicto o una respuesta incierta exige recargar antes de repetir el cambio. Los borradores sin guardar se descartan cuando se sale de la pantalla.
 
-La [API de la demo](../../../../../../../services/necto-api/README.md#configuración--integraciones--whatsapp) controla `NECTO_WHATSAPP_DEMO`. Está activa por defecto en desarrollo y pruebas, y desactivada con `NODE_ENV=production`. Con la demostración desactivada solo se muestra la orientación para revisar las líneas en WhatsApp Manager.
+La [API de la demo](../../../../../../../services/necto-api/README.md#configuración--integraciones--whatsapp) controla `NECTO_WHATSAPP_DEMO`. Está activa por defecto en desarrollo y pruebas, y desactivada con `NODE_ENV=production`. Al desactivarla, la sección de simulación ofrece un enlace a WhatsApp Manager y oculta los controles de la demo. La prueba real tiene su propia habilitación.
 
 ## Estructura visual
 

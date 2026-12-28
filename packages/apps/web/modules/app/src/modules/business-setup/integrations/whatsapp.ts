@@ -59,3 +59,30 @@ export function isWhatsAppSettings(value: unknown, businessId: string): value is
 function isDate(value: string): boolean {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
+
+const deliveryStatuses = ["queued", "sending", "uncertain", "accepted", "sent", "delivered", "read", "failed"] as const;
+export type CloudDeliveryStatus = (typeof deliveryStatuses)[number];
+export type WhatsAppCloudTest =
+  | { enabled: false }
+  | {
+    enabled: true;
+    ready: boolean;
+    lastInbound: { id: string; text: string; at: string; canReply: boolean } | null;
+    outbound: { status: CloudDeliveryStatus; at: string } | null;
+  };
+
+export function isWhatsAppCloudTest(value: unknown): value is WhatsAppCloudTest {
+  const data = value as WhatsAppCloudTest | null;
+  if (data?.enabled === false) return true;
+  if (data?.enabled !== true || typeof data.ready !== "boolean") return false;
+  const { lastInbound, outbound } = data;
+  return (
+    (lastInbound === null || (typeof lastInbound?.id === "string" && !!lastInbound.id.trim() &&
+      typeof lastInbound.text === "string" && isDate(lastInbound.at) && typeof lastInbound.canReply === "boolean")) &&
+    (outbound === null || (deliveryStatuses.includes(outbound?.status) && isDate(outbound.at)))
+  );
+}
+
+export function cloudReplyId(data: WhatsAppCloudTest | null): string | null {
+  return data?.enabled && data.ready && data.lastInbound?.canReply && !data.outbound ? data.lastInbound.id : null;
+}

@@ -1,3 +1,9 @@
+import { isValidPhoneNumber } from 'libphonenumber-js/max';
+
+export function isWhatsAppTestEnvironment(nodeEnv: unknown): boolean {
+  return nodeEnv === undefined || nodeEnv === '' || nodeEnv === 'development' || nodeEnv === 'test';
+}
+
 /** Without a key the API still starts, but WhatsApp credentials cannot be stored or read. */
 export function whatsAppEncryptionKey(value: unknown): Buffer | undefined {
   if (value === undefined || value === '') return undefined;
@@ -53,6 +59,27 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   if (whatsappDemo && whatsappDemo !== 'true' && whatsappDemo !== 'false') {
     throw new Error('NECTO_WHATSAPP_DEMO must be true or false');
   }
+
+  const formats = {
+    WHATSAPP_TEST_BUSINESS_ID: /^[a-f0-9]{24}$/,
+    WHATSAPP_TEST_PHONE_NUMBER_ID: /^\d{1,32}$/,
+    WHATSAPP_TEST_WABA_ID: /^\d{1,32}$/,
+    WHATSAPP_GRAPH_VERSION: /^v[1-9]\d*\.\d+$/,
+    WHATSAPP_TEST_RECIPIENT: /^\+[1-9]\d{6,14}$/,
+    WHATSAPP_VERIFY_TOKEN: /^[A-Za-z0-9_-]{32,128}$/,
+    WHATSAPP_APP_SECRET: /^\S{16,256}$/,
+  };
+  for (const [key, format] of Object.entries(formats)) {
+    if (config[key] && (typeof config[key] !== 'string' || !format.test(config[key] as string))) {
+      throw new Error('Invalid ' + key);
+    }
+  }
+  if (text('WHATSAPP_TEST_RECIPIENT') && !isValidPhoneNumber(text('WHATSAPP_TEST_RECIPIENT'))) {
+    throw new Error('Invalid WHATSAPP_TEST_RECIPIENT');
+  }
+  const secrets = ['JWT_SECRET', 'OTP_SECRET', 'NECTO_WHATSAPP_ENCRYPTION_KEY', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET']
+    .map(text).filter(Boolean);
+  if (new Set(secrets).size !== secrets.length) throw new Error('WhatsApp requires independent secrets');
 
   // Mail is optional, but if an SMTP host is set the rest has to make sense.
   if (text('MAIL_SMTP_HOST') !== '') {

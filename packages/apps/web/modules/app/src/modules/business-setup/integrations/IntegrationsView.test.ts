@@ -4,10 +4,12 @@ import { StaticRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import IntegrationsView from "./IntegrationsView";
 import { previewText } from "./MessagePreview";
+import { useWhatsAppCloudTest } from "./useWhatsAppCloudTest";
 import { useWhatsAppSettings } from "./useWhatsAppSettings";
-import type { WhatsAppEvent, WhatsAppSettings } from "./whatsapp";
+import type { WhatsAppCloudTest, WhatsAppEvent, WhatsAppSettings } from "./whatsapp";
 
 vi.mock("./useWhatsAppSettings", () => ({ useWhatsAppSettings: vi.fn() }));
+vi.mock("./useWhatsAppCloudTest", () => ({ useWhatsAppCloudTest: vi.fn() }));
 
 const turn: WhatsAppEvent = {
   id: "turn-created", templateName: "turno_creado", enabled: true,
@@ -18,7 +20,10 @@ const initial: WhatsAppSettings = {
   version: 0, line: null, status: "disconnected", lastCheckedAt: null, events: [turn], history: [],
 };
 
-function render(settings: WhatsAppSettings | null, whatsApp = true) {
+function render(settings: WhatsAppSettings | null, whatsApp = true, data: WhatsAppCloudTest = { enabled: false }) {
+  vi.mocked(useWhatsAppCloudTest).mockReturnValue({
+    data, pending: null, error: null, refresh: vi.fn(), reply: vi.fn(),
+  });
   vi.mocked(useWhatsAppSettings).mockReturnValue({
     settings, loading: false, saving: false, reload: vi.fn(), execute: vi.fn(),
     error: settings ? null : "La configuración cambió.",
@@ -39,6 +44,8 @@ describe("business integrations", () => {
 
   it("allows a Turnos-only business to prepare notices without connecting or activating Pedidos", () => {
     const html = render(initial);
+    expect(html).not.toContain("Cloud API");
+    expect(html).not.toContain("Responder por WhatsApp");
     expect(html).toContain('href="/business/setup/cafe/integrations"');
     expect(html).toContain("Modo de prueba");
     expect(html).toContain("Conectar WhatsApp");
@@ -47,6 +54,38 @@ describe("business integrations", () => {
     expect(html).toContain("Editar plantilla de Turno creado");
     expect(html).not.toContain("Pedido");
     expect(html).not.toContain("Desconectar");
+  });
+
+  it("separates the real test from the simulator and offers only the fixed, eligible reply", () => {
+    const at = "2026-12-28T17:01:00.000Z";
+    const lastInbound = { id: "private-id", text: "Hello <test>", at, canReply: true };
+    const test = { enabled: true, ready: true, lastInbound, outbound: null } as const;
+    const html = render({ ...initial, demoAvailable: false }, true, test);
+    expect(html).toContain("Prueba real de Cloud API");
+    expect(html).toContain("Actualizar");
+    expect(html).toContain("Hello &lt;test&gt;");
+    expect(html).toContain(at);
+    expect(html).not.toContain(lastInbound.id);
+    expect(html).toContain("Recibimos tu mensaje de prueba en Necto.");
+    expect(html).toContain("Responder por WhatsApp");
+    expect(html).not.toContain("Simular prueba");
+    expect(render(initial, false, test)).not.toContain("Cloud API");
+
+    const notReady = render(initial, true, { ...test, ready: false });
+    expect(notReady).toContain("claves en el servidor");
+    const empty = render(initial, true, { ...test, lastInbound: null });
+    expect(empty).toContain("cuenta de WhatsApp autorizada");
+    const expired = render(initial, true, { ...test, lastInbound: { ...lastInbound, canReply: false } });
+    expect(expired).toContain("Envía otro texto");
+    const uncertain = render(initial, true, { ...test, outbound: { status: "uncertain", at } });
+    expect(uncertain).toContain("Envío sin confirmar");
+    const accepted = render(initial, true, { ...test, outbound: { status: "accepted", at } });
+    expect(accepted).toContain("Aceptada por Meta");
+    expect(accepted).not.toContain("Entregada");
+    for (const state of [notReady, empty, expired, uncertain, accepted]) {
+      expect(state).not.toContain("Responder por WhatsApp");
+      expect(state).toContain("Simular prueba");
+    }
   });
 
   it("shows the simulated line and recent business activity with explicit demo wording", () => {

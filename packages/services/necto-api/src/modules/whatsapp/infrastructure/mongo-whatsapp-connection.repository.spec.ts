@@ -49,6 +49,9 @@ describe('MongoWhatsAppConnectionRepository (real MongoDB)', { skip: !uri && 'se
     assert.equal((await model.findById(businessId).orFail().lean()).encryptedAccessToken, undefined);
     assert.deepEqual(await repository.findCredentials(businessId), first);
     const replacement = credentials(businessId);
+    await assert.rejects(repository.save(replacement, true), /already assigned/);
+    await repository.save({ ...first, accessToken: replacement.accessToken }, true);
+    assert.equal((await repository.findCredentials(businessId))?.accessToken, replacement.accessToken);
     await repository.save(replacement);
     assert.equal(await model.countDocuments({ _id: businessId }), 1);
     assert.deepEqual(await repository.findCredentials(businessId), replacement);

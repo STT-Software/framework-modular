@@ -1,6 +1,6 @@
 # Conectar el seguimiento de Turnos a WhatsApp
 
-Turnos mantiene los avisos simulados en MongoDB. El [contrato compartido](../packages/services/necto-api/README.md#canal-compartido-de-whatsapp) ya admite creación y llamado. [`toWhatsAppTurnNotice`](../packages/services/necto-api/src/modules/turnos/application/whatsapp-notice.ts) convierte los datos de `TrackingDelivery` al formato del canal. La selección del proveedor real, la cola, el consentimiento y el webhook siguen pendientes. Las encuestas usan otro flujo.
+Turnos mantiene los avisos simulados en MongoDB. El [canal compartido](../packages/services/necto-api/README.md#canal-compartido-de-whatsapp) permite probar una respuesta manual por Cloud API desde Integraciones. [`toWhatsAppTurnNotice`](../packages/services/necto-api/src/modules/turnos/application/whatsapp-notice.ts) adapta la creación y el llamado al contrato. Falta conectar esos avisos, dirigir las respuestas y registrar el consentimiento y las bajas por finalidad. Las encuestas usan otro flujo.
 
 ## 1. Preparar el número del negocio
 
@@ -9,20 +9,35 @@ Turnos mantiene los avisos simulados en MongoDB. El [contrato compartido](../pac
 3. Para producción, asigna al usuario del sistema los activos del negocio y genera un token con `whatsapp_business_messaging` para mensajería. Usa `whatsapp_business_management` cuando corresponda administrar la cuenta o las plantillas. Si Necto incorpora cuentas de terceros, revisa los requisitos de [Embedded Signup y aprobación de la aplicación](https://www.postman.com/meta/whatsapp-business-platform/documentation/du6gzjv/embedded-signup).
 4. Registra la autorización del cliente para recibir estos avisos, con fecha, origen y mecanismo de baja. Vuelve a comprobarla antes de enviar. Introducir el teléfono al crear el turno no acredita permiso. Consulta la [política de WhatsApp Business](https://business.whatsapp.com/policy).
 
-## 2. Configuración propuesta en necto-api
+## 2. Probar el canal compartido
 
-La API ya utiliza `PUBLIC_APP_URL` para enlaces y acepta `NECTO_WHATSAPP_ENCRYPTION_KEY` para el almacenamiento cifrado. Las claves `WHATSAPP_*` del ejemplo son propuestas para el transporte. Guarda los secretos en el gestor de secretos del servidor. Exclúyelos de Git, los registros y las variables `VITE_*`.
+Usa una cuenta propia autorizada por Meta y datos ficticios. La prueba se limita a un negocio activo, una línea y un teléfono de prueba. Está deshabilitada en producción. Los datos de prueba de la cola persisten en MongoDB.
+
+En `packages/services/necto-api/.env` local, configura las variables del [ejemplo](../packages/services/necto-api/.env.example). Genera por separado la clave de cifrado y el token de verificación con `openssl rand -hex 32`. Conserva la clave de cifrado al renovar el acceso. La clave secreta de la app está en **Configuración de la app → Básica** en Meta. Excluye secretos de Git, las capturas, los registros y las variables `VITE_*`.
 
 ```dotenv
-PUBLIC_APP_URL=https://app.example.com
-WHATSAPP_MODE=simulation
+NECTO_WHATSAPP_ENCRYPTION_KEY=<clave-de-64-caracteres-hexadecimales>
 WHATSAPP_GRAPH_VERSION=<version-vigente-validada>
-WHATSAPP_APP_ID=<id-aplicacion>
 WHATSAPP_APP_SECRET=<secreto-de-la-aplicacion>
 WHATSAPP_VERIFY_TOKEN=<valor-aleatorio-del-webhook>
+WHATSAPP_TEST_BUSINESS_ID=<id-del-negocio-local-de-necto>
+WHATSAPP_TEST_WABA_ID=<id-de-la-cuenta-de-mensajes>
+WHATSAPP_TEST_PHONE_NUMBER_ID=<id-del-numero-emisor>
+WHATSAPP_TEST_RECIPIENT=<telefono-autorizado-en-formato-E.164>
 ```
 
-El repositorio privado de `whatsapp_connections` vincula el negocio con su cuenta de mensajes, línea y token cifrado. Las preferencias de plantillas se configurarán aparte. El siguiente ejemplo usa nombres pendientes de aprobación.
+1. Reinicia `necto-api` para recargar el entorno. En Meta, abre el caso de uso de WhatsApp y genera un token temporal con acceso a la línea, `whatsapp_business_management` y `whatsapp_business_messaging`.
+2. Desde la raíz del repositorio ejecuta `npm run whatsapp:connect-test --prefix packages/services/necto-api` en una terminal interactiva. Pega el token en la entrada oculta. El comando comprueba la pertenencia de la línea a la WABA y guarda el token cifrado en `whatsapp_connections` en MongoDB local. Al caducar, repite este paso con un token nuevo.
+3. Con la API en `127.0.0.1:8080` y `cloudflared` instalado, ejecuta `npm run whatsapp:tunnel --prefix packages/services/necto-api`. El túnel HTTPS temporal admite únicamente GET y POST en `/webhooks/whatsapp`. Se cierra al pulsar Ctrl+C o tras dos horas. Cada ejecución genera una URL nueva que debes actualizar en Meta.
+4. En Meta, pega la URL completa del túnel como devolución de llamada y el valor de `WHATSAPP_VERIFY_TOKEN` como token de verificación. Activa el campo `messages` en la [configuración del webhook](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint). Comprueba también que el identificador de Necto figure en [`GET /{WABA_ID}/subscribed_apps`](https://www.postman.com/meta/whatsapp-business-platform/request/1950zr8/get-all-subscriptions-for-a-waba). Si falta, usa [`POST /{WABA_ID}/subscribed_apps`](https://www.postman.com/meta/whatsapp-business-platform/request/26gui66/subscribe-to-a-waba) con el token de la app Necto para esa cuenta de prueba. Vuelve a consultar la lista y conserva las demás suscripciones.
+5. Envía un texto nuevo desde la cuenta autorizada al emisor de prueba. En Necto abre **Configuración → Integraciones → WhatsApp → Prueba real de Cloud API** y pulsa **Actualizar**. Comprueba el texto, revisa la respuesta fija y pulsa **Responder por WhatsApp** una sola vez. El servidor comprueba el destinatario, la entrada más reciente y el límite de 24 horas. Un último texto de baja como `STOP` impide responder.
+6. Confirma la recepción en el teléfono y pulsa **Actualizar** para ver **Entregada** o **Leída**. **Aceptada por Meta** solo confirma la aceptación. Ante **Envío sin confirmar**, revisa los recibos antes de iniciar otra prueba. La simulación local y sus plantillas son independientes.
+
+Si falta el texto, verifica la cuenta, el identificador de línea y el teléfono autorizado. La API descarta el contenido procedente de líneas sin vincular o negocios inactivos. Vuelve a enviar un texto nuevo después de corregir la conexión. Al finalizar, cierra el túnel, retira la URL de prueba en Meta y deshabilita la prueba local quitando `WHATSAPP_TEST_BUSINESS_ID` y reiniciando la API.
+
+## 3. Preparar plantillas y avisos de Turnos
+
+Las preferencias de plantillas se configurarán aparte. El siguiente ejemplo usa nombres pendientes de aprobación.
 
 ```json
 {
@@ -37,22 +52,15 @@ El repositorio privado de `whatsapp_connections` vincula el negocio con su cuent
 
 Resuelve el emisor desde el `businessId` del evento confirmado. Ante un negocio sin configurar o sin permiso para el número, bloquea el envío y registra el motivo. Evita usar credenciales de otro negocio como respaldo.
 
-## 3. Preparar plantillas y envío
-
 En WhatsApp Manager solicita la aprobación de las plantillas transaccionales y guarda el nombre, idioma y orden de parámetros aprobados para cada evento. El MVP cubre la creación con enlace privado y el llamado. [Ejemplo oficial de envío de plantilla](https://www.postman.com/meta/whatsapp-business-platform/request/o65u5m5/send-message-template-text).
 
 - Implementa el adaptador de [TrackingChannel](../packages/services/necto-api/src/modules/turnos/domain/tracking.ts) y configura su selección en [TurnosModule](../packages/services/necto-api/src/modules/turnos/turnos.module.ts). Conserva `SimulatedWhatsAppChannel` como predeterminado y deja el botón **Simular aviso** siempre local.
 - Usa el evento de [TurnosTrackingService](../packages/services/necto-api/src/modules/turnos/application/turnos-tracking.service.ts). Verifica consentimiento y teléfono con prefijo internacional, adapta el destinatario al formato del proveedor y utiliza los datos de `snapshot`. Si se incluye seguimiento, genera una clave privada de 24 horas mediante el mismo servicio de enlaces y construye la URL con `PUBLIC_APP_URL/turnos/seguimiento#<token>`. Nunca registres la URL completa.
-- Envía un `POST` a `https://graph.facebook.com/{VERSION}/{PHONE_NUMBER_ID}/messages` con autorización Bearer del emisor, cuerpo JSON, `messaging_product=whatsapp`, `to`, `type=template` y `template` con nombre, idioma y parámetros. Guarda el identificador `wamid` como aceptación del proveedor. La confirmación de entrega llega por webhook.
-- Antes de habilitar producción, reemplaza la dependencia exclusiva de eventos en memoria por una cola persistente. Deduplica por negocio, turno y `deduplicationKey`. Revalida que la posición o el llamado siga vigente antes de reintentar. Limita los reintentos a errores transitorios y trata los resultados inciertos sin duplicar avisos.
+- Usa `WhatsAppChannel` para solicitar el aviso. El adaptador compartido se encarga de llamar a Cloud API. Conserva la `deduplicationKey` del evento y el `requestId` devuelto para actualizar el historial de Turnos. Revalida que el turno siga vigente y autorizado antes de reintentar.
 
 ## 4. Recibir confirmaciones
 
-Implementa una ruta HTTPS pública, por ejemplo `/webhooks/whatsapp`. Configura la misma URL en Meta. La ruta todavía no existe en Necto.
-
-1. En GET verifica `hub.mode=subscribe` y `hub.verify_token` contra `WHATSAPP_VERIFY_TOKEN`. Solo si coinciden devuelve `hub.challenge`.
-2. En POST valida `X-Hub-Signature-256` sobre el cuerpo original con el secreto de la aplicación antes de procesar la notificación. Sigue la [guía oficial de webhooks](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/).
-3. Suscribe el campo `messages` y [vincula la aplicación a cada WABA](https://www.postman.com/meta/whatsapp-business-platform/request/c1ai24q/subscribe-to-your-waba) con `POST /{WABA_ID}/subscribed_apps`. Correlaciona número, negocio e identificador del mensaje. Procesa los estados de forma idempotente aunque se repitan o lleguen fuera de orden.
+El webhook del canal compartido verifica el desafío en GET y valida la firma de los bytes originales en POST. Guarda los eventos antes de acusar recibo. La cola relaciona las confirmaciones con el negocio, la cuenta, la línea y el mensaje, incluso si llegan antes de la respuesta HTTP de Meta. Los textos quedan pendientes de asignación. Turnos deberá consumir `WhatsAppDeliveryChanged` y distinguir aceptación, envío, entrega, lectura y fallo.
 
 ## 5. Verificar y activar
 

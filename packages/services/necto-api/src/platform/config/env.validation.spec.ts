@@ -25,4 +25,23 @@ describe('WhatsApp credential key configuration', () => {
       );
     }
   });
+
+  it('keeps webhook verification, app signing, token encryption and login secrets independent', () => {
+    const encryption = randomBytes(32).toString('hex');
+    const signing = randomBytes(16).toString('hex');
+    const verify = randomBytes(32).toString('hex');
+    const settings = {
+      ...base, NECTO_WHATSAPP_ENCRYPTION_KEY: encryption,
+      WHATSAPP_APP_SECRET: signing, WHATSAPP_VERIFY_TOKEN: verify,
+    };
+    assert.doesNotThrow(() => validateEnv(settings));
+    for (const secret of [base.JWT_SECRET, base.OTP_SECRET, signing, encryption]) {
+      assert.throws(() => validateEnv({ ...settings, WHATSAPP_VERIFY_TOKEN: secret }), /independent secrets/);
+    }
+    assert.throws(() => validateEnv({ ...settings, WHATSAPP_APP_SECRET: verify }), /independent secrets/);
+  });
+
+  it('rejects invalid international numbers even when the syntax looks like E.164', () => {
+    assert.throws(() => validateEnv({ ...base, WHATSAPP_TEST_RECIPIENT: '+999123456789' }), /WHATSAPP_TEST_RECIPIENT/);
+  });
 });

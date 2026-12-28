@@ -48,9 +48,9 @@ export const examples = {
     result: "Daniel puede pasar al módulo 2.",
   },
   orders: {
-    next: "inventory",
-    headline: "¿Hay stock para el pedido?",
-    connection: "Ana pide dos bolsas. Antes de despachar, revisas cuántas tienes disponibles.",
+    next: "queues",
+    headline: "Del pedido al mostrador.",
+    connection: "Ana prefiere recoger su pedido. Cuando llega al negocio, le asignas un turno para la entrega.",
     task: "Actualiza el estado del pedido de Ana cuando salga a reparto.",
     action: "Marcar en camino",
     result: "El pedido #1048 de Ana va en camino.",

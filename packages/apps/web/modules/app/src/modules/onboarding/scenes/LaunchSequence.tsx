@@ -32,7 +32,7 @@ function ArtOrbitRing() {
 
 /*
  * A slightly tilted chat card holds the three incoming messages: a text bubble, a voice note (play button, static
- * wave bars, 0:12) and a photo message (cake on a table) asking for a table and a cake. Satellites: microphone,
+ * wave bars, 0:12) and a photo message (cake on a table) asking for a turn to pick up the cake. Satellites: microphone,
  * image and message tokens joined to the card by dotted links.
  */
 const CHAT_WAVE = [6, 11, 16, 9, 18, 13, 7, 15, 19, 10, 14, 8, 12, 6];
@@ -115,7 +115,7 @@ function ConversationArt() {
             <rect className="ob-art-ink" x="229" y="207" width="2" height="8" rx="1" />
             <circle className="ob-art-orange" cx="230" cy="204.5" r="2" />
             <text className="ob-art-text" x="158" y="264" fontSize="8">
-              ¿Mesa para 4 y un pastel?
+              ¿Un turno para recoger el pastel?
             </text>
           </Pop>
         </g>
@@ -178,7 +178,7 @@ function ConversationArt() {
 
 /*
  * The three read messages (left) feed the Necto IA engine card (center, the mark as protagonist). Classified intent
- * pills leave it on the right: Pedido (orange), Agendamiento (cyan) and, from the same photo message, Reserva and
+ * pills leave it on the right: Pedido (orange), Turno (cyan) and, from the same photo message, Turno and
  * Pedido at once. Satellite: a magnifier token reading on top of the engine.
  */
 interface IntentMessage {
@@ -192,13 +192,13 @@ interface IntentMessage {
 
 const INTENT_MESSAGES: IntentMessage[] = [
   { x: 26, y: 58, angle: -5, label: "TEXTO", text: "2 hamburguesas", glyph: "M-5-3h10M-5 0h10M-5 3h6" },
-  { x: 20, y: 152, angle: 2, label: "NOTA DE VOZ", text: "Cita el viernes", glyph: "M-2.5-4l6 4-6 4Z" },
+  { x: 20, y: 152, angle: 2, label: "NOTA DE VOZ", text: "¿Qué turno va?", glyph: "M-2.5-4l6 4-6 4Z" },
   {
     x: 26,
     y: 246,
     angle: 4,
     label: "FOTO",
-    text: "Mesa y pastel",
+    text: "Turno y pastel",
     glyph: "M-5.5-4h11v8h-11ZM-5.5 2.5l3.5-3 3 2.5 2-1.5 3 2.5",
   },
 ];
@@ -213,12 +213,12 @@ interface IntentPill {
 
 /*
  * Each pill is fired from the engine edge along its line once the engine has read its message (`at`, seconds after
- * the scene activates): the text, then the voice note, then the photo, which fires Reserva and Pedido together.
+ * the scene activates): the text, then the voice note, then the photo, which fires Turno and Pedido together.
  */
 const INTENT_PILLS: (IntentPill & { line: string; at: number })[] = [
   { x: 318, y: 66, w: 82, label: "Pedido", tone: "orange", line: "M290 132Q300 88 318 80", at: 2.05 },
-  { x: 308, y: 152, w: 118, label: "Agendamiento", tone: "cyan", line: "M290 166H308", at: 2.45 },
-  { x: 316, y: 222, w: 86, label: "Reserva", tone: "ink", line: "M290 206Q298 230 316 234", at: 2.85 },
+  { x: 318, y: 152, w: 82, label: "Turno", tone: "cyan", line: "M290 166H318", at: 2.45 },
+  { x: 316, y: 222, w: 82, label: "Turno", tone: "ink", line: "M290 206Q298 230 316 234", at: 2.85 },
   { x: 336, y: 256, w: 82, label: "Pedido", tone: "orange", line: "M290 210Q302 266 336 268", at: 2.95 },
 ];
 /** Where the pills are fired from: the right edge of the engine card. */
@@ -343,10 +343,10 @@ function IntentArt() {
   );
 }
 
-/* ── Act 2 · share: six engines, one business (over the orange wipe) ────────────── */
+/* ── Act 2 · share: two modules, one business (over the orange wipe) ────────────── */
 
 /*
- * The Necto hub sits in the center; six module cards (three per side) plug into it through their active port.
+ * The Necto hub sits in the center; two module cards (one per side) plug into it through their active port.
  * Each card: line glyph, name, metric and a cyan check.
  */
 interface ModuleCard {
@@ -364,34 +364,23 @@ const MODULE_H = 50;
 // Glyphs drawn around (0, 0) in a 16-unit box.
 const MODULE_GLYPH = {
   bag: "M-6-2.5h12l-1 8.5h-10Z M-3-2.5v-1.5a3 3 0 0 1 6 0v1.5",
-  calendar:
-    "M-5-5.5h10a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-10a2.5 2.5 0 0 1-2.5-2.5v-8a2.5 2.5 0 0 1 2.5-2.5Z M-7.5-1.5h15 M-3-7.5v3 M3-7.5v3",
-  bookmark: "M-4.5-6.5h9v13l-4.5-3.6-4.5 3.6Z",
-  box: "M-6.5-3 0-6.5 6.5-3v6.5L0 7l-6.5-3.5Z M-6.5-3 0 .5 6.5-3 M0 .5V7",
   ticket: "M-7-4.5h14v3a1.5 1.5 0 0 0 0 3v3h-14v-3a1.5 1.5 0 0 0 0-3Z M-1.5-4.5v9",
-  referral: "M-5.5 5.5 5.5-5.5 M-1-5.5h6.5V1",
 };
 
 const MODULE_CARDS: ModuleCard[] = [
-  { name: "Pedidos", meta: "128 hoy", glyph: MODULE_GLYPH.bag, x: 18, y: 42, angle: -3 },
-  { name: "Agendamiento", meta: "36 citas", glyph: MODULE_GLYPH.calendar, x: 12, y: 150, angle: 2 },
-  { name: "Reservas", meta: "14 mesas", glyph: MODULE_GLYPH.bookmark, x: 18, y: 258, angle: -2 },
-  { name: "Inventarios", meta: "2.4k ítems", glyph: MODULE_GLYPH.box, x: 314, y: 42, angle: 3 },
-  { name: "Turnos", meta: "En fila: 8", glyph: MODULE_GLYPH.ticket, x: 320, y: 150, angle: -2 },
-  { name: "Referidos", meta: "+21 nuevos", glyph: MODULE_GLYPH.referral, x: 314, y: 258, angle: 2 },
+  { name: "Pedidos", meta: "128 hoy", glyph: MODULE_GLYPH.bag, x: 18, y: 90, angle: -3 },
+  { name: "Turnos", meta: "En fila: 8", glyph: MODULE_GLYPH.ticket, x: 314, y: 210, angle: 3 },
 ];
 
 const HUB_CENTER = { x: 230, y: 175 };
-/** Entry order of each card (after the hub): alternates left and right, top to bottom. */
-const MODULE_ORDER = [1, 3, 5, 2, 4, 6];
 /** Seconds after the scene activates: the hub lands, then sends one connector every `MODULE_STEP`. */
 const MODULE_START = 1.05;
 const MODULE_STEP = 0.24;
 /** A connector takes this long to reach its port; the card docks right then. */
 const MODULE_TRACE = 0.42;
-/** Once the six cards are docked, data keeps flowing along every connector. */
-const MODULE_FLOW = MODULE_START + 5 * MODULE_STEP + MODULE_TRACE + 0.2;
-const moduleAt = (i: number) => MODULE_START + (MODULE_ORDER[i] - 1) * MODULE_STEP;
+const moduleAt = (i: number) => MODULE_START + i * MODULE_STEP;
+/** Once the cards are docked, data keeps flowing along every connector. */
+const MODULE_FLOW = moduleAt(MODULE_CARDS.length - 1) + MODULE_TRACE + 0.2;
 
 function ModulesArt() {
   return (
@@ -477,7 +466,7 @@ function ModulesArt() {
         <ArtMark x={213} y={158} size={34} />
         <ArtCheckBadge cx={264} cy={141} r={8} />
         <text className="ob-art-label" x="230" y="230" fontSize="6" textAnchor="middle">
-          6 MÓDULOS
+          {MODULE_CARDS.length} MÓDULOS
         </text>
       </Pop>
     </svg>
@@ -600,8 +589,8 @@ const COPY: { kicker?: string; lines: Line[]; lead: string }[] = [
   },
   {
     kicker: "Ecosistema modular",
-    lines: [{ text: "Seis motores." }, { text: "Un solo" }, { text: "negocio.", accent: true }],
-    lead: "Pedidos, agenda, reservas, inventario, turnos y referidos, conectados.",
+    lines: [{ text: "Dos módulos." }, { text: "Un solo" }, { text: "negocio.", accent: true }],
+    lead: "Gestiona los pedidos y organiza la fila de atención desde Necto.",
   },
   {
     // Lema de la marca (manual de naming): "Nos cruzamos, nos unimos, crecemos." junto a "grow together".
@@ -745,7 +734,7 @@ interface LaunchSequenceProps {
 /**
  * Bienvenida ("Intelligence in motion"): un lienzo que nunca se desmonta. Las cortinillas y la geometría de marca
  * siguen una línea de tiempo; texto e ilustración cambian por acto: WhatsApp multiformato → Necto IA enruta cada
- * intención → seis módulos conectados → el logotipo de Necto.
+ * intención → dos módulos conectados → el logotipo de Necto.
  */
 export function LaunchSequence({ sceneIndex }: LaunchSequenceProps) {
   const ref = useRef<HTMLElement>(null);

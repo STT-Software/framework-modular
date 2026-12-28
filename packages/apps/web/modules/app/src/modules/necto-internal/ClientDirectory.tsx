@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { Input } from "@/elements/form/input";
 import { Label } from "@/elements/form/label";
@@ -41,7 +42,8 @@ export function ClientDirectory({ clients, onOpen }: { clients: ClientSummary[];
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const stage = params.get("etapa") ?? "all";
-  const moduleId = params.get("modulo") ?? "all";
+  const requestedModule = params.get("modulo");
+  const moduleId = requestedModule && isModuleAvailable(requestedModule) ? requestedModule : "all";
   const period = params.get("periodo") ?? "all";
   const milestone = params.get("hito") ?? "";
   const oldestFirst = params.get("orden") === "antiguos";

@@ -6,8 +6,8 @@ order: 1
 title: ¿Cómo funciona el acceso con código para administradores y operadores?
 excerpt: Entra con tu correo y un código de un solo uso. Abre el negocio y el módulo que te asignaron.
 readTime: 3 min
-updatedAt: 2026-12-02
-keywords: [otp, codigo, administrador, operador, invitacion, correo, contrasena, reenviar, agendamiento, turnos, pedidos]
+updatedAt: 2026-12-28
+keywords: [otp, codigo, administrador, operador, invitacion, correo, contrasena, reenviar, turnos, pedidos]
 related: [accesos-codigo-temporal, negocios-crear-y-editar]
 ---
 
@@ -21,14 +21,14 @@ Administradores y operadores usan el mismo [acceso a negocios](/business/access)
 
 Cuando el superadministrador asigna un correo nuevo como jefe de negocio, Necto solicita el envío de una invitación. La persona anterior pierde el acceso como administradora de ese negocio.
 
-## Operadores de Agendamiento
+## Dar acceso a un operador
 
-1. Como administrador, abre **Mis módulos** y pulsa **Configurar** en **Agendamiento**. En **Perfil de atención**, elige el tipo de servicio.
-2. En **Profesionales**, registra al menos a una persona con su disponibilidad. En **Reglas de citas**, define la duración y la modalidad generales.
-3. En **Operadores**, registra el nombre y correo de la persona, asígnale al menos un profesional y habilita al menos una sección operativa. En **Revisión**, pulsa **Guardar configuración de Agendamiento**.
-4. El operador pide su código en [Acceso a negocios](/business/access). Al entrar como operador de Agendamiento, verá las secciones que tenga habilitadas y los profesionales que le asignaron. Con permiso para crear citas puede abrir las que él mismo registró.
+Como administrador, abre **Mis módulos** y configura los permisos en el módulo correspondiente.
 
-En **Reglas de citas** quedan guardadas las preferencias para cuando se habiliten los recordatorios y las solicitudes por WhatsApp.
+- En [Turnos](/ayuda/preguntas/modulo-turnos#turnos-operadores-y-sala), asigna las filas que podrá atender.
+- En [Pedidos](/ayuda/preguntas/modulo-pedidos#pedidos-operadores-y-atajos), selecciona las etapas que podrá gestionar y, si lo necesita, habilita el permiso de caja.
+
+La persona debe solicitar el código con el correo que registraste en **Operadores**.
 
 ## Si el correo no llegó
 

@@ -3,7 +3,7 @@
  * authorize access); the names and descriptions are product text shown to people, in Spanish.
  * Reservations and scheduling are different modules on purpose.
  */
-export const BUSINESS_MODULES = [
+const ALL_BUSINESS_MODULES = [
   { id: 'reservas', name: 'Reservas', description: 'Disponibilidad y reservas de mesas, espacios o servicios.' },
   { id: 'turnos', name: 'Turnos', description: 'Filas y llamados de atención.' },
   { id: 'agendamiento', name: 'Agendamiento', description: 'Citas por profesional y horario.' },
@@ -12,8 +12,16 @@ export const BUSINESS_MODULES = [
   { id: 'pedidos', name: 'Pedidos', description: 'Solicitudes, estados y entregas.' },
 ] as const;
 
-export type BusinessModuleId = (typeof BUSINESS_MODULES)[number]['id'];
-export const BUSINESS_MODULE_IDS = BUSINESS_MODULES.map((module) => module.id) as readonly BusinessModuleId[];
+export type BusinessModuleId = (typeof ALL_BUSINESS_MODULES)[number]['id'];
+// Persistence must continue to accept historical assignments while the MVP hides them.
+export const STORED_MODULE_IDS = ALL_BUSINESS_MODULES.map((module) => module.id);
+export const BUSINESS_MODULE_IDS: readonly BusinessModuleId[] = ['turnos', 'pedidos'];
+
+export function isBusinessModuleAvailable(id: BusinessModuleId): boolean {
+  return BUSINESS_MODULE_IDS.includes(id);
+}
+
+export const BUSINESS_MODULES = ALL_BUSINESS_MODULES.filter((module) => isBusinessModuleAvailable(module.id));
 
 /** Initial categories. "other" needs a free text of its own (`categoryOther`). */
 export const BUSINESS_CATEGORIES = [

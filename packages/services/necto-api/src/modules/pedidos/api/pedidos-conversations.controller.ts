@@ -11,33 +11,13 @@ import {
 
 const ROLES = { admin: 'admin', operator: 'operator' } as const;
 
-@Controller('pedidos/businesses/:businessId/operation/:role/conversations')
+const CONVERSATIONS_PATH = 'pedidos/businesses/:businessId/operation/:role/conversations';
+
+@Controller(CONVERSATIONS_PATH)
 @BusinessAdminOnly()
 @UseInterceptors(NoStoreInterceptor)
 export class PedidosConversationsController {
-  constructor(
-    private readonly service: PedidosConversationsService,
-    private readonly agenda: PipelineAppointmentsService,
-  ) {}
-
-  @Get('pipeline/appointments')
-  appointments(
-    @Req() request: AdminRequest,
-    @Param('businessId') businessId: string,
-    @Param('role', new ParseEnumPipe(ROLES)) role: keyof typeof ROLES,
-  ) {
-    return this.agenda.list({ email: request.adminSession!.email, businessId, role });
-  }
-
-  @Put('pipeline/appointments')
-  linkAppointment(
-    @Req() request: AdminRequest,
-    @Param('businessId') businessId: string,
-    @Param('role', new ParseEnumPipe(ROLES)) role: keyof typeof ROLES,
-    @Body() body: AppointmentLinkDto,
-  ) {
-    return this.agenda.setLink({ email: request.adminSession!.email, businessId, role }, body);
-  }
+  constructor(private readonly service: PedidosConversationsService) {}
 
   @Get()
   list(
@@ -139,5 +119,31 @@ export class PedidosConversationsController {
     @Body() body: ChannelConfigDto,
   ) {
     return this.service.configure({ email: request.adminSession!.email, businessId, role }, body);
+  }
+}
+
+@Controller(CONVERSATIONS_PATH)
+@BusinessAdminOnly()
+@UseInterceptors(NoStoreInterceptor)
+export class PipelineAppointmentsController {
+  constructor(private readonly agenda: PipelineAppointmentsService) {}
+
+  @Get('pipeline/appointments')
+  appointments(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: keyof typeof ROLES,
+  ) {
+    return this.agenda.list({ email: request.adminSession!.email, businessId, role });
+  }
+
+  @Put('pipeline/appointments')
+  linkAppointment(
+    @Req() request: AdminRequest,
+    @Param('businessId') businessId: string,
+    @Param('role', new ParseEnumPipe(ROLES)) role: keyof typeof ROLES,
+    @Body() body: AppointmentLinkDto,
+  ) {
+    return this.agenda.setLink({ email: request.adminSession!.email, businessId, role }, body);
   }
 }

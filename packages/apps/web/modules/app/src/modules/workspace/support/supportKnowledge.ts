@@ -111,15 +111,11 @@ export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
     category: "Módulos",
     question: "¿Qué módulos ofrece Necto para cada negocio?",
     answer:
-      "Necto ofrece seis módulos configurables para cada negocio: Reservas (mesas, espacios o servicios), Turnos (filas y llamados en tiempo real), Agendamiento (citas por profesional y horario), Referidos (invitaciones y seguimiento), Inventario (productos, existencias y movimientos) y Pedidos (seguimiento desde la solicitud hasta la entrega).",
+      "Necto ofrece Turnos para gestionar filas y llamados en tiempo real y Pedidos para seguir cada solicitud hasta la entrega. Puedes activar uno o ambos en cada negocio.",
     keywords: [
       "modulo",
       "modulos",
-      "reservas",
       "turnos",
-      "agendamiento",
-      "referidos",
-      "inventario",
       "pedidos",
       "catalogo",
       "ofrece",
@@ -131,7 +127,7 @@ export const SUPPORT_FAQS: readonly SupportFaqItem[] = [
     category: "Módulos",
     question: "¿Cómo activo o cambio los módulos de un negocio?",
     answer:
-      "Cada negocio puede operar con entre 0 y 6 módulos activos. Puedes seleccionarlos en el paso Módulos al crear el negocio o ajustarlos después desde Editar configuración. En la pestaña Módulos de la ficha completa puedes revisar en cualquier momento cuáles están habilitados.",
+      "Puedes activar Turnos, Pedidos o ambos. También puedes crear un negocio sin módulos y activarlos después. Puedes seleccionarlos en el paso Módulos al crear el negocio o ajustarlos después desde Editar configuración. En la pestaña Módulos de la ficha completa puedes revisar en cualquier momento cuáles están habilitados.",
     keywords: [
       "modulo",
       "modulos",

@@ -18,7 +18,7 @@ describe('how far the setup of a business is, for the dashboard', () => {
     const { overview, turnos } = overviewOf();
     turnos.statuses.set(BUSINESS_ID, { ready: true, queueCount: 2, operatorCount: 1 });
     const result = await overview.overviewOf(BOSS_EMAIL, BUSINESS_ID);
-    assert.deepEqual(result.modules.map((module) => module.id), ['reservas', 'turnos'].filter((id) => result.modules.some((module) => module.id === id)));
+    assert.deepEqual(result.modules.map((module) => module.id), ['turnos', 'pedidos']);
     const turnosModule = result.modules.find((module) => module.id === 'turnos')!;
     assert.deepEqual([turnosModule.configurable, turnosModule.settings.status, turnosModule.settings.summary], [true, 'ready', { queueCount: 2, operatorCount: 1 }]);
   });

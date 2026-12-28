@@ -6,7 +6,7 @@ order: 1
 title: ¿Cómo creo y edito un negocio en Necto?
 excerpt: Usa el asistente de 3 pasos (Identidad, Módulos y Jefe de negocio) y ajústalo cuando quieras.
 readTime: 3 min
-updatedAt: 2026-12-02
+updatedAt: 2026-12-28
 keywords: [crear, nuevo, negocio, editar, asistente, identidad, moneda, zona horaria, modulos, workspace]
 related: [negocios-pausar-y-exportar, accesos-otp-administradores]
 ---
@@ -17,7 +17,7 @@ Desde tu workspace puedes administrar múltiples marcas o sedes de forma indepen
 
 1. Haz clic en **Crear negocio** desde el directorio principal, la barra lateral o el selector superior.
 2. En el paso **Identidad**, completa el nombre comercial, datos fiscales (`NIT` si aplica), contacto, categoría, moneda y zona horaria.
-3. En **Módulos**, selecciona los que usará ese negocio, como **Agendamiento**, **Pedidos** o **Turnos**.
+3. En **Módulos**, elige **Turnos**, **Pedidos** o ambos según lo que necesite el negocio.
 4. En **Jefe de negocio**, asigna al administrador con su nombre y correo. Al guardar, Necto solicita el envío de su invitación por correo.
 
 ## Editar una configuración existente

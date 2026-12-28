@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { moduleConfigurationPath } from "./moduleNavigation";
+import { isConfigurableModule, moduleConfigurationPath } from "./moduleNavigation";
 
 describe("module configuration from the business directory", () => {
+  it("only offers configuration for the two available modules", () => {
+    const assigned = ["reservas", "turnos", "agendamiento", "referidos", "inventario", "pedidos"];
+    expect(assigned.filter(isConfigurableModule)).toEqual(["turnos", "pedidos"]);
+  });
+
   it("opens pending Turnos without forcing a step so it can resume saved progress (T05)", () => {
     expect(moduleConfigurationPath("cafe", "turnos", false)).toBe("/business/turnos/cafe");
   });

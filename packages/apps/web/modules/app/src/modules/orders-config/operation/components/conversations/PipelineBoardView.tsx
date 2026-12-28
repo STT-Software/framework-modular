@@ -1,3 +1,4 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import { currentSuggestion } from "../../domain/assistance";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActiveFilters, AssistancePanel, FiltersPanel, LayoutPanel, Metrics } from "./PipelineManagement";
@@ -39,6 +40,8 @@ import {
 import { formatCOP, paymentStatusLabel, STAGE_LABELS, type Order } from "../../domain/order";
 import type { ConversationsStore } from "../../stores/ConversationsStore";
 import type { OrdersStore } from "../../stores/OrdersStore";
+
+const withAppointments = isModuleAvailable("agendamiento");
 
 export interface PipelineBoardViewProps {
   navigation?: ReactNode;
@@ -358,8 +361,11 @@ export const PipelineBoardView = observer(
     onCreateOrder,
   }: PipelineBoardViewProps) => {
     const now = useTick(30_000);
-    const opportunityIds = store.conversations.map(thread => activeSale(thread)?.id).filter(Boolean).sort().join(",");
+    const opportunityIds = withAppointments
+      ? store.conversations.map(thread => activeSale(thread)?.id).filter(Boolean).sort().join(",")
+      : "";
     useEffect(() => {
+      if (!withAppointments) return;
       const update = () => {
         if (!document.hidden && !store.saving) void store.loadAppointments();
       };
@@ -385,7 +391,7 @@ export const PipelineBoardView = observer(
     const [notice, setNotice] = useState("");
     const refresh = () => {
       void store.load();
-      void store.loadAppointments();
+      if (withAppointments) void store.loadAppointments();
       void ordersStore.loadFromServer();
     };
     useEffect(() => {
@@ -422,7 +428,8 @@ export const PipelineBoardView = observer(
     const edit = (thread: Conversation, sale?: Opportunity) => setSelected({ id: thread.id, saleId: sale?.id });
 
     const nextVisits = new Map<string, string>();
-    for (const item of store.appointments ?? []) {
+    const appointments = withAppointments ? store.appointments : undefined;
+    for (const item of appointments ?? []) {
       if (item.linked && !nextVisits.has(item.opportunityId)) nextVisits.set(item.opportunityId, appointmentTime(item));
     }
     for (const conv of store.conversations) {
@@ -493,7 +500,7 @@ export const PipelineBoardView = observer(
 
     const stats = pipelineMetrics(rows, now);
     const visible = new Set(rows.filter(row => row.sale.outcome === "open").map(row => row.sale.id));
-    const visits = appointmentCount(store.appointments, visible);
+    const visits = appointmentCount(appointments, visible);
     closed.sort((a, b) => (b.sale.resolvedAt ?? "").localeCompare(a.sale.resolvedAt ?? ""));
 
     const handleDragStart = (e: React.DragEvent, convId: string) => {

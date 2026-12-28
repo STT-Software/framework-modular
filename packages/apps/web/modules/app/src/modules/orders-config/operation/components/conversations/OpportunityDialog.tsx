@@ -1,3 +1,4 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import { useTick } from "@/hooks/useTick";
 import { currentSuggestion, thresholdLabels, waitForAnalysis } from "../../domain/assistance";
 import { SparklesIcon } from "@heroicons/react/24/outline";
@@ -180,7 +181,7 @@ function Editor({ sale, orders, store, run, threadId }: {
         {sale.nextAction && <Button size="sm" variant="outline" onClick={() => run({ action: "complete" })}>Completar acción</Button>}
       </div>
     </ActionGroup>
-    <AppointmentLinks id={sale.id} store={store} />
+    {isModuleAvailable("agendamiento") && <AppointmentLinks id={sale.id} store={store} />}
     <ActionGroup title="Valor estimado">
       <Label htmlFor="op-estimate">Estimación en pesos colombianos</Label>
       <Input id="op-estimate" type="number" min="0" max="999999999999" step={1} placeholder="Sin estimar" value={amount}

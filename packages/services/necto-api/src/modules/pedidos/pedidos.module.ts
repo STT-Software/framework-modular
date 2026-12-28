@@ -1,10 +1,10 @@
 import { PipelineAutomationWorker } from './application/pipeline-automation.worker';
 import { ScheduledOrdersWorker } from './application/scheduled-orders.worker';
-import { AgendamientoModule } from '../agendamiento/public';
+import { AgendamientoModule, AGENDAMIENTO_MODULE_ID } from '../agendamiento/public';
 import { PipelineAppointmentsService } from './application/pipeline-appointments.service';
 import { PipelineAppointmentsRepository } from './domain/pipeline-appointments';
 import { LINK_MODEL, LinkSchema, MongoPipelineAppointmentsRepository } from './infrastructure/mongo-pipeline-appointments.repository';
-import { PedidosConversationsController } from './api/pedidos-conversations.controller';
+import { PedidosConversationsController, PipelineAppointmentsController } from './api/pedidos-conversations.controller';
 import { PedidosConversationsService } from './application/pedidos-conversations.service';
 import { PedidosConversationRepository } from './domain/pedidos-conversation.repository';
 import { MongoPedidosConversationRepository } from './infrastructure/mongo-pedidos-conversation.repository';
@@ -24,7 +24,7 @@ import { SecurityModule } from '../../platform/security/security.module';
 import { TimeModule } from '../../platform/time/time.module';
 import { BusinessAccessModule } from '../business-access/public';
 import { BusinessSetupModule } from '../business-setup/public';
-import { BusinessesModule } from '../businesses/public';
+import { BusinessesModule, isBusinessModuleAvailable } from '../businesses/public';
 import { PedidosOperationController } from './api/pedidos-operation.controller';
 import { PedidosOperatorController } from './api/pedidos-operator.controller';
 import { PedidosPickupsController } from './api/pedidos-pickups.controller';
@@ -60,6 +60,9 @@ import {
 } from './infrastructure/pedidos-order.schema';
 import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infrastructure/pedidos-payment-journal.schema';
 
+// Register the integration only when the target module is available, including its HTTP routes.
+const withAppointments = isBusinessModuleAvailable(AGENDAMIENTO_MODULE_ID);
+
 /**
  * Pedidos capability module (configuration, operator workspace view, and operational order persistence).
  * Owns `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`,
@@ -67,14 +70,14 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
  */
 @Module({
   imports: [
-    AgendamientoModule,
+    ...(withAppointments ? [AgendamientoModule] : []),
     SecurityModule,
     TimeModule,
     BusinessesModule,
     BusinessAccessModule,
     BusinessSetupModule,
     MongooseModule.forFeature([
-      { name: LINK_MODEL, schema: LinkSchema },
+      ...(withAppointments ? [{ name: LINK_MODEL, schema: LinkSchema }] : []),
       { name: CONVERSATION_MODEL, schema: ConversationSchema },
       { name: CONFIG_MODEL, schema: ConversationConfigSchema },
       { name: PedidosCatalogFileRecord.name, schema: PedidosCatalogFileSchema },
@@ -89,12 +92,18 @@ import { PedidosPaymentJournalRecord, PedidosPaymentJournalSchema } from './infr
       { name: PedidosPaymentJournalRecord.name, schema: PedidosPaymentJournalSchema },
     ]),
   ],
-  controllers: [PedidosConversationsController, PedidosCatalogController, StorefrontController, PedidosController, PedidosOperatorController, PedidosOperationController, PedidosPickupsController],
+  controllers: [
+    ...(withAppointments ? [PipelineAppointmentsController] : []),
+    PedidosConversationsController, PedidosCatalogController, StorefrontController, PedidosController,
+    PedidosOperatorController, PedidosOperationController, PedidosPickupsController,
+  ],
   providers: [
     PipelineAutomationWorker,
     ScheduledOrdersWorker,
-    PipelineAppointmentsService,
-    { provide: PipelineAppointmentsRepository, useClass: MongoPipelineAppointmentsRepository },
+    ...(withAppointments ? [
+      PipelineAppointmentsService,
+      { provide: PipelineAppointmentsRepository, useClass: MongoPipelineAppointmentsRepository },
+    ] : []),
     PedidosConversationsService,
     { provide: PedidosConversationRepository, useClass: MongoPedidosConversationRepository },
     StorefrontService,

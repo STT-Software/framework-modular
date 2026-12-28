@@ -53,7 +53,7 @@ export class BusinessDto extends BusinessContactDto {
   @IsIanaTimeZone()
   timezone?: string;
 
-  /** Between zero and six functionalities, each one at most once. */
+  /** Only currently available modules, each one at most once. */
   @IsArray({ message: 'modules must be a list' })
   @ArrayMaxSize(BUSINESS_MODULE_IDS.length)
   @ArrayUnique({}, { message: 'modules must not repeat a module' })

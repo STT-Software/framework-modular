@@ -2,6 +2,8 @@
 
 Configuración inicial (base) de un negocio para su **administrador** (quien accede mediante código OTP por correo). Todo lo relacionado con autorización, módulos asignados y validación de horarios es definido por el servidor (`necto-api`, módulo `business-setup`).
 
+El MVP ofrece Turnos y Pedidos. Las asignaciones históricas ocultas no aparecen en el horario ni en la revisión y no cuentan como configuración pendiente.
+
 ## Rutas
 
 | Ruta | Pantalla |

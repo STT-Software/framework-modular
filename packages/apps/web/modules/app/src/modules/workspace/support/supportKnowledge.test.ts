@@ -87,9 +87,10 @@ describe("supportKnowledge · replyToSupportQuestion", () => {
     );
     expect(replyToSupportQuestion("Quiero pausar o reanudar un negocio")).toContain("pausado");
     expect(replyToSupportQuestion("Como exportar la lista a CSV?")).toContain("Exportar CSV");
-    expect(replyToSupportQuestion("Que modulos incluyen reservas, turnos e inventario?")).toContain(
-      "Reservas",
-    );
+    const modules = replyToSupportQuestion("Que modulos ofrece Necto?");
+    expect(modules).toContain("Turnos");
+    expect(modules).toContain("Pedidos");
+    expect(modules).not.toMatch(/reservas|agendamiento|inventario|referidos/i);
     expect(replyToSupportQuestion("Como edito la moneda y zona horaria de un negocio?")).toContain(
       "Editar configuración",
     );

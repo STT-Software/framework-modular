@@ -511,7 +511,7 @@ const WorkspaceHomeContent = observer(() => {
             <div className="ws-home-card-body">
               <h3>Configura tus módulos</h3>
               <p>
-                Activa Pedidos, Turnos, Reservas, Inventario y más según la operación diaria de tu negocio.
+                Activa Turnos para organizar la atención y Pedidos para gestionar las entregas de tu negocio.
               </p>
               <div className="ws-home-card-footer">
                 <Button variant="outline" className="ws-home-card-cta" disabled={!isPortfolioLoaded} onClick={handleModulesAction}>

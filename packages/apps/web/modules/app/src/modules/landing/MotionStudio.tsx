@@ -2,11 +2,11 @@ import type { CSSProperties, PointerEvent } from "react";
 import { ArrowRightIcon, CheckIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { Appointment, Calendar, Hub, Inventory, Materials, Package, Pedestal, Referrals, Ticket } from "./HubArtwork";
 import { getModule, type ModuleSelection } from "./moduleExamples";
-import type { LandingModuleId } from "./previewData";
+import { landingModules, type LandingModuleId } from "./previewData";
 import type { Proposal } from "./useProposal";
 import "./motion.css";
 
-const pieces = [
+const artwork = [
   { id: "orders", x: 187, y: 152, Art: Package },
   { id: "scheduling", x: 633, y: 152, Art: Calendar },
   { id: "referrals", x: 102, y: 364, Art: Referrals },
@@ -14,6 +14,7 @@ const pieces = [
   { id: "inventory", x: 187, y: 576, Art: Inventory },
   { id: "queues", x: 633, y: 576, Art: Ticket },
 ] as const;
+const pieces = artwork.filter(piece => landingModules.some(module => module.id === piece.id));
 
 // Bend the traces around the lid so that the signal stays visible as the hub opens.
 function connectionPath(x: number, y: number) {
@@ -43,7 +44,7 @@ export function MotionStudio({ proposal, select }: Pick<ModuleSelection, "select
 
   return (
     <div className="nx-studio">
-      <div className="nx-stage" role="group" aria-label="Elige módulos para tu plan"
+      <div className="nx-stage" data-pair={pieces.length === 2} role="group" aria-label="Elige módulos para tu plan"
         onPointerMove={tilt} onPointerLeave={({ currentTarget }) => {
           const pivot = currentTarget.querySelector<HTMLElement>(".nx-pivot");
           pivot?.style.removeProperty("--yaw");

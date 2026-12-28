@@ -12,7 +12,7 @@ export interface SequenceItem {
 export const SEQUENCE: readonly SequenceItem[] = [
   { id: "logo", duration: 3500, announce: "WhatsApp multiformato. Un mensaje, mil formas, un solo hilo." },
   { id: "connect", duration: 3900, announce: "Necto IA contextual. La IA lee y enruta cada intención; si un mensaje pide dos cosas, cada una llega a su módulo." },
-  { id: "share", duration: 4000, announce: "Ecosistema modular. Pedidos, Agendamiento, Reservas, Inventarios, Turnos y Referidos conectados." },
+  { id: "share", duration: 4000, announce: "Dos módulos, un solo negocio. Gestiona los pedidos y organiza la fila de atención desde Necto." },
   { id: "grow", duration: 3600, announce: "Necto. Nos cruzamos, nos unimos, crecemos." },
 ];
 

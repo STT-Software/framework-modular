@@ -45,7 +45,8 @@ La portada pública `/` presenta Necto y enlaza mediante «Ingresar» al selecto
 | Backend y contratos HTTP | [necto-api](packages/services/necto-api/README.md) |
 | Panel interno de Necto | [Directorio de SuperAdmins y soporte](packages/apps/web/modules/app/src/modules/necto-internal/README.md) |
 | Acceso y configuración del negocio | [Acceso compartido](packages/apps/web/modules/app/src/modules/business-access/README.md) · [Configuración base](packages/apps/web/modules/app/src/modules/business-setup/README.md) · [Dashboard general](packages/apps/web/modules/app/src/modules/business-dashboard/README.md) |
-| Módulos de negocio | [Turnos](packages/apps/web/modules/app/src/modules/turnos/README.md) · [Pedidos](packages/apps/web/modules/app/src/modules/orders-config/README.md) · [Agendamiento](packages/apps/web/modules/app/src/modules/agendamiento/README.md) |
+| Módulos del MVP | [Turnos](packages/apps/web/modules/app/src/modules/turnos/README.md) · [Pedidos](packages/apps/web/modules/app/src/modules/orders-config/README.md) |
+| Módulos ocultos | [Agendamiento](packages/apps/web/modules/app/src/modules/agendamiento/README.md), Reservas, Referidos e Inventario. [Disponibilidad y reactivación](docs/ai-context.md#3-estado-actual) |
 | Documentos del producto | [Centro de ayuda](packages/apps/web/modules/app/src/modules/help/README.md) · [Centro legal](packages/apps/web/modules/app/src/modules/legal/README.md) |
 
 ## Verificaciones

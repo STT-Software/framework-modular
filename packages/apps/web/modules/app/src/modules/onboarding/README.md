@@ -31,7 +31,7 @@ detiene): en el acto 0 la onda de voz suena y el play late, el contacto está en
 flotan mientras sus datos fluyen hacia la tarjeta; en el 1 los mensajes fluyen al motor, la lupa escanea, la barra se
 llena mientras la N late y cada intención sale disparada del motor por su línea (que se traza) y enciende su check; en
 el 2 el núcleo late, traza un conector tras otro y cada tarjeta se acopla con rebote cuando el conector toca su puerto
-(que destella) y su check aparece; con las seis conectadas, los datos fluyen por todos los conectores. Las órbitas
+(que destella) y su check aparece; con ambas conectadas, los datos fluyen por todos los conectores. Las órbitas
 giran despacio y los destellos titilan. Solo se animan `translate`/`scale`/`rotate` (no pisan el `transform` de las
 piezas inclinadas), opacidad y `stroke-dashoffset`; en equipos modestos (`.ob-launch.is-lite`, que incluye cualquier equipo de 4 núcleos) solo
 se quitan el giro de las órbitas y el titileo de los destellos. Con movimiento reducido, la bienvenida pasa directamente al siguiente paso del perfil. Las cortinillas, la geometría de marca y el
@@ -39,13 +39,12 @@ cierre siguen una línea de tiempo con la Web Animations API, derivada de `SEQUE
 
 1. **`logo` (3.5 s) · Un mensaje. Mil formas.** Tarjeta de conversación inclinada con tres mensajes: texto
    (*Quiero 2 hamburguesas a domicilio*), nota de voz (play, onda, `0:12`) y foto (pastel sobre la mesa,
-   *¿Mesa para 4 y un pastel?*); satélites de micrófono, imagen y mensaje.
+   *¿Un turno para recoger el pastel?*); satélites de micrófono, imagen y mensaje.
 2. **`connect` (3.9 s) · La IA lee y enruta.** Los tres mensajes leídos entran a la tarjeta del motor **Necto IA**
    (la N como protagonista, con una lupa encima) y salen las intenciones clasificadas con check: *Pedido* (naranja),
-   *Agendamiento* (cian) y, del mismo mensaje de la foto, *Reserva* y *Pedido* a la vez.
-3. **`share` (4.0 s) · Seis motores.** Sobre la cortinilla naranja, el núcleo N y las seis tarjetas de módulos
-   (*Pedidos 128 hoy*, *Agendamiento 36 citas*, *Reservas 14 mesas*, *Inventarios 2.4k ítems*, *Turnos En fila: 8*,
-   *Referidos +21 nuevos*) conectadas por su puerto, entrando una a una alternando izquierda y derecha.
+   *Turno* (cian) y, del mismo mensaje de la foto, *Turno* y *Pedido* a la vez.
+3. **`share` (4.0 s) · Dos módulos.** Sobre la cortinilla naranja, las tarjetas de *Pedidos* y *Turnos*
+   se conectan al símbolo de Necto, una a cada lado.
 4. **`grow` (3.6 s) · Nos cruzamos. Nos unimos. Crecemos.** (lema de la marca) Sobre la cortinilla índigo, la
    **animación del logotipo**: la N llega en su recuadro, el recuadro se abre y la N se desplaza para formar el
    **logotipo completo** (letras en cascada, lema, subrayado y un brillo recortado a las letras).

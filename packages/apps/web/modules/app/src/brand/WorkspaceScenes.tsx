@@ -117,9 +117,8 @@ function CreateBusinessScene() {
 
 function ConfigureModulesScene() {
   const modules = [
-    { y: 76, label: "Pedidos", accent: "cyan" as const },
-    { y: 103, label: "Turnos", accent: "orange" as const },
-    { y: 130, label: "Agendamiento", accent: "cyan" as const },
+    { y: 84, label: "Pedidos", accent: "cyan" as const },
+    { y: 120, label: "Turnos", accent: "orange" as const },
   ];
 
   return (

@@ -1,3 +1,4 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import type { CategoryId, ModuleId } from "./types";
 
 export interface ModuleInfo {
@@ -11,7 +12,7 @@ export interface ModuleInfo {
 }
 
 /** What each functionality looks like in the interface. The ids are the ones the service accepts. */
-export const MODULES: readonly ModuleInfo[] = [
+const catalog: readonly ModuleInfo[] = [
   {
     id: "reservas",
     name: "Reservas",
@@ -61,6 +62,8 @@ export const MODULES: readonly ModuleInfo[] = [
     icon: "<path d='M5 7h14l1 14H4L5 7Zm3 0V5a4 4 0 0 1 8 0v2m-8 7 3 3 5-5'/>",
   },
 ];
+
+export const MODULES = catalog.filter(({ id }) => isModuleAvailable(id));
 
 export function moduleInfo(id: string): ModuleInfo | undefined {
   return MODULES.find((module) => module.id === id);

@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import {
   ArrowRightIcon, BuildingOffice2Icon, CheckIcon, ChevronRightIcon, ClockIcon,
   EnvelopeIcon, LifebuoyIcon, Squares2X2Icon, UserPlusIcon,
@@ -18,7 +19,7 @@ const trackedModules = [
   { id: "agendamiento", name: "Agendamiento" },
   { id: "pedidos", name: "Pedidos" },
   { id: "turnos", name: "Turnos" },
-];
+].filter(module => isModuleAvailable(module.id));
 
 export function matchesMilestone(client: ClientSummary, id: string) {
   return activation.find(milestone => milestone.id === id)?.matches(client) ?? true;

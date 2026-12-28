@@ -44,7 +44,7 @@ No registra rutas propias: sus piezas se montan dentro del layout del [workspace
   el directorio muestra el aviso; si la página quedó vacía, vuelve a la anterior.
 - **Exportar CSV:** se pide al servidor con el token (no es un enlace directo) y se guarda como archivo; respeta los filtros.
 - **Módulos:** el catálogo visual (nombre, descripción, color e icono) vive en `catalog.ts`; los identificadores son los que acepta el
-  servidor. Se puede crear un negocio con 0 a 6 módulos.
+  servidor. En el MVP se puede elegir Turnos, Pedidos, ambos o ninguno. El formulario envía solo las opciones disponibles. Al editar, el servidor conserva las asignaciones anteriores que estén ocultas.
 - `Select` de Elements no es controlado: al limpiar filtros se vuelve a montar con una `key` nueva.
 
 ## Estructura

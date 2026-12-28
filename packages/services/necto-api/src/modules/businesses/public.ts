@@ -35,4 +35,4 @@ export {
   type ContactChange,
 } from './domain/business-profile-editing';
 export { BusinessContactDto, BusinessCategoryDto } from './api/dto/profile-fields.dto';
-export { BUSINESS_MODULES, BUSINESS_CATEGORIES, type BusinessCategoryId } from './domain/catalog';
+export { BUSINESS_MODULES, isBusinessModuleAvailable, BUSINESS_CATEGORIES, type BusinessCategoryId } from './domain/catalog';

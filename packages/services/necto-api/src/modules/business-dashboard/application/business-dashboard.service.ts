@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../../../platform/time/clock';
 import { AGENDAMIENTO_MODULE_ID } from '../../agendamiento/public';
+import { PEDIDOS_MODULE_ID } from '../../pedidos/public';
 import { BusinessSetupOverview } from '../../business-setup/public';
 import { TURNOS_MODULE_ID, TurnosDashboard } from '../../turnos/public';
 import { setupProgress, type Dashboard, type DashboardModule } from '../domain/dashboard';
@@ -22,7 +23,7 @@ export class BusinessDashboardService {
     const modules: DashboardModule[] = await Promise.all(
       overview.modules.map(async (module): Promise<DashboardModule> => {
         const isTurnos = module.id === TURNOS_MODULE_ID;
-        const operational = isTurnos || module.id === AGENDAMIENTO_MODULE_ID;
+        const operational = isTurnos || module.id === PEDIDOS_MODULE_ID || module.id === AGENDAMIENTO_MODULE_ID;
         const ready = module.settings.status === 'ready';
         const turnos = isTurnos && ready ? await this.turnos.summaryOf(businessId) : null;
         return { ...module, operational, indicators: turnos ? { turnos } : null };

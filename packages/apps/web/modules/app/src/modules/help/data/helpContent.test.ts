@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ArticleTutorial } from "../components/ArticleTutorial";
 import {
   HELP_ARTICLES,
   HELP_CATEGORIES,
@@ -56,6 +59,22 @@ describe("helpContent · Markdown articles, catalog search and guides", () => {
     expect(catalog.articles.length).toBeGreaterThanOrEqual(2);
     expect(catalog.guides.some((guide) => guide.id === "turnos")).toBe(true);
     expect(catalog.totalCount).toBe(catalog.articles.length + catalog.guides.length);
+  });
+
+  it("limits module examples and searchable terms to Turnos and Pedidos", () => {
+    for (const term of ["Agendamiento", "Agenda", "Citas", "Inventario", "Referidos", "Reservas"]) {
+      expect(searchHelpCatalog(term).totalCount).toBe(0);
+    }
+    const instructions = getHelpArticleById("accesos-otp-administradores")?.plainText;
+    expect(instructions).toContain("Turnos");
+    expect(instructions).toContain("Pedidos");
+  });
+
+  it("keeps the business instructions but hides the video showing unavailable modules", () => {
+    const renderTutorial = (articleId: string) => renderToStaticMarkup(createElement(ArticleTutorial, { articleId }));
+    expect(getHelpArticleById("negocios-crear-y-editar")?.plainText).toContain("Turnos");
+    expect(renderTutorial("negocios-crear-y-editar")).toBe("");
+    expect(renderTutorial("accesos-otp-administradores")).toContain("accesos-otp.mp4");
   });
 
   it("provides complete step-by-step NECTO guides with category deep links", () => {

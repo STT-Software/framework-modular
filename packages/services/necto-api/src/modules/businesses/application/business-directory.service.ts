@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Business } from '../domain/business';
 import { BusinessDirectory, BusinessModuleAccess, type BusinessAccessView } from '../domain/business-directory';
 import { BusinessRepository } from '../domain/business.repository';
-import type { BusinessModuleId } from '../domain/catalog';
+import { isBusinessModuleAvailable, type BusinessModuleId } from '../domain/catalog';
 
 function toView(business: Business): BusinessAccessView {
   return {
@@ -13,7 +13,7 @@ function toView(business: Business): BusinessAccessView {
     category: business.category,
     categoryOther: business.categoryOther,
     timezone: business.timezone,
-    modules: business.modules,
+    modules: business.modules.filter(isBusinessModuleAvailable),
     boss: { assignmentId: business.boss.assignmentId, name: business.boss.name, email: business.boss.email },
   };
 }
@@ -47,6 +47,7 @@ export class BusinessModuleAccessService extends BusinessModuleAccess {
   }
 
   async isEnabled(businessId: string, moduleId: BusinessModuleId): Promise<boolean> {
+    if (!isBusinessModuleAvailable(moduleId)) return false;
     const business = await this.businesses.findById(businessId);
     return business !== null && business.status === 'active' && business.modules.includes(moduleId);
   }

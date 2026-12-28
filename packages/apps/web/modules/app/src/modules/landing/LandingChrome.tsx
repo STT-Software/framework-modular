@@ -98,7 +98,7 @@ export function HeroSection({ proposal, select }: Pick<ModuleSelection, "select"
                   <path pathLength="1" d="M4 19C93 4 279 -4 410 15C301 6 172 6 97 15" />
                 </svg>
               </em></h1>
-              <p className="landing-hero-description">Gestiona pedidos, citas y más desde Necto. Todos los módulos son opcionales.</p>
+              <p className="landing-hero-description">Organiza los turnos de atención y gestiona tus pedidos. Elige un módulo o combina los dos.</p>
             </div>
             <div className="landing-actions">
               <a className="landing-cta landing-cta--brand" href="#propuesta">Armar mi plan <ArrowRightIcon aria-hidden="true" /></a>

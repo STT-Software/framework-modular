@@ -2,7 +2,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { BusinessSupportReceipt, BusinessSupportSnapshot } from '../domain/business-support-operations';
 import type { BossInput } from '../domain/business';
 import type { StoredBusinessSupportReceipt } from '../domain/business.repository';
-import { BUSINESS_CATEGORY_IDS, BUSINESS_MODULE_IDS, type BusinessCategoryId, type BusinessModuleId } from '../domain/catalog';
+import { BUSINESS_CATEGORY_IDS, STORED_MODULE_IDS, type BusinessCategoryId, type BusinessModuleId } from '../domain/catalog';
 
 @Schema({ _id: false })
 export class BossRecord {
@@ -131,7 +131,7 @@ export class BusinessRecord {
   @Prop({ type: String, required: true })
   timezone: string;
 
-  @Prop({ type: [String], enum: BUSINESS_MODULE_IDS, default: [] })
+  @Prop({ type: [String], enum: STORED_MODULE_IDS, default: [] })
   modules: BusinessModuleId[];
 
   @Prop({ type: String, required: true, enum: ['active', 'paused'], default: 'active' })

@@ -106,8 +106,7 @@ Si falta una variable obligatoria o el secreto es débil, el servicio no arranca
 | `GET` | `/business-access/businesses/:businessId/modules/:moduleId` | ¿Puede abrir ese módulo? `403 module-not-enabled` si el negocio no lo tiene. |
 | `GET` | `/health` | Estado del servicio. |
 
-Los contratos de configuración y operación de `business-setup`, `business-dashboard`, Turnos, Pedidos y Agendamiento
-aparecen en sus secciones. [Tabla de módulos y prefijos](#módulos)
+El MVP ofrece Turnos y Pedidos. Los contratos de configuración y operación de ambos módulos y de `business-setup` y `business-dashboard` aparecen en sus secciones. [Tabla de módulos y prefijos](#módulos)
 
 Los errores de validación (`400`) traen `message` (lista de textos) y `fields` (`{ "boss.email": ["..."] }`, con la ruta
 del campo) para que el formulario marque cada campo.
@@ -378,8 +377,10 @@ El módulo **no consulta** la colección `super_admins`: confía en la firma del
 Negocios reales y persistidos, con su jefe y los módulos habilitados. Todas las rutas son `@SuperAdminOnly()` y **solo ven
 los negocios de quien los creó** (un negocio ajeno responde `404`, igual que uno inexistente).
 
-- **Catálogo.** Módulos: `reservas`, `turnos`, `agendamiento`, `referidos`, `inventario`, `pedidos` (de 0 a 6, sin repetir,
-  identificador desconocido = `400`). Categorías: `gastronomy`, `retail`, `professional-services`, `health-wellness`,
+- **Catálogo del MVP.** `GET /businesses/catalog` ofrece `turnos` y `pedidos`. Se admite una selección vacía. Crear o editar con un identificador repetido, desconocido u oculto devuelve `400` en `fields.modules`.
+- **Disponibilidad reversible.** [`BUSINESS_MODULE_IDS`](src/modules/businesses/domain/catalog.ts) define los módulos disponibles en la API. MongoDB sigue admitiendo los seis identificadores históricos. Al editar un negocio, el servidor conserva las asignaciones ocultas en la misma escritura con control de versión. No hay migración ni eliminación de horarios, operadores, citas o vínculos. Al volver a habilitar un módulo, sincroniza la lista con [la configuración de la web](../../apps/web/modules/app/src/config/moduleAvailability.ts) y reinicia la API. Las asignaciones existentes vuelven a aparecer.
+- **Vistas y permisos.** El directorio, las fichas, el CSV, los accesos por rol, el panel interno y la configuración muestran únicamente módulos disponibles y asignados. Una asignación oculta no habilita el acceso de un operador. Un negocio que solo tenga módulos ocultos conserva el acceso administrativo con `modules: []`.
+- **Categorías.** `gastronomy`, `retail`, `professional-services`, `health-wellness`,
   `other` (esta exige `categoryOther`). Moneda `COP` y zona `America/Bogota` por defecto.
 - **Crear (`POST /businesses`).** Exige `Idempotency-Key` (8 a 64 caracteres `A-Za-z0-9_-`). Con la misma clave y la misma
   solicitud devuelve el mismo negocio (`200`, sin segundo evento ni segundo correo); con la misma clave y otra solicitud, `409`.
@@ -412,7 +413,7 @@ Datos: colección `businesses`, índices `{ ownerId, idempotencyKey }` (único),
 
 Además del ingreso por correo, un SuperAdmin puede abrir desde su workspace un negocio activo del que sea dueño y responsable. La API consulta la cuenta autenticada y su negocio antes de emitir una sesión aparte, restringida a ese negocio y al rol de administrador. Reasignarlo o pausarlo impide continuar. Elegir «Yo mismo» omite el correo de invitación automático. Si hay un cambio de responsable, los códigos de la asignación anterior se revocan también en este caso.
 
-Acceso de los **administradores de negocio** (el jefe asignado de cada negocio) y de los **operadores** de Turnos, Pedidos y Agendamiento,
+Acceso de los **administradores de negocio** (el jefe asignado de cada negocio) y de los **operadores** de Turnos y Pedidos,
 **sin contraseña**: el correo asignado y un código de 6 dígitos enviado a ese correo. **Es el mismo login para los dos roles**: la
 identidad es el correo, y una misma persona puede administrar varios negocios y ser operadora de otros; entra una vez y elige.
 
@@ -439,7 +440,7 @@ identidad es el correo, y una misma persona puede administrar varios negocios y 
    Para un administrador, `modules` son los módulos habilitados del negocio; para un operador, **solo** el módulo al que está asignado.
 3. Con un solo acceso el cliente entra directo. Con varios muestra el selector de **negocio y rol**. El administrador entra por el
    dashboard (`GET /dashboard/businesses/:businessId`), que indica si debe terminar la configuración. El operador abre su módulo.
-   Turnos y Agendamiento usan `firstView`. Pedidos abre su inicio operativo. `GET /business-access/accesses` vuelve a consultar la lista vigente.
+   Turnos usa `firstView`. Pedidos abre su inicio operativo. `GET /business-access/accesses` vuelve a consultar la lista vigente.
 
 **Conocer el correo nunca basta**: sin un código válido no se crea ninguna sesión, y `GET /session` sin la cookie responde `401`.
 
@@ -501,9 +502,9 @@ El **dueño** del negocio puede generar un código para el jefe y entregárselo 
 - En cada petición se comprueba: sesión vigente y del mismo correo, y, por negocio, que el correo sea el **jefe vigente**, que el negocio
   esté **activo** y, por módulo, que lo tenga **habilitado**. Pausar un negocio, reemplazar al jefe o quitar un módulo cierran la
   puerta al instante. Un negocio desconocido, pausado o ajeno responde igual (`404`).
-- Para que un módulo funcional (reservas, turnos...) proteja sus rutas `/…/:businessId/…`, importa `BusinessAccessModule` y usa los
+- Para que un módulo funcional (Turnos, Pedidos) proteja sus rutas `/…/:businessId/…`, importa `BusinessAccessModule` y usa los
   decoradores de `business-access/public.ts`: `@BusinessAdminOnly()` (solo comprueba la **sesión**), `@RecentlyVerified()`,
-  `@RequiresBusinessModule('reservas')` (ser el jefe de ESE negocio y que tenga el módulo), `@AdministersBusiness()` (para lo que tiene todo
+  `@RequiresBusinessModule('turnos')` (ser el jefe de ESE negocio y que tenga el módulo), `@AdministersBusiness()` (para lo que tiene todo
   negocio, sin exigir ningún módulo: es el que usa `business-setup`) y `@OperatesModule('turnos')` (ser **operador** de ESE negocio para ese módulo).
 - **Dos roles, dos puertas.** `@RequiresBusinessModule` exige ser el jefe; `@OperatesModule` exige una asignación de operador. Ninguna
   sirve para la otra: ser jefe no convierte en operador y un operador nunca entra a una ruta de administrador (todas responden el mismo `404`).
@@ -572,8 +573,8 @@ de la base guardan datos, horarios, tipo de negocio y revisión. Los ajustes pro
 {
   "business": { "id": "…", "status": "active", "currency": "COP", "timezone": "America/Bogota" },
   "modules": [
-    { "id": "reservas", "name": "Reservas", "description": "…", "schedule": { "mode": "inherited" }, "settings": { "status": "pending" } },
-    { "id": "turnos", "name": "Turnos", "description": "…", "schedule": { "mode": "inherited" }, "settings": { "status": "ready", "summary": { "queueCount": 2, "operatorCount": 3 } } }
+    { "id": "turnos", "name": "Turnos", "description": "…", "schedule": { "mode": "inherited" }, "settings": { "status": "ready", "summary": { "queueCount": 2, "operatorCount": 3 } } },
+    { "id": "pedidos", "name": "Pedidos", "description": "…", "schedule": { "mode": "inherited" }, "settings": { "status": "pending" } }
   ],
   "profile": { "name": "…", "legalName": null, "taxId": null, "phone": null, "supportEmail": null, "address": null, "website": null, "description": null },
   "category": { "id": "gastronomy", "other": null },
@@ -583,15 +584,14 @@ de la base guardan datos, horarios, tipo de negocio y revisión. Los ajustes pro
     "timezone": "America/Bogota",
     "base": { "days": { "mon": { "open": true, "ranges": [{ "start": "08:00", "end": "18:00" }] }, "tue": {}, "…": "los 7 días" }, "saved": false, "openNow": true },
     "modules": {
-      "reservas": { "inherit": true, "days": {}, "ownDays": null, "openNow": true },
+      "pedidos": { "inherit": true, "days": {}, "ownDays": null, "openNow": true },
       "turnos": { "inherit": true, "days": {}, "ownDays": null, "openNow": true }
     }
   },
   "progress": { "currentStep": null, "visitedSteps": [], "baseReady": false, "baseReadyAt": null }
 }
 ```
-- `modules`: **solo** los módulos habilitados para el negocio, en el orden del catálogo (`reservas`, `turnos`, `agendamiento`, `referidos`,
-  `inventario`, `pedidos`). Puede ser `[]`. `schedule.mode` es `inherited` o `custom`; `settings.status` es `pending` hasta que el módulo informe que su configuración está preparada: Turnos, Pedidos y Agendamiento informan el estado mediante `ModuleSetupStatusRegistry`. Sus resúmenes incluyen, respectivamente, `queueCount`, `modalityCount` y `professionalCount`, además de `operatorCount`.
+- `modules` contiene únicamente los módulos habilitados para el negocio y disponibles en el catálogo, en el orden `turnos`, `pedidos`. Puede ser `[]`. `schedule.mode` es `inherited` o `custom`. `settings.status` es `pending` hasta que el módulo informe que su configuración está preparada. Los resúmenes incluyen `queueCount` para Turnos y `modalityCount` para Pedidos, además de `operatorCount`.
 - `turnos`: `null` si el negocio no tiene Turnos. Si lo tiene, `profile` es el perfil de atención vigente (el elegido o, si nadie eligió, el que sugiere la categoría), `suggested` el que sugiere la categoría y `profiles[]` las cinco opciones con los nombres de las filas que sugiere cada una.
 - `profile` y `category` son los datos del negocio tal como están ahora (precarga del formulario). `description` es de este módulo.
 - `logo`: `null` o `{ contentType, sizeBytes, updatedAt, url }`. **Los bytes nunca vienen en el JSON**: se piden a `url` (ver Logo).
@@ -675,7 +675,7 @@ uno lo dice el propio módulo en `modules[].settings.status`.
 | Horarios, pestañas Negocio / módulo, «Heredar» | `PUT /schedule`, `PUT /schedule/modules/:id` |
 | Tipo (`negocio-tipo`), «Otra» | `PUT /category` (`Otra` → `other` + `categoryOther`) |
 | «Perfil de atención de Turnos» (`no-turnos-profile`) | `turnos.profile` / `turnos.profiles` del estado; se guarda con `PUT /category { …, turnosProfile }` |
-| Tarjeta de Turnos, Pedidos o Agendamiento | `modules[].settings.status` (`pending` / `ready`) indica si puede entrar a la operación o debe abrir primero el asistente del módulo. |
+| Tarjeta de Turnos o Pedidos | `modules[].settings.status` (`pending` / `ready`) indica si puede entrar a la operación o debe abrir primero el asistente del módulo. |
 | Siguiente / Atrás entre pasos | `PUT /progress` |
 | «Guardar configuración base» | `POST /complete` |
 Las claves del HTML (`legal`, `tax`, `email`, `about`, categorías en español) se traducen a las del contrato en el cliente del módulo.
@@ -1013,9 +1013,7 @@ El **dashboard general** del administrador. No tiene datos propios: lee la confi
 }
 ```
 - **`entry`**: `dashboard` cuando la base está preparada **y** todo módulo asignado que ya se puede configurar tiene su configuración preparada; `setup` mientras falte algo, y `setup.next` dice qué sigue: `{ step: "base" }` o `{ step: "module", moduleId }`.
-- **Solo lo asignado.** `modules` trae únicamente los módulos del negocio. Un módulo asignado que **todavía no tiene configuración** (Reservas, Referidos, Inventario) aparece con `configurable: false`, `operational: false` y `indicators: null`, y **no** impide entrar al dashboard.
-  Pedidos cuenta para `entry` por su configuración y persiste su operación en MongoDB bajo `/pedidos/businesses/:businessId/operation/:role/*`.
-  Agendamiento tiene configuración y operación (`operational: true`). Sus indicadores se consultan en su propia API de operación.
+- **Disponibilidad.** Turnos y Pedidos figuran como operativos (`operational: true`). Solo cuentan para el progreso si están asignados. Una configuración pendiente de un módulo oculto nunca bloquea la entrada al dashboard. Sin módulos disponibles basta con completar la base.
 - **Indicadores reales.** `indicators.turnos` solo existe si Turnos está asignado y su configuración está preparada; se calculan de los turnos y respuestas del día del negocio y de los últimos 30 días (satisfacción). `null` donde no hay datos: nunca se inventa una métrica.
 ## Módulo pedidos
 La API guarda la **configuración** de Pedidos en siete pasos (perfil operativo, modalidades de entrega, despacho y logística, pagos y políticas, tiempos y alertas SLA, operadores por etapa y revisión final) y persiste la **operación** en MongoDB: pedidos versionados con códigos consecutivos por negocio, transiciones de etapa con control por rol, logística, programación, intentos fallidos de entrega, cancelaciones, direcciones reutilizables de clientes y libro inmutable de cobros (`COB-0001…`).
@@ -1278,8 +1276,8 @@ Las rutas siguientes parten de `/pedidos/businesses/:businessId/operation/:role/
 | POST | `/inbound` | Registra `channel`, `phone`, `text` y, opcionalmente, `name`, `lid`, `address` y `operationId` (UUID v4 para deduplicar mensajes del simulador). Crea o reutiliza un hilo por negocio, teléfono normalizado y canal. |
 | POST | `/:conversationId/messages` | Recibe `text` y la marca opcional `isInternalNote`. El agente se identifica por la sesión. Las notas internas conservan el modo de atención. |
 | PATCH | `/:conversationId/state` | Aplica `action` con `takeOver`, `assign` (`operatorId`), `returnToBot`, `requestHuman`, `close`, `reopen`, `markRead`, `markUnread`, `toggleStar`, `saveContactNotes` (`notes`), `pipelineOverride` o `crmStageOverride`. |
-| GET | `/pipeline/appointments` | Devuelve las citas futuras visibles que coinciden con contactos de oportunidades abiertas. |
-| PUT | `/pipeline/appointments` | Vincula o desvincula una cita sin modificar la reserva ni el hilo. |
+| GET | `/pipeline/appointments` | Deshabilitada durante el MVP. Devuelve `404`. |
+| PUT | `/pipeline/appointments` | Deshabilitada durante el MVP. Devuelve `404`. |
 | PUT | `/pipeline` | Publica el diseño de etapas del negocio con control de versión. Solo administrador. |
 | POST | `/:conversationId/opportunities/actions` | Ejecuta un cambio comercial y devuelve el hilo actualizado. |
 | POST | `/order-receipt` | Registra el comprobante de `orderId` con `text` y `conversationId` opcionales. El teléfono debe corresponder al pedido. |
@@ -1300,7 +1298,7 @@ El motor de demostración no utiliza proveedores externos de IA. La API devuelve
 
 #### Citas del pipeline de Pedidos
 
-Las dos rutas de citas requieren administrador o permiso de Confirmación en Pedidos. Agendamiento comprueba de nuevo el negocio activo, la publicación del módulo, el rol y los profesionales asignados. Un operador necesita Agenda o Calendario. Tener solo Inicio, creación de citas o analítica no habilita esta consulta.
+Mientras Agendamiento está oculto, Pedidos no registra las rutas de citas, el servicio de vinculación ni su repositorio. Al reactivarlo, las dos rutas de citas requieren administrador o permiso de Confirmación en Pedidos. Agendamiento comprueba de nuevo el negocio activo, la publicación del módulo, el rol y los profesionales asignados. Un operador necesita Agenda o Calendario. Tener solo Inicio, creación de citas o analítica no habilita esta consulta.
 
 El contrato interno `UpcomingAppointments` de `agendamiento/public.ts` consulta citas pendientes o confirmadas desde la hora local actual. Solo recibe los teléfonos de oportunidades abiertas. Pedidos acepta el número móvil colombiano con o sin 57 y los demás números completos. Nunca se compara por los últimos dígitos. El cliente recibe `{ appointments: null }` sin conexión autorizada y `{ appointments: [] }` en una consulta válida vacía. Cada coincidencia contiene `id`, `opportunityId`, `date`, `time`, `professional`, `status`, `linked` y `withinWeek`. El intervalo termina justo antes de la misma hora local siete días después.
 
@@ -1456,7 +1454,7 @@ habla con un repositorio abstracto (`domain/*.repository.ts`) que implementa `in
 | `necto-internal` | Directorio de clientes, seguimiento de activación y casos de soporte del equipo de Necto | `necto_support_cases` | `/necto-internal/*` |
 | `turnos` | Configuración y operación de Turnos: perfil, filas con campos adicionales, reglas, operadores con vistas y estado; emitir/llamar/atender turnos, tablero, equipo, reporte CSV, pantalla de sala, encuestas y eventos en vivo | `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_surveys` | `/turnos/businesses/:businessId/{operation,insights,…}`, `/turnos/surveys/:token` |
 | `pedidos` | Configuración y operación de Pedidos: perfil operativo, modalidades, logística, pagos/políticas, SLA, operadores y ciclo operativo de pedidos con direcciones y cierres de cobro (con login compartido y estado en `business-setup`) | `pedidos_configurations`, `pedidos_orders`, `pedidos_order_counters`, `pedidos_customer_addresses`, `pedidos_payment_journal`, `pedidos_pickups`, `pedidos_pickup_schedules` | `/pedidos/businesses/:businessId/*`, `/pedidos/businesses/:businessId/operation/:role/*` |
-| `agendamiento` | Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*`, `/agendamiento/public/:businessId/*` |
+| `agendamiento` | Oculto durante el MVP. Configuración de profesionales, reglas y operadores. Operación de citas, disponibilidad y analítica. | `agendamiento_configurations`, `agendamiento_appointments` | `/agendamiento/businesses/:businessId/*`, `/agendamiento/businesses/:businessId/operation/:role/*`, `/agendamiento/public/:businessId/*` |
 
 - **Puertas públicas.** `modules/<módulo>/public.ts` es lo único que otro código puede importar de un módulo. Hoy exporta
   el módulo de Nest (para que `app.module.ts` lo registre) y, si otro módulo lo necesita, contratos: `businesses` exporta
@@ -1544,6 +1542,8 @@ Para incluir las pruebas automáticas de persistencia, define `NECTO_TEST_MONGOD
 
 
 ## Agendamiento · configuración administrativa
+
+> Durante el MVP la API no registra Agendamiento ni sus operadores. Las rutas administrativas, públicas y de operación de las tres secciones siguientes responden `404`. Los contratos se conservan como referencia para cuando vuelva a habilitarse.
 
 Las rutas de configuración bajo `/agendamiento/businesses/:businessId` requieren la sesión del administrador actual de un negocio activo con Agendamiento asignado.
 

@@ -45,8 +45,8 @@ describe('what the API shows of the setup', () => {
     assert.equal(response.profile.legalName, 'Café Central S.A.S.');
     assert.equal(response.category.id, 'gastronomy');
     assert.deepEqual(response.modules.map((module) => [module.id, module.schedule.mode, module.settings.status]), [
-      ['reservas', 'inherited', 'pending'],
       ['turnos', 'inherited', 'pending'],
+      ['pedidos', 'inherited', 'pending'],
     ]);
     assert.equal(response.schedule.base.saved, true);
     assert.deepEqual(response.schedule.modules.turnos.days, response.schedule.base.days);
@@ -64,7 +64,7 @@ describe('what the API shows of the setup', () => {
     const { service } = setupBusinessSetup();
     const before = toModulesResponse(await service.get(BOSS_EMAIL, BUSINESS_ID));
     assert.equal(before.baseReady, false);
-    assert.deepEqual(before.modules.map((module) => module.id), ['reservas', 'turnos']);
+    assert.deepEqual(before.modules.map((module) => module.id), ['turnos', 'pedidos']);
     assert.equal(toModulesResponse(await service.complete(BOSS_EMAIL, BUSINESS_ID)).baseReady, true);
   });
 });

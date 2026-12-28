@@ -1,4 +1,5 @@
 import type { Business } from '../domain/business';
+import { isBusinessModuleAvailable } from '../domain/catalog';
 
 /**
  * What the API shows of a business: the saved data and its current boss. Never idempotency data, history
@@ -19,7 +20,7 @@ export function toBusinessResponse(business: Business) {
     categoryOther: business.categoryOther,
     currency: business.currency,
     timezone: business.timezone,
-    modules: business.modules,
+    modules: business.modules.filter(isBusinessModuleAvailable),
     status: business.status,
     boss: {
       name: business.boss.name,

@@ -1,7 +1,8 @@
+import { isModuleAvailable } from "@/config/moduleAvailability";
 import { agendamientoOperationPath, agendamientoSetupPath } from "@/modules/agendamiento/public";
 import { observer } from "mobx-react-lite";
 import { useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useMatch, useNavigate, useParams } from "react-router";
 import { NectoLogo } from "@/brand/NectoLogo";
 import { WorkspaceAnnouncementBanner } from "@/components/configuration/WorkspaceAnnouncementBanner";
 import { adminAccessStore, SessionRefreshNotice } from "@/modules/business-access";
@@ -24,7 +25,8 @@ const turnosPath = (businessId: string, section = "dashboard") => `/business/app
  * sus datos. Si falta algo por configurar, el servidor lo dice (`entry: "setup"`) y la persona continúa la configuración.
  */
 const DashboardPage = observer(() => {
-  const { businessId = "", section } = useParams();
+  const { businessId = "" } = useParams();
+  const modulesView = !!useMatch("/business/app/:businessId/modules");
   const navigate = useNavigate();
   const store = dashboardStore;
   const [detail, setDetail] = useState<DashboardModuleView | null>(null);
@@ -71,8 +73,7 @@ const DashboardPage = observer(() => {
   if (state.entry === "setup") {
     return <Navigate to={setupPath} replace />;
   }
-  const modulesView = section === "modules";
-  const readyModules = state.modules.filter((module) => module.setup.status === "ready");
+  const readyModules = state.modules.filter((module) => isModuleAvailable(module.id) && module.setup.status === "ready");
   const turnos = readyModules.find((module) => module.id === "turnos");
   const stats = turnos?.indicators?.turnos ?? null;
   const access = adminAccessStore.accesses.find((item) => item.businessId === businessId && item.role === "admin");

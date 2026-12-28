@@ -32,7 +32,7 @@ function draft(overrides: Partial<BusinessDraft['profile']> = {}, boss: Partial<
       categoryOther: null,
       currency: 'COP',
       timezone: 'America/Bogota',
-      modules: ['reservas', 'pedidos'],
+      modules: ['turnos', 'pedidos'],
       ...overrides,
     },
     boss: { name: 'Ana Gómez', email: 'ana@cafecentral.co', ...boss },
@@ -233,7 +233,7 @@ describe('BusinessService.delete', () => {
     assert.equal(await directory.find(business.id), null);
     assert.equal(await directory.findOwned(OWNER, business.id), null);
     assert.deepEqual(await directory.findActiveByBossEmail('ana@cafecentral.co'), []);
-    assert.equal(await access.isEnabled(business.id, 'reservas'), false, 'its modules stop working');
+    assert.equal(await access.isEnabled(business.id, 'pedidos'), false, 'its modules stop working');
 
     const stored = repository.items.get(business.id);
     assert.equal(stored?.status, 'paused', 'a deleted business is never left active');
@@ -327,14 +327,14 @@ describe('public contracts of the businesses module', () => {
 
   it('a module is enabled only if the business is active and has it selected', async () => {
     const { service, repository } = setup();
-    const { business } = await service.create(OWNER, draft({ modules: ['reservas'] }), 'key-0000001');
+    const { business } = await service.create(OWNER, draft({ modules: ['pedidos'] }), 'key-0000001');
     const access = new BusinessModuleAccessService(repository);
 
-    assert.equal(await access.isEnabled(business.id, 'reservas'), true);
+    assert.equal(await access.isEnabled(business.id, 'pedidos'), true);
     assert.equal(await access.isEnabled(business.id, 'turnos'), false);
     await service.pause(OWNER, business.id);
-    assert.equal(await access.isEnabled(business.id, 'reservas'), false, 'a paused business blocks its functionalities');
-    assert.equal(await access.isEnabled('missing', 'reservas'), false);
+    assert.equal(await access.isEnabled(business.id, 'pedidos'), false, 'a paused business blocks its functionalities');
+    assert.equal(await access.isEnabled('missing', 'pedidos'), false);
   });
 });
 
@@ -351,7 +351,7 @@ describe('what the administrator of a business may change of it', () => {
 
   async function created() {
     const { service, repository } = setup();
-    const { business } = await service.create(OWNER, draft({ modules: ['reservas', 'pedidos'] }), 'key-0000001');
+    const { business } = await service.create(OWNER, draft({ modules: ['turnos', 'pedidos'] }), 'key-0000001');
     return { service, repository, business, profiles: new AdministeredBusinessProfilesService(repository) };
   }
 
@@ -370,7 +370,7 @@ describe('what the administrator of a business may change of it', () => {
 
   it('loses access the moment the owner replaces the boss', async () => {
     const { service, business, profiles } = await created();
-    await service.update(OWNER, business.id, draft({ modules: ['reservas', 'pedidos'] }, { name: 'Luis', email: 'luis@cafecentral.co' }));
+    await service.update(OWNER, business.id, draft({ modules: ['turnos', 'pedidos'] }, { name: 'Luis', email: 'luis@cafecentral.co' }));
     assert.equal(await profiles.find('ana@cafecentral.co', business.id), null);
     assert.equal(await profiles.updateContact('ana@cafecentral.co', business.id, contact), null);
     assert.equal((await profiles.find('luis@cafecentral.co', business.id))?.id, business.id);
@@ -392,7 +392,7 @@ describe('what the administrator of a business may change of it', () => {
     await profiles.updateContact('ana@cafecentral.co', business.id, contact);
     await profiles.updateCategory('ana@cafecentral.co', business.id, { category: 'retail', categoryOther: null });
     const after = await service.get(OWNER, business.id);
-    assert.deepEqual(after.modules, ['reservas', 'pedidos']);
+    assert.deepEqual(after.modules, ['turnos', 'pedidos']);
     assert.equal(after.boss.email, 'ana@cafecentral.co');
     assert.equal(after.boss.assignmentId, business.boss.assignmentId);
     assert.equal(after.status, 'active');

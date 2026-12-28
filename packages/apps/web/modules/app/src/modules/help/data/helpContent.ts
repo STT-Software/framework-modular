@@ -217,7 +217,7 @@ export const HELP_GUIDES: readonly HelpGuideTrack[] = [
       {
         title: "Activa solo los módulos que usas",
         detail:
-          "Selecciona los módulos para esa sede o marca, como Agendamiento, Pedidos o Turnos. Puedes ajustarlos después desde la ficha del negocio.",
+          "Elige Turnos, Pedidos o ambos para esa sede o marca. Puedes ajustarlos después desde la ficha del negocio.",
       },
       {
         title: "Invita al administrador sin contraseñas",

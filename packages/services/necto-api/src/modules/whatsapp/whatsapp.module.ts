@@ -21,6 +21,7 @@ import { WhatsAppTestService } from './application/whatsapp-test.service';
 import { WhatsAppWorker } from './application/whatsapp.worker';
 import { WhatsAppChannel } from './domain/channel';
 import { WhatsAppConsent } from './domain/consent';
+import { WhatsAppNoticeHistory } from './domain/notice-history';
 import { WhatsAppNoticeSources } from './domain/notice-sources';
 import { WhatsAppTemplateDirectory } from './domain/approved-template';
 import { WhatsAppPermissionStore } from './domain/permission-store';
@@ -64,9 +65,10 @@ import { INBOX, InboxSchema, MongoWhatsAppQueue, OUTBOX, OutboxSchema } from './
     { provide: WhatsAppConnections, useClass: MongoWhatsAppConnectionRepository },
     { provide: WhatsAppCloudApi, useClass: MetaCloudApi },
     { provide: WhatsAppQueue, useClass: MongoWhatsAppQueue },
+    { provide: WhatsAppNoticeHistory, useExisting: WhatsAppQueue },
     { provide: WhatsAppOutbox, useExisting: WhatsAppTestService },
     { provide: WhatsAppChannel, useClass: WhatsAppChannelService },
   ],
-  exports: [WhatsAppChannel, WhatsAppConsent, WhatsAppNoticeSources],
+  exports: [WhatsAppChannel, WhatsAppConsent, WhatsAppNoticeSources, WhatsAppNoticeHistory],
 })
 export class WhatsAppModule {}

@@ -40,10 +40,19 @@ export interface TrackingSnapshot {
   ahead: number | null;
   estimatedMinutes: number | null;
 }
+export interface TrackingNotice {
+  kind: "created" | "called";
+  mode?: "service" | "template";
+  at: string;
+  status: "queued" | "sending" | "uncertain" | "accepted" | "sent" | "delivered" | "read" | "failed" | "rejected";
+  reason?: string;
+}
 export interface TrackingView {
   snapshot: TrackingSnapshot;
   preview: string;
-  simulated: true;
+  simulated: boolean;
+  whatsappConsent: boolean;
+  notices: TrackingNotice[];
   messages: Array<{
     kind: "created" | "approaching" | "next" | "called" | "recalled" | "update";
     text: string;

@@ -110,13 +110,14 @@ En **Crear turno**, el administrador y los operadores con permiso para crear tur
 
 ## Seguimiento del turno
 
-Los avisos de Turnos siguen en simulación. Consulta la [guía para configurar WhatsApp Cloud API](../../../../../../../../docs/turnos-whatsapp.md).
+Por defecto los avisos son simulados. El piloto permite enviar por WhatsApp la creación con enlace privado y el primer llamado. Si el cliente escribe «Quiero sacar un turno» a la línea del negocio, registra ese teléfono al crear el turno y marca la casilla solo si acepta los avisos. La solicitud se vincula una sola vez y no crea el turno automáticamente. Consulta la [guía para configurar WhatsApp Cloud API](../../../../../../../../docs/turnos-whatsapp.md).
 
 En **Mis turnos → Ver detalle**, en el botón de detalle de una tarjeta del tablero y en la confirmación de un turno nuevo se muestra **Seguimiento por WhatsApp**. Requiere acceso a **Mis turnos** y a la fila. La posición cuenta a quienes siguen esperando. La espera incluye también el tiempo que queda de la atención en curso y puede cambiar al mover las tarjetas o al llamar a otra persona.
 
 - El **teléfono del cliente** es opcional salvo si acepta los avisos. No se precarga con el teléfono del dueño ni con el contacto del negocio. Por sí solo no autoriza envíos de WhatsApp.
 - **Simular aviso** registra la vista previa en **Avisos simulados**. La vista previa cambia con los eventos del tablero y se actualiza cada 30 segundos durante la espera. La simulación funciona incluso sin teléfono y nunca contacta al cliente.
-- El historial muestra hasta diez avisos recientes, incluidos los automáticos de creación, cercanía, siguiente turno, llamado y rellamado. Los avisos son temporales. El historial operativo del turno se conserva por separado.
+- **Avisos automáticos** muestra el estado y la modalidad de cada envío. **Respuesta de servicio** corresponde a una solicitud vinculada dentro de las 24 horas desde el último mensaje del cliente. Sin esa solicitud o fuera de la ventana se necesita una **Plantilla de utilidad** aprobada. Si la ventana vence con una respuesta en cola, el envío se detiene. Con el piloto activo y consentimiento, el detalle visible consulta los estados cada 10 segundos mientras el turno espera o está en atención. **Aceptado por Meta** todavía requiere un recibo para confirmar la entrega. Los rechazos indican el motivo sin revelar información del contacto.
+- El historial de simulaciones contiene hasta diez avisos temporales e incluye la cercanía, el siguiente puesto y el rellamado. El historial operativo se conserva por separado.
 - **Crear enlace privado** habilita **Copiar enlace** y **Ver como cliente**. Cada enlace dura 24 horas y permite consultar un único turno sin iniciar sesión. Quien tenga el enlace puede abrirlo. En desarrollo, un enlace a localhost solo funciona en el mismo equipo.
 - La ruta `/turnos/seguimiento#…` conserva la clave en el fragmento del enlace. La web consulta el estado cada 15 segundos mientras el turno esté abierto y permite actualizarlo de inmediato. Al completar, cancelar o registrar una ausencia, muestra el resultado y deja de consultar.
 

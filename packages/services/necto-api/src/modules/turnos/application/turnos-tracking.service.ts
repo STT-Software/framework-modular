@@ -3,7 +3,8 @@ import { Clock } from '../../../platform/time/clock';
 import { BusinessDirectory } from '../../businesses/public';
 import type { Queue } from '../domain/configuration';
 import { InvalidTicketStateError, TicketNotFoundError } from '../domain/errors';
-import { hashLinkToken, newLinkToken } from '../domain/private-link';
+import { hashLinkToken } from '../domain/private-link';
+import { issueTrackingLink } from './tracking-link';
 import { isOpen, type Ticket } from '../domain/ticket';
 import { TicketRepository } from '../domain/ticket.repository';
 import {
@@ -58,10 +59,15 @@ export class TurnosTrackingService implements OnModuleInit, OnApplicationShutdow
   async view(scope: TurnosScope, ticketId: string) {
     const ticket = await this.service.get(scope, ticketId);
     const queue = scope.configuration.queues.find(q => q.id === ticket.queueId);
-    const [snapshot, messages] = await Promise.all([
-      this.snapshot(ticket, queue), this.repository.history({ businessId: scope.businessId, ticketId }),
+    const key = { businessId: scope.businessId, ticketId };
+    const [snapshot, messages, notices] = await Promise.all([
+      this.snapshot(ticket, queue), this.repository.history(key),
+      ticket.whatsappConsent ? this.channel.notices(key) : [],
     ]);
-    return { snapshot, preview: trackingText(snapshot, 'update'), messages, simulated: true };
+    return {
+      snapshot, preview: trackingText(snapshot, 'update'), messages, notices,
+      simulated: !this.channel.isLive(scope.businessId), whatsappConsent: ticket.whatsappConsent,
+    };
   }
 
   async simulate(scope: TurnosScope, ticketId: string) {
@@ -80,10 +86,7 @@ export class TurnosTrackingService implements OnModuleInit, OnApplicationShutdow
   async link(scope: TurnosScope, ticketId: string) {
     const ticket = await this.service.get(scope, ticketId);
     if (!isOpen(ticket)) throw new InvalidTicketStateError(ticket.status);
-    const { token, hash } = newLinkToken();
-    const expiresAt = new Date(this.clock.now().getTime() + 24 * 3600_000);
-    await this.repository.saveLink({ businessId: ticket.businessId, ticketId }, hash, expiresAt);
-    return { token, expiresAt: expiresAt.toISOString() };
+    return issueTrackingLink(this.repository, { businessId: ticket.businessId, ticketId }, this.clock.now());
   }
 
   async customerView(token: string) {
@@ -104,7 +107,8 @@ export class TurnosTrackingService implements OnModuleInit, OnApplicationShutdow
     const deduplicationKey = kind === 'called' || kind === 'recalled' ? kind + '/' + ticket.events.length : kind;
     return this.channel.deliver({
       businessId: ticket.businessId, ticketId: ticket.id, phone: ticket.whatsappConsent ? ticket.customer.phone : null,
-      kind, deduplicationKey, snapshot, text, at: this.clock.now(),
+      kind, deduplicationKey, snapshot, text,
+      at: kind === 'created' ? ticket.createdAt : kind === 'called' && ticket.calledAt ? ticket.calledAt : this.clock.now(),
     });
   }
 

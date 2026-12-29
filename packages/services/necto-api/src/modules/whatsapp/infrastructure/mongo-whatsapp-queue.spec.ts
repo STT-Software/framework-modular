@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { createConnection, type Connection } from 'mongoose';
+import type { WhatsAppTurnNotice } from '../domain/channel';
 import type { Dispatch, InboundText, Line, Receipt } from '../domain/queue';
+import { requestKey } from '../domain/request';
 import { INBOX, InboxSchema, MongoWhatsAppQueue, OUTBOX, OutboxSchema } from './mongo-whatsapp-queue';
 
 const uri = process.env.NECTO_TEST_MONGODB_URI;
@@ -20,6 +22,19 @@ const dispatch: Dispatch = {
   ...shop, module: 'pedidos', key: 'reply-1',
   message: { recipient: customer, content: { kind: 'text', text: 'Ready', replyToMessageId: messageId } },
 };
+function turnNotice(line: Line, ticketId: string, event: WhatsAppTurnNotice['event']): Dispatch {
+  const request: WhatsAppTurnNotice = {
+    businessId: line.businessId, module: 'turnos', ticketId, event, code: 'P-001',
+    deduplicationKey: 'once', occurredAt: at(), recipient: customer,
+  };
+  return {
+    ...line, key: requestKey(request), module: 'turnos', route: { module: 'turnos', ticketId },
+    notice: { request, permissionVersion: 'private', templateId: '123' },
+    message: { recipient: customer, content: {
+      kind: 'template', name: event === 'turn-created' ? 'turno_creado' : 'turno_llamado', language: 'es', parameters: ['P-001'],
+    } },
+  };
+}
 function receipt(status: Receipt['status'], ms = 0): Receipt {
   return { kind: 'status', wabaId: shop.wabaId, phoneNumberId: shop.phoneNumberId, messageId, status, occurredAt: at(ms) };
 }
@@ -176,6 +191,44 @@ describe('MongoWhatsAppQueue (real MongoDB)', { skip: !uri && 'set NECTO_TEST_MO
     await worker().receipt(shop, receipt('read'));
     assert.equal((await queue.findOutgoing(shop, dispatch.key))?.status, 'read');
     assert.equal((await queue.findOutgoing(other, dispatch.key))?.status, 'accepted');
+  });
+
+  it('projects a single current status per turn notice, including late receipts and failures', async () => {
+    const creation = turnNotice(shop, 'ticket', 'turn-created');
+    const created = await startSend(creation);
+    const read = () => worker().forTurn(shop.businessId, 'ticket');
+    assert.deepEqual(await read(), [{ requestId: created._id, event: 'turn-created', mode: 'template', status: 'sending', at: at() }]);
+    await queue.finishOutgoing(created, { status: 'accepted', messageId }, at(1));
+    assert.deepEqual(await read(), [{ requestId: created._id, event: 'turn-created', mode: 'template', status: 'accepted', at: at(1) }]);
+    await queue.receipt(shop, receipt('read', 5));
+    await queue.receipt(shop, receipt('sent', 3));
+    assert.equal((await queue.enqueue(creation, at(6))).status, 'duplicate');
+    const called = await queue.enqueue(turnNotice(shop, 'ticket', 'turn-called'), at(7));
+    assert.equal(called.status, 'queued');
+    const job = await queue.takeOutgoing(at(8));
+    assert.ok(job);
+    await queue.finishOutgoing(job, { status: 'failed', code: 'private-provider-code', retryable: false }, at(9));
+    assert.deepEqual(await read(), [
+      { requestId: called.requestId, event: 'turn-called', mode: 'template', status: 'failed', at: at(9) },
+      { requestId: created._id, event: 'turn-created', mode: 'template', status: 'read', at: at(5) },
+    ]);
+  });
+
+  it('isolates turn history by business, ticket, module and matching route without disclosing the payload', async () => {
+    const valid = turnNotice(shop, 'ticket', 'turn-created');
+    const first = await queue.enqueue(valid, at());
+    assert.equal(first.status, 'queued');
+    await queue.enqueue(turnNotice(other, 'ticket', 'turn-created'), at());
+    await queue.enqueue(turnNotice(shop, 'another', 'turn-created'), at());
+    await queue.enqueue({ ...valid, key: 'wrong-module', module: 'pedidos' }, at());
+    await queue.enqueue({ ...valid, key: 'wrong-route', route: { module: 'turnos', ticketId: 'another' } }, at());
+    await queue.enqueue({ ...valid, key: 'wrong-owner', notice: turnNotice(other, 'ticket', 'turn-created').notice }, at());
+    await queue.enqueue({ ...valid, key: 'manual', notice: undefined }, at());
+    assert.deepEqual(await queue.forTurn(shop.businessId, 'ticket'), [
+      { requestId: first.requestId, event: 'turn-created', mode: 'template', status: 'queued', at: at() },
+    ]);
+    assert.deepEqual(await queue.forTurn(other.businessId, 'another'), []);
+    assert.deepEqual(await queue.forTurn(shop.businessId, ''), []);
   });
 
   it('does not resend a timeout or an interrupted dispatch and reconciles both by callback ID', async () => {

@@ -9,6 +9,7 @@
     "dev": "nest start --watch",
     "whatsapp:connect-test": "node --env-file=.env --import tsx scripts/whatsapp-test-connect.ts",
     "whatsapp:tunnel": "node scripts/whatsapp-test-tunnel.mjs",
+    "whatsapp:tracking-tunnel": "node --import tsx scripts/whatsapp-tracking-tunnel.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p scripts/tsconfig.json",
     "test": "node --import tsx --test --test-reporter=spec \"src/**/*.spec.ts\" \"scripts/**/*.spec.ts\"",
     "migrate:phones": "node --import tsx scripts/normalize-onboarding-phones.ts",

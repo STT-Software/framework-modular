@@ -4,6 +4,13 @@ export function isWhatsAppTestEnvironment(nodeEnv: unknown): boolean {
   return nodeEnv === undefined || nodeEnv === '' || nodeEnv === 'development' || nodeEnv === 'test';
 }
 
+/** A private link may only use a server-configured HTTPS origin, never a request Host header. */
+export function trackingOrigin(value: unknown): string | null {
+  if (typeof value !== 'string' || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  return url.protocol === 'https:' && (value === url.origin || value === url.origin + '/') ? url.origin : null;
+}
+
 /** Without a key the API still starts, but WhatsApp credentials cannot be stored or read. */
 export function whatsAppEncryptionKey(value: unknown): Buffer | undefined {
   if (value === undefined || value === '') return undefined;
@@ -76,6 +83,16 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   }
   if (text('WHATSAPP_TEST_RECIPIENT') && !isValidPhoneNumber(text('WHATSAPP_TEST_RECIPIENT'))) {
     throw new Error('Invalid WHATSAPP_TEST_RECIPIENT');
+  }
+  const until = text('WHATSAPP_TEST_TURNOS_UNTIL');
+  if (until) {
+    if (!isWhatsAppTestEnvironment(config.NODE_ENV) || !text('WHATSAPP_TEST_BUSINESS_ID') || !text('WHATSAPP_TEST_RECIPIENT')
+      || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(until) || !Number.isFinite(Date.parse(until))) {
+      throw new Error('Invalid WHATSAPP_TEST_TURNOS_UNTIL or missing pilot settings');
+    }
+    if (!trackingOrigin(text('WHATSAPP_TEST_TRACKING_ORIGIN') || text('PUBLIC_APP_URL'))) {
+      throw new Error('WhatsApp turn notices require an HTTPS tracking origin');
+    }
   }
   const additional = text('WHATSAPP_TEST_ADDITIONAL_RECIPIENTS');
   if (additional && additional.split(',').some(value => !/^\+[1-9]\d{6,14}$/.test(value.trim())

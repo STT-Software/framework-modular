@@ -26,12 +26,16 @@ export interface IncomingJob extends Line {
 }
 export type PendingText = IncomingJob & {
   event: InboundText; route?: AssignedRoute; menuState?: MenuState; advisorGroup?: string; messageCount?: number;
+  serviceTurnId?: string;
 };
 export type EventOutcome = 'pending' | 'done' | 'ignored' | 'retry' | AssignedRoute;
 export type DeliveryStatus = 'queued' | 'sending' | 'uncertain' | 'accepted' | Receipt['status'];
 export interface Dispatch extends Line {
   module: 'turnos' | 'pedidos' | 'test' | 'menu';
-  notice?: { request: WhatsAppNotice; permissionVersion: string; templateId: string };
+  notice?: { request: WhatsAppNotice; permissionVersion: string } & (
+    | { templateId: string; serviceSourceId?: never }
+    | { serviceSourceId: string; templateId?: never }
+  );
   menuVersion?: string;
   menuModules?: string;
   route?: AssignedRoute;
@@ -55,6 +59,7 @@ export abstract class WhatsAppQueue {
   abstract listPending(line: Line, limit: number): Promise<{ total: number; items: PendingText[] }>;
   abstract assignPending(line: Line, id: string, module: AssignedRoute['module'], actorId: string, now: Date): Promise<PendingText | null>;
   abstract latest(line: Line, phone: string): Promise<PendingText | null>;
+  abstract turnRequest(line: Line, phone: string, ticketId: string): Promise<PendingText | null>;
   abstract hasPendingOptOut(businessId: string, contact: WhatsAppContact): Promise<boolean>;
   abstract enqueue(dispatch: Dispatch, now: Date): Promise<WhatsAppSendResult>;
   abstract findOutgoing(line: Line, key: string): Promise<OutgoingJob | null>;

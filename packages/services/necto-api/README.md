@@ -965,24 +965,24 @@ El administrador usa `/turnos/businesses/:businessId/insights` y el operador con
 
 ### Seguimiento y simulación de WhatsApp
 
-La [guía de conexión con WhatsApp Cloud API](../../../docs/turnos-whatsapp.md) detalla la prueba del canal compartido y los pasos pendientes antes de activar los avisos de Turnos.
+La [guía de conexión con WhatsApp Cloud API](../../../docs/turnos-whatsapp.md) detalla la prueba del canal compartido y la activación temporal de los avisos de Turnos.
 
 Sobre las rutas de `insights` y `operation`, el administrador y los operadores con **Mis turnos** pueden consultar un turno de sus filas. Se comprueba la asignación en cada petición.
 
 | Método y ruta | Resultado |
 |---|---|
-| `GET /tickets/:ticketId/tracking` | Estado, texto de vista previa y hasta diez avisos simulados, del más reciente al más antiguo. |
+| `GET /tickets/:ticketId/tracking` | Estado, vista previa, `whatsappConsent` del turno, modo `simulated`, `notices` reales y hasta diez simulaciones en `messages`. |
 | `POST /tickets/:ticketId/tracking/simulate` | Simula el aviso actual de un turno abierto. Si ya existe con los mismos datos, responde con `recorded: false`. |
 | `POST /tickets/:ticketId/tracking/link` | Genera una clave privada de 24 horas para un turno abierto. Devuelve `token` y `expiresAt`. |
 | `GET /turnos/tracking/:token` | Consulta pública de solo lectura. Muestra negocio, fila, código, estado, códigos en atención, cantidad por delante y espera estimada. Sin nombres de clientes, teléfonos, notas, operadores ni lista de espera. Devuelve 404 si la clave es inválida, venció o el negocio perdió acceso. |
 
 El cálculo usa la posición manual o la llegada en automático. Resta el tiempo transcurrido desde el primer llamado de cada atención al promedio configurado de la fila, con un minuto de margen mínimo por atención en curso. Con varios operadores se asignan las próximas disponibilidades en orden. Si nadie atiende, el cálculo parte del inicio de la atención y el primer turno queda sin hora estimada. El tiempo es orientativo y excluye pausas y demoras entre llamados.
 
-`TurnosTrackingService` observa eventos internos de turnos confirmados. Cada fila procesa sus avisos en orden, sin depender de una pantalla abierta. Simula la creación, la espera con dos personas delante, el siguiente puesto, el llamado y los rellamados. Los avisos de cercanía y siguiente puesto se registran una vez por turno. Los cambios de orden se reflejan en la consulta en vivo. La simulación también funciona con turnos sin teléfono.
+`TurnosTrackingService` observa eventos confirmados y procesa cada fila en orden. Por defecto se simulan los avisos. Durante el [piloto de Turnos](../../../docs/turnos-whatsapp.md#activar-los-avisos-de-turnos-durante-una-prueba), `TurnosWhatsAppChannel` envía únicamente la creación y el primer llamado al canal compartido. El aviso de creación incluye un enlace privado generado al despachar. El botón **Simular aviso**, los rellamados y la proximidad siguen siendo locales.
 
 `SimulatedWhatsAppChannel` implementa `TrackingChannel`. La colección `turnos_tracking_simulations` guarda avisos con clave de deduplicación y caducidad de 48 horas, sin copiar el teléfono. `turnos_tracking_links` conserva únicamente la huella de la clave, la referencia al turno y el vencimiento. La aplicación valida la vigencia aunque MongoDB todavía no haya retirado el registro. Evita registrar las rutas con claves en el proxy.
 
-Para habilitar envíos reales falta conectar el seguimiento al canal compartido, comprobar la vigencia de cada aviso y reflejar los resultados de entrega. El seguimiento solo entrega el teléfono al adaptador si el cliente autorizó ese turno. El canal debe comprobar también el permiso vigente antes de enviar. La simulación usa eventos en memoria y no ofrece garantías de entrega ante reinicios. Mantén la acción manual de simulación separada del envío real.
+`turnos_tracking_attempts` guarda durante 48 horas la referencia de la solicitud o el motivo de rechazo, por negocio, turno y evento. `WhatsAppNoticeHistory.forTurn` consulta la modalidad (`service` o `template`) y el estado de cada aviso en la cola compartida. El detalle omite los identificadores internos y los datos del destinatario. El evento de Turnos que activa el adaptador vive en memoria hasta el ingreso en la cola persistente. Un reinicio en ese intervalo puede impedir que el aviso llegue a la cola.
 
 ### Migración del índice de atención por fila
 
@@ -1517,12 +1517,11 @@ importa `WhatsAppModule` en el módulo consumidor e inyecta `WhatsAppChannel`.
 `send(request)` valida la solicitud y comprueba que el negocio esté activo y tenga habilitado el módulo de origen.
 En desarrollo y pruebas, el piloto limita la respuesta manual, las respuestas de Pedidos y los avisos al teléfono
 principal de una única línea. Los teléfonos adicionales solo participan en el [menú de bienvenida](#menú-de-bienvenida-de-whatsapp).
-El formulario de Turnos ya registra las autorizaciones. **Falta conectar el formulario de Pedidos y registrar las funciones de validación de ambos módulos.** Esta fase
-no creó plantillas en Meta ni envió avisos reales. **Simular aviso** y la demo de Integraciones siguen siendo locales.
+Turnos registra las autorizaciones y valida el turno antes del despacho. Quedan pendientes el formulario y el validador de Pedidos. **Simular aviso** y la demo de Integraciones siguen siendo locales.
 
 | Origen | Solicitud | Referencia y contenido |
 | --- | --- | --- |
-| Turnos | `turn-created`, `turn-called` | `ticketId`, `code` y teléfono internacional en formato E.164. Solo la creación llevará el enlace privado, generado al despachar. |
+| Turnos | `turn-created`, `turn-called` | `ticketId`, `code` y teléfono internacional en formato E.164. Solo la creación lleva el enlace privado, generado al despachar. |
 | Pedidos | `order-confirmed`, `order-ready` | `orderId`, `code` y contacto por teléfono o identificador de Meta (`bsuid`). |
 | Bandeja de Pedidos | `reply` | `conversationId`, `phoneNumberId` de origen, `replyToMessageId` del cliente, contacto y texto. Las notas internas quedan en la bandeja. |
 
@@ -1565,8 +1564,19 @@ La baja total, incluida la que llega por WhatsApp, bloquea también la prueba ma
 para ese contacto en el negocio. Solo una autorización explícita posterior puede levantar el bloqueo y habilita
 avisos únicamente para la finalidad concedida.
 
-**Avisos.** Incluso dentro de la ventana, [`WhatsAppNoticeService`](src/modules/whatsapp/application/whatsapp-notice.service.ts)
-exige un permiso vigente para la finalidad al ocurrir el evento. Al encolar y antes de cada intento consulta las
+**Avisos.** [`WhatsAppNoticeService`](src/modules/whatsapp/application/whatsapp-notice.service.ts) exige un permiso
+vigente para la finalidad al ocurrir el evento, incluso dentro de la ventana de servicio.
+
+**Respuesta de servicio de Turnos.** Al crear un turno con consentimiento, el canal puede vincularle una
+[solicitud explícita](src/modules/whatsapp/domain/turn-service.ts) nueva del mismo teléfono, negocio, cuenta y línea.
+«Quiero sacar un turno» permite vincular un solo turno. El mensaje no crea el turno ni acredita consentimiento.
+Con el menú apagado basta una solicitud pendiente. Con el menú activo debe estar dirigida a Turnos sin un turno previo.
+Una transacción vincula la entrada a ese turno y encola el aviso de creación. La creación y el primer llamado
+pueden responder a esa solicitud durante la ventana de 24 horas.
+Si la ventana vence entre la puesta en cola y el despacho, se detiene la respuesta sin reenviarla como plantilla.
+
+**Plantillas.** Para avisos de Pedidos y para Turnos sin solicitud vinculada o fuera de la ventana, el canal
+consulta al encolar y antes de cada intento las
 [plantillas de la WABA](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/)
 con `whatsapp_business_management`. La plantilla debe ser `UTILITY` y `APPROVED`, en `es` o, en su defecto, `es_CO`.
 Solo se admiten parámetros [posicionales](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/overview/#parameter-formats)
@@ -1579,7 +1589,7 @@ en el cuerpo. Las cabeceras y botones deben ser estáticos.
 | `order-confirmed` | `pedido_confirmado` | `{{1}}` código |
 | `order-ready` | `pedido_listo` | `{{1}}` código |
 
-La cola conserva la versión del permiso y la identidad de la plantilla. Una baja, una nueva autorización,
+La cola conserva la versión del permiso y, cuando corresponde, la identidad de la plantilla. Una baja, una nueva autorización,
 una plantilla distinta o una consulta fallida impiden despachar el aviso anterior. Cada módulo registra su
 validador en [`WhatsAppNoticeSources`](src/modules/whatsapp/domain/notice-sources.ts). Sin validador se rechaza
 la solicitud. La [guía de integración](../../../docs/turnos-whatsapp.md#3-preparar-plantillas-y-avisos-de-turnos)

@@ -10,6 +10,19 @@ const base = {
 };
 
 describe('WhatsApp credential key configuration', () => {
+  it('requires an explicit local pilot with an HTTPS origin and a UTC deadline for automatic turn notices', () => {
+    const settings = {
+      ...base, NODE_ENV: 'development', WHATSAPP_TEST_TURNOS_UNTIL: '2030-01-01T12:00:00Z',
+      WHATSAPP_TEST_BUSINESS_ID: 'a'.repeat(24), WHATSAPP_TEST_RECIPIENT: '+12025550123',
+      PUBLIC_APP_URL: 'http://localhost:6020', WHATSAPP_TEST_TRACKING_ORIGIN: 'https://tracking.example.test',
+    };
+    assert.doesNotThrow(() => validateEnv(settings));
+    assert.throws(() => validateEnv({ ...settings, NODE_ENV: 'production' }), /WHATSAPP_TEST_TURNOS_UNTIL/);
+    assert.throws(() => validateEnv({ ...settings, WHATSAPP_TEST_TURNOS_UNTIL: 'tomorrow' }), /WHATSAPP_TEST_TURNOS_UNTIL/);
+    for (const origin of ['', 'http://example.test', 'https://user@example.test', 'https://example.test/other', 'https://example.test#x']) {
+      assert.throws(() => validateEnv({ ...settings, WHATSAPP_TEST_TRACKING_ORIGIN: origin }), /HTTPS tracking origin/);
+    }
+  });
   it('allows the API to start without a key or with an independent 32-byte key', () => {
     assert.doesNotThrow(() => validateEnv(base));
     for (const key of ['', randomBytes(32).toString('hex')]) {

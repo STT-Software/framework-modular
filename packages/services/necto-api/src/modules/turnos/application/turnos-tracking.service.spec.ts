@@ -1,18 +1,25 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { WhatsAppTurnNotice } from '../../whatsapp/public';
-import { LAURA, MATEO, SOFIA, operationWorld } from '../fakes.spec';
+import { ConfigService } from '@nestjs/config';
+import { WhatsAppNoticeSources, type WhatsAppTurnDelivery, type WhatsAppTurnNotice } from '../../whatsapp/public';
+import { BUSINESS_ID, LAURA, MATEO, OTHER_BUSINESS_ID, SOFIA, operationWorld } from '../fakes.spec';
 import { InvalidTicketStateError, TicketNotFoundError, ViewNotAllowedError } from '../domain/errors';
-import { trackingSnapshot, type TrackingKey, type TrackingMessage, type TrackingRepository } from '../domain/tracking';
-import { SimulatedWhatsAppChannel } from '../infrastructure/simulated-whatsapp.channel';
+import { trackingSnapshot, type TrackingAttempt, type TrackingKey, type TrackingMessage, type TrackingRepository } from '../domain/tracking';
+import { SimulatedWhatsAppChannel } from './simulated-whatsapp.channel';
 import { TurnosTrackingService } from './turnos-tracking.service';
+import { TurnosWhatsAppChannel } from './turnos-whatsapp.channel';
 import { toWhatsAppTurnNotice } from './whatsapp-notice';
 
 async function setup() {
   const w = await operationWorld();
   const messages = new Map<string, TrackingMessage>();
   const links = new Map<string, TrackingKey & { expiresAt: Date }>();
+  const attempts = new Map<string, TrackingAttempt>();
   const store: TrackingRepository = {
+    async recordAttempt({ ticketId }, attempt) { attempts.set(ticketId + '/' + attempt.kind, attempt); },
+    async attempts({ ticketId }) {
+      return [...attempts].filter(([key]) => key.startsWith(ticketId + '/')).map(([, value]) => value);
+    },
     async record({ ticketId }, key, message) {
       const id = ticketId + '/' + key;
       if (messages.has(id)) return false;
@@ -31,8 +38,125 @@ async function setup() {
   const channel = new SimulatedWhatsAppChannel(store);
   const tracking = new TurnosTrackingService(w.ticketService, w.tickets, w.store, w.directory, store, channel, w.hub, w.clock);
   const scope = await w.operator(LAURA);
-  return { ...w, tracking, scope, links, messages, channel };
+  return { ...w, tracking, scope, links, messages, channel, attempts, repository: store };
 }
+
+const phone = '+12025550123';
+const optIn = { customerPhone: phone, whatsappConsent: true };
+
+async function pilot(options: { rejected?: boolean; disabled?: boolean } = {}) {
+  const w = await setup();
+  const requests: WhatsAppTurnNotice[] = [];
+  const receipts: WhatsAppTurnDelivery[] = [];
+  const sources = new WhatsAppNoticeSources();
+  const config = new ConfigService({
+    NODE_ENV: 'test', WHATSAPP_TEST_BUSINESS_ID: BUSINESS_ID,
+    WHATSAPP_TEST_TRACKING_ORIGIN: 'https://tracking.example.test/',
+    WHATSAPP_TEST_TURNOS_UNTIL: options.disabled ? '' : new Date(w.clock.now().getTime() + 3600000).toISOString(),
+  });
+  const live = new TurnosWhatsAppChannel(config, w.clock, w.tickets, w.repository, w.channel, {
+    async send(request) {
+      assert.equal(request.module, 'turnos');
+      requests.push(request);
+      if (options.rejected) return { status: 'rejected', reason: 'template-required' };
+      const requestId = 'req-' + request.event;
+      receipts.push({ requestId, event: request.event, mode: 'service', status: 'queued', at: w.clock.now() });
+      return { status: 'queued', requestId };
+    },
+  }, sources, { async forTurn() { return receipts; } });
+  const tracking = new TurnosTrackingService(w.ticketService, w.tickets, w.store, w.directory, w.repository, live, w.hub, w.clock);
+  live.onModuleInit();
+  tracking.onModuleInit();
+  const drain = async () => { await tracking.onApplicationShutdown(); tracking.onModuleInit(); };
+  return { ...w, tracking, live, requests, receipts, sources, drain };
+}
+
+describe('automatic WhatsApp turn notices', () => {
+  it('sends creation and first call only, preparing the private link just in time', async () => {
+    const w = await pilot();
+    await w.issue(w.recogida.id, { customerPhone: phone });
+    const ticket = await w.issue(w.caja.id, { ...optIn, note: 'private note' });
+    w.clock.advance(5000);
+    await w.drain();
+    assert.equal(w.requests.length, 1);
+    assert.deepEqual(w.requests[0].occurredAt, ticket.createdAt);
+    assert.equal(w.links.size, 0);
+    const prepared = await w.sources.prepare(w.requests[0]);
+    const url = new URL(prepared!.trackingUrl!);
+    assert.equal(url.origin + url.pathname, 'https://tracking.example.test/turnos/seguimiento');
+    const token = url.hash.slice(1);
+    assert.match(token, /^[\w-]{43}$/);
+    assert.equal(w.links.has(token), false);
+    assert.equal((await w.tracking.customerView(token)).snapshot.code, ticket.code);
+    assert.doesNotMatch(JSON.stringify([w.requests, [...w.attempts.values()]]), /trackingUrl|private note|https:/);
+    assert.equal([...w.attempts.values()][0].requestId, 'req-turn-created');
+    await w.tracking.simulate(w.scope, ticket.id);
+    assert.equal(w.requests.length, 1);
+    w.clock.advance(1000);
+    await w.ticketService.call(w.scope, ticket.id);
+    await w.drain();
+    await w.ticketService.recall(w.scope, ticket.id);
+    await w.drain();
+    assert.deepEqual(w.requests.map(r => r.event), ['turn-created', 'turn-called']);
+    assert.deepEqual(await w.sources.prepare(w.requests[1]), {});
+    assert.equal(await w.sources.prepare(w.requests[0]), null);
+    assert.equal(w.links.size, 1);
+    w.receipts[0].status = 'delivered';
+    const view = await w.tracking.view(w.scope, ticket.id);
+    assert.equal(view.simulated, false);
+    assert.equal(view.whatsappConsent, true);
+    assert.deepEqual(view.notices.map(n => [n.kind, n.status, n.mode]), [['called', 'queued', 'service'], ['created', 'delivered', 'service']]);
+    assert.doesNotMatch(JSON.stringify(view), /req-turn|trackingUrl|private note|2025550123/);
+    assert.deepEqual(view.messages.map(m => m.kind), ['update', 'recalled']);
+    await w.ticketService.noShow(w.scope, ticket.id);
+    await w.drain();
+    assert.equal(await w.sources.prepare(w.requests[1]), null);
+    w.live.onModuleDestroy();
+    assert.equal(w.sources.has('turnos'), false);
+  });
+
+  it('rejects a different business, ticket, event time, recipient, or cancelled turn without minting links', async () => {
+    const w = await pilot();
+    const ticket = await w.issue(w.caja.id, optIn);
+    await w.drain();
+    const request = w.requests[0];
+    for (const change of [
+      { businessId: OTHER_BUSINESS_ID }, { ticketId: 'different' }, { code: 'T-888' },
+      { recipient: { kind: 'phone' as const, value: '+12025550124' } }, { occurredAt: new Date(0) },
+      { deduplicationKey: 'other' },
+    ]) assert.equal(await w.sources.prepare({ ...request, ...change }), null);
+    await w.ticketService.cancel(w.scope, ticket.id, null);
+    await w.drain();
+    assert.equal(await w.sources.prepare(request), null);
+    assert.equal(w.links.size, 0);
+  });
+
+  it('keeps local simulation as the default and stops dispatching after the pilot deadline', async () => {
+    const local = await pilot({ disabled: true });
+    await local.issue(local.caja.id, optIn);
+    await local.drain();
+    assert.equal(local.requests.length, 0);
+    assert.equal(local.messages.size, 1);
+    const w = await pilot();
+    assert.equal(w.live.isLive(OTHER_BUSINESS_ID), false);
+    await w.issue(w.caja.id, optIn);
+    await w.drain();
+    w.clock.advance(3600000);
+    assert.equal(w.live.isLive(BUSINESS_ID), false);
+    assert.equal(await w.sources.prepare(w.requests[0]), null);
+    assert.equal(w.links.size, 0);
+  });
+
+  it('shows a rejected request separately from simulated messages and never substitutes another template', async () => {
+    const w = await pilot({ rejected: true });
+    const ticket = await w.issue(w.caja.id, optIn);
+    await w.drain();
+    const view = await w.tracking.view(w.scope, ticket.id);
+    assert.deepEqual(view.notices, [{ kind: 'created', at: ticket.createdAt, status: 'rejected', reason: 'template-required' }]);
+    assert.deepEqual(view.messages, []);
+    assert.equal(w.links.size, 0);
+  });
+});
 
 describe('customer turn tracking', () => {
   it('maps only automatic creation and call to the shared WhatsApp contract, leaving simulation local', async () => {

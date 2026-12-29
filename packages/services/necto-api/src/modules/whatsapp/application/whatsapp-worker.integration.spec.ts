@@ -234,6 +234,136 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
     return { ...app, recipient, grant, ticket, order, email: app.business.boss.email };
   }
 
+  async function turnRequestFixture(message: object = text('wamid.request', 'Quiero sacar un turno')) {
+    const app = noticeFixture();
+    const approved = app.templates.approved;
+    app.templates.approved = async () => null;
+    const trackingUrl = 'https://example.test/turnos/seguimiento#private';
+    const prepared: WhatsAppTurnNotice['event'][] = [];
+    app.sources.register('turnos', async notice => {
+      prepared.push(notice.event);
+      return notice.event === 'turn-created' ? { trackingUrl } : {};
+    });
+    await app.inbox.receive(webhook(shop, { messages: [message] }));
+    await app.worker.tick();
+    return { ...app, approved, trackingUrl, prepared };
+  }
+
+  it('quotes one explicit turn request for creation and call without templates or a persisted private link', async () => {
+    const { channel, worker, ticket, grant, advance, sends, prepared, trackingUrl } = await turnRequestFixture();
+    advance(1000);
+    const created = ticket('turn-created');
+    assert.deepEqual(await channel.send(created), { status: 'rejected', reason: 'consent-required' });
+    await grant('turnos');
+    const first = await channel.send(created);
+    assert.equal(first.status, 'queued');
+    assert.deepEqual(await channel.send(created), { status: 'duplicate', requestId: first.requestId });
+    assert.equal((await queue.turnRequest(shop, phone, created.ticketId))?.event.messageId, 'wamid.request');
+    assert.deepEqual(prepared, []);
+    await worker.tick();
+    advance(1000);
+    const called = ticket('turn-called');
+    const second = await channel.send(called);
+    assert.equal(second.status, 'queued');
+    await worker.tick();
+    assert.deepEqual(await channel.send(called), { status: 'duplicate', requestId: second.requestId });
+    assert.deepEqual(prepared, ['turn-created', 'turn-called']);
+    assert.equal(sends.length, 2);
+    for (const [index, [, message]] of sends.entries()) {
+      assert.deepEqual(message.recipient, created.recipient);
+      assert.equal(message.content.kind, 'text');
+      assert.equal(message.content.replyToMessageId, 'wamid.request');
+      assert.ok(message.content.text.includes(created.code));
+      assert.equal(message.content.text.includes(trackingUrl), index === 0);
+    }
+    assert.equal(JSON.stringify(await db.collection(outboxName).find({}).toArray()).includes('#private'), false);
+    assert.deepEqual((await queue.forTurn(shop.businessId, created.ticketId)).map(row => [row.requestId, row.event, row.mode, row.status]), [
+      [second.requestId, 'turn-called', 'service', 'accepted'], [first.requestId, 'turn-created', 'service', 'accepted'],
+    ]);
+    const another = { ...ticket('turn-created'), ticketId: 't2', code: 'T-25' };
+    assert.deepEqual(await channel.send(another), { status: 'rejected', reason: 'template-required' });
+    assert.deepEqual(await queue.forTurn(shop.businessId, another.ticketId), []);
+  });
+
+  it('binds one inbound to a single turn when two operators create tickets concurrently', async () => {
+    const { grant, channel, ticket, worker, sends, view } = await turnRequestFixture();
+    await grant('turnos');
+    const first = ticket('turn-created');
+    const second = { ...first, ticketId: 't2', code: 'T-25' };
+    const results = await Promise.all([channel.send(first), channel.send(second)]);
+    assert.equal(results.filter(result => result.status === 'queued').length, 1);
+    assert.equal(results.filter(result => result.status === 'rejected').length, 1);
+    const winner = results[0].status === 'queued' ? first : second;
+    assert.equal((await queue.latest(shop, phone))?.serviceTurnId, winner.ticketId);
+    assert.equal((await view()).lastInbound?.canReply, false);
+    await worker.tick();
+    assert.equal(sends.length, 1);
+    const content = sends[0][1].content;
+    assert.equal(content.kind, 'text');
+    assert.ok(content.text.includes(winner.code));
+  });
+
+  it('does not use a greeting, quoted request or request assigned to orders as a turn service conversation', async () => {
+    const { grant, channel, ticket, inbox, worker, pending, email, advance, sends } = await turnRequestFixture(text('wamid.hi', 'Hola'));
+    await grant('turnos');
+    const blocked = { status: 'rejected', reason: 'template-required' };
+    assert.deepEqual(await channel.send(ticket('turn-created')), blocked);
+    advance(1000);
+    const quoted = { ...text('wamid.quoted', 'Quiero sacar un turno', start + 1000), context: { id: 'wamid.hi' } };
+    await inbox.receive(webhook(shop, { messages: [quoted] }));
+    await worker.tick();
+    await grant('turnos');
+    assert.deepEqual(await channel.send(ticket('turn-created')), blocked);
+    advance(1000);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.order', 'Quiero sacar un turno', start + 2000)] }));
+    await worker.tick();
+    const entry = await queue.latest(shop, phone);
+    assert.ok(entry);
+    await pending.assign(email, shop.businessId, entry._id, 'pedidos');
+    await grant('turnos');
+    const created = ticket('turn-created');
+    assert.deepEqual(await channel.send(created), blocked);
+    // A delayed webhook cannot retroactively turn an existing ticket into a customer-initiated conversation.
+    advance(1000);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.late', 'Quiero sacar un turno', start + 2000)] }));
+    await worker.tick();
+    assert.equal((await channel.send(created)).status, 'rejected');
+    assert.deepEqual(await queue.forTurn(shop.businessId, created.ticketId), []);
+    assert.equal(sends.length, 0);
+  });
+
+  it('blocks a queued turn service response after an opt-out before dispatch', async () => {
+    const { grant, channel, ticket, inbox, worker, sends, advance, delivered, prepared } = await turnRequestFixture();
+    await grant('turnos');
+    assert.equal((await channel.send(ticket('turn-created'))).status, 'queued');
+    advance(1000);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.stop', 'BAJA', start + 1000)] }));
+    await worker.tick();
+    assert.equal(sends.length, 0);
+    assert.deepEqual(prepared, []);
+    assert.ok(delivered.some(row => row.status === 'failed' && row.code === 'opted-out'));
+    assert.deepEqual(await channel.send(ticket()), { status: 'rejected', reason: 'opted-out' });
+  });
+
+  it('expires a queued service response at 24 hours without changing its mode and uses a template for a new call', async () => {
+    const { grant, channel, ticket, worker, advance, sends, delivered, templates, approved } = await turnRequestFixture();
+    await grant('turnos');
+    const created = ticket('turn-created');
+    assert.equal((await channel.send(created)).status, 'queued');
+    templates.approved = approved;
+    advance(day);
+    await worker.tick();
+    assert.equal(sends.length, 0);
+    assert.ok(delivered.some(row => row.status === 'failed' && row.code === 'service-window-closed'));
+    assert.equal((await channel.send(ticket())).status, 'queued');
+    await worker.tick();
+    assert.equal(sends.length, 1);
+    assert.deepEqual(sends[0][1].content, { kind: 'template', name: 'turno_llamado', language: 'es_CO', parameters: [created.code] });
+    assert.deepEqual((await queue.forTurn(shop.businessId, created.ticketId)).map(row => [row.mode, row.status, row.reason]), [
+      ['template', 'accepted', undefined], ['service', 'failed', 'service-window-closed'],
+    ]);
+  });
+
   it('preserves the server time of a turn decision on transaction retry without overriding a later opt-out', async () => {
     const { policy, email, grant, advance, recipient, clock } = noticeFixture();
     await grant('turnos');

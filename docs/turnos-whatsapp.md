@@ -1,6 +1,6 @@
 # Conectar el seguimiento de Turnos a WhatsApp
 
-El [canal compartido](../packages/services/necto-api/README.md#canal-compartido-de-whatsapp) permite probar una respuesta manual por Cloud API, activar el [menú de bienvenida](#probar-el-menú-de-bienvenida), asignar mensajes y gestionar bajas desde Integraciones. **Los avisos de Turnos siguen simulados.** Turnos ya registra la autorización al crear el turno. Falta conectar el formulario de Pedidos y validar la vigencia de cada operación en ambos módulos. Esta fase no creó plantillas en Meta ni envió avisos reales. Las encuestas usan otro flujo.
+El [canal compartido](../packages/services/necto-api/README.md#canal-compartido-de-whatsapp) permite enviar avisos de creación y llamado en un piloto de Turnos. En Integraciones se pueden probar respuestas manuales, activar el [menú de bienvenida](#probar-el-menú-de-bienvenida), asignar mensajes y gestionar bajas. Pedidos todavía debe conectar su formulario y su validador de vigencia.
 
 ## 1. Preparar el número del negocio
 
@@ -73,7 +73,7 @@ Puedes comprobar este flujo sin línea de Meta. Usa un negocio y un número de p
 
 ## 3. Preparar plantillas y avisos de Turnos
 
-En WhatsApp Manager solicita la aprobación de las [plantillas de utilidad](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-categorization/) con los [nombres e índices de parámetros del canal](../packages/services/necto-api/README.md#reglas-de-mensajería-de-whatsapp). El canal consulta la WABA del negocio al encolar y antes de cada envío. Incluso con la ventana abierta, un aviso requiere tanto la plantilla aprobada como autorización previa para su finalidad.
+En WhatsApp Manager solicita la aprobación de las [plantillas de utilidad](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-categorization/) con los [nombres e índices de parámetros del canal](../packages/services/necto-api/README.md#reglas-de-mensajería-de-whatsapp). Todos los avisos requieren autorización para su finalidad. En Turnos puedes probar la creación y el primer llamado mientras las plantillas están pendientes si el cliente solicita expresamente el turno por WhatsApp.
 
 ### Ejemplo de Pedidos para Jessy
 
@@ -98,15 +98,42 @@ const unregister = sources.register('pedidos', async notice =>
 
 Al cerrar el módulo llama a `unregister()`. Para solicitar el aviso usa `channel.send(request)` tras confirmar la operación. Si el pedido ya se canceló, la función devuelve `null` y el aviso queda bloqueado. Un pedido vigente devuelve `{}`. El canal selecciona la plantilla y controla los reintentos.
 
-### Aplicar el mismo contrato a Turnos
+### Activar los avisos de Turnos durante una prueba
 
-1. Comprueba la aceptación guardada en el turno y el permiso vigente del contacto al conectar [`TrackingChannel`](../packages/services/necto-api/src/modules/turnos/domain/tracking.ts). Mantén `SimulatedWhatsAppChannel` como predeterminado y **Simular aviso** siempre local.
-2. Adapta el evento con [`toWhatsAppTurnNotice`](../packages/services/necto-api/src/modules/turnos/application/whatsapp-notice.ts) y conserva `deduplicationKey` y el `requestId` devuelto por el canal. Solo entran la creación y el llamado.
-3. Registra el validador de `turnos`. Devuelve `null` si el evento caducó, cambió el cliente o el turno dejó de estar en el estado esperado. Para un llamado vigente devuelve `{}`. Solo al despachar `turn-created` genera el enlace privado HTTPS de 24 horas y devuelve `{ trackingUrl }`. Usa `PUBLIC_APP_URL/turnos/seguimiento#<token>`. Evita guardar el enlace en la solicitud, la cola o los registros.
+La simulación es el modo predeterminado. El piloto requiere un negocio y una línea de prueba, el teléfono principal autorizado y una dirección HTTPS para el seguimiento. El canal elige la modalidad para cada aviso con consentimiento.
+
+- **Respuesta de servicio.** El cliente envía una solicitud nueva como «Quiero sacar un turno». Cuando el operador crea el turno con el mismo teléfono, Necto vincula esa solicitud a un único turno del mismo negocio y línea. El mensaje por sí solo no crea el turno ni concede permiso. Un saludo o la selección de Turnos en el menú tampoco bastan. La ventana dura 24 horas desde el último mensaje válido del cliente. Si vence mientras una respuesta está en cola, el envío se detiene sin reenviarla como plantilla.
+- **Plantilla de utilidad.** Sin una solicitud vinculada o si la ventana ya cerró al preparar el aviso, el canal exige la plantilla aprobada del evento. Mientras esté pendiente, ese aviso queda sin enviar.
+
+| Plantilla de utilidad | Cuerpo propuesto en español |
+|---|---|
+| `turno_creado` | Registramos tu turno {{1}}. Consulta tu posición y el estado de la fila en {{2}}. Este enlace es privado. |
+| `turno_llamado` | Estamos llamando tu turno {{1}}. Acércate al punto de atención. |
+
+Comprueba en [WhatsApp Manager](https://business.facebook.com/latest/whatsapp_manager/message_templates) tanto la categoría como el estado. Para enviar una plantilla, Necto exige `UTILITY` y `APPROVED`. Una plantilla aprobada como marketing queda bloqueada. Mientras siga `PENDING`, [Meta aún no permite editarla](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-management#edit-templates). Si termina aprobada como marketing, solicita [revisión de categoría](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-categorization#how-to-request-a-category-review) en WhatsApp Manager, desde Soporte para empresas y las actualizaciones de categoría. Explica que el cliente ya solicitó ese turno y que el aviso comunica su estado de atención, sin promociones.
+
+1. [Conecta la cuenta y el webhook](#2-probar-el-canal-compartido). Al renovar el token, conserva la clave de cifrado y vuelve a ejecutar `whatsapp:connect-test`. La URL de devolución de llamada termina en `/webhooks/whatsapp`. Si reinicias su túnel debes actualizarla en Meta.
+2. Para abrir el seguimiento desde el celular sin publicar la web completa, ejecuta `npm run whatsapp:tracking-tunnel --prefix packages/services/necto-api` desde la raíz. Requiere las dependencias de la API y la web y `cloudflared`. Deja ambos túneles abiertos. Cada uno dura hasta dos horas. Espera a que respondan por HTTPS porque sus dominios pueden tardar en aparecer en DNS.
+3. Copia el origen de **Tracking origin** (sin ruta) y elige un vencimiento UTC anterior al cierre de ambos túneles. Arranca la API de desarrollo con esas variables en su proceso. En el siguiente ejemplo, sustituye el dominio por el real y ajusta la duración al tiempo disponible.
+
+```bash
+export WHATSAPP_TEST_TRACKING_ORIGIN='https://seguimiento.example.com'
+export WHATSAPP_TEST_TURNOS_UNTIL="$(node -e 'console.log(new Date(Date.now()+60*60*1000).toISOString())')"
+npm run dev:api
+```
+
+4. Para probar sin plantillas, envía «Quiero sacar un turno» desde el teléfono principal a la línea de prueba. Confirma la recepción en Necto antes de crear el turno. Con el menú apagado, deja el mensaje en **Respuestas por asignar**. Necto lo vincula al crear el turno, sin asignación manual. Con el menú activo, la solicitud debe haberse dirigido a Turnos sin referencia a un turno anterior.
+5. Crea un **turno nuevo** en una fila vacía con ese teléfono y aceptación explícita. En su detalle, pulsa **Actualizar** y comprueba que **Avisos automáticos** indique **Respuesta de servicio**. Abre el enlace en el celular y confirma que corresponda al mismo código. Llama el turno una vez y comprueba el segundo mensaje, sin enlace. Compara los estados con los recibos del webhook. No se reenvían creaciones anteriores al activar el piloto.
+6. Comprueba que otro turno con el mismo número y la casilla sin marcar no genere avisos reales. **Simular aviso** solo registra una vista previa. Los avisos de proximidad y rellamados se conservan como simulaciones. Las encuestas siguen su propio flujo.
+7. Para volver antes a la simulación, detén la API, retira las dos variables con `unset WHATSAPP_TEST_TURNOS_UNTIL WHATSAPP_TEST_TRACKING_ORIGIN` y reiníciala. Cierra cada túnel con Ctrl+C. Actualiza los orígenes al repetir la prueba.
+
+El segundo túnel solo sirve la vista pública compilada de Turnos, sus archivos JS y CSS y la consulta con una clave privada. La clave se extrae del fragmento y se envía en la cabecera de autorización al servidor de pruebas. La clave caduca a las 24 horas y el dominio temporal deja de responder cuando cierra el túnel. En un despliegue con origen público estable y HTTPS, el piloto puede utilizar `PUBLIC_APP_URL` si se omite `WHATSAPP_TEST_TRACKING_ORIGIN`. El origen temporal se mantiene separado de las cookies y los enlaces de correo.
+
+[El adaptador de Turnos](../packages/services/necto-api/src/modules/turnos/application/turnos-whatsapp.channel.ts) registra su validador en `WhatsAppNoticeSources`. Antes del envío comprueba el negocio, el turno, el código, el destinatario, su aceptación y el evento original. Solo genera el enlace de creación en memoria al despachar. La API conserva una huella de la clave y el canal recibe la URL únicamente para construir el mensaje de Meta.
 
 ## 4. Recibir confirmaciones
 
-El webhook del canal compartido verifica el desafío en GET y valida la firma de los bytes originales en POST. Guarda los eventos antes de acusar recibo. La cola relaciona las confirmaciones con el negocio, la cuenta, la línea y el mensaje, incluso si llegan antes de la respuesta HTTP de Meta. Turnos deberá consumir `WhatsAppDeliveryChanged` y distinguir aceptación, envío, entrega, lectura y fallo.
+El webhook del canal compartido verifica el desafío en GET y valida la firma de los bytes originales en POST. Guarda los eventos antes de acusar recibo. La cola relaciona las confirmaciones con el negocio, la cuenta, la línea y el mensaje, incluso si llegan antes de la respuesta HTTP de Meta. Turnos consulta `WhatsAppNoticeHistory.forTurn` para mostrar el último estado confirmado de cada solicitud incluso después de reiniciar la API. La cola sigue publicando `WhatsAppDeliveryChanged` para otros consumidores. Un intento rechazado antes de entrar en la cola aparece como **Sin enviar**.
 
 Cuando el cliente cita un aviso de Turnos identificado, `WhatsAppMessageReceived` conserva el `ticketId`. Fuera del menú, una respuesta sin contexto queda en **Respuestas por asignar**. Si el cliente elige Turnos en el menú o el administrador asigna el mensaje a ese módulo sin una referencia concreta, `ticketId` es `null`. La asignación manual no cambia el estado del turno ni envía mensajes.
 
@@ -114,4 +141,4 @@ Cuando el cliente cita un aviso de Turnos identificado, `WhatsAppMessageReceived
 
 Con un proveedor simulado, verifica el aislamiento entre negocios y prueba una autorización ausente, una baja tras encolar, una plantilla suspendida, un turno cerrado y un webhook repetido. Comprueba que el enlace privado nunca entra en la cola y que **Simular aviso** nunca contacta a Meta. Los avisos de proximidad y los rellamados siguen en la simulación local.
 
-Cuando estén conectados los formularios y los validadores y Meta haya aprobado las plantillas, prueba creación y llamado solo con el teléfono principal del piloto. Confirma la entrega con el recibo del webhook.
+Cuando Meta apruebe ambas plantillas, repite la prueba con el teléfono principal y consentimiento, sin enviar otra solicitud de turno. Comprueba que el historial indique **Plantilla de utilidad** para la creación y el primer llamado. Confirma cada entrega con el recibo del webhook.

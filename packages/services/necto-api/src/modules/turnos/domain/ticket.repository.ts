@@ -63,7 +63,8 @@ export abstract class TicketRepository {
    * that scope. Both come from one atomic increase.
    */
   abstract nextNumber(businessId: string, scope: string, prefix: string, day?: string): Promise<{ number: number; seq: number }>;
-  abstract insert(ticket: Ticket): Promise<InsertResult>;
+  /** Run the related write only for a new turn, inside the same transaction and before publication. */
+  abstract insert(ticket: Ticket, beforeCommit?: () => Promise<void>): Promise<InsertResult>;
   abstract findById(businessId: string, ticketId: string): Promise<Ticket | null>;
   abstract findByRequestId(businessId: string, clientRequestId: string): Promise<Ticket | null>;
   abstract list(businessId: string, filter: TicketFilter, order: TicketOrder, page: { page: number; pageSize: number }, manualQueueIds?: readonly string[]): Promise<TicketPage>;

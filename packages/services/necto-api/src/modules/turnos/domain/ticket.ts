@@ -1,3 +1,4 @@
+import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { LIMITS, type TicketStatus } from './catalog';
 import type { Answer } from './queue-fields';
 import { normalizeContactEmail, normalizePhone } from './contact';
@@ -41,6 +42,8 @@ export interface Ticket {
   seq: number;
   status: TicketStatus;
   customer: TicketCustomer;
+  /** The choice for this turn only. Delivery also requires a current permission in the shared channel. */
+  whatsappConsent: boolean;
   answers: Answer[];
   note: string | null;
   createdAt: Date;
@@ -67,6 +70,7 @@ export const isOpen = (ticket: Pick<Ticket, 'status'>): boolean => ticket.status
 export interface CreateTicketInput {
   customerName?: string | null;
   customerPhone?: string | null;
+  whatsappConsent?: boolean;
   customerEmail?: string | null;
   note?: string | null;
   clientRequestId?: string | null;
@@ -74,6 +78,7 @@ export interface CreateTicketInput {
 }
 export interface ParsedCustomer {
   customer: TicketCustomer;
+  whatsappPhone: string | null;
   note: string | null;
   clientRequestId: string | null;
 }
@@ -100,9 +105,14 @@ export function parseCustomer(input: CreateTicketInput, issues: Issues): ParsedC
   const note = text(input.note, 'note', 1, LIMITS.note);
   let phone: string | null = null;
   const rawPhone = text(input.customerPhone, 'customerPhone', 1, 40);
-  if (rawPhone) {
-    phone = normalizePhone(rawPhone);
-    if (!phone) issues.add('customerPhone', `customerPhone must have ${LIMITS.phoneDigits.min} to ${LIMITS.phoneDigits.max} digits, with an optional leading +`);
+  if (rawPhone) phone = normalizePhone(rawPhone);
+  if (input.whatsappConsent === true) {
+    const international = phone?.startsWith('+') && parsePhoneNumberFromString(phone);
+    if (!international || !international.isValid() || international.number !== phone) {
+      issues.add('customerPhone', 'customerPhone must be a valid international phone number for WhatsApp');
+    }
+  } else if (rawPhone && !phone) {
+    issues.add('customerPhone', `customerPhone must have ${LIMITS.phoneDigits.min} to ${LIMITS.phoneDigits.max} digits, with an optional leading +`);
   }
   let email: string | null = null;
   const rawEmail = text(input.customerEmail, 'customerEmail', 3, LIMITS.operatorEmail.max);
@@ -118,7 +128,7 @@ export function parseCustomer(input: CreateTicketInput, issues: Issues): ParsedC
       clientRequestId = input.clientRequestId;
     }
   }
-  return { customer: { name, phone, email }, note, clientRequestId };
+  return { customer: { name, phone, email }, whatsappPhone: input.whatsappConsent === true ? phone : null, note, clientRequestId };
 }
 /** Throws the `invalid-ticket` error with the problems found, if any. */
 export function assertNoIssues(issues: Issues): void {

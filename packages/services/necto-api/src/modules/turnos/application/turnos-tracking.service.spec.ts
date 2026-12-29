@@ -46,7 +46,8 @@ describe('customer turn tracking', () => {
     w.tracking.onModuleInit();
     const drain = async () => { await w.tracking.onApplicationShutdown(); w.tracking.onModuleInit(); };
     await w.issue(w.recogida.id);
-    const ticket = await w.issue(w.caja.id, { customerPhone: '+12025550123', note: 'private' });
+    const ticket = await w.issue(w.caja.id, { customerPhone: '+12025550123', whatsappConsent: true, note: 'private' });
+    await w.issue(w.recogida.id, { customerPhone: '+12025550123', whatsappConsent: false });
     await drain();
     await w.tracking.simulate(w.scope, ticket.id);
     await w.ticketService.call(w.scope, ticket.id);

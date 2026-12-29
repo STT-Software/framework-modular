@@ -6,6 +6,7 @@ import { SecurityModule } from '../../platform/security/security.module';
 import { TimeModule } from '../../platform/time/time.module';
 import { BusinessAccessModule } from '../business-access/public';
 import { BusinessesModule } from '../businesses/public';
+import { WhatsAppModule } from '../whatsapp/public';
 import { TurnosInsightsController } from './api/turnos-insights.controller';
 import { TurnosOperationController } from './api/turnos-operation.controller';
 import { TurnosOperatorController } from './api/turnos-operator.controller';
@@ -67,6 +68,7 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
     MailModule,
     BusinessesModule,
     BusinessAccessModule,
+    WhatsAppModule,
     MongooseModule.forFeature([
       { name: TurnosConfigurationRecord.name, schema: TurnosConfigurationSchema },
       { name: ClosureRecord.name, schema: ClosureSchema },

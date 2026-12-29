@@ -1,13 +1,13 @@
 # Conectar el seguimiento de Turnos a WhatsApp
 
-El [canal compartido](../packages/services/necto-api/README.md#canal-compartido-de-whatsapp) permite probar una respuesta manual por Cloud API, activar el [menú de bienvenida](#probar-el-menú-de-bienvenida), asignar mensajes y gestionar bajas desde Integraciones. **Los avisos de Turnos siguen simulados.** Turnos y Pedidos aún deben conectar sus formularios de autorización y registrar la validación de cada operación. Esta fase no creó plantillas en Meta ni envió avisos reales. Las encuestas usan otro flujo.
+El [canal compartido](../packages/services/necto-api/README.md#canal-compartido-de-whatsapp) permite probar una respuesta manual por Cloud API, activar el [menú de bienvenida](#probar-el-menú-de-bienvenida), asignar mensajes y gestionar bajas desde Integraciones. **Los avisos de Turnos siguen simulados.** Turnos ya registra la autorización al crear el turno. Falta conectar el formulario de Pedidos y validar la vigencia de cada operación en ambos módulos. Esta fase no creó plantillas en Meta ni envió avisos reales. Las encuestas usan otro flujo.
 
 ## 1. Preparar el número del negocio
 
 1. Crea o selecciona una aplicación en Meta for Developers y agrega WhatsApp. Empieza con el número de prueba y un destinatario de prueba autorizado. Para producción, vincula la cuenta de WhatsApp Business (WABA) y registra el número emisor. Consulta la [guía de la plataforma](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview) y la [colección oficial de Cloud API](https://www.postman.com/meta/whatsapp-business-platform/documentation/wlk6lh4/whatsapp-cloud-api).
 2. Registra por separado el identificador de la aplicación, el de la WABA y el del número emisor. Puedes consultar los números con `GET /{WABA_ID}/phone_numbers`. El identificador del número es el que usa la ruta de envío.
 3. Para producción, asigna al usuario del sistema los activos del negocio y genera un token con `whatsapp_business_messaging` para mensajería. Usa `whatsapp_business_management` cuando corresponda administrar la cuenta o las plantillas. Si Necto incorpora cuentas de terceros, revisa los requisitos de [Embedded Signup y aprobación de la aplicación](https://www.postman.com/meta/whatsapp-business-platform/documentation/du6gzjv/embedded-signup).
-4. Prepara una opción explícita para que el cliente autorice los avisos del negocio y sepa cómo darse de baja. Introducir el teléfono al crear el turno no acredita permiso. Consulta la [política de WhatsApp Business](https://business.whatsapp.com/policy).
+4. Pide al cliente autorización para los avisos del negocio y explica cómo darse de baja. Introducir el teléfono al crear el turno no acredita permiso. Consulta la [política de WhatsApp Business](https://business.whatsapp.com/policy).
 
 ## 2. Probar el canal compartido
 
@@ -60,7 +60,16 @@ Para comprobar el envío real, prepara la línea según la sección anterior y h
 
 En **Integraciones → WhatsApp → Permisos de mensajería**, escribe el teléfono de prueba en formato internacional y pulsa **Consultar permisos**. Un cliente que acaba de escribir «Hola» puede tener abierta la ventana de servicio y carecer de permisos para avisos. Si escribe a las 10:00 y no vuelve a escribir, la ventana termina a las 10:00 del día siguiente en Colombia. La respuesta del negocio no prolonga el plazo.
 
-Revocar Turnos afecta solo a los avisos de Turnos. **Registrar baja total** o recibir `STOP` bloquea también los demás envíos de ese negocio al contacto, incluso con el menú apagado. El administrador no puede conceder permisos. Para ensayar una baja sin bloquear el teléfono real usa **Probar sin enviar** en el menú. Consulta los [pasos del panel](../packages/apps/web/modules/app/src/modules/business-setup/README.md#permisos-de-mensajería).
+Revocar Turnos afecta solo a los avisos de Turnos. **Registrar baja total** o recibir `STOP` bloquea también los demás envíos de ese negocio al contacto, incluso con el menú apagado. El panel de permisos permite consultar y revocar autorizaciones. La aceptación del cliente se recoge en el formulario del módulo. Para ensayar una baja sin bloquear el teléfono real usa **Probar sin enviar** en el menú. Consulta los [pasos del panel](../packages/apps/web/modules/app/src/modules/business-setup/README.md#permisos-de-mensajería).
+
+### Comprobar la autorización de un turno
+
+Puedes comprobar este flujo sin línea de Meta. Usa un negocio y un número de pruebas, porque la autorización y la baja se guardan en el registro común.
+
+1. En **Turnos → Crear turno**, deja vacíos el teléfono y la casilla. Crea el turno y comprueba que aparece en **Mis turnos**.
+2. Crea otro turno. Marca la casilla con un teléfono local y comprueba el aviso de validación. Escribe el número con `+` e indicativo de país. Si cambias de destinatario, vuelve a confirmar la autorización del cliente antes de crear el turno.
+3. Como administrador, consulta ese número en **Configuración → Integraciones → WhatsApp → Permisos de mensajería**. Solo Turnos debe tener un permiso nuevo, con origen en su formulario.
+4. Usa el mismo número en un turno sin marcar la casilla. El permiso previo se conserva, pero el nuevo turno queda sin avisos. Retirar un permiso desde Integraciones es una acción distinta. Reintentar la creación original después de una baja no la deshace.
 
 ## 3. Preparar plantillas y avisos de Turnos
 
@@ -91,7 +100,7 @@ Al cerrar el módulo llama a `unregister()`. Para solicitar el aviso usa `channe
 
 ### Aplicar el mismo contrato a Turnos
 
-1. Recoge la decisión para `turnos` y conecta [`TrackingChannel`](../packages/services/necto-api/src/modules/turnos/domain/tracking.ts). Mantén `SimulatedWhatsAppChannel` como predeterminado y **Simular aviso** siempre local.
+1. Comprueba la aceptación guardada en el turno y el permiso vigente del contacto al conectar [`TrackingChannel`](../packages/services/necto-api/src/modules/turnos/domain/tracking.ts). Mantén `SimulatedWhatsAppChannel` como predeterminado y **Simular aviso** siempre local.
 2. Adapta el evento con [`toWhatsAppTurnNotice`](../packages/services/necto-api/src/modules/turnos/application/whatsapp-notice.ts) y conserva `deduplicationKey` y el `requestId` devuelto por el canal. Solo entran la creación y el llamado.
 3. Registra el validador de `turnos`. Devuelve `null` si el evento caducó, cambió el cliente o el turno dejó de estar en el estado esperado. Para un llamado vigente devuelve `{}`. Solo al despachar `turn-created` genera el enlace privado HTTPS de 24 horas y devuelve `{ trackingUrl }`. Usa `PUBLIC_APP_URL/turnos/seguimiento#<token>`. Evita guardar el enlace en la solicitud, la cola o los registros.
 

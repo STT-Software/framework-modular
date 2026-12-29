@@ -65,6 +65,7 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       seq: sequence,
       status: 'waiting',
       customer: { name: null, phone: null, email: null },
+      whatsappConsent: false,
       answers: [],
       note: null,
       createdAt: new Date(NOW.getTime() + sequence * 1000),
@@ -138,6 +139,22 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
   });
 
   describe('the numbering', () => {
+    it('commits the opt-in with the ticket and never runs the related write for a duplicate request', async () => {
+      const businessId = newBusiness();
+      const input = ticket(businessId, {
+        customer: { name: null, phone: '+12025550123', email: null },
+        whatsappConsent: true, clientRequestId: 'consent-once',
+      });
+      await assert.rejects(tickets.insert(input, async () => { throw new Error('Permission failed'); }), /Permission failed/);
+      assert.equal(await tickets.findById(businessId, input.id), null);
+      assert.equal((await tickets.insert(input, async () => {})).kind, 'inserted');
+      assert.equal((await tickets.findById(businessId, input.id))?.whatsappConsent, true);
+      const retry = ticket(businessId, { clientRequestId: input.clientRequestId });
+      assert.equal((await tickets.insert(retry, async () => assert.fail('Duplicate consent'))).kind, 'duplicate-request');
+      await ticketModel.updateOne({ businessId, id: input.id }, { $unset: { whatsappConsent: 1 } });
+      assert.equal((await tickets.findById(businessId, input.id))?.whatsappConsent, false, 'historical tickets never imply consent');
+    });
+
     it('gives different numbers to 100 requests made at the same moment, with no gaps', async () => {
       const business = newBusiness();
       const given = await Promise.all(Array.from({ length: 100 }, () => tickets.nextNumber(business, '2026-03-04', 'C')));
@@ -369,7 +386,7 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       const store = new TurnosConfigurationStore(config, clock);
       const hub = new TurnosRealtimeHub();
       const survey = new TurnosSurveyService(new InMemorySurveyRepository(), new RecordingTransport(), directory, hub, clock, { get: () => undefined } as never, store);
-      const service = new TurnosTicketService(tickets, store, clock, hub, survey, sessions);
+      const service = new TurnosTicketService(tickets, store, clock, hub, survey, sessions, { record: async () => assert.fail('Unexpected consent') });
       const configuration = new TurnosConfigurationService(store, directory, service, hub, clock);
       const state = await configuration.get(business);
       await configuration.createOperator(business, operatorInput('Laura', 'laura@x.co', [state.configuration.queues[0].id], { views: ['create-turn', 'my-turns'] }));
@@ -482,7 +499,7 @@ describe('Turnos operation (real MongoDB)', { skip: URI ? false : 'set NECTO_TES
       const store = new TurnosConfigurationStore(new MongoTurnosConfigurationRepository(configModel), clock);
       const hub = new TurnosRealtimeHub();
       const survey = new TurnosSurveyService(new InMemorySurveyRepository(), new RecordingTransport(), directory, hub, clock, { get: () => undefined } as never, store);
-      const service = new TurnosConfigurationService(store, directory, new TurnosTicketService(tickets, store, clock, hub, survey, sessions), hub, clock);
+      const service = new TurnosConfigurationService(store, directory, new TurnosTicketService(tickets, store, clock, hub, survey, sessions, { record: async () => assert.fail('Unexpected consent') }), hub, clock);
       const state = await service.get(business);
       const queue = state.configuration.queues[0];
       await service.updateQueue(business, queue.id, { name: queue.name, mode: queue.mode, averageMinutes: queue.averageMinutes, fields: [{ id: 'doc', label: 'Documento', type: 'text', required: true }, { label: 'Motivo', type: 'select', options: ['Pago', 'Consulta'] }] });

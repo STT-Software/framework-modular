@@ -22,6 +22,7 @@ function ticket(extra: Partial<Ticket> & Pick<Ticket, 'id'>): Ticket {
     seq: 1,
     status: 'waiting',
     customer: { name: null, phone: null, email: null },
+    whatsappConsent: false,
     answers: [],
     note: null,
     createdAt: at('2026-03-04T15:00:00Z'),

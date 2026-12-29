@@ -100,13 +100,21 @@ Cada persona puede atender un turno en cada fila al mismo tiempo. Por ejemplo, p
 
 El tablero consulta `tickets/current?queueId=…` para la fila abierta. Inicio muestra el total de turnos en atención del negocio para el administrador y el total propio para el operador. La tabla del equipo cuenta todas las atenciones activas de cada persona. Si un operador pierde acceso a una fila, el turno de esa fila vuelve a su posición de espera y los de las demás filas autorizadas siguen en atención.
 
+## Autorización de WhatsApp al crear un turno
+
+En **Crear turno**, el administrador y los operadores con permiso para crear turnos pueden registrar la decisión del cliente. La casilla empieza desmarcada e identifica al negocio. Solo cubre la creación y el llamado de ese turno.
+
+- Si el cliente declina, deja la casilla vacía. Puedes omitir el teléfono o registrar un teléfono de contacto local. Esto no modifica las autorizaciones de otros turnos.
+- Si acepta, escribe el teléfono con `+` e indicativo del país. Se admiten espacios, guiones, puntos y paréntesis. La API comprueba el número según el país. Si cambias los dígitos, la casilla se desmarca y debes confirmar de nuevo el permiso.
+- Para retirar el permiso de Turnos, el administrador usa **Configuración → Integraciones → WhatsApp → Permisos de mensajería**. Si el cliente responde **BAJA** por WhatsApp, la baja abarca todos los mensajes de ese negocio.
+
 ## Seguimiento del turno
 
-La integración con el proveedor está pendiente. Consulta la [guía para configurar WhatsApp Cloud API](../../../../../../../../docs/turnos-whatsapp.md).
+Los avisos de Turnos siguen en simulación. Consulta la [guía para configurar WhatsApp Cloud API](../../../../../../../../docs/turnos-whatsapp.md).
 
 En **Mis turnos → Ver detalle**, en el botón de detalle de una tarjeta del tablero y en la confirmación de un turno nuevo se muestra **Seguimiento por WhatsApp**. Requiere acceso a **Mis turnos** y a la fila. La posición cuenta a quienes siguen esperando. La espera incluye también el tiempo que queda de la atención en curso y puede cambiar al mover las tarjetas o al llamar a otra persona.
 
-- El **teléfono del cliente** se solicita para el turno. No se precarga con el teléfono del dueño ni con el contacto del negocio. Por sí solo no autoriza envíos de WhatsApp.
+- El **teléfono del cliente** es opcional salvo si acepta los avisos. No se precarga con el teléfono del dueño ni con el contacto del negocio. Por sí solo no autoriza envíos de WhatsApp.
 - **Simular aviso** registra la vista previa en **Avisos simulados**. La vista previa cambia con los eventos del tablero y se actualiza cada 30 segundos durante la espera. La simulación funciona incluso sin teléfono y nunca contacta al cliente.
 - El historial muestra hasta diez avisos recientes, incluidos los automáticos de creación, cercanía, siguiente turno, llamado y rellamado. Los avisos son temporales. El historial operativo del turno se conserva por separado.
 - **Crear enlace privado** habilita **Copiar enlace** y **Ver como cliente**. Cada enlace dura 24 horas y permite consultar un único turno sin iniciar sesión. Quien tenga el enlace puede abrirlo. En desarrollo, un enlace a localhost solo funciona en el mismo equipo.

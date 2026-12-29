@@ -42,7 +42,7 @@ export class InMemoryTicketRepository extends TicketRepository {
     await Promise.resolve();
     return given;
   }
-  async insert(ticket: Ticket): Promise<InsertResult> {
+  async insert(ticket: Ticket, beforeCommit?: () => Promise<void>): Promise<InsertResult> {
     const all = [...this.items.values()].filter((item) => item.businessId === ticket.businessId);
     if (ticket.clientRequestId) {
       const same = all.find((item) => item.clientRequestId === ticket.clientRequestId);
@@ -50,6 +50,12 @@ export class InMemoryTicketRepository extends TicketRepository {
     }
     if (all.some((item) => item.dayKey === ticket.dayKey && item.code === ticket.code)) return { kind: 'duplicate-code' };
     this.items.set(ticket.id, clone(ticket));
+    try {
+      if (beforeCommit) await beforeCommit();
+    } catch (error) {
+      this.items.delete(ticket.id);
+      throw error;
+    }
     return { kind: 'inserted', ticket: clone(ticket) };
   }
   async findById(businessId: string, ticketId: string) {

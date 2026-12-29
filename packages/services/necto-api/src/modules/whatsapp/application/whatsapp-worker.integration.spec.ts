@@ -234,6 +234,23 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
     return { ...app, recipient, grant, ticket, order, email: app.business.boss.email };
   }
 
+  it('preserves the server time of a turn decision on transaction retry without overriding a later opt-out', async () => {
+    const { policy, email, grant, advance, recipient, clock } = noticeFixture();
+    await grant('turnos');
+    const decision = {
+      businessId: shop.businessId, recipient, purpose: 'turnos', decision: 'granted', reference: 'turn-retry',
+    } as const;
+    const at = clock.now();
+    advance(1000);
+    await policy.revoke(email, shop.businessId, phone, 'all');
+    advance(1000);
+    await policy.record(decision, at);
+    const result = await policy.lookup(email, shop.businessId, phone);
+    assert.equal(result.blocked, true);
+    assert.equal(result.permissions[0].status, 'revoked');
+    await assert.rejects(policy.record(decision, new Date(clock.now().getTime() + 1)), { kind: 'invalid' });
+  });
+
   it('keeps a customer-initiated conversation separate from opt-in and the two purposes separate from each other', async () => {
     const { policy, email, inbox, worker, channel, grant, ticket, order, sources, sends, advance } = noticeFixture();
     sources.register('turnos', async () => ({}));

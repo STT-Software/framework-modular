@@ -934,9 +934,11 @@ Estados: `waiting` → `attending` → `completed`; `cancelled` (desde esperando
 - **Numeración.** Código = prefijo efectivo de la fila (propio, general o su inicial) + `-` + número de al menos 3 dígitos (`C-001`, `001`). El contador es **atómico** (`findOneAndUpdate` con `$inc` sobre `turnos_counters`), por prefijo dentro de un
   ámbito: el día del negocio **en su zona horaria** si `dailyReset` (reinicia a medianoche local) o «todos» si no. Dos filas con el mismo prefijo comparten la cuenta: **nunca hay códigos repetidos en un día** (además lo garantiza
   un índice único `{businessId, dayKey, code}`; si por un cambio de modo un código ya existe, se toma el siguiente número).
-- **Crear** (`POST /operation/queues/:queueId/tickets`, vista `create-turn`): `{ customerName?, customerPhone?, customerEmail?, note?, answers?, clientRequestId? }`. La fila debe ser del operador y no estar pausada (`409 queue-paused`).
+- **Crear** (`POST /operation/queues/:queueId/tickets`, vista `create-turn`): `{ customerName?, customerPhone?, whatsappConsent?, customerEmail?, note?, answers?, clientRequestId? }`. La fila debe ser del operador y no estar pausada (`409 queue-paused`).
   Los `answers` se validan contra los campos de la fila: obligatorios, tipo (número, teléfono, correo, fecha `AAAA-MM-DD`, opción de la lista, casilla) y sin respuestas a campos que la fila no pide; los errores salen por campo
   (`fields["answers.<id>"]`, `code: "invalid-ticket"`). `201` con el turno nuevo; con el mismo `clientRequestId` (8 a 64 caracteres) devuelve `200` con `created: false` y **el mismo turno**: un doble clic no crea dos.
+- **Autorización del cliente.** En las rutas de creación de `operation` e `insights`, solo `whatsappConsent: true` autoriza la creación y el llamado de ese turno. Exige un `customerPhone` internacional válido en E.164 tras quitar separadores. El error `400 invalid-ticket` identifica `customerPhone`. Con `false` o sin el campo se permite omitir el teléfono o indicar un número local. Esto no concede ni revoca permisos del contacto. Los turnos anteriores se consideran sin autorización.
+  El servidor registra el permiso de `turnos` con origen `turnos-form`, fecha de creación y el ID del turno como referencia. El turno, el permiso y su historial comparten la transacción. Solo se publica el evento al confirmar la escritura. Repetir el mismo `clientRequestId` no renueva permisos. Cambiar la decisión o el destinatario autorizado al repetir la clave devuelve `400 invalid-ticket` en `clientRequestId`.
 - **Reordenar la espera.** `POST /operation/tickets/:ticketId/move` (operador con `my-turns` en sus filas) o `POST /insights/tickets/:ticketId/move` (administrador). El cuerpo requiere `beforeTicketId`, el UUID v4 del turno delante del que se coloca la tarjeta o `null` para moverla al final.
   Ambos turnos deben estar esperando en la misma fila manual. La API devuelve `409 manual-queue-required` en modo automático, `409 invalid-ticket-state` si un turno dejó de esperar y `404` si falta un turno, pertenece a otra fila o queda fuera del acceso.
   Devuelve `200` con `{ "moved": true }` y emite `ticket.moved` al cambiar el orden. Si ya estaba en su sitio, responde `200` con `{ "moved": false }` y omite el evento.
@@ -980,7 +982,7 @@ El cálculo usa la posición manual o la llegada en automático. Resta el tiempo
 
 `SimulatedWhatsAppChannel` implementa `TrackingChannel`. La colección `turnos_tracking_simulations` guarda avisos con clave de deduplicación y caducidad de 48 horas, sin copiar el teléfono. `turnos_tracking_links` conserva únicamente la huella de la clave, la referencia al turno y el vencimiento. La aplicación valida la vigencia aunque MongoDB todavía no haya retirado el registro. Evita registrar las rutas con claves en el proxy.
 
-Para habilitar envíos reales hará falta integrar las credenciales del negocio, validar teléfono y consentimiento, mapear los avisos a plantillas del proveedor y registrar entregas y reintentos persistentes. La simulación usa eventos en memoria y no ofrece garantías de entrega ante reinicios. Mantén la acción manual de simulación separada del envío real.
+Para habilitar envíos reales falta conectar el seguimiento al canal compartido, comprobar la vigencia de cada aviso y reflejar los resultados de entrega. El seguimiento solo entrega el teléfono al adaptador si el cliente autorizó ese turno. El canal debe comprobar también el permiso vigente antes de enviar. La simulación usa eventos en memoria y no ofrece garantías de entrega ante reinicios. Mantén la acción manual de simulación separada del envío real.
 
 ### Migración del índice de atención por fila
 
@@ -1515,7 +1517,7 @@ importa `WhatsAppModule` en el módulo consumidor e inyecta `WhatsAppChannel`.
 `send(request)` valida la solicitud y comprueba que el negocio esté activo y tenga habilitado el módulo de origen.
 En desarrollo y pruebas, el piloto limita la respuesta manual, las respuestas de Pedidos y los avisos al teléfono
 principal de una única línea. Los teléfonos adicionales solo participan en el [menú de bienvenida](#menú-de-bienvenida-de-whatsapp).
-**Falta conectar los formularios y registrar las funciones de validación de Turnos y Pedidos.** Esta fase
+El formulario de Turnos ya registra las autorizaciones. **Falta conectar el formulario de Pedidos y registrar las funciones de validación de ambos módulos.** Esta fase
 no creó plantillas en Meta ni envió avisos reales. **Simular aviso** y la demo de Integraciones siguen siendo locales.
 
 | Origen | Solicitud | Referencia y contenido |

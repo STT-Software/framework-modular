@@ -134,6 +134,74 @@ describe('creating a turn', () => {
   });
 });
 
+describe('WhatsApp opt-in when creating a turn', () => {
+  it('keeps the phone optional and never interprets contact data or an unchecked box as a permission change', async () => {
+    const { issue, caja, decisions } = await operationWorld();
+    for (const input of [
+      {}, { whatsappConsent: false }, { customerPhone: '300 123-4567' },
+      { customerPhone: '+573001234567', whatsappConsent: false },
+    ]) assert.equal((await issue(caja.id, input)).whatsappConsent, false);
+    assert.deepEqual(decisions, []);
+  });
+
+  it('rejects invalid international numbers before numbering or recording a decision', async () => {
+    const { issue, caja, decisions, tickets } = await operationWorld();
+    for (const customerPhone of [undefined, null, '', '300 123 4567', '+0123456789', '+99912345678', '+57300123', '+1 202 555 0123 ext 1']) {
+      const fields = await fieldsOf(issue(caja.id, { customerPhone, whatsappConsent: true }));
+      assert.ok(fields.customerPhone);
+    }
+    assert.equal(tickets.items.size, 0);
+    assert.deepEqual(decisions, []);
+    assert.equal((await issue(caja.id)).code, 'P-001');
+  });
+
+  it('records the decision for the correct business and phone before publishing, once per turn for either role', async () => {
+    const { admin, operator, ticketService, hub, caja, decisions } = await operationWorld();
+    const seen: number[] = [];
+    hub.observeTickets(() => seen.push(decisions.length));
+    for (const scope of [await admin(), await operator(LAURA)]) {
+      const input = { customerPhone: '+57 (300) 123-4567', whatsappConsent: true, clientRequestId: 'consent-' + scope.role };
+      const requests = await Promise.all(Array.from({ length: 4 }, () => ticketService.create(scope, caja.id, input)));
+      const { ticket } = requests[0];
+      assert.equal(requests.filter(result => result.created).length, 1);
+      assert.ok(requests.every(item => item.ticket.id === ticket.id && item.ticket.whatsappConsent));
+      assert.deepEqual(decisions.at(-1), {
+        businessId: BUSINESS_ID, recipient: { kind: 'phone', value: '+573001234567' },
+        decision: 'granted', purpose: 'turnos', reference: ticket.id,
+      });
+      const again = await ticketService.create(scope, caja.id, { ...input, customerPhone: '+573001234567' });
+      assert.equal(again.created, false);
+      for (const change of [{ whatsappConsent: false }, { customerPhone: '+12025550123' }]) {
+        assert.ok((await fieldsOf(ticketService.create(scope, caja.id, { ...input, ...change }))).clientRequestId);
+      }
+    }
+    assert.equal(decisions.length, 2);
+    assert.deepEqual(seen, [1, 2]);
+  });
+
+  it('does not attach a later consent to a turn created without it', async () => {
+    const { issue, caja, decisions } = await operationWorld();
+    const input = { customerPhone: '+12025550123', clientRequestId: 'no-consent-1' };
+    await issue(caja.id, input);
+    assert.ok((await fieldsOf(issue(caja.id, { ...input, whatsappConsent: true }))).clientRequestId);
+    assert.deepEqual(decisions, []);
+  });
+
+  it('does not publish or retain a turn if the permission cannot be saved, and allows a retry', async t => {
+    const { issue, caja, consent, decisions, tickets, hub } = await operationWorld();
+    const events: string[] = [];
+    hub.observeTickets(event => events.push(event.type));
+    t.mock.method(consent, 'record', async () => { throw new Error('Cannot save permission'); }, { times: 1 });
+    const input = { clientRequestId: 'consent-retry', whatsappConsent: true, customerPhone: '+12025550123' };
+    await assert.rejects(issue(caja.id, input), /Cannot save permission/);
+    assert.equal(tickets.items.size, 0);
+    assert.deepEqual(events, []);
+    const ticket = await issue(caja.id, input);
+    assert.deepEqual(events, ['ticket.created']);
+    assert.deepEqual(decisions.map(item => item.reference), [ticket.id]);
+  });
+});
+
 describe('who may create turns', () => {
   it('an operator creates only in their queues and only with the view; the administrator creates anywhere, under their own identity', async () => {
     const { caja, recogida, operator, admin, ticketService } = await operationWorld();

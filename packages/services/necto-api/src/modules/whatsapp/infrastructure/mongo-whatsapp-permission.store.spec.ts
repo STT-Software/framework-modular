@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { createConnection, type Connection } from 'mongoose';
+import { inMongoTransaction } from '../../../platform/database/mongo-transaction';
 import { type PermissionChange, PermissionConflict } from '../domain/permission-store';
 import {
   MongoWhatsAppPermissionStore, PERMISSION_EVENTS, PERMISSIONS, PermissionEventSchema, PermissionSchema,
@@ -113,5 +114,15 @@ describe('MongoWhatsAppPermissionStore (real MongoDB)', { skip: !uri && 'set NEC
     assert.deepEqual(await store().find('shop', recipient), { blockedAt: null });
     assert.equal((await store().record(grant)).pedidos?.status, 'granted');
     assert.equal(await events().countDocuments(), 1);
+  });
+
+  it('rolls back the decision and audit when the originating module aborts its transaction', async () => {
+    await assert.rejects(inMongoTransaction(db, async session => {
+      await store().record(grant);
+      assert.equal(await events().countDocuments().session(session), 1);
+      throw new Error('Operation aborted');
+    }), /Operation aborted/);
+    assert.equal(await events().countDocuments(), 0);
+    assert.equal(await permissions().countDocuments(), 0);
   });
 });

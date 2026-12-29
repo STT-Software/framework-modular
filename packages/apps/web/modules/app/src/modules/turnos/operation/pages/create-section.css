@@ -1,0 +1,34 @@
+.nt-ticket-consent {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 20px;
+  padding: 14px;
+  border: 1px solid var(--nd-border);
+  border-radius: 10px;
+  background: var(--nd-soft);
+  overflow-wrap: anywhere;
+}
+
+.nt-ticket-consent:has(input:checked) {
+  border-color: var(--nd-green);
+  background: var(--nd-green-soft);
+}
+
+.nt-ticket-consent > label { align-items: flex-start; }
+.nt-ticket-consent > label > div { flex-shrink: 0; }
+.nt-ticket-consent > label > span { color: var(--nd-text); }
+.nt-ticket-consent input { border-color: var(--nd-muted); }
+.nt-ticket-consent input:checked { background: #067647; border-color: transparent; }
+.nt-ticket-consent p { padding-left: 32px; color: var(--nd-muted); font-size: 13px; }
+.nt-ticket-consent p[role="status"] { color: var(--nd-amber); font-weight: 500; }
+
+@media (max-width: 1000px) {
+  .nt-ticket-create > .nd-create-context { grid-row: auto; }
+  .nt-ticket-create .nd-form-actions { justify-content: flex-start; }
+}
+
+@media (max-width: 760px) {
+  /* Keep the consent text clear of the floating support button. */
+  .nt-ticket-consent { padding-inline-end: 38px; }
+  .nt-ticket-consent p { padding-left: 0; }
+}

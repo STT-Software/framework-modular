@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { AutomaticRepository, afterFinish, idle, serving, stopped } from '../domain/automatic';
 import { randomUUID } from 'node:crypto';
 import { Clock } from '../../../platform/time/clock';
+import { WhatsAppConsent } from '../../whatsapp/public';
 import { localDayKey } from '../domain/local-day';
 import { LIMITS, TICKET_STATUSES, type OperatorViewId, type QueueStatus, type TicketStatus } from '../domain/catalog';
 import { DEFAULT_AUTOMATION, type Queue } from '../domain/configuration';
@@ -69,6 +70,7 @@ export class TurnosTicketService {
     private readonly hub: TurnosRealtimeHub,
     private readonly surveys: TurnosSurveyService,
     private readonly sessions: AutomaticRepository,
+    private readonly consent: WhatsAppConsent,
   ) {}
   /** Creates a turn in a queue. The queue must be one of the operator's, active (not paused), and the answers must fit its extra fields. */
   async create(scope: TurnosScope, queueId: string, input: CreateTicketInput): Promise<{ ticket: Ticket; created: boolean }> {
@@ -77,11 +79,12 @@ export class TurnosTicketService {
     if (queue.status === 'paused') throw new QueuePausedError();
     const issues = new Issues();
     const parsed = parseCustomer(input, issues);
+    const { whatsappPhone } = parsed;
     const answers = validateAnswers(queue.fields, input.answers, issues);
     assertNoIssues(issues);
     if (parsed.clientRequestId) {
       const existing = await this.tickets.findByRequestId(scope.businessId, parsed.clientRequestId);
-      if (existing) return { ticket: this.sameRequest(existing, queue, operator.operatorId), created: false };
+      if (existing) return { ticket: this.sameRequest(existing, queue, operator.operatorId, whatsappPhone), created: false };
     }
     const rules = scope.configuration.rules;
     const prefix = effectiveOf(queue, rules).prefix;
@@ -105,6 +108,7 @@ export class TurnosTicketService {
         seq,
         status: 'waiting',
         customer: parsed.customer,
+        whatsappConsent: whatsappPhone !== null,
         answers,
         note: parsed.note,
         createdAt,
@@ -118,12 +122,15 @@ export class TurnosTicketService {
         events: [{ type: 'created', at: createdAt, by: operator }],
         clientRequestId: parsed.clientRequestId,
       };
-      const result = await this.tickets.insert(ticket);
+      const result = await this.tickets.insert(ticket, whatsappPhone ? () => this.consent.record({
+        businessId: ticket.businessId, recipient: { kind: 'phone', value: whatsappPhone },
+        purpose: 'turnos', decision: 'granted', reference: ticket.id,
+      }, createdAt) : undefined);
       if (result.kind === 'inserted') {
         this.emit('ticket.created', result.ticket);
         return { ticket: result.ticket, created: true };
       }
-      if (result.kind === 'duplicate-request') return { ticket: this.sameRequest(result.ticket, queue, operator.operatorId), created: false };
+      if (result.kind === 'duplicate-request') return { ticket: this.sameRequest(result.ticket, queue, operator.operatorId, whatsappPhone), created: false };
       // That code already exists for the day (the numbering changed mode, for example): take the next number.
     }
     throw new TicketNumberingError();
@@ -354,8 +361,9 @@ export class TurnosTicketService {
     if (ticket.attendedBy?.operatorId === operator.operatorId) return { ticket, applied: false, next: null };
     throw new TicketAlreadyTakenError();
   }
-  private sameRequest(existing: Ticket, queue: Queue, operatorId: string): Ticket {
-    if (existing.queueId !== queue.id || existing.createdBy.operatorId !== operatorId) {
+  private sameRequest(existing: Ticket, queue: Queue, operatorId: string, whatsappPhone: string | null): Ticket {
+    const originalPhone = existing.whatsappConsent ? existing.customer.phone : null;
+    if (existing.queueId !== queue.id || existing.createdBy.operatorId !== operatorId || originalPhone !== whatsappPhone) {
       throw new TurnosInvalidError('invalid-ticket', { clientRequestId: ['clientRequestId was already used for another turn'] });
     }
     return existing;

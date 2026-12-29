@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, QueryFilter as FilterQuery, Model } from 'mongoose';
+import { inMongoTransaction } from '../../../platform/database/mongo-transaction';
 import { OPEN_TICKET_STATUSES, type FieldType, type QueueMode, type TicketStatus } from '../domain/catalog';
 import { WorkdayClosedError } from '../domain/errors';
 import { WorkdayRepository } from '../domain/workday';
@@ -39,6 +40,7 @@ function toDomain(record: Lean): Ticket {
     seq: record.seq,
     status: record.status as TicketStatus,
     customer: { name: record.customer?.name ?? null, phone: record.customer?.phone ?? null, email: record.customer?.email ?? null },
+    whatsappConsent: record.whatsappConsent === true,
     answers: (record.answers ?? []).map((answer) => ({ fieldId: answer.fieldId, label: answer.label, type: answer.type as FieldType, value: answer.value })),
     note: record.note ?? null,
     createdAt: record.createdAt,
@@ -101,12 +103,14 @@ export class MongoTicketRepository extends TicketRepository {
     }
     throw new Error('The numbering counter could not be increased');
   }
-  async insert(ticket: Ticket): Promise<InsertResult> {
+  async insert(ticket: Ticket, beforeCommit?: () => Promise<void>): Promise<InsertResult> {
     try {
-      const record = await this.model.db.transaction(async () => {
+      const record = await inMongoTransaction(this.model.db, async session => {
         const state = await this.days.lock(ticket.businessId);
         if (state.closedDay && state.closedDay >= ticket.dayKey) throw new WorkdayClosedError();
-        return this.model.create({ ...ticket, lastEventAt: ticket.createdAt });
+        const [created] = await this.model.create([{ ...ticket, lastEventAt: ticket.createdAt }], { session });
+        await beforeCommit?.();
+        return created;
       });
       return { kind: 'inserted', ticket: toDomain(record.toObject() as Lean) };
     } catch (error) {
@@ -116,7 +120,8 @@ export class MongoTicketRepository extends TicketRepository {
         const existing = await this.model.findOne({ businessId: ticket.businessId, clientRequestId: ticket.clientRequestId }).lean<Lean>();
         if (existing) return { kind: 'duplicate-request', ticket: toDomain(existing) };
       }
-      return { kind: 'duplicate-code' };
+      if ('dayKey' in duplicate.keyPattern && 'code' in duplicate.keyPattern) return { kind: 'duplicate-code' };
+      throw error;
     }
   }
   async findById(businessId: string, ticketId: string): Promise<Ticket | null> {

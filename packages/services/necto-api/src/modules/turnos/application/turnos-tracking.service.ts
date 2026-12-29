@@ -103,7 +103,7 @@ export class TurnosTrackingService implements OnModuleInit, OnApplicationShutdow
     if (!text) return Promise.resolve(false);
     const deduplicationKey = kind === 'called' || kind === 'recalled' ? kind + '/' + ticket.events.length : kind;
     return this.channel.deliver({
-      businessId: ticket.businessId, ticketId: ticket.id, phone: ticket.customer.phone,
+      businessId: ticket.businessId, ticketId: ticket.id, phone: ticket.whatsappConsent ? ticket.customer.phone : null,
       kind, deduplicationKey, snapshot, text, at: this.clock.now(),
     });
   }

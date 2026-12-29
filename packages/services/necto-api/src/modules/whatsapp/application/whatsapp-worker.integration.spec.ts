@@ -4,6 +4,9 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { ConfigService } from '@nestjs/config';
 import { createConnection, type Connection } from 'mongoose';
 import { EventBus } from '../../../platform/events/event-bus';
+import { FixedClock } from '../../../platform/time/fixed-clock.spec';
+import { connectTracking, trackingWorld } from '../../turnos/application/tracking-fakes.spec';
+import { BUSINESS_ID } from '../../turnos/fakes.spec';
 import type { BusinessAccessView, BusinessDirectory, BusinessModuleAccess } from '../../businesses/public';
 import { TEMPLATE_NAMES, type WhatsAppTemplateDirectory } from '../domain/approved-template';
 import { WhatsAppNoticeSources } from '../domain/notice-sources';
@@ -30,7 +33,7 @@ import { WhatsAppTestService } from './whatsapp-test.service';
 import { WhatsAppWorker } from './whatsapp.worker';
 
 const uri = process.env.NECTO_TEST_MONGODB_URI;
-const shop: Line = { businessId: 'shop', wabaId: '101', phoneNumberId: '201' };
+const shop: Line = { businessId: BUSINESS_ID, wabaId: '101', phoneNumberId: '201' };
 const other: Line = { businessId: 'other', wabaId: '102', phoneNumberId: '202' };
 const phone = '+12025550123';
 const secondPhone = '+12025550124';
@@ -55,9 +58,10 @@ function quote(id: string, target: string) {
 
 const providerId = (index: number) => index === 0 ? 'wamid.out' : 'wamid.out.' + index;
 
-function setupWorker(queue: MongoWhatsAppQueue, menuStore: MongoWhatsAppMenuStore, permissions: MongoWhatsAppPermissionStore) {
-  let now = start;
-  const clock = { now: () => new Date(now) };
+function setupWorker(
+  queue: MongoWhatsAppQueue, menuStore: MongoWhatsAppMenuStore, permissions: MongoWhatsAppPermissionStore,
+  clock = new FixedClock(new Date(start).toISOString()),
+) {
   const lines = new Map([shop, other].map(line => [line.businessId, line]));
   const connections: WhatsAppConnections = {
     async find(id) { return lines.get(id) ?? null; },
@@ -130,7 +134,7 @@ function setupWorker(queue: MongoWhatsAppQueue, menuStore: MongoWhatsAppMenuStor
     await reply(entry.id);
     return entry.id;
   }
-  const advance = (ms: number) => { now += ms; };
+  const advance = (ms: number) => clock.advance(ms);
   return {
     lines, business, connections, cloud, worker, inbox, pending, tests, menus, view, reply, queueReply,
     clock, advance, received, delivered, sends, results, policy, templates, sources, channel,
@@ -154,10 +158,13 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
   before(async () => {
     db = await createConnection(uri!, { serverSelectionTimeoutMS: 5000 }).asPromise();
     type Models = ConstructorParameters<typeof MongoWhatsAppMenuStore>;
+    type PermissionModels = ConstructorParameters<typeof MongoWhatsAppPermissionStore>;
     db.model(INBOX, InboxSchema, inboxName);
     db.model(OUTBOX, OutboxSchema, outboxName);
     db.model(CONVERSATIONS, ConversationSchema, conversationsName);
     db.model(WhatsAppConnectionRecord.name, WhatsAppConnectionSchema, connectionsName);
+    db.model(PERMISSIONS, PermissionSchema, permissionName);
+    db.model(PERMISSION_EVENTS, PermissionEventSchema, historyName);
     const inbox = db.model<unknown, Models[0]>(INBOX);
     const outbox = db.model<unknown, Models[1]>(OUTBOX);
     const conversations = db.model<unknown, Models[2]>(CONVERSATIONS);
@@ -165,7 +172,7 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
     queue = new MongoWhatsAppQueue(inbox, outbox);
     menuStore = new MongoWhatsAppMenuStore(inbox, outbox, conversations, connections);
     permissions = new MongoWhatsAppPermissionStore(
-      db.model(PERMISSIONS, PermissionSchema, permissionName), db.model(PERMISSION_EVENTS, PermissionEventSchema, historyName),
+      db.model<unknown, PermissionModels[0]>(PERMISSIONS), db.model<unknown, PermissionModels[1]>(PERMISSION_EVENTS),
     );
     await Promise.all([queue.onModuleInit(), conversations.init(), connections.init(), permissions.onModuleInit()]);
   });
@@ -181,6 +188,120 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
       await Promise.all(collections.map(name => db.collection(name).drop()));
     } finally {
       await db.close();
+    }
+  });
+
+  describe('Turnos and WhatsApp', () => {
+    async function setupTurnos(mode: 'service' | 'template') {
+      const world = await trackingWorld();
+      world.clock.advance(start - world.clock.now().getTime());
+      const app = setupWorker(queue, menuStore, permissions, world.clock);
+      app.business.modules = ['turnos'];
+      world.consent.record = app.policy.record.bind(app.policy);
+      const turns = connectTracking(world, app.channel, app.sources, queue);
+      async function incoming(body: string) {
+        app.advance(1000);
+        const message = text('wamid.' + randomUUID(), body, app.clock.now().getTime());
+        await app.inbox.receive(webhook(shop, { messages: [message] }));
+        await app.worker.tick();
+      }
+      if (mode === 'service') {
+        app.templates.approved = async () => null;
+        await incoming('Quiero sacar un turno');
+      }
+      async function flush() {
+        await turns.drain();
+        await app.worker.tick();
+      }
+      async function issue(whatsappConsent = true) {
+        const ticket = await turns.issue(turns.caja.id, { customerPhone: phone, whatsappConsent });
+        await flush();
+        return ticket;
+      }
+      const history = async (id: string) => (await turns.tracking.view(turns.scope, id)).notices;
+      return { app, turns, incoming, flush, issue, history };
+    }
+
+    for (const mode of ['service', 'template'] as const) {
+      it(mode + ': creates and calls without consent even with an earlier grant, without sending', async () => {
+        const { app, turns, issue, flush, history } = await setupTurnos(mode);
+        await app.policy.record({
+          businessId: shop.businessId, purpose: 'turnos', decision: 'granted',
+          recipient: { kind: 'phone', value: phone }, reference: 'earlier-ticket',
+        });
+        const ticket = await issue(false);
+        assert.equal(ticket.status, 'waiting');
+        assert.equal((await turns.ticketService.call(turns.scope, ticket.id)).applied, true);
+        await flush();
+        assert.deepEqual(await history(ticket.id), []);
+        assert.equal(turns.links.size, 0);
+        assert.equal(app.sends.length, 0);
+      });
+
+      it(mode + ': opens the private creation link, keeps it out of the queue and expires it', async () => {
+        const { app, turns, issue, history } = await setupTurnos(mode);
+        const ticket = await issue();
+        assert.equal(app.sends.length, 1);
+        const content = app.sends[0][1].content;
+        assert.equal(content.kind, mode === 'service' ? 'text' : 'template');
+        const url = new URL(content.kind === 'template' ? content.parameters[1] : content.text.split('\n').at(-1)!);
+        assert.equal(url.origin + url.pathname, 'https://tracking.example.test/turnos/seguimiento');
+        const token = url.hash.slice(1);
+        const { snapshot } = await turns.tracking.customerView(token);
+        assert.equal(snapshot.code, ticket.code);
+        assert.equal(snapshot.status, 'waiting');
+        assert.equal(turns.links.has(token), false);
+        assert.equal(JSON.stringify(await db.collection(outboxName).find({}).toArray()).includes(token), false);
+        assert.equal((await history(ticket.id))[0].mode, mode);
+        app.advance(day);
+        await assert.rejects(turns.tracking.customerView(token), { name: 'TicketNotFoundError' });
+      });
+
+      it(mode + ': dispatches one call despite concurrent calls, a recall and a local preview', async () => {
+        const { app, turns, issue, flush, history } = await setupTurnos(mode);
+        const ticket = await issue();
+        await turns.tracking.simulate(turns.scope, ticket.id);
+        app.advance(1000);
+        const call = () => turns.ticketService.call(turns.scope, ticket.id);
+        const outcomes = await Promise.all([call(), call()]);
+        assert.deepEqual(outcomes.map(result => result.applied).sort(), [false, true]);
+        await flush();
+        await turns.ticketService.recall(turns.scope, ticket.id);
+        await flush();
+        assert.equal(app.sends.length, 2);
+        assert.doesNotMatch(JSON.stringify(app.sends[1][1].content), /https:/);
+        const receipt = webhook(shop, { statuses: [{
+          id: providerId(1), timestamp: String(app.clock.now().getTime() / 1000),
+          status: 'delivered', biz_opaque_callback_data: app.sends[1][2],
+        }] });
+        await app.inbox.receive(receipt);
+        await app.inbox.receive(receipt);
+        await flush();
+        assert.deepEqual((await history(ticket.id)).map(n => [n.kind, n.mode, n.status]), [
+          ['called', mode, 'delivered'], ['created', mode, 'accepted'],
+        ]);
+        assert.equal(app.sends.length, 2);
+      });
+
+      for (const reason of ['stale-event', 'opted-out']) {
+        it(mode + ': stops a pending retry with ' + reason + ' after one dispatch', async () => {
+          const { app, turns, incoming, issue, flush, history } = await setupTurnos(mode);
+          app.results.push(temporary);
+          const ticket = await issue();
+          const [pending] = await history(ticket.id);
+          assert.equal(pending.nextAttemptAt?.getTime(), app.clock.now().getTime() + 30_000);
+          if (reason === 'stale-event') await turns.ticketService.cancel(turns.scope, ticket.id, null);
+          else await incoming('BAJA');
+          app.advance(30_000);
+          await flush();
+          const [stopped] = await history(ticket.id);
+          assert.equal(stopped.status, 'failed');
+          assert.equal(stopped.reason, reason);
+          assert.equal(stopped.attempts, 1);
+          assert.equal(stopped.nextAttemptAt, undefined);
+          assert.equal(app.sends.length, 1);
+        });
+      }
     }
   });
 

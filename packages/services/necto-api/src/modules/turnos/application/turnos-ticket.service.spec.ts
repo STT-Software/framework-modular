@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { FixedClock } from '../../../platform/time/fixed-clock.spec';
 import {
   InvalidTicketStateError,
   ManualQueueRequiredError,
@@ -322,6 +321,31 @@ describe('calling and attending', () => {
     await assert.rejects(ticketService.call(laura, b.id), NotNextInLineError);
     assert.equal((await ticketService.call(laura, a.id)).ticket.id, a.id);
   });
+  it('recognizes a duplicate call when the automatic queue advanced between reading the ticket and checking the head', async t => {
+    const { issue, caja, operator, ticketService, tickets, hub } = await operationWorld();
+    const first = await issue(caja.id);
+    const next = await issue(caja.id);
+    const scope = await operator(LAURA);
+    const calls: string[] = [];
+    hub.observeTickets(event => {
+      if (event.type === 'ticket.called') calls.push(event.ticket!.id);
+    });
+    const head = tickets.head.bind(tickets);
+    let concurrent = true;
+    t.mock.method(tickets, 'head', async (businessId: string, queueId: string) => {
+      if (concurrent) {
+        concurrent = false;
+        assert.equal((await ticketService.call(scope, first.id)).applied, true);
+      }
+      return head(businessId, queueId);
+    });
+    const repeated = await ticketService.call(scope, first.id);
+    assert.equal(repeated.applied, false);
+    assert.equal(repeated.ticket.id, first.id);
+    assert.deepEqual(calls, [first.id]);
+    assert.equal((await ticketService.get(scope, next.id)).status, 'waiting');
+  });
+
   it('an operator can attend one turn per queue and auto-advance only the queue they finish', async () => {
     const { issue, caja, recogida, operator, ticketService, clock } = await operationWorld();
     const laura = await operator(LAURA);
@@ -371,7 +395,8 @@ describe('calling and attending', () => {
   it('two operators calling the same turn at the same moment: exactly one gets it', async () => {
     const { issue, recogida, operator, ticketService, tickets } = await operationWorld();
     const ticket = await issue(recogida.id);
-    const results = await Promise.allSettled([ticketService.call(await operator(LAURA), ticket.id), ticketService.call(await operator(MATEO), ticket.id)]);
+    const [laura, mateo] = await Promise.all([operator(LAURA), operator(MATEO)]);
+    const results = await Promise.allSettled([ticketService.call(laura, ticket.id), ticketService.call(mateo, ticket.id)]);
     assert.equal(results.filter((result) => result.status === 'fulfilled' && result.value.applied).length, 1);
     assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
     assert.equal(tickets.items.get(ticket.id)!.events.filter((event) => event.type === 'called').length, 1, 'one call, one event');
@@ -382,7 +407,8 @@ describe('calling and attending', () => {
     await service.createOperator(BUSINESS_ID, operatorInput('Ana Díaz', 'ana.d@cafecentral.co', [caja.id]));
     assert.ok(state);
     const [a, b] = [await issue(caja.id), await issue(caja.id)];
-    const results = await Promise.all([ticketService.callNext(await operator(LAURA), caja.id), ticketService.callNext(await operator('ana.d@cafecentral.co'), caja.id)]);
+    const [laura, ana] = await Promise.all([operator(LAURA), operator('ana.d@cafecentral.co')]);
+    const results = await Promise.all([ticketService.callNext(laura, caja.id), ticketService.callNext(ana, caja.id)]);
     assert.deepEqual(results.map((result) => result.ticket.id).sort(), [a.id, b.id].sort());
   });
   it('the same completion sent at once completes the turn once and calls only one next turn', async () => {

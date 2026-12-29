@@ -122,6 +122,8 @@ En **Mis turnos → Ver detalle**, en el botón de detalle de una tarjeta del ta
 - **Crear enlace privado** habilita **Copiar enlace** y **Ver como cliente**. Cada enlace dura 24 horas y permite consultar un único turno sin iniciar sesión. Quien tenga el enlace puede abrirlo. En desarrollo, un enlace a localhost solo funciona en el mismo equipo.
 - La ruta `/turnos/seguimiento#…` conserva la clave en el fragmento del enlace. La web consulta el estado cada 15 segundos mientras el turno esté abierto y permite actualizarlo de inmediato. Al completar, cancelar o registrar una ausencia, muestra el resultado y deja de consultar.
 
+Para [comprobar la vista del cliente](../../../../../../../../docs/turnos-whatsapp.md#comprobar-la-vista-del-cliente), revisa también la recuperación tras un fallo de conexión y el vencimiento del enlace. La consulta de la API incluye la clave en la ruta. Ocúltala en los registros y en las capturas de la pestaña de red.
+
 ## Transiciones del tablero
 
 En ambos modos, las tarjetas se desplazan entre **Esperando**, **Atendiendo** y **Listos hoy** cuando cambia su estado. Los cambios en vivo conservan la búsqueda y el tablero abierto. El contador de cada columna y los códigos del panel automático se animan al cambiar. Si activas la reducción de movimiento en el dispositivo, los cambios son inmediatos.

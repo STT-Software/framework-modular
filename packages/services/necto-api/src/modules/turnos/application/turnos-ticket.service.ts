@@ -182,7 +182,14 @@ export class TurnosTicketService {
     if (ticket.status !== 'waiting') throw new InvalidTicketStateError(ticket.status);
     if (queue.mode === 'auto') {
       const head = await this.tickets.head(scope.businessId, queue.id);
-      if (!head || head.id !== ticketId) throw new NotNextInLineError();
+      if (!head || head.id !== ticketId) {
+        // A simultaneous call can move the queue between the ticket read and the head check.
+        const current = await this.requireTicket(scope, ticketId);
+        const repeated = this.knownState(current, operator, 'attending');
+        if (repeated) return repeated;
+        if (current.status !== 'waiting') throw new InvalidTicketStateError(current.status);
+        throw new NotNextInLineError();
+      }
     }
     const result = await this.tickets.call(scope.businessId, ticketId, operator, scope.queueIds, this.clock.now(), false);
     return this.afterCall(scope, result, ticketId, operator);

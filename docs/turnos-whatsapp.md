@@ -11,7 +11,7 @@ El [canal compartido](../packages/services/necto-api/README.md#canal-compartido-
 
 ## 2. Probar el canal compartido
 
-Usa cuentas de prueba autorizadas por Meta y datos ficticios. El piloto se limita a un negocio activo y una línea en desarrollo o pruebas. Solo el teléfono principal puede recibir la respuesta manual y, cuando se conecten los módulos, respuestas de Pedidos y avisos. Para probar el menú con varias personas, añade los demás teléfonos autorizados en `WHATSAPP_TEST_ADDITIONAL_RECIPIENTS`, en formato E.164 con `+` y separados por comas. Los mensajes reales persisten en MongoDB. Para ensayar sin enviar ni preparar la línea, ve directamente a [Probar el menú de bienvenida](#probar-el-menú-de-bienvenida).
+Usa cuentas de prueba autorizadas por Meta y datos ficticios. El piloto se limita a un negocio activo y una línea en desarrollo o pruebas. Solo el teléfono principal puede recibir la respuesta manual y los avisos de creación y primer llamado de Turnos. Para probar el menú con varias personas, añade los demás teléfonos autorizados en `WHATSAPP_TEST_ADDITIONAL_RECIPIENTS`, en formato E.164 con `+` y separados por comas. Los mensajes reales persisten en MongoDB. Para ensayar sin preparar la línea ni enviar mensajes, usa la [vista previa del menú](#probar-el-menú-de-bienvenida) o las [pruebas de Turnos](#5-probar-turnos-sin-enviar-mensajes).
 
 En `packages/services/necto-api/.env` local, configura las variables del [ejemplo](../packages/services/necto-api/.env.example). Genera por separado la clave de cifrado y el token de verificación con `openssl rand -hex 32`. Conserva la clave de cifrado al renovar el acceso. La clave secreta de la app está en **Configuración de la app → Básica** en Meta. Excluye secretos de Git, las capturas, los registros y las variables `VITE_*`.
 
@@ -151,8 +151,45 @@ En **Seguimiento por WhatsApp → Avisos automáticos**, revisa la hora y el nú
 
 Para reproducir estos casos usa las pruebas de [Turnos](../packages/services/necto-api/src/modules/turnos/application/turnos-tracking.service.spec.ts), del [procesador de WhatsApp](../packages/services/necto-api/src/modules/whatsapp/application/whatsapp-worker.integration.spec.ts) y de la [cola](../packages/services/necto-api/src/modules/whatsapp/infrastructure/mongo-whatsapp-queue.spec.ts). Las dos últimas requieren `NECTO_TEST_MONGODB_URI` de pruebas con transacciones y usan un proveedor simulado.
 
-## 5. Verificar antes de activar
+## 5. Probar Turnos sin enviar mensajes
 
-Con un proveedor simulado, verifica el aislamiento entre negocios y prueba una autorización ausente, una baja tras encolar, una plantilla suspendida, un turno cerrado y un webhook repetido. Comprueba que el enlace privado nunca entra en la cola y que **Simular aviso** nunca contacta a Meta. Los avisos de proximidad y los rellamados siguen en la simulación local.
+La [prueba de integración](../packages/services/necto-api/src/modules/whatsapp/application/whatsapp-worker.integration.spec.ts) ejecuta los cinco casos dos veces. En el modo de servicio, el cliente solicita un turno y las plantillas están deshabilitadas. En el otro modo, el cliente no ha escrito y el proveedor simula plantillas de utilidad aprobadas. Se ejecutan los servicios de Turnos con turnos en memoria y el canal compartido con cola, permisos y recibos en MongoDB. El proveedor simulado registra los intentos sin contactar a Meta.
 
-Cuando Meta apruebe ambas plantillas, repite la prueba con el teléfono principal y consentimiento, sin enviar otra solicitud de turno. Comprueba que el historial indique **Plantilla de utilidad** para la creación y el primer llamado. Confirma cada entrega con el recibo del webhook.
+Desde la raíz, con las dependencias instaladas y `NECTO_TEST_MONGODB_URI` exportada para una base de pruebas con [conjunto de réplicas](ai-context.md#8-levantar-y-verificar-todo-runbook), ejecuta lo siguiente en Bash. No necesitas token, túneles ni una cuenta de WhatsApp.
+
+```bash
+(
+  cd packages/services/necto-api || exit 1
+  : "${NECTO_TEST_MONGODB_URI:?Define la conexión de MongoDB de pruebas}"
+  node --import tsx --test --test-reporter=spec --test-name-pattern="Turnos and WhatsApp" \
+    src/modules/whatsapp/application/whatsapp-worker.integration.spec.ts
+)
+```
+
+Comprueba que pasen **10 pruebas, sin omisiones**. Si falta la variable, el comando se detiene antes de ejecutar la suite. La prueba crea y elimina sus propias colecciones.
+
+| Caso | Acción | Resultado esperado |
+| --- | --- | --- |
+| Sin autorización | Crear y llamar un turno con la casilla desmarcada, aunque ese teléfono tenga un permiso anterior. | El turno pasa de espera a atención. No se genera enlace automático ni se solicita un envío. |
+| Enlace privado | Abrir el enlace del aviso de creación y adelantar el reloj de pruebas 24 horas. | El enlace muestra el código y estado de ese turno y después vence. La cola no conserva la clave. |
+| Llamado único | Simular un aviso local, llamar dos veces al mismo tiempo con el mismo operador, rellamar y repetir el recibo. | Se aplica un solo llamado. Hay una creación y un aviso de llamado sin enlace. Solo el llamado figura como entregado al recibir su confirmación. |
+| Cancelación | Simular un rechazo temporal al enviar la creación, cancelar el turno y adelantar el reloj hasta el reintento. | El historial registra un intento y detiene el aviso por pérdida de vigencia (`stale-event`). |
+| Baja del cliente | Tras el mismo rechazo, procesar una entrada `BAJA` antes del reintento. | El historial registra un intento y detiene el aviso por baja (`opted-out`). No queda otro envío programado. |
+
+Para ejecutar también las comprobaciones de aislamiento entre negocios, plantillas suspendidas, turnos cerrados y recibos desordenados, usa `npm run test:api` desde la raíz con la misma variable. Para las rutas y el seguimiento público ejecuta `npm test --prefix packages/apps/web/modules/app`.
+
+### Comprobar la vista del cliente
+
+1. Abre **Ver como cliente** en móvil y escritorio. Comprueba el código, la posición y la espera. Al llamar, la vista debe cambiar a **¡Es tu turno!** en la próxima consulta, cada 15 segundos.
+2. Interrumpe temporalmente la conexión después de cargar el turno. La página conserva el último estado y permite **Actualizar** al recuperar la conexión. Cuando termina la atención, se cancela el turno o se registra una ausencia, deja de consultar.
+3. Prueba una clave modificada o vencida. Debe aparecer **Enlace no disponible**, sin datos del cliente. Quien posea un enlace vigente puede consultarlo. Evita incluirlo en vídeos, capturas y registros.
+
+El fragmento que sigue a `#` queda fuera de la petición de la página. La web usa la clave en la ruta de consulta `/turnos/tracking/<clave>`. En el túnel móvil, el navegador la envía en una cabecera y el servidor del túnel consulta esa misma ruta local. Enmascara la ruta y la cabecera de autorización en los registros de la API y los intermediarios.
+
+### Alcance de la verificación
+
+En el piloto de Café Central, el cliente envió «Quiero sacar un turno» por WhatsApp. El operador creó el turno con autorización y Necto vinculó la solicitud al turno nuevo. El cliente abrió el enlace privado, vio su turno en espera y, al recibir un único llamado, confirmó que la misma página mostraba **¡Es tu turno!**. El webhook confirmó las dos entregas como respuestas de servicio, con un intento por aviso. La cola no guardó el enlace privado.
+
+La cancelación durante un reintento y la baja se comprobaron en una base aislada con el proveedor simulado. Así se conservó el permiso del teléfono de prueba.
+
+Queda pendiente el envío **real con plantillas**. Cuando ambas figuren como `UTILITY` y `APPROVED`, repite el [piloto](#activar-los-avisos-de-turnos-durante-una-prueba) con un turno nuevo y consentimiento, sin una solicitud de WhatsApp vinculable. Confirma **Plantilla de utilidad** en el historial y comprueba cada entrega con el recibo del webhook. Los avisos de proximidad, los rellamados y las encuestas por WhatsApp quedan fuera del MVP.

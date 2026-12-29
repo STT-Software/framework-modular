@@ -1,45 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ConfigService } from '@nestjs/config';
 import { WhatsAppNoticeSources, type WhatsAppTurnDelivery, type WhatsAppTurnNotice } from '../../whatsapp/public';
-import { BUSINESS_ID, LAURA, MATEO, OTHER_BUSINESS_ID, SOFIA, operationWorld } from '../fakes.spec';
+import { BUSINESS_ID, MATEO, OTHER_BUSINESS_ID, SOFIA } from '../fakes.spec';
 import { InvalidTicketStateError, TicketNotFoundError, ViewNotAllowedError } from '../domain/errors';
-import { trackingSnapshot, type TrackingAttempt, type TrackingKey, type TrackingMessage, type TrackingRepository } from '../domain/tracking';
-import { SimulatedWhatsAppChannel } from './simulated-whatsapp.channel';
-import { TurnosTrackingService } from './turnos-tracking.service';
-import { TurnosWhatsAppChannel } from './turnos-whatsapp.channel';
+import { trackingSnapshot } from '../domain/tracking';
+import { connectTracking, trackingWorld as setup } from './tracking-fakes.spec';
 import { toWhatsAppTurnNotice } from './whatsapp-notice';
-
-async function setup() {
-  const w = await operationWorld();
-  const messages = new Map<string, TrackingMessage>();
-  const links = new Map<string, TrackingKey & { expiresAt: Date }>();
-  const attempts = new Map<string, TrackingAttempt>();
-  const store: TrackingRepository = {
-    async recordAttempt({ ticketId }, attempt) { attempts.set(ticketId + '/' + attempt.kind, attempt); },
-    async attempts({ ticketId }) {
-      return [...attempts].filter(([key]) => key.startsWith(ticketId + '/')).map(([, value]) => value);
-    },
-    async record({ ticketId }, key, message) {
-      const id = ticketId + '/' + key;
-      if (messages.has(id)) return false;
-      messages.set(id, message);
-      return true;
-    },
-    async history({ ticketId }) {
-      return [...messages].filter(([key]) => key.startsWith(ticketId + '/')).map(([, value]) => value);
-    },
-    async saveLink(key, hash, expiresAt) { links.set(hash, { ...key, expiresAt }); },
-    async resolveLink(hash, now) {
-      const record = links.get(hash);
-      return record && now < record.expiresAt ? record : null;
-    },
-  };
-  const channel = new SimulatedWhatsAppChannel(store);
-  const tracking = new TurnosTrackingService(w.ticketService, w.tickets, w.store, w.directory, store, channel, w.hub, w.clock);
-  const scope = await w.operator(LAURA);
-  return { ...w, tracking, scope, links, messages, channel, attempts, repository: store };
-}
 
 const phone = '+12025550123';
 const optIn = { customerPhone: phone, whatsappConsent: true };
@@ -49,12 +15,7 @@ async function pilot(options: { rejected?: boolean; disabled?: boolean } = {}) {
   const requests: WhatsAppTurnNotice[] = [];
   const receipts: WhatsAppTurnDelivery[] = [];
   const sources = new WhatsAppNoticeSources();
-  const config = new ConfigService({
-    NODE_ENV: 'test', WHATSAPP_TEST_BUSINESS_ID: BUSINESS_ID,
-    WHATSAPP_TEST_TRACKING_ORIGIN: 'https://tracking.example.test/',
-    WHATSAPP_TEST_TURNOS_UNTIL: options.disabled ? '' : new Date(w.clock.now().getTime() + 3600000).toISOString(),
-  });
-  const live = new TurnosWhatsAppChannel(config, w.clock, w.tickets, w.repository, w.channel, {
+  const connected = connectTracking(w, {
     async send(request) {
       assert.equal(request.module, 'turnos');
       requests.push(request);
@@ -63,12 +24,8 @@ async function pilot(options: { rejected?: boolean; disabled?: boolean } = {}) {
       receipts.push({ requestId, event: request.event, mode: 'service', status: 'queued', at: w.clock.now() });
       return { status: 'queued', requestId };
     },
-  }, sources, { async forTurn() { return receipts; } });
-  const tracking = new TurnosTrackingService(w.ticketService, w.tickets, w.store, w.directory, w.repository, live, w.hub, w.clock);
-  live.onModuleInit();
-  tracking.onModuleInit();
-  const drain = async () => { await tracking.onApplicationShutdown(); tracking.onModuleInit(); };
-  return { ...w, tracking, live, requests, receipts, sources, drain };
+  }, sources, { async forTurn() { return receipts; } }, options.disabled);
+  return { ...connected, requests, receipts, sources };
 }
 
 describe('automatic WhatsApp turn notices', () => {

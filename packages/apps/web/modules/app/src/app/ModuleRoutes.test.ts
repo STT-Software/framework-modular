@@ -22,6 +22,7 @@ describe("public entry routes", () => {
     ["/business/setup/cafe/integrations/whatsapp", "business-setup"],
     ["/business/app/cafe/modules", "business-dashboard"],
     ["/business/app/cafe/turnos/dashboard", "turnos"],
+    ["/turnos/seguimiento#" + "T".repeat(43), "turnos"],
     ["/business/app/cafe/pedidos/dashboard", "orders-config"],
     ["/super/login", "super-admin-auth"],
     ["/business/access", "business-access"],
@@ -31,6 +32,10 @@ describe("public entry routes", () => {
 
     expect(isValidElement(element) && element.type).toBe(ModuleBoundary);
     expect(isValidElement<{ moduleId: string }>(element) && element.props.moduleId).toBe(moduleId);
+  });
+
+  it("does not register the private turn tracking key as a page path parameter", () => {
+    expect(matchRoutes(publicRoutes, "/turnos/seguimiento/" + "T".repeat(43))).toBeNull();
   });
 
   it.each([

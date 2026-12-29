@@ -1762,6 +1762,8 @@ Son tres cosas distintas y viven en lugares distintos:
 
 `npm run test:api` ejecuta las pruebas con el runner nativo de Node y `tsx`. La suite base funciona sin MongoDB.
 
+Para comprobar [Turnos y WhatsApp](../../../docs/turnos-whatsapp.md#5-probar-turnos-sin-enviar-mensajes), usa `NECTO_TEST_MONGODB_URI` con un conjunto de réplicas de pruebas. El grupo `Turnos and WhatsApp` cubre la creación sin permiso, el enlace privado, el llamado único y la interrupción de reintentos por cancelación o baja. Ejecuta cada caso por servicio y por plantilla con un proveedor simulado. Sin esa variable se omiten las pruebas de persistencia.
+
 - **Casos de uso** de `auth` y `onboarding` con repositorios en memoria y reloj fijo (registro, duplicados, login,
   documento opcional, teléfono personal único, encuesta opcional sin teléfono, texto de «Otro», intro vista, fecha de
   completado).

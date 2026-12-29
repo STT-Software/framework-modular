@@ -44,6 +44,8 @@ export interface TrackingNotice {
   kind: "created" | "called";
   mode?: "service" | "template";
   at: string;
+  attempts?: number;
+  nextAttemptAt?: string;
   status: "queued" | "sending" | "uncertain" | "accepted" | "sent" | "delivered" | "read" | "failed" | "rejected";
   reason?: string;
 }

@@ -53,6 +53,7 @@ export class WhatsAppWorker implements OnModuleInit, OnModuleDestroy {
       const job = await this.queue.takeOutgoing(this.clock.now());
       if (!job) break;
       const result = await this.dispatch(job);
+      if (!result) continue;
       const saved = await this.queue.finishOutgoing(job, result, this.clock.now());
       if (saved) await this.publish(saved);
     }
@@ -74,7 +75,7 @@ export class WhatsAppWorker implements OnModuleInit, OnModuleDestroy {
     await this.router.route({ ...job, event }, this.clock.now());
   }
 
-  private async dispatch(job: OutgoingJob): Promise<CloudResult> {
+  private async dispatch(job: OutgoingJob): Promise<CloudResult | null> {
     let credentials: CloudCredentials | null;
     let message = job.message;
     try {
@@ -91,6 +92,14 @@ export class WhatsAppWorker implements OnModuleInit, OnModuleDestroy {
       } else if (!(job.module === 'menu' ? await this.router.canDispatchMenu(job, credentials, business)
         : await this.tests.stillAllowed(job, credentials))) {
         return { status: 'failed', code: 'stale-event', retryable: false };
+      }
+      const decision = await this.queue.beginDispatch(job, this.clock.now());
+      if (decision === 'skip') return null;
+      if (decision !== 'send') {
+        // Let the normal inbox consumer finish its own lease. Only the winner publishes the change.
+        const changed = await this.queue.receipt(job, decision);
+        if (changed && changed !== 'unmatched') await this.publish(changed);
+        return null;
       }
     } catch {
       // No provider call has been made. In particular, a decryption error cannot yield a receipt.

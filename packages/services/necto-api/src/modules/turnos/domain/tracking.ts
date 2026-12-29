@@ -17,6 +17,8 @@ export interface TrackingAttempt {
 }
 export interface TrackingNoticeStatus extends Pick<TrackingAttempt, 'kind' | 'at' | 'reason'> {
   mode?: 'service' | 'template';
+  attempts?: number;
+  nextAttemptAt?: Date;
   status: 'queued' | 'sending' | 'uncertain' | 'accepted' | 'sent' | 'delivered' | 'read' | 'failed' | 'rejected';
 }
 export interface TrackingDelivery extends TrackingKey, TrackingMessage {

@@ -27,29 +27,41 @@ const deliveryStates = {
   rejected: ["Sin enviar", "amber"],
 } as const;
 
-function deliveryNote({ status, reason }: TrackingNotice) {
-  if (status === "uncertain") return "Actualiza el estado antes de volver a contactar al cliente.";
-  if (status !== "rejected" && status !== "failed") return null;
-  switch (reason) {
-    case "template-required": return "Sin una conversación activa de Turnos, este aviso necesita una plantilla aprobada de categoría Utilidad.";
-    case "service-window-closed": return "Pasaron 24 horas desde el último mensaje del cliente. Ya no se puede responder con un mensaje de servicio.";
-    case "opted-out": return "El cliente retiró su autorización.";
-    case "consent-required": return "Falta una autorización vigente para Turnos.";
-    case "stale-event": return "El aviso ya no corresponde al estado actual del turno.";
-    case "invalid-recipient": return "Revisa el teléfono del cliente.";
-    case "channel-unavailable": return "El canal de WhatsApp no está disponible para este destinatario.";
-    case "line-mismatch": return "Revisa la línea de WhatsApp del negocio.";
-    case "module-disabled": return "Turnos está deshabilitado para este negocio.";
-    default: return "Consulta con el administrador del negocio.";
+const stopReasons = {
+  "template-required": "La plantilla de utilidad aprobada para este aviso ya no está disponible.",
+  "service-window-closed": "Pasaron 24 horas desde el último mensaje del cliente.",
+  "opted-out": "El cliente retiró su autorización.",
+  "consent-required": "Falta una autorización vigente para Turnos.",
+  "stale-event": "El aviso ya no corresponde al estado actual del turno o cambió su autorización.",
+  "channel-unavailable": "El canal de WhatsApp no está disponible para este destinatario.",
+  "line-mismatch": "La línea del negocio ya no coincide con la del aviso.",
+  "module-disabled": "Turnos está deshabilitado para este negocio.",
+};
+
+function deliveryInfo({ status, reason, nextAttemptAt }: TrackingNotice) {
+  const state = deliveryStates[status];
+  if (status === "queued" && nextAttemptAt && Number.isFinite(Date.parse(nextAttemptAt))) {
+    return { state: ["Reintento programado", "blue"] as const, retry: new Date(nextAttemptAt) };
   }
+  if (status === "uncertain") return { state, note: "No se pudo confirmar el envío. Necto no lo repetirá automáticamente." };
+  if (status !== "rejected" && status !== "failed") return { state };
+  const explanation = reason && Object.hasOwn(stopReasons, reason) ? stopReasons[reason as keyof typeof stopReasons] : null;
+  if (status === "failed" && explanation) {
+    return { state: ["Envío detenido", "amber"] as const, note: "Necto detuvo el envío al comprobar su vigencia. " + explanation };
+  }
+  if (reason === "template-required") {
+    return { state, note: "Sin una conversación activa de Turnos, este aviso necesita una plantilla aprobada de categoría Utilidad." };
+  }
+  if (reason === "invalid-recipient") return { state, note: "Revisa el teléfono del cliente." };
+  return { state, note: explanation ?? "Consulta con el administrador del negocio." };
 }
 
 function NoticeList({ notices }: { notices: TrackingNotice[] }) {
   return (
     <ol className="nt-track-deliveries" aria-label="Avisos de WhatsApp">
       {notices.map((notice) => {
-        const [label, color] = deliveryStates[notice.status];
-        const note = deliveryNote(notice);
+        const { state: [label, color], note, retry } = deliveryInfo(notice);
+        const attempts = notice.attempts ?? 0;
         return (
           <li key={notice.kind + notice.at}>
             <div><strong>{labels[notice.kind]}</strong><Badge color={color}>{label}</Badge></div>
@@ -57,7 +69,9 @@ function NoticeList({ notices }: { notices: TrackingNotice[] }) {
               {notice.mode === "service" && "Respuesta de servicio · "}
               {notice.mode === "template" && "Plantilla de utilidad · "}
               <time dateTime={notice.at}>{new Date(notice.at).toLocaleString("es", { dateStyle: "short", timeStyle: "short" })}</time>
+              {Number.isSafeInteger(attempts) && attempts > 0 && <> <span className="whitespace-nowrap">· {attempts} {attempts === 1 ? "intento" : "intentos"}</span></>}
             </span>
+            {retry && <p>Próximo intento el <time dateTime={retry.toISOString()}>{retry.toLocaleString("es", { dateStyle: "short", timeStyle: "medium" })}</time>.</p>}
             {note && <p>{note}</p>}
           </li>
         );
@@ -73,11 +87,12 @@ export const TicketTracking = observer(({ ticket }: { ticket: Ticket }) => {
   const { data, error, loading, reload } = useRemote(() => operationStore.run((token, role, businessId) =>
     operationApi.tracking(token, role, businessId, ticket.id)), [ticket.id, ticket.status]);
   const trackDelivery = data?.simulated === false && data.whatsappConsent;
+  const pending = data?.notices?.some(({ status }) => status === "queued" || status === "sending");
   useEffect(() => {
-    if (loading || (ticket.status !== "waiting" && !(trackDelivery && ticket.status === "attending"))) return;
-    const timer = window.setInterval(() => { if (!document.hidden) reload(); }, trackDelivery ? 10000 : 30000);
+    if (loading || (!pending && ticket.status !== "waiting" && !(trackDelivery && ticket.status === "attending"))) return;
+    const timer = window.setInterval(() => { if (!document.hidden) reload(); }, trackDelivery || pending ? 10000 : 30000);
     return () => window.clearInterval(timer);
-  }, [ticket.status, trackDelivery, loading, reload]);
+  }, [ticket.status, trackDelivery, pending, loading, reload]);
 
   const run = async (action: "simulate" | "link" | "copy") => {
     setBusy(true);

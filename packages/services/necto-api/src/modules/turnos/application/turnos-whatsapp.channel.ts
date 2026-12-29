@@ -50,8 +50,9 @@ export class TurnosWhatsAppChannel extends TrackingChannel implements OnModuleIn
       return this.simulation.deliver(delivery);
     }
     const request = toWhatsAppTurnNotice(delivery);
-    if (!request || !await this.current(request)) return false;
-    const result = await this.channel.send(request);
+    if (!request || (kind === 'called' && request.deduplicationKey !== 'called/2')) return false;
+    const result = await this.currentTicket(request) ? await this.channel.send(request)
+      : { status: 'rejected', reason: 'stale-event' } as const;
     await this.repository.recordAttempt({ businessId, ticketId }, {
       kind, at, ...(result.status === 'rejected' ? { reason: result.reason } : { requestId: result.requestId }),
     });
@@ -59,27 +60,32 @@ export class TurnosWhatsAppChannel extends TrackingChannel implements OnModuleIn
   }
 
   /** A released turn can return to waiting, but neither its creation nor its first call happens again. */
-  private async current(notice: WhatsAppTurnNotice) {
+  private async currentTicket(notice: WhatsAppTurnNotice) {
     const { businessId, ticketId, code, recipient, occurredAt, deduplicationKey } = notice;
     const ticket = await this.tickets.findById(businessId, ticketId);
     if (!ticket?.whatsappConsent || ticket.id !== ticketId || ticket.businessId !== businessId
-      || ticket.code !== code || recipient.kind !== 'phone' || ticket.customer.phone !== recipient.value) return false;
+      || ticket.code !== code || recipient.kind !== 'phone' || ticket.customer.phone !== recipient.value
+      || ticket.events[0]?.type !== 'created' || ticket.events[0].at.getTime() !== ticket.createdAt.getTime()) return null;
     if (notice.event === 'turn-created') {
       return ticket.status === 'waiting' && ticket.events.length === 1 && deduplicationKey === 'created'
-        && ticket.createdAt.getTime() === occurredAt.getTime();
+        && ticket.createdAt.getTime() === occurredAt.getTime() ? ticket : null;
     }
-    const firstCall = ticket.events.findIndex(event => event.type === 'called');
-    return ticket.status === 'attending' && firstCall >= 0 && deduplicationKey === 'called/' + (firstCall + 1)
-      && ticket.calledAt?.getTime() === occurredAt.getTime() && ticket.events[firstCall].at.getTime() === occurredAt.getTime();
+    // A release followed by a new call can share the same timestamp as the original call.
+    const call = ticket.events[1];
+    return ticket.status === 'attending' && call?.type === 'called' && deduplicationKey === 'called/2'
+      && ticket.calledAt?.getTime() === occurredAt.getTime() && call.at.getTime() === occurredAt.getTime()
+      && ticket.events.slice(2).every(event => event.type === 'recalled') ? ticket : null;
   }
 
   private async prepare(notice: WhatsAppTurnNotice) {
     const origin = this.origin(notice.businessId);
-    if (!origin || !await this.current(notice)) return null;
-    if (notice.event === 'turn-called') return {};
+    const ticket = origin && await this.currentTicket(notice);
+    if (!ticket) return null;
+    const isCurrent = async () => this.origin(notice.businessId) === origin && !!await this.currentTicket(notice);
+    if (notice.event === 'turn-called') return { isCurrent, consentAt: ticket.createdAt };
     const { businessId, ticketId } = notice;
     const { token } = await issueTrackingLink(this.repository, { businessId, ticketId }, this.clock.now());
-    return { trackingUrl: origin + '/turnos/seguimiento#' + token };
+    return { trackingUrl: origin + '/turnos/seguimiento#' + token, isCurrent };
   }
 
   async notices(key: TrackingKey): Promise<TrackingNoticeStatus[]> {
@@ -87,8 +93,9 @@ export class TurnosWhatsAppChannel extends TrackingChannel implements OnModuleIn
       this.repository.attempts(key), this.history.forTurn(key.businessId, key.ticketId),
     ]);
     // A receipt may have arrived before send() returned. The shared outbox remains authoritative.
-    const results: TrackingNoticeStatus[] = deliveries.map(({ event, status, at, mode, reason }) => ({
+    const results: TrackingNoticeStatus[] = deliveries.map(({ event, status, at, mode, reason, attempts, nextAttemptAt }) => ({
       kind: event === 'turn-created' ? 'created' : 'called', status, at, mode, ...(reason && { reason }),
+      ...(attempts !== undefined && { attempts }), ...(nextAttemptAt && { nextAttemptAt }),
     }));
     for (const { kind, at, reason, requestId } of attempts) {
       if (deliveries.some(entry => entry.requestId === requestId) || results.some(entry => entry.kind === kind)) continue;

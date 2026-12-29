@@ -6,7 +6,7 @@ import { inMongoTransaction } from '../../../platform/database/mongo-transaction
 import type { CloudResult } from '../domain/cloud-api';
 import type { WhatsAppContact, WhatsAppSendResult } from '../domain/channel';
 import type { AssignedRoute } from '../domain/events';
-import type { WhatsAppNoticeHistory, WhatsAppTurnDelivery } from '../domain/notice-history';
+import { publicNoticeReasons, type WhatsAppNoticeHistory, type WhatsAppTurnDelivery } from '../domain/notice-history';
 import { moduleRoute, storedRoute } from '../domain/routing';
 import {
   WhatsAppQueue, type Line, type IncomingJob, type OutgoingJob, type Dispatch, type PendingText, type Receipt,
@@ -32,6 +32,7 @@ export const InboxSchema = new Schema({
   route: Schema.Types.Mixed, assignedAt: Date, assignedBy: String, menuState: String, advisorGroup: String,
 }, { collection: 'whatsapp_inbox', versionKey: false });
 InboxSchema.index({ state: 1, dueAt: 1 });
+InboxSchema.index({ 'event.requestId': 1 }, { partialFilterExpression: { state: 'waiting', 'event.kind': 'status' } });
 InboxSchema.index({ businessId: 1, serviceTurnId: 1 }, { unique: true, partialFilterExpression: { serviceTurnId: { $type: 'string' } } });
 InboxSchema.index({ businessId: 1, phoneNumberId: 1, wabaId: 1, state: 1, 'event.from.value': 1, 'event.occurredAt': -1 });
 InboxSchema.index({ businessId: 1, phoneNumberId: 1, wabaId: 1, state: 1, 'event.occurredAt': 1, _id: 1 });
@@ -40,7 +41,7 @@ InboxSchema.index({ businessId: 1, 'event.from.value': 1 }, { partialFilterExpre
 
 export const OutboxSchema = new Schema({
   ...common, key: String, module: String, message: Schema.Types.Mixed, notice: Schema.Types.Mixed, status: String, statusAt: Date,
-  messageId: String, code: String, route: Schema.Types.Mixed, menuVersion: String, menuModules: String,
+  messageId: String, code: String, dispatchAttempts: Number, route: Schema.Types.Mixed, menuVersion: String, menuModules: String,
 }, { collection: 'whatsapp_outbox', versionKey: false, writeConcern: { w: 'majority' } });
 OutboxSchema.index({ businessId: 1, key: 1 }, { unique: true });
 OutboxSchema.index({ businessId: 1, 'notice.request.ticketId': 1 }, { partialFilterExpression: { module: 'turnos' } });
@@ -51,7 +52,7 @@ export type InboxRow = IncomingJob & {
   state: string; dueAt?: Date; createdAt: Date; route?: AssignedRoute; assignedAt?: Date; assignedBy?: string;
   menuState?: MenuState; advisorGroup?: string; optOut?: boolean; serviceTurnId?: string;
 };
-export type OutboxRow = OutgoingJob & { dueAt?: Date; createdAt: Date };
+export type OutboxRow = OutgoingJob & { dueAt?: Date; createdAt: Date; dispatchAttempts?: number };
 
 function duplicate(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 11000;
@@ -180,7 +181,7 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit, W
     const { notice } = dispatch;
     const row = {
       _id: requestId, ...scope(dispatch), key: dispatch.key, message: dispatch.message, module: dispatch.module,
-      route: dispatch.route, notice, status: 'queued', attempts: 0, statusAt: now, createdAt: now, dueAt: now,
+      route: dispatch.route, notice, status: 'queued', attempts: 0, dispatchAttempts: 0, statusAt: now, createdAt: now, dueAt: now,
     } as const;
     try {
       if (notice?.serviceSourceId && notice.request.event === 'turn-created') {
@@ -233,8 +234,12 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit, W
       { $project: {
         _id: 0, requestId: '$_id', event: '$notice.request.event', status: 1, at: '$statusAt',
         mode: { $cond: [{ $eq: ['$message.content.kind', 'text'] }, 'service', 'template'] },
+        attempts: '$dispatchAttempts',
+        nextAttemptAt: { $cond: [{ $and: [
+          { $eq: ['$status', 'queued'] }, { $gt: ['$attempts', 0] },
+        ] }, '$dueAt', '$$REMOVE'] },
         reason: { $cond: [{ $and: [
-          { $eq: ['$status', 'failed'] }, { $in: ['$code', ['service-window-closed', 'template-required']] },
+          { $eq: ['$status', 'failed'] }, { $in: ['$code', publicNoticeReasons] },
         ] }, '$code', '$$REMOVE'] },
       } },
     ]).exec();
@@ -251,6 +256,21 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit, W
       { $set: { status: 'sending', statusAt: now, dueAt: new Date(now.getTime() + LEASE_MS) }, $inc: { attempts: 1 } },
       { sort: { dueAt: 1 }, returnDocument: 'after' },
     ).lean<OutgoingJob | null>();
+  }
+
+  async beginDispatch(job: OutgoingJob, now: Date): Promise<'send' | 'skip' | Receipt> {
+    if (job.attempts > 1) {
+      const pending = await this.inbox.findOne({
+        ...scope(job), state: 'waiting', 'event.kind': 'status', 'event.requestId': job._id,
+      }).select('event').lean();
+      if (pending?.event.kind === 'status') return pending.event;
+    }
+    // A lease counts worker claims. Count a provider attempt only when all local checks passed.
+    const claim = await this.outbox.updateOne({
+      ...scope(job), _id: job._id, status: 'sending', attempts: job.attempts, dueAt: { $gt: now },
+      messageId: { $exists: false }, dispatchAttempts: { $ne: job.attempts },
+    }, { $set: { dispatchAttempts: job.attempts } });
+    return claim.modifiedCount === 1 ? 'send' : 'skip';
   }
 
   async finishOutgoing(job: OutgoingJob, result: CloudResult, now: Date) {
@@ -283,7 +303,11 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit, W
     if (event.status === 'delivered' || event.status === 'read') prior.push('failed');
     if (event.status === 'read') prior.push('delivered');
     return this.outbox.findOneAndUpdate({
-      ...match, status: { $in: prior },
+      ...match, $and: [{ $or: [
+        { status: { $in: prior } },
+        // A delayed acknowledgement cancels a scheduled retry, never a first unsent attempt.
+        { status: 'queued', attempts: { $gt: 0 } },
+      ] }],
       ...(event.status === 'failed' && { $nor: [{ status: 'sent' as const, statusAt: { $gt: event.occurredAt } }] }),
     }, {
       $set: { status: event.status, statusAt: event.occurredAt, messageId: event.messageId,

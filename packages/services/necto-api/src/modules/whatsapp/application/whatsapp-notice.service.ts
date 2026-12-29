@@ -30,13 +30,17 @@ export class WhatsAppNoticeService {
     private readonly clock: Clock,
   ) {}
 
-  private async permission(line: Line, input: WhatsAppNotice): Promise<{ reason: WhatsAppRejection } | { version: string }> {
+  private async permission(line: Line, input: WhatsAppNotice, consentAt?: Date): Promise<{ reason: WhatsAppRejection } | { version: string }> {
     const state = await this.policy.status(line, input.recipient);
     const entry = state[input.module];
     if (state.blockedAt || entry?.status === 'revoked') return { reason: 'opted-out' };
     if (!entry || entry.status !== 'granted') return { reason: 'consent-required' };
     // A fresh opt-in cannot resurrect a notice that pre-dates it.
     if (entry.at > input.occurredAt || input.occurredAt > this.clock.now()) return { reason: 'stale-event' };
+    // A later form can authorize a new ticket, but cannot undo a withdrawal for an older ticket.
+    if (consentAt && entry.at > consentAt && await this.policy.revokedSince(line, input.recipient, input.module, consentAt)) {
+      return { reason: 'opted-out' };
+    }
     return { version: entry.version };
   }
 
@@ -117,17 +121,18 @@ export class WhatsAppNoticeService {
     if (request.event === 'turn-created' && !safeLink(prepared.trackingUrl)) return 'stale-event';
     if (!await this.access.isEnabled(job.businessId, request.module)) return 'module-disabled';
     if (!sameLine(await this.connections.find(job.businessId), job)) return 'line-mismatch';
-    const current = await this.permission(job, request);
+    const reply = notice.serviceSourceId ? await this.serviceContext(job, request, notice.serviceSourceId) : null;
+    const current = await this.permission(job, request, prepared.consentAt);
     if ('reason' in current) return current.reason;
     if (current.version !== notice.permissionVersion) return 'stale-event';
-    if (notice.serviceSourceId) {
-      const source = await this.serviceContext(job, request, notice.serviceSourceId);
-      if (typeof source === 'string') return source;
+    if (typeof reply === 'string') return reply;
+    if (prepared.isCurrent && !await prepared.isCurrent()) return 'stale-event';
+    if (reply) {
       const help = 'Si necesitas ayuda, responde «Asesor».';
       const text = request.event === 'turn-created'
         ? `Tu turno ${request.code} quedó registrado. ${help}\n\nConsulta tu posición con este enlace privado:\n${prepared.trackingUrl}`
         : `¡Es tu turno! Acércate al punto de atención con el código ${request.code}. ${help}`;
-      return { recipient: request.recipient, content: { kind: 'text', text, replyToMessageId: source.event.messageId } };
+      return { recipient: request.recipient, content: { kind: 'text', text, replyToMessageId: reply.event.messageId } };
     }
     if (message.content.kind !== 'template') return 'stale-event';
     const parameters = [request.code];

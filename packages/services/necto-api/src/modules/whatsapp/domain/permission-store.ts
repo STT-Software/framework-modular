@@ -31,6 +31,7 @@ export interface Permissions {
 
 export abstract class WhatsAppPermissionStore {
   abstract find(businessId: string, recipient: WhatsAppContact): Promise<Permissions>;
+  abstract revokedSince(businessId: string, recipient: WhatsAppContact, purpose: Purpose, since: Date): Promise<boolean>;
   abstract record(change: PermissionChange): Promise<Permissions>;
 }
 

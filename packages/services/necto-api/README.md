@@ -1595,6 +1595,13 @@ validador en [`WhatsAppNoticeSources`](src/modules/whatsapp/domain/notice-source
 la solicitud. La [guía de integración](../../../docs/turnos-whatsapp.md#3-preparar-plantillas-y-avisos-de-turnos)
 incluye un ejemplo de autorización y explica cómo entregar el enlace privado solo en memoria.
 
+Antes de contactar a Meta, el procesador comprueba que conserva la reserva del envío. Si ya llegó un recibo
+asociado al intento anterior, lo aplica aunque siga pendiente en la bandeja de entrada. En Turnos,
+`isCurrent` vuelve a consultar el evento original tras preparar el mensaje. Para el llamado, `consentAt`
+permite detectar una baja posterior al alta aunque luego se haya autorizado otro turno del mismo teléfono.
+El historial indica los intentos de envío en `attempts` y la fecha del siguiente reintento en `nextAttemptAt`
+solo mientras siga programado. Los errores de Meta quedan en el servidor.
+
 ### Destino de una respuesta
 
 El [enrutador](src/modules/whatsapp/application/whatsapp-router.ts) busca el identificador citado en la misma

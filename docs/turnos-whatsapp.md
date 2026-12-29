@@ -137,6 +137,20 @@ El webhook del canal compartido verifica el desafío en GET y valida la firma de
 
 Cuando el cliente cita un aviso de Turnos identificado, `WhatsAppMessageReceived` conserva el `ticketId`. Fuera del menú, una respuesta sin contexto queda en **Respuestas por asignar**. Si el cliente elige Turnos en el menú o el administrador asigna el mensaje a ese módulo sin una referencia concreta, `ticketId` es `null`. La asignación manual no cambia el estado del turno ni envía mensajes.
 
+### Comprobar los reintentos sin enviar mensajes reales
+
+En **Seguimiento por WhatsApp → Avisos automáticos**, revisa la hora y el número de intentos de cada aviso. Un rechazo temporal explícito de Meta permite esperar 30 segundos antes del segundo intento y 60 más antes del tercero. Necto vuelve a comprobar el turno y la autorización en cada intento.
+
+| Situación durante la espera | Resultado esperado |
+|---|---|
+| Se cancela el turno o se llama antes de repetir la creación | La creación queda en **Envío detenido**. |
+| Se termina la atención, se marca la ausencia o se devuelve el turno a la fila | El llamado anterior pierde vigencia, incluso si vuelven a llamar al cliente. |
+| El cliente se da de baja | Se detienen los avisos pendientes. Autorizar otro turno no reactiva el anterior. |
+| Llega un recibo de envío, entrega o lectura | Desaparece el reintento y se conserva el estado más avanzado confirmado por Meta. |
+| Se pierde la respuesta del proveedor | Se muestra **Envío sin confirmar**. Necto espera el recibo sin repetir el envío. |
+
+Para reproducir estos casos usa las pruebas de [Turnos](../packages/services/necto-api/src/modules/turnos/application/turnos-tracking.service.spec.ts), del [procesador de WhatsApp](../packages/services/necto-api/src/modules/whatsapp/application/whatsapp-worker.integration.spec.ts) y de la [cola](../packages/services/necto-api/src/modules/whatsapp/infrastructure/mongo-whatsapp-queue.spec.ts). Las dos últimas requieren `NECTO_TEST_MONGODB_URI` de pruebas con transacciones y usan un proveedor simulado.
+
 ## 5. Verificar antes de activar
 
 Con un proveedor simulado, verifica el aislamiento entre negocios y prueba una autorización ausente, una baja tras encolar, una plantilla suspendida, un turno cerrado y un webhook repetido. Comprueba que el enlace privado nunca entra en la cola y que **Simular aviso** nunca contacta a Meta. Los avisos de proximidad y los rellamados siguen en la simulación local.

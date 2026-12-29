@@ -65,6 +65,10 @@ export class WhatsAppPolicyService extends WhatsAppConsent {
     });
   }
 
+  revokedSince(line: Line, contact: WhatsAppContact, purpose: Purpose, since: Date) {
+    return this.permissions.revokedSince(line.businessId, contact, purpose, since);
+  }
+
   async status(line: Line, contact: WhatsAppContact): Promise<Permissions> {
     const state = await this.permissions.find(line.businessId, contact);
     if (state.blockedAt) return state;

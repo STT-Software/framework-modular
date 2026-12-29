@@ -58,6 +58,49 @@ describe("turn WhatsApp tracking", () => {
     expect(html).not.toMatch(/Respuesta de servicio|Plantilla de utilidad/);
   });
 
+  it("distinguishes a scheduled retry from a first attempt and keeps its date separate from the last change", () => {
+    const nextAttemptAt = "2026-12-29T15:00:30.000Z";
+    const notice: TrackingNotice = { kind: "created", status: "queued", mode: "service", at };
+    const queued = render({ notices: [{ ...notice, attempts: 0 }] });
+    expect(queued).toContain("En cola");
+    expect(queued).not.toMatch(/Reintento programado|Próximo intento|0 intentos/);
+    const retry = render({ notices: [{ ...notice, attempts: 1, nextAttemptAt }] });
+    expect(retry).toContain("Reintento programado");
+    expect(retry).toContain("1 intento");
+    expect(retry).toContain(`dateTime="${at}"`);
+    expect(retry).toContain(`Próximo intento el <time dateTime="${nextAttemptAt}"`);
+    expect(retry).not.toMatch(/En cola|Entregado|Leído|Reenviar/);
+    expect(render({ notices: [{ ...notice, nextAttemptAt: "unknown" }] })).not.toMatch(/Invalid Date|unknown|Reintento programado/);
+  });
+
+  it.each([
+    ["stale-event", "estado actual del turno"], ["opted-out", "retiró su autorización"],
+    ["consent-required", "autorización vigente"], ["service-window-closed", "24 horas"],
+    ["template-required", "plantilla de utilidad aprobada"], ["line-mismatch", "línea del negocio"],
+    ["channel-unavailable", "no está disponible"], ["module-disabled", "Turnos está deshabilitado"],
+  ])("shows that the automatic attempt stopped on %s without suggesting another send", (reason, explanation) => {
+    const html = render({
+      snapshot: { code: "A-001", queue: "Caja", status: "cancelled", serving: [], ahead: null, estimatedMinutes: null },
+      notices: [{ kind: "called", status: "failed", at, reason, attempts: 2, nextAttemptAt: at }], preview: "",
+    });
+    expect(html).toContain("Envío detenido");
+    expect(html).toContain("2 intentos");
+    expect(html).toContain("al comprobar su vigencia");
+    expect(html).toContain(explanation);
+    expect(html).not.toContain(reason);
+    expect(html).not.toMatch(/Falló el envío|Reintento programado|Próximo intento|Reenviar|Entregado|Leído/);
+  });
+
+  it("never infers a retry or a local stop from an uncertain or confirmed outcome", () => {
+    const notice = { kind: "called", at, attempts: 2, nextAttemptAt: at, reason: "stale-event" } as const;
+    const uncertain = render({ notices: [{ ...notice, status: "uncertain" }] });
+    expect(uncertain).toContain("no lo repetirá automáticamente");
+    expect(uncertain).not.toMatch(/Envío detenido|Próximo intento|Entregado|Leído/);
+    const delivered = render({ notices: [{ ...notice, status: "delivered" }] });
+    expect(delivered).toContain("Entregado");
+    expect(delivered).not.toMatch(/Envío detenido|Próximo intento|stale-event/);
+  });
+
   it.each([
     ["queued", "En cola"], ["sending", "Enviando"], ["uncertain", "Envío sin confirmar"],
     ["sent", "Enviado"], ["read", "Leído"], ["failed", "Falló el envío"],

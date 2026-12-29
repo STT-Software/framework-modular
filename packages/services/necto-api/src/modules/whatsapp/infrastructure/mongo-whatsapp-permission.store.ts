@@ -5,7 +5,7 @@ import { inMongoTransaction } from '../../../platform/database/mongo-transaction
 import type { WhatsAppContact } from '../domain/channel';
 import {
   applyPermission, assertPermissionReplay, type PermissionChange, type PermissionEntry, type PermissionEvent,
-  permissionEvent, permissionScope, permissionsOf, type PermissionState, WhatsAppPermissionStore,
+  permissionEvent, permissionScope, permissionsOf, type PermissionState, type Purpose, WhatsAppPermissionStore,
 } from '../domain/permission-store';
 
 export const PERMISSIONS = 'WhatsAppPermission';
@@ -56,6 +56,13 @@ export class MongoWhatsAppPermissionStore extends WhatsAppPermissionStore implem
   async find(businessId: string, recipient: WhatsAppContact) {
     const scope = permissionScope(businessId, recipient);
     return permissionsOf(await this.permissions.findOne({ _id: scope, businessId }).lean<PermissionRow | null>());
+  }
+
+  async revokedSince(businessId: string, recipient: WhatsAppContact, purpose: Purpose, since: Date) {
+    return !!await this.events.exists({
+      businessId, scope: permissionScope(businessId, recipient), purpose: { $in: [purpose, 'all'] },
+      decision: 'revoked', at: { $gte: since },
+    });
   }
 
   async record(change: PermissionChange) {

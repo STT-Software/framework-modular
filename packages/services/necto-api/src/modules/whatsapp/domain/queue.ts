@@ -64,6 +64,8 @@ export abstract class WhatsAppQueue {
   abstract enqueue(dispatch: Dispatch, now: Date): Promise<WhatsAppSendResult>;
   abstract findOutgoing(line: Line, key: string): Promise<OutgoingJob | null>;
   abstract takeOutgoing(now: Date): Promise<OutgoingJob | null>;
+  /** Last check after preparation. A signed callback may already be waiting behind other inbox events. */
+  abstract beginDispatch(job: OutgoingJob, now: Date): Promise<'send' | 'skip' | Receipt>;
   abstract finishOutgoing(job: OutgoingJob, result: CloudResult, now: Date): Promise<OutgoingJob | null>;
   abstract receipt(line: Line, event: Receipt): Promise<OutgoingJob | 'unmatched' | null>;
 }

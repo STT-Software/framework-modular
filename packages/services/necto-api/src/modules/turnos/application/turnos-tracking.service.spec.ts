@@ -98,7 +98,11 @@ describe('automatic WhatsApp turn notices', () => {
     await w.ticketService.recall(w.scope, ticket.id);
     await w.drain();
     assert.deepEqual(w.requests.map(r => r.event), ['turn-created', 'turn-called']);
-    assert.deepEqual(await w.sources.prepare(w.requests[1]), {});
+    const call = await w.sources.prepare(w.requests[1]);
+    assert.equal(call?.trackingUrl, undefined);
+    assert.deepEqual(call?.consentAt, ticket.createdAt);
+    assert.equal(await call?.isCurrent?.(), true);
+    assert.equal(await prepared?.isCurrent?.(), false);
     assert.equal(await w.sources.prepare(w.requests[0]), null);
     assert.equal(w.links.size, 1);
     w.receipts[0].status = 'delivered';
@@ -110,6 +114,7 @@ describe('automatic WhatsApp turn notices', () => {
     assert.deepEqual(view.messages.map(m => m.kind), ['update', 'recalled']);
     await w.ticketService.noShow(w.scope, ticket.id);
     await w.drain();
+    assert.equal(await call?.isCurrent?.(), false);
     assert.equal(await w.sources.prepare(w.requests[1]), null);
     w.live.onModuleDestroy();
     assert.equal(w.sources.has('turnos'), false);
@@ -129,6 +134,25 @@ describe('automatic WhatsApp turn notices', () => {
     await w.drain();
     assert.equal(await w.sources.prepare(request), null);
     assert.equal(w.links.size, 0);
+  });
+
+  it('never revives the first call after a release and another call at the same instant', async () => {
+    const w = await pilot();
+    const ticket = await w.issue(w.recogida.id, optIn);
+    await w.drain();
+    const first = await w.ticketService.call(w.scope, ticket.id);
+    await w.drain();
+    const request = w.requests[1];
+    const prepared = await w.sources.prepare(request);
+    assert.equal(await prepared?.isCurrent?.(), true);
+    const released = await w.tickets.releaseOf(BUSINESS_ID, first.ticket.attendedBy!.operatorId, ticket.id, w.clock.now());
+    assert.equal(released?.status, 'waiting');
+    const second = await w.ticketService.call(await w.operator(MATEO), ticket.id);
+    await w.drain();
+    assert.deepEqual(first.ticket.calledAt, second.ticket.calledAt);
+    assert.equal(await prepared?.isCurrent?.(), false);
+    assert.equal(await w.sources.prepare(request), null);
+    assert.deepEqual(w.requests.map(r => r.event), ['turn-created', 'turn-called']);
   });
 
   it('keeps local simulation as the default and stops dispatching after the pilot deadline', async () => {

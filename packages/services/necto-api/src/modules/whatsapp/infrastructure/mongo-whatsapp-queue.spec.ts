@@ -197,9 +197,10 @@ describe('MongoWhatsAppQueue (real MongoDB)', { skip: !uri && 'set NECTO_TEST_MO
     const creation = turnNotice(shop, 'ticket', 'turn-created');
     const created = await startSend(creation);
     const read = () => worker().forTurn(shop.businessId, 'ticket');
-    assert.deepEqual(await read(), [{ requestId: created._id, event: 'turn-created', mode: 'template', status: 'sending', at: at() }]);
+    assert.deepEqual(await read(), [{ requestId: created._id, event: 'turn-created', mode: 'template', status: 'sending', attempts: 0, at: at() }]);
+    assert.equal(await queue.beginDispatch(created, at()), 'send');
     await queue.finishOutgoing(created, { status: 'accepted', messageId }, at(1));
-    assert.deepEqual(await read(), [{ requestId: created._id, event: 'turn-created', mode: 'template', status: 'accepted', at: at(1) }]);
+    assert.deepEqual(await read(), [{ requestId: created._id, event: 'turn-created', mode: 'template', status: 'accepted', attempts: 1, at: at(1) }]);
     await queue.receipt(shop, receipt('read', 5));
     await queue.receipt(shop, receipt('sent', 3));
     assert.equal((await queue.enqueue(creation, at(6))).status, 'duplicate');
@@ -207,10 +208,11 @@ describe('MongoWhatsAppQueue (real MongoDB)', { skip: !uri && 'set NECTO_TEST_MO
     assert.equal(called.status, 'queued');
     const job = await queue.takeOutgoing(at(8));
     assert.ok(job);
+    assert.equal(await queue.beginDispatch(job, at(8)), 'send');
     await queue.finishOutgoing(job, { status: 'failed', code: 'private-provider-code', retryable: false }, at(9));
     assert.deepEqual(await read(), [
-      { requestId: called.requestId, event: 'turn-called', mode: 'template', status: 'failed', at: at(9) },
-      { requestId: created._id, event: 'turn-created', mode: 'template', status: 'read', at: at(5) },
+      { requestId: called.requestId, event: 'turn-called', mode: 'template', status: 'failed', attempts: 1, at: at(9) },
+      { requestId: created._id, event: 'turn-created', mode: 'template', status: 'read', attempts: 1, at: at(5) },
     ]);
   });
 
@@ -225,10 +227,47 @@ describe('MongoWhatsAppQueue (real MongoDB)', { skip: !uri && 'set NECTO_TEST_MO
     await queue.enqueue({ ...valid, key: 'wrong-owner', notice: turnNotice(other, 'ticket', 'turn-created').notice }, at());
     await queue.enqueue({ ...valid, key: 'manual', notice: undefined }, at());
     assert.deepEqual(await queue.forTurn(shop.businessId, 'ticket'), [
-      { requestId: first.requestId, event: 'turn-created', mode: 'template', status: 'queued', at: at() },
+      { requestId: first.requestId, event: 'turn-created', mode: 'template', status: 'queued', attempts: 0, at: at() },
     ]);
     assert.deepEqual(await queue.forTurn(other.businessId, 'another'), []);
     assert.deepEqual(await queue.forTurn(shop.businessId, ''), []);
+  });
+
+  it('allows a single live lease to start sending and ignores a receipt for an unsent notice', async () => {
+    const created = turnNotice(shop, 'ticket', 'turn-created');
+    const result = await queue.enqueue(created, at());
+    assert.equal(result.status, 'queued');
+    assert.equal(await queue.receipt(shop, { ...receipt('delivered'), requestId: result.requestId }), null);
+    const job = await queue.takeOutgoing(at());
+    assert.ok(job);
+    assert.equal(await worker().beginDispatch({ ...job, ...other }, at()), 'skip');
+    assert.equal(await worker().beginDispatch({ ...job, attempts: 2 }, at()), 'skip');
+    const claims = await Promise.all([queue.beginDispatch(job, at()), worker().beginDispatch(job, at())]);
+    assert.deepEqual(claims.sort(), ['send', 'skip']);
+    const expired = await startSend(turnNotice(shop, 'second', 'turn-called'));
+    assert.equal(await worker().beginDispatch(expired, at(60_000)), 'skip');
+  });
+
+  it('cancels a scheduled retry on a late receipt for the same line, even across restarts', async () => {
+    for (const status of ['sent', 'delivered', 'read', 'failed'] as const) {
+      const job = await startSend(turnNotice(shop, status, 'turn-created'));
+      assert.equal(await queue.beginDispatch(job, at()), 'send');
+      await queue.finishOutgoing(job, { status: 'failed', retryable: true, code: 'meta-130429' }, at(5));
+      assert.deepEqual(await queue.forTurn(shop.businessId, status), [{
+        requestId: job._id, event: 'turn-created', mode: 'template', status: 'queued', attempts: 1, at: at(5), nextAttemptAt: at(30_005),
+      }]);
+      const callback = { ...receipt(status, 10), messageId: 'wamid.' + status, requestId: job._id };
+      assert.equal(await worker().receipt(other, callback), 'unmatched');
+      assert.equal((await queue.findOutgoing(job, job.key))?.status, 'queued');
+      const updated = await worker().receipt(shop, callback);
+      assert.ok(updated && updated !== 'unmatched');
+      assert.equal(updated.status, status);
+      assert.equal(await worker().receipt(shop, callback), null);
+      assert.equal(await worker().takeOutgoing(at(30_005)), null);
+      assert.deepEqual(await worker().forTurn(shop.businessId, status), [{
+        requestId: job._id, event: 'turn-created', mode: 'template', status, attempts: 1, at: at(10),
+      }]);
+    }
   });
 
   it('does not resend a timeout or an interrupted dispatch and reconciles both by callback ID', async () => {

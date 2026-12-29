@@ -39,7 +39,7 @@ export type WhatsAppReply = RequestBase & {
 export type WhatsAppRequest = WhatsAppTurnNotice | WhatsAppOrderNotice | WhatsAppReply;
 export type WhatsAppRejection =
   | 'invalid-request' | 'invalid-recipient' | 'module-disabled' | 'channel-unavailable'
-  | 'line-mismatch' | 'consent-required' | 'opted-out' | 'template-required' | 'stale-event';
+  | 'line-mismatch' | 'consent-required' | 'opted-out' | 'template-required' | 'service-window-closed' | 'stale-event';
 
 /** Queued only acknowledges local persistence. Provider acceptance and delivery are separate events. */
 export type WhatsAppSendResult =

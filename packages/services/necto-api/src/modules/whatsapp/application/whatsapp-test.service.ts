@@ -71,7 +71,7 @@ export class WhatsAppTestService extends WhatsAppOutbox {
 
   private async canReply(entry: PendingText) {
     const { event, menuState } = entry;
-    if (menuState === 'opted-out' || (!event.buttonId && isOptOut(event.text))) return false;
+    if (entry.serviceTurnId || menuState === 'opted-out' || (!event.buttonId && isOptOut(event.text))) return false;
     const permissions = await this.policy.status(entry, event.from);
     return !permissions.blockedAt && !!windowEndsAt(event.occurredAt, this.clock.now());
   }

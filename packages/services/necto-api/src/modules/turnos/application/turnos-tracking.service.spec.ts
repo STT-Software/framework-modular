@@ -1,38 +1,143 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { WhatsAppTurnNotice } from '../../whatsapp/public';
-import { LAURA, MATEO, SOFIA, operationWorld } from '../fakes.spec';
+import { WhatsAppNoticeSources, type WhatsAppTurnDelivery, type WhatsAppTurnNotice } from '../../whatsapp/public';
+import { BUSINESS_ID, MATEO, OTHER_BUSINESS_ID, SOFIA } from '../fakes.spec';
 import { InvalidTicketStateError, TicketNotFoundError, ViewNotAllowedError } from '../domain/errors';
-import { trackingSnapshot, type TrackingKey, type TrackingMessage, type TrackingRepository } from '../domain/tracking';
-import { SimulatedWhatsAppChannel } from '../infrastructure/simulated-whatsapp.channel';
-import { TurnosTrackingService } from './turnos-tracking.service';
+import { trackingSnapshot } from '../domain/tracking';
+import { connectTracking, trackingWorld as setup } from './tracking-fakes.spec';
 import { toWhatsAppTurnNotice } from './whatsapp-notice';
 
-async function setup() {
-  const w = await operationWorld();
-  const messages = new Map<string, TrackingMessage>();
-  const links = new Map<string, TrackingKey & { expiresAt: Date }>();
-  const store: TrackingRepository = {
-    async record({ ticketId }, key, message) {
-      const id = ticketId + '/' + key;
-      if (messages.has(id)) return false;
-      messages.set(id, message);
-      return true;
+const phone = '+12025550123';
+const optIn = { customerPhone: phone, whatsappConsent: true };
+
+async function pilot(options: { rejected?: boolean; disabled?: boolean } = {}) {
+  const w = await setup();
+  const requests: WhatsAppTurnNotice[] = [];
+  const receipts: WhatsAppTurnDelivery[] = [];
+  const sources = new WhatsAppNoticeSources();
+  const connected = connectTracking(w, {
+    async send(request) {
+      assert.equal(request.module, 'turnos');
+      requests.push(request);
+      if (options.rejected) return { status: 'rejected', reason: 'template-required' };
+      const requestId = 'req-' + request.event;
+      receipts.push({ requestId, event: request.event, mode: 'service', status: 'queued', at: w.clock.now() });
+      return { status: 'queued', requestId };
     },
-    async history({ ticketId }) {
-      return [...messages].filter(([key]) => key.startsWith(ticketId + '/')).map(([, value]) => value);
-    },
-    async saveLink(key, hash, expiresAt) { links.set(hash, { ...key, expiresAt }); },
-    async resolveLink(hash, now) {
-      const record = links.get(hash);
-      return record && now < record.expiresAt ? record : null;
-    },
-  };
-  const channel = new SimulatedWhatsAppChannel(store);
-  const tracking = new TurnosTrackingService(w.ticketService, w.tickets, w.store, w.directory, store, channel, w.hub, w.clock);
-  const scope = await w.operator(LAURA);
-  return { ...w, tracking, scope, links, messages, channel };
+  }, sources, { async forTurn() { return receipts; } }, options.disabled);
+  return { ...connected, requests, receipts, sources };
 }
+
+describe('automatic WhatsApp turn notices', () => {
+  it('sends creation and first call only, preparing the private link just in time', async () => {
+    const w = await pilot();
+    await w.issue(w.recogida.id, { customerPhone: phone });
+    const ticket = await w.issue(w.caja.id, { ...optIn, note: 'private note' });
+    w.clock.advance(5000);
+    await w.drain();
+    assert.equal(w.requests.length, 1);
+    assert.deepEqual(w.requests[0].occurredAt, ticket.createdAt);
+    assert.equal(w.links.size, 0);
+    const prepared = await w.sources.prepare(w.requests[0]);
+    const url = new URL(prepared!.trackingUrl!);
+    assert.equal(url.origin + url.pathname, 'https://tracking.example.test/turnos/seguimiento');
+    const token = url.hash.slice(1);
+    assert.match(token, /^[\w-]{43}$/);
+    assert.equal(w.links.has(token), false);
+    assert.equal((await w.tracking.customerView(token)).snapshot.code, ticket.code);
+    assert.doesNotMatch(JSON.stringify([w.requests, [...w.attempts.values()]]), /trackingUrl|private note|https:/);
+    assert.equal([...w.attempts.values()][0].requestId, 'req-turn-created');
+    await w.tracking.simulate(w.scope, ticket.id);
+    assert.equal(w.requests.length, 1);
+    w.clock.advance(1000);
+    await w.ticketService.call(w.scope, ticket.id);
+    await w.drain();
+    await w.ticketService.recall(w.scope, ticket.id);
+    await w.drain();
+    assert.deepEqual(w.requests.map(r => r.event), ['turn-created', 'turn-called']);
+    const call = await w.sources.prepare(w.requests[1]);
+    assert.equal(call?.trackingUrl, undefined);
+    assert.deepEqual(call?.consentAt, ticket.createdAt);
+    assert.equal(await call?.isCurrent?.(), true);
+    assert.equal(await prepared?.isCurrent?.(), false);
+    assert.equal(await w.sources.prepare(w.requests[0]), null);
+    assert.equal(w.links.size, 1);
+    w.receipts[0].status = 'delivered';
+    const view = await w.tracking.view(w.scope, ticket.id);
+    assert.equal(view.simulated, false);
+    assert.equal(view.whatsappConsent, true);
+    assert.deepEqual(view.notices.map(n => [n.kind, n.status, n.mode]), [['called', 'queued', 'service'], ['created', 'delivered', 'service']]);
+    assert.doesNotMatch(JSON.stringify(view), /req-turn|trackingUrl|private note|2025550123/);
+    assert.deepEqual(view.messages.map(m => m.kind), ['update', 'recalled']);
+    await w.ticketService.noShow(w.scope, ticket.id);
+    await w.drain();
+    assert.equal(await call?.isCurrent?.(), false);
+    assert.equal(await w.sources.prepare(w.requests[1]), null);
+    w.live.onModuleDestroy();
+    assert.equal(w.sources.has('turnos'), false);
+  });
+
+  it('rejects a different business, ticket, event time, recipient, or cancelled turn without minting links', async () => {
+    const w = await pilot();
+    const ticket = await w.issue(w.caja.id, optIn);
+    await w.drain();
+    const request = w.requests[0];
+    for (const change of [
+      { businessId: OTHER_BUSINESS_ID }, { ticketId: 'different' }, { code: 'T-888' },
+      { recipient: { kind: 'phone' as const, value: '+12025550124' } }, { occurredAt: new Date(0) },
+      { deduplicationKey: 'other' },
+    ]) assert.equal(await w.sources.prepare({ ...request, ...change }), null);
+    await w.ticketService.cancel(w.scope, ticket.id, null);
+    await w.drain();
+    assert.equal(await w.sources.prepare(request), null);
+    assert.equal(w.links.size, 0);
+  });
+
+  it('never revives the first call after a release and another call at the same instant', async () => {
+    const w = await pilot();
+    const ticket = await w.issue(w.recogida.id, optIn);
+    await w.drain();
+    const first = await w.ticketService.call(w.scope, ticket.id);
+    await w.drain();
+    const request = w.requests[1];
+    const prepared = await w.sources.prepare(request);
+    assert.equal(await prepared?.isCurrent?.(), true);
+    const released = await w.tickets.releaseOf(BUSINESS_ID, first.ticket.attendedBy!.operatorId, ticket.id, w.clock.now());
+    assert.equal(released?.status, 'waiting');
+    const second = await w.ticketService.call(await w.operator(MATEO), ticket.id);
+    await w.drain();
+    assert.deepEqual(first.ticket.calledAt, second.ticket.calledAt);
+    assert.equal(await prepared?.isCurrent?.(), false);
+    assert.equal(await w.sources.prepare(request), null);
+    assert.deepEqual(w.requests.map(r => r.event), ['turn-created', 'turn-called']);
+  });
+
+  it('keeps local simulation as the default and stops dispatching after the pilot deadline', async () => {
+    const local = await pilot({ disabled: true });
+    await local.issue(local.caja.id, optIn);
+    await local.drain();
+    assert.equal(local.requests.length, 0);
+    assert.equal(local.messages.size, 1);
+    const w = await pilot();
+    assert.equal(w.live.isLive(OTHER_BUSINESS_ID), false);
+    await w.issue(w.caja.id, optIn);
+    await w.drain();
+    w.clock.advance(3600000);
+    assert.equal(w.live.isLive(BUSINESS_ID), false);
+    assert.equal(await w.sources.prepare(w.requests[0]), null);
+    assert.equal(w.links.size, 0);
+  });
+
+  it('shows a rejected request separately from simulated messages and never substitutes another template', async () => {
+    const w = await pilot({ rejected: true });
+    const ticket = await w.issue(w.caja.id, optIn);
+    await w.drain();
+    const view = await w.tracking.view(w.scope, ticket.id);
+    assert.deepEqual(view.notices, [{ kind: 'created', at: ticket.createdAt, status: 'rejected', reason: 'template-required' }]);
+    assert.deepEqual(view.messages, []);
+    assert.equal(w.links.size, 0);
+  });
+});
 
 describe('customer turn tracking', () => {
   it('maps only automatic creation and call to the shared WhatsApp contract, leaving simulation local', async () => {
@@ -46,7 +151,8 @@ describe('customer turn tracking', () => {
     w.tracking.onModuleInit();
     const drain = async () => { await w.tracking.onApplicationShutdown(); w.tracking.onModuleInit(); };
     await w.issue(w.recogida.id);
-    const ticket = await w.issue(w.caja.id, { customerPhone: '+12025550123', note: 'private' });
+    const ticket = await w.issue(w.caja.id, { customerPhone: '+12025550123', whatsappConsent: true, note: 'private' });
+    await w.issue(w.recogida.id, { customerPhone: '+12025550123', whatsappConsent: false });
     await drain();
     await w.tracking.simulate(w.scope, ticket.id);
     await w.ticketService.call(w.scope, ticket.id);

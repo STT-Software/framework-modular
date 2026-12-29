@@ -76,6 +76,8 @@ export class TicketRecord {
   status: string;
   @Prop({ type: TicketCustomerSchema, required: true })
   customer: TicketCustomerRecord;
+  @Prop({ type: Boolean, default: false })
+  whatsappConsent: boolean;
   @Prop({ type: [TicketAnswerSchema], default: [] })
   answers: TicketAnswerRecord[];
   @Prop({ type: String, default: null })

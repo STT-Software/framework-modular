@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { MailSendError, MailTransport, type MailAcceptance, type MailMessage } from '../../platform/mail/mail-transport';
 import type { Clock } from '../../platform/time/clock';
 import { FixedClock } from '../../platform/time/fixed-clock.spec';
+import type { WhatsAppConsentDecision } from '../whatsapp/public';
 import {
   AdministeredBusinessProfiles,
   BusinessDirectory,
@@ -173,7 +174,9 @@ export function buildTurnos(directory: FakeBusinessDirectory, clock: Clock, regi
   const store = new TurnosConfigurationStore(repository, clock);
   const surveys = new TurnosSurveyService(surveyRepository, transport, directory, hub, clock, { get: () => 'http://localhost:6020' } as unknown as ConfigService, store);
   const sessions = new MemoryAutomaticRepository();
-  const ticketService = new TurnosTicketService(tickets, store, clock, hub, surveys, sessions);
+  const decisions: WhatsAppConsentDecision[] = [];
+  const consent = { async record(input: WhatsAppConsentDecision) { decisions.push(input); } };
+  const ticketService = new TurnosTicketService(tickets, store, clock, hub, surveys, sessions, consent);
   const automatic = new TurnosAutomaticService(sessions, tickets, ticketService, hub, clock, { lock: async () => ({ closedDay: null }) } as never);
   const access = new TurnosAccessService(store, directory, clock);
   const service = new TurnosConfigurationService(store, directory, ticketService, hub, clock);
@@ -181,7 +184,7 @@ export function buildTurnos(directory: FakeBusinessDirectory, clock: Clock, regi
   const insights = new TurnosInsightsService(tickets, ticketService, clock);
   const settings = new TurnosSettingsService(store, hub, clock);
   const source = new TurnosOperatorAccessSource(repository, registry as never);
-  return { repository, tickets, automatic, sessions, surveyRepository, transport, hub, store, surveys, ticketService, access, service, operators, insights, settings, source };
+  return { repository, tickets, automatic, sessions, surveyRepository, transport, hub, store, surveys, ticketService, access, service, operators, insights, settings, source, consent, decisions };
 }
 /** Everything Turnos needs, with in-memory pieces: a business of Ana with Turnos, and another one of Luis. */
 export function setupTurnos() {

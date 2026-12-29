@@ -1,12 +1,18 @@
 import type { WhatsAppOrderNotice, WhatsAppTurnNotice } from './channel';
 
 export type WhatsAppNotice = WhatsAppTurnNotice | WhatsAppOrderNotice;
+/** Ephemeral data only. Recheck without minting another link after asynchronous preparation. */
+interface PreparedNotice {
+  trackingUrl?: string;
+  consentAt?: Date;
+  isCurrent?: () => Promise<boolean>;
+}
 export type WhatsAppNoticeSource<M extends WhatsAppNotice['module']> =
-  (notice: Extract<WhatsAppNotice, { module: M }>) => Promise<{ trackingUrl?: string } | null>;
+  (notice: Extract<WhatsAppNotice, { module: M }>) => Promise<PreparedNotice | null>;
 
 /** Each module checks its own operation again before every attempt. Only the channel can select a template. */
 export class WhatsAppNoticeSources {
-  private readonly sources = new Map<WhatsAppNotice['module'], (notice: WhatsAppNotice) => Promise<{ trackingUrl?: string } | null>>();
+  private readonly sources = new Map<WhatsAppNotice['module'], WhatsAppNoticeSource<WhatsAppNotice['module']>>();
 
   register<M extends WhatsAppNotice['module']>(module: M, source: WhatsAppNoticeSource<M>) {
     if (this.sources.has(module)) throw new Error('WhatsApp notice source already registered');

@@ -1,10 +1,11 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Schema, type Model } from 'mongoose';
+import { inMongoTransaction } from '../../../platform/database/mongo-transaction';
 import type { WhatsAppContact } from '../domain/channel';
 import {
   applyPermission, assertPermissionReplay, type PermissionChange, type PermissionEntry, type PermissionEvent,
-  permissionEvent, permissionScope, permissionsOf, type PermissionState, WhatsAppPermissionStore,
+  permissionEvent, permissionScope, permissionsOf, type PermissionState, type Purpose, WhatsAppPermissionStore,
 } from '../domain/permission-store';
 
 export const PERMISSIONS = 'WhatsAppPermission';
@@ -57,9 +58,16 @@ export class MongoWhatsAppPermissionStore extends WhatsAppPermissionStore implem
     return permissionsOf(await this.permissions.findOne({ _id: scope, businessId }).lean<PermissionRow | null>());
   }
 
+  async revokedSince(businessId: string, recipient: WhatsAppContact, purpose: Purpose, since: Date) {
+    return !!await this.events.exists({
+      businessId, scope: permissionScope(businessId, recipient), purpose: { $in: [purpose, 'all'] },
+      decision: 'revoked', at: { $gte: since },
+    });
+  }
+
   async record(change: PermissionChange) {
     const event = permissionEvent(change);
-    const commit = () => this.permissions.db.transaction(async session => {
+    return inMongoTransaction(this.permissions.db, async session => {
       const prior = await this.events.findById(event.version).session(session).lean<EventRow | null>();
       if (prior) assertPermissionReplay(prior, event);
       const filter = { _id: event.scope, businessId: event.businessId };
@@ -71,14 +79,6 @@ export class MongoWhatsAppPermissionStore extends WhatsAppPermissionStore implem
       const next = applyPermission(current, event);
       await this.permissions.replaceOne(filter, { ...filter, ...next }, { session, upsert: true });
       return permissionsOf(next);
-    }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
-
-    try {
-      return await commit();
-    } catch (error) {
-      // Concurrent first inserts can yield E11000 without the driver's transient transaction label.
-      if (!(error instanceof Error && 'code' in error && error.code === 11000)) throw error;
-      return commit();
-    }
+    });
   }
 }

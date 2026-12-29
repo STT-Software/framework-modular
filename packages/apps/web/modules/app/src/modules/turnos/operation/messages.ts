@@ -24,16 +24,19 @@ const BY_CODE: Record<string, string> = {
   "numbering-busy": "Se crearon muchos turnos al mismo tiempo. Inténtalo de nuevo.",
   "survey-closed": "Esta encuesta ya fue respondida o venció.",
 };
+export const internationalPhoneError = "Para recibir avisos por WhatsApp, escribe un número válido con + y el indicativo del país, como +57 300 123 4567.";
+export const contactPhoneError = "Revisa el teléfono del cliente (de 7 a 15 dígitos).";
 /** Un dato de un formulario de turno, dicho en español. */
 function issueText(field: string, message: string): string {
   if (field === "customerEmail") return "Revisa el correo del cliente.";
-  if (field === "customerPhone") return "Revisa el teléfono del cliente (de 7 a 15 dígitos).";
+  if (field === "customerPhone") return message.includes("international phone number for WhatsApp") ? internationalPhoneError : contactPhoneError;
+  if (field === "whatsappConsent") return "Revisa la autorización para recibir avisos por WhatsApp.";
   if (field === "customerName") return "El nombre del cliente debe tener entre 2 y 80 caracteres.";
   if (field.startsWith("answers.")) {
     const label = /^(.*?) (is required|must )/.exec(message)?.[1];
     return label ? (message.includes("is required") ? `Completa el campo ${label}.` : `Revisa el campo ${label}.`) : "Revisa los datos adicionales de la fila.";
   }
-  if (field === "clientRequestId") return "Este envío ya se usó. Vuelve a intentarlo.";
+  if (field === "clientRequestId") return "Este envío ya se usó. Revisa «Mis turnos» o consulta al administrador antes de crear otro turno.";
   if (field === "rating") return "Elige una calificación de 1 a 5.";
   return translateIssue(field, message);
 }

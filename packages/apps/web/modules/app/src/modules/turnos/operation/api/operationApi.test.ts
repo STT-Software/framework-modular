@@ -3,6 +3,20 @@ import { loadBoardTickets, loadQueueBoard, operationApi } from "./operationApi";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it.each([["admin", "insights"], ["operator", "operation"]] as const)("submits the explicit WhatsApp choice on the %s ticket route", async (role, path) => {
+  const request = vi.fn().mockImplementation(async () => Response.json({ created: true }));
+  vi.stubGlobal("fetch", request);
+  const ticket = { customerName: "Cliente", clientRequestId: "ticket-1", whatsappConsent: false };
+  const accepted = { ...ticket, customerPhone: "+573001234567", whatsappConsent: true, clientRequestId: "ticket-2" };
+  for (const body of [ticket, accepted]) {
+    await operationApi.create("token", role, "shop", "queue", body);
+    expect(request).toHaveBeenLastCalledWith(
+      expect.stringContaining(`/turnos/businesses/shop/${path}/queues/queue/tickets`),
+      expect.objectContaining({ method: "POST", body: JSON.stringify(body) }),
+    );
+  }
+});
+
 it.each([["admin", "insights"], ["operator", "operation"]] as const)("keeps tracking operations behind the %s scope", async (role, path) => {
   const request = vi.fn().mockImplementation(async () => Response.json({ simulated: true }));
   vi.stubGlobal("fetch", request);

@@ -49,7 +49,8 @@ export interface TicketQuery {
 }
 export interface CreateTicketBody {
   customerName: string;
-  customerPhone: string;
+  customerPhone?: string;
+  whatsappConsent: boolean;
   customerEmail?: string;
   note?: string;
   answers?: Record<string, unknown>;

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { FixedClock } from '../../../platform/time/fixed-clock.spec';
 import {
   InvalidTicketStateError,
   ManualQueueRequiredError,
@@ -134,6 +133,74 @@ describe('creating a turn', () => {
   });
 });
 
+describe('WhatsApp opt-in when creating a turn', () => {
+  it('keeps the phone optional and never interprets contact data or an unchecked box as a permission change', async () => {
+    const { issue, caja, decisions } = await operationWorld();
+    for (const input of [
+      {}, { whatsappConsent: false }, { customerPhone: '300 123-4567' },
+      { customerPhone: '+573001234567', whatsappConsent: false },
+    ]) assert.equal((await issue(caja.id, input)).whatsappConsent, false);
+    assert.deepEqual(decisions, []);
+  });
+
+  it('rejects invalid international numbers before numbering or recording a decision', async () => {
+    const { issue, caja, decisions, tickets } = await operationWorld();
+    for (const customerPhone of [undefined, null, '', '300 123 4567', '+0123456789', '+99912345678', '+57300123', '+1 202 555 0123 ext 1']) {
+      const fields = await fieldsOf(issue(caja.id, { customerPhone, whatsappConsent: true }));
+      assert.ok(fields.customerPhone);
+    }
+    assert.equal(tickets.items.size, 0);
+    assert.deepEqual(decisions, []);
+    assert.equal((await issue(caja.id)).code, 'P-001');
+  });
+
+  it('records the decision for the correct business and phone before publishing, once per turn for either role', async () => {
+    const { admin, operator, ticketService, hub, caja, decisions } = await operationWorld();
+    const seen: number[] = [];
+    hub.observeTickets(() => seen.push(decisions.length));
+    for (const scope of [await admin(), await operator(LAURA)]) {
+      const input = { customerPhone: '+57 (300) 123-4567', whatsappConsent: true, clientRequestId: 'consent-' + scope.role };
+      const requests = await Promise.all(Array.from({ length: 4 }, () => ticketService.create(scope, caja.id, input)));
+      const { ticket } = requests[0];
+      assert.equal(requests.filter(result => result.created).length, 1);
+      assert.ok(requests.every(item => item.ticket.id === ticket.id && item.ticket.whatsappConsent));
+      assert.deepEqual(decisions.at(-1), {
+        businessId: BUSINESS_ID, recipient: { kind: 'phone', value: '+573001234567' },
+        decision: 'granted', purpose: 'turnos', reference: ticket.id,
+      });
+      const again = await ticketService.create(scope, caja.id, { ...input, customerPhone: '+573001234567' });
+      assert.equal(again.created, false);
+      for (const change of [{ whatsappConsent: false }, { customerPhone: '+12025550123' }]) {
+        assert.ok((await fieldsOf(ticketService.create(scope, caja.id, { ...input, ...change }))).clientRequestId);
+      }
+    }
+    assert.equal(decisions.length, 2);
+    assert.deepEqual(seen, [1, 2]);
+  });
+
+  it('does not attach a later consent to a turn created without it', async () => {
+    const { issue, caja, decisions } = await operationWorld();
+    const input = { customerPhone: '+12025550123', clientRequestId: 'no-consent-1' };
+    await issue(caja.id, input);
+    assert.ok((await fieldsOf(issue(caja.id, { ...input, whatsappConsent: true }))).clientRequestId);
+    assert.deepEqual(decisions, []);
+  });
+
+  it('does not publish or retain a turn if the permission cannot be saved, and allows a retry', async t => {
+    const { issue, caja, consent, decisions, tickets, hub } = await operationWorld();
+    const events: string[] = [];
+    hub.observeTickets(event => events.push(event.type));
+    t.mock.method(consent, 'record', async () => { throw new Error('Cannot save permission'); }, { times: 1 });
+    const input = { clientRequestId: 'consent-retry', whatsappConsent: true, customerPhone: '+12025550123' };
+    await assert.rejects(issue(caja.id, input), /Cannot save permission/);
+    assert.equal(tickets.items.size, 0);
+    assert.deepEqual(events, []);
+    const ticket = await issue(caja.id, input);
+    assert.deepEqual(events, ['ticket.created']);
+    assert.deepEqual(decisions.map(item => item.reference), [ticket.id]);
+  });
+});
+
 describe('who may create turns', () => {
   it('an operator creates only in their queues and only with the view; the administrator creates anywhere, under their own identity', async () => {
     const { caja, recogida, operator, admin, ticketService } = await operationWorld();
@@ -254,6 +321,31 @@ describe('calling and attending', () => {
     await assert.rejects(ticketService.call(laura, b.id), NotNextInLineError);
     assert.equal((await ticketService.call(laura, a.id)).ticket.id, a.id);
   });
+  it('recognizes a duplicate call when the automatic queue advanced between reading the ticket and checking the head', async t => {
+    const { issue, caja, operator, ticketService, tickets, hub } = await operationWorld();
+    const first = await issue(caja.id);
+    const next = await issue(caja.id);
+    const scope = await operator(LAURA);
+    const calls: string[] = [];
+    hub.observeTickets(event => {
+      if (event.type === 'ticket.called') calls.push(event.ticket!.id);
+    });
+    const head = tickets.head.bind(tickets);
+    let concurrent = true;
+    t.mock.method(tickets, 'head', async (businessId: string, queueId: string) => {
+      if (concurrent) {
+        concurrent = false;
+        assert.equal((await ticketService.call(scope, first.id)).applied, true);
+      }
+      return head(businessId, queueId);
+    });
+    const repeated = await ticketService.call(scope, first.id);
+    assert.equal(repeated.applied, false);
+    assert.equal(repeated.ticket.id, first.id);
+    assert.deepEqual(calls, [first.id]);
+    assert.equal((await ticketService.get(scope, next.id)).status, 'waiting');
+  });
+
   it('an operator can attend one turn per queue and auto-advance only the queue they finish', async () => {
     const { issue, caja, recogida, operator, ticketService, clock } = await operationWorld();
     const laura = await operator(LAURA);
@@ -303,7 +395,8 @@ describe('calling and attending', () => {
   it('two operators calling the same turn at the same moment: exactly one gets it', async () => {
     const { issue, recogida, operator, ticketService, tickets } = await operationWorld();
     const ticket = await issue(recogida.id);
-    const results = await Promise.allSettled([ticketService.call(await operator(LAURA), ticket.id), ticketService.call(await operator(MATEO), ticket.id)]);
+    const [laura, mateo] = await Promise.all([operator(LAURA), operator(MATEO)]);
+    const results = await Promise.allSettled([ticketService.call(laura, ticket.id), ticketService.call(mateo, ticket.id)]);
     assert.equal(results.filter((result) => result.status === 'fulfilled' && result.value.applied).length, 1);
     assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
     assert.equal(tickets.items.get(ticket.id)!.events.filter((event) => event.type === 'called').length, 1, 'one call, one event');
@@ -314,7 +407,8 @@ describe('calling and attending', () => {
     await service.createOperator(BUSINESS_ID, operatorInput('Ana Díaz', 'ana.d@cafecentral.co', [caja.id]));
     assert.ok(state);
     const [a, b] = [await issue(caja.id), await issue(caja.id)];
-    const results = await Promise.all([ticketService.callNext(await operator(LAURA), caja.id), ticketService.callNext(await operator('ana.d@cafecentral.co'), caja.id)]);
+    const [laura, ana] = await Promise.all([operator(LAURA), operator('ana.d@cafecentral.co')]);
+    const results = await Promise.all([ticketService.callNext(laura, caja.id), ticketService.callNext(ana, caja.id)]);
     assert.deepEqual(results.map((result) => result.ticket.id).sort(), [a.id, b.id].sort());
   });
   it('the same completion sent at once completes the turn once and calls only one next turn', async () => {

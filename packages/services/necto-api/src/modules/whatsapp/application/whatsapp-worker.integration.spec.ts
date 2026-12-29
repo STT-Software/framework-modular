@@ -4,6 +4,9 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { ConfigService } from '@nestjs/config';
 import { createConnection, type Connection } from 'mongoose';
 import { EventBus } from '../../../platform/events/event-bus';
+import { FixedClock } from '../../../platform/time/fixed-clock.spec';
+import { connectTracking, trackingWorld } from '../../turnos/application/tracking-fakes.spec';
+import { BUSINESS_ID } from '../../turnos/fakes.spec';
 import type { BusinessAccessView, BusinessDirectory, BusinessModuleAccess } from '../../businesses/public';
 import { TEMPLATE_NAMES, type WhatsAppTemplateDirectory } from '../domain/approved-template';
 import { WhatsAppNoticeSources } from '../domain/notice-sources';
@@ -30,7 +33,7 @@ import { WhatsAppTestService } from './whatsapp-test.service';
 import { WhatsAppWorker } from './whatsapp.worker';
 
 const uri = process.env.NECTO_TEST_MONGODB_URI;
-const shop: Line = { businessId: 'shop', wabaId: '101', phoneNumberId: '201' };
+const shop: Line = { businessId: BUSINESS_ID, wabaId: '101', phoneNumberId: '201' };
 const other: Line = { businessId: 'other', wabaId: '102', phoneNumberId: '202' };
 const phone = '+12025550123';
 const secondPhone = '+12025550124';
@@ -55,9 +58,10 @@ function quote(id: string, target: string) {
 
 const providerId = (index: number) => index === 0 ? 'wamid.out' : 'wamid.out.' + index;
 
-function setupWorker(queue: MongoWhatsAppQueue, menuStore: MongoWhatsAppMenuStore, permissions: MongoWhatsAppPermissionStore) {
-  let now = start;
-  const clock = { now: () => new Date(now) };
+function setupWorker(
+  queue: MongoWhatsAppQueue, menuStore: MongoWhatsAppMenuStore, permissions: MongoWhatsAppPermissionStore,
+  clock = new FixedClock(new Date(start).toISOString()),
+) {
   const lines = new Map([shop, other].map(line => [line.businessId, line]));
   const connections: WhatsAppConnections = {
     async find(id) { return lines.get(id) ?? null; },
@@ -130,7 +134,7 @@ function setupWorker(queue: MongoWhatsAppQueue, menuStore: MongoWhatsAppMenuStor
     await reply(entry.id);
     return entry.id;
   }
-  const advance = (ms: number) => { now += ms; };
+  const advance = (ms: number) => clock.advance(ms);
   return {
     lines, business, connections, cloud, worker, inbox, pending, tests, menus, view, reply, queueReply,
     clock, advance, received, delivered, sends, results, policy, templates, sources, channel,
@@ -154,10 +158,13 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
   before(async () => {
     db = await createConnection(uri!, { serverSelectionTimeoutMS: 5000 }).asPromise();
     type Models = ConstructorParameters<typeof MongoWhatsAppMenuStore>;
+    type PermissionModels = ConstructorParameters<typeof MongoWhatsAppPermissionStore>;
     db.model(INBOX, InboxSchema, inboxName);
     db.model(OUTBOX, OutboxSchema, outboxName);
     db.model(CONVERSATIONS, ConversationSchema, conversationsName);
     db.model(WhatsAppConnectionRecord.name, WhatsAppConnectionSchema, connectionsName);
+    db.model(PERMISSIONS, PermissionSchema, permissionName);
+    db.model(PERMISSION_EVENTS, PermissionEventSchema, historyName);
     const inbox = db.model<unknown, Models[0]>(INBOX);
     const outbox = db.model<unknown, Models[1]>(OUTBOX);
     const conversations = db.model<unknown, Models[2]>(CONVERSATIONS);
@@ -165,7 +172,7 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
     queue = new MongoWhatsAppQueue(inbox, outbox);
     menuStore = new MongoWhatsAppMenuStore(inbox, outbox, conversations, connections);
     permissions = new MongoWhatsAppPermissionStore(
-      db.model(PERMISSIONS, PermissionSchema, permissionName), db.model(PERMISSION_EVENTS, PermissionEventSchema, historyName),
+      db.model<unknown, PermissionModels[0]>(PERMISSIONS), db.model<unknown, PermissionModels[1]>(PERMISSION_EVENTS),
     );
     await Promise.all([queue.onModuleInit(), conversations.init(), connections.init(), permissions.onModuleInit()]);
   });
@@ -181,6 +188,120 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
       await Promise.all(collections.map(name => db.collection(name).drop()));
     } finally {
       await db.close();
+    }
+  });
+
+  describe('Turnos and WhatsApp', () => {
+    async function setupTurnos(mode: 'service' | 'template') {
+      const world = await trackingWorld();
+      world.clock.advance(start - world.clock.now().getTime());
+      const app = setupWorker(queue, menuStore, permissions, world.clock);
+      app.business.modules = ['turnos'];
+      world.consent.record = app.policy.record.bind(app.policy);
+      const turns = connectTracking(world, app.channel, app.sources, queue);
+      async function incoming(body: string) {
+        app.advance(1000);
+        const message = text('wamid.' + randomUUID(), body, app.clock.now().getTime());
+        await app.inbox.receive(webhook(shop, { messages: [message] }));
+        await app.worker.tick();
+      }
+      if (mode === 'service') {
+        app.templates.approved = async () => null;
+        await incoming('Quiero sacar un turno');
+      }
+      async function flush() {
+        await turns.drain();
+        await app.worker.tick();
+      }
+      async function issue(whatsappConsent = true) {
+        const ticket = await turns.issue(turns.caja.id, { customerPhone: phone, whatsappConsent });
+        await flush();
+        return ticket;
+      }
+      const history = async (id: string) => (await turns.tracking.view(turns.scope, id)).notices;
+      return { app, turns, incoming, flush, issue, history };
+    }
+
+    for (const mode of ['service', 'template'] as const) {
+      it(mode + ': creates and calls without consent even with an earlier grant, without sending', async () => {
+        const { app, turns, issue, flush, history } = await setupTurnos(mode);
+        await app.policy.record({
+          businessId: shop.businessId, purpose: 'turnos', decision: 'granted',
+          recipient: { kind: 'phone', value: phone }, reference: 'earlier-ticket',
+        });
+        const ticket = await issue(false);
+        assert.equal(ticket.status, 'waiting');
+        assert.equal((await turns.ticketService.call(turns.scope, ticket.id)).applied, true);
+        await flush();
+        assert.deepEqual(await history(ticket.id), []);
+        assert.equal(turns.links.size, 0);
+        assert.equal(app.sends.length, 0);
+      });
+
+      it(mode + ': opens the private creation link, keeps it out of the queue and expires it', async () => {
+        const { app, turns, issue, history } = await setupTurnos(mode);
+        const ticket = await issue();
+        assert.equal(app.sends.length, 1);
+        const content = app.sends[0][1].content;
+        assert.equal(content.kind, mode === 'service' ? 'text' : 'template');
+        const url = new URL(content.kind === 'template' ? content.parameters[1] : content.text.split('\n').at(-1)!);
+        assert.equal(url.origin + url.pathname, 'https://tracking.example.test/turnos/seguimiento');
+        const token = url.hash.slice(1);
+        const { snapshot } = await turns.tracking.customerView(token);
+        assert.equal(snapshot.code, ticket.code);
+        assert.equal(snapshot.status, 'waiting');
+        assert.equal(turns.links.has(token), false);
+        assert.equal(JSON.stringify(await db.collection(outboxName).find({}).toArray()).includes(token), false);
+        assert.equal((await history(ticket.id))[0].mode, mode);
+        app.advance(day);
+        await assert.rejects(turns.tracking.customerView(token), { name: 'TicketNotFoundError' });
+      });
+
+      it(mode + ': dispatches one call despite concurrent calls, a recall and a local preview', async () => {
+        const { app, turns, issue, flush, history } = await setupTurnos(mode);
+        const ticket = await issue();
+        await turns.tracking.simulate(turns.scope, ticket.id);
+        app.advance(1000);
+        const call = () => turns.ticketService.call(turns.scope, ticket.id);
+        const outcomes = await Promise.all([call(), call()]);
+        assert.deepEqual(outcomes.map(result => result.applied).sort(), [false, true]);
+        await flush();
+        await turns.ticketService.recall(turns.scope, ticket.id);
+        await flush();
+        assert.equal(app.sends.length, 2);
+        assert.doesNotMatch(JSON.stringify(app.sends[1][1].content), /https:/);
+        const receipt = webhook(shop, { statuses: [{
+          id: providerId(1), timestamp: String(app.clock.now().getTime() / 1000),
+          status: 'delivered', biz_opaque_callback_data: app.sends[1][2],
+        }] });
+        await app.inbox.receive(receipt);
+        await app.inbox.receive(receipt);
+        await flush();
+        assert.deepEqual((await history(ticket.id)).map(n => [n.kind, n.mode, n.status]), [
+          ['called', mode, 'delivered'], ['created', mode, 'accepted'],
+        ]);
+        assert.equal(app.sends.length, 2);
+      });
+
+      for (const reason of ['stale-event', 'opted-out']) {
+        it(mode + ': stops a pending retry with ' + reason + ' after one dispatch', async () => {
+          const { app, turns, incoming, issue, flush, history } = await setupTurnos(mode);
+          app.results.push(temporary);
+          const ticket = await issue();
+          const [pending] = await history(ticket.id);
+          assert.equal(pending.nextAttemptAt?.getTime(), app.clock.now().getTime() + 30_000);
+          if (reason === 'stale-event') await turns.ticketService.cancel(turns.scope, ticket.id, null);
+          else await incoming('BAJA');
+          app.advance(30_000);
+          await flush();
+          const [stopped] = await history(ticket.id);
+          assert.equal(stopped.status, 'failed');
+          assert.equal(stopped.reason, reason);
+          assert.equal(stopped.attempts, 1);
+          assert.equal(stopped.nextAttemptAt, undefined);
+          assert.equal(app.sends.length, 1);
+        });
+      }
     }
   });
 
@@ -233,6 +354,153 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
     });
     return { ...app, recipient, grant, ticket, order, email: app.business.boss.email };
   }
+
+  async function turnRequestFixture(message: object = text('wamid.request', 'Quiero sacar un turno')) {
+    const app = noticeFixture();
+    const approved = app.templates.approved;
+    app.templates.approved = async () => null;
+    const trackingUrl = 'https://example.test/turnos/seguimiento#private';
+    const prepared: WhatsAppTurnNotice['event'][] = [];
+    app.sources.register('turnos', async notice => {
+      prepared.push(notice.event);
+      return notice.event === 'turn-created' ? { trackingUrl } : {};
+    });
+    await app.inbox.receive(webhook(shop, { messages: [message] }));
+    await app.worker.tick();
+    return { ...app, approved, trackingUrl, prepared };
+  }
+
+  it('quotes one explicit turn request for creation and call without templates or a persisted private link', async () => {
+    const { channel, worker, ticket, grant, advance, sends, prepared, trackingUrl } = await turnRequestFixture();
+    advance(1000);
+    const created = ticket('turn-created');
+    assert.deepEqual(await channel.send(created), { status: 'rejected', reason: 'consent-required' });
+    await grant('turnos');
+    const first = await channel.send(created);
+    assert.equal(first.status, 'queued');
+    assert.deepEqual(await channel.send(created), { status: 'duplicate', requestId: first.requestId });
+    assert.equal((await queue.turnRequest(shop, phone, created.ticketId))?.event.messageId, 'wamid.request');
+    assert.deepEqual(prepared, []);
+    await worker.tick();
+    advance(1000);
+    const called = ticket('turn-called');
+    const second = await channel.send(called);
+    assert.equal(second.status, 'queued');
+    await worker.tick();
+    assert.deepEqual(await channel.send(called), { status: 'duplicate', requestId: second.requestId });
+    assert.deepEqual(prepared, ['turn-created', 'turn-called']);
+    assert.equal(sends.length, 2);
+    for (const [index, [, message]] of sends.entries()) {
+      assert.deepEqual(message.recipient, created.recipient);
+      assert.equal(message.content.kind, 'text');
+      assert.equal(message.content.replyToMessageId, 'wamid.request');
+      assert.ok(message.content.text.includes(created.code));
+      assert.equal(message.content.text.includes(trackingUrl), index === 0);
+    }
+    assert.equal(JSON.stringify(await db.collection(outboxName).find({}).toArray()).includes('#private'), false);
+    assert.deepEqual((await queue.forTurn(shop.businessId, created.ticketId)).map(row => [row.requestId, row.event, row.mode, row.status]), [
+      [second.requestId, 'turn-called', 'service', 'accepted'], [first.requestId, 'turn-created', 'service', 'accepted'],
+    ]);
+    const another = { ...ticket('turn-created'), ticketId: 't2', code: 'T-25' };
+    assert.deepEqual(await channel.send(another), { status: 'rejected', reason: 'template-required' });
+    assert.deepEqual(await queue.forTurn(shop.businessId, another.ticketId), []);
+  });
+
+  it('binds one inbound to a single turn when two operators create tickets concurrently', async () => {
+    const { grant, channel, ticket, worker, sends, view } = await turnRequestFixture();
+    await grant('turnos');
+    const first = ticket('turn-created');
+    const second = { ...first, ticketId: 't2', code: 'T-25' };
+    const results = await Promise.all([channel.send(first), channel.send(second)]);
+    assert.equal(results.filter(result => result.status === 'queued').length, 1);
+    assert.equal(results.filter(result => result.status === 'rejected').length, 1);
+    const winner = results[0].status === 'queued' ? first : second;
+    assert.equal((await queue.latest(shop, phone))?.serviceTurnId, winner.ticketId);
+    assert.equal((await view()).lastInbound?.canReply, false);
+    await worker.tick();
+    assert.equal(sends.length, 1);
+    const content = sends[0][1].content;
+    assert.equal(content.kind, 'text');
+    assert.ok(content.text.includes(winner.code));
+  });
+
+  it('does not use a greeting, quoted request or request assigned to orders as a turn service conversation', async () => {
+    const { grant, channel, ticket, inbox, worker, pending, email, advance, sends } = await turnRequestFixture(text('wamid.hi', 'Hola'));
+    await grant('turnos');
+    const blocked = { status: 'rejected', reason: 'template-required' };
+    assert.deepEqual(await channel.send(ticket('turn-created')), blocked);
+    advance(1000);
+    const quoted = { ...text('wamid.quoted', 'Quiero sacar un turno', start + 1000), context: { id: 'wamid.hi' } };
+    await inbox.receive(webhook(shop, { messages: [quoted] }));
+    await worker.tick();
+    await grant('turnos');
+    assert.deepEqual(await channel.send(ticket('turn-created')), blocked);
+    advance(1000);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.order', 'Quiero sacar un turno', start + 2000)] }));
+    await worker.tick();
+    const entry = await queue.latest(shop, phone);
+    assert.ok(entry);
+    await pending.assign(email, shop.businessId, entry._id, 'pedidos');
+    await grant('turnos');
+    const created = ticket('turn-created');
+    assert.deepEqual(await channel.send(created), blocked);
+    // A delayed webhook cannot retroactively turn an existing ticket into a customer-initiated conversation.
+    advance(1000);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.late', 'Quiero sacar un turno', start + 2000)] }));
+    await worker.tick();
+    assert.equal((await channel.send(created)).status, 'rejected');
+    assert.deepEqual(await queue.forTurn(shop.businessId, created.ticketId), []);
+    assert.equal(sends.length, 0);
+  });
+
+  it('blocks a queued turn service response after an opt-out before dispatch', async () => {
+    const { grant, channel, ticket, inbox, worker, sends, advance, delivered, prepared } = await turnRequestFixture();
+    await grant('turnos');
+    assert.equal((await channel.send(ticket('turn-created'))).status, 'queued');
+    advance(1000);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.stop', 'BAJA', start + 1000)] }));
+    await worker.tick();
+    assert.equal(sends.length, 0);
+    assert.deepEqual(prepared, []);
+    assert.ok(delivered.some(row => row.status === 'failed' && row.code === 'opted-out'));
+    assert.deepEqual(await channel.send(ticket()), { status: 'rejected', reason: 'opted-out' });
+  });
+
+  it('expires a queued service response at 24 hours without changing its mode and uses a template for a new call', async () => {
+    const { grant, channel, ticket, worker, advance, sends, delivered, templates, approved } = await turnRequestFixture();
+    await grant('turnos');
+    const created = ticket('turn-created');
+    assert.equal((await channel.send(created)).status, 'queued');
+    templates.approved = approved;
+    advance(day);
+    await worker.tick();
+    assert.equal(sends.length, 0);
+    assert.ok(delivered.some(row => row.status === 'failed' && row.code === 'service-window-closed'));
+    assert.equal((await channel.send(ticket())).status, 'queued');
+    await worker.tick();
+    assert.equal(sends.length, 1);
+    assert.deepEqual(sends[0][1].content, { kind: 'template', name: 'turno_llamado', language: 'es_CO', parameters: [created.code] });
+    assert.deepEqual((await queue.forTurn(shop.businessId, created.ticketId)).map(row => [row.mode, row.status, row.reason]), [
+      ['template', 'accepted', undefined], ['service', 'failed', 'service-window-closed'],
+    ]);
+  });
+
+  it('preserves the server time of a turn decision on transaction retry without overriding a later opt-out', async () => {
+    const { policy, email, grant, advance, recipient, clock } = noticeFixture();
+    await grant('turnos');
+    const decision = {
+      businessId: shop.businessId, recipient, purpose: 'turnos', decision: 'granted', reference: 'turn-retry',
+    } as const;
+    const at = clock.now();
+    advance(1000);
+    await policy.revoke(email, shop.businessId, phone, 'all');
+    advance(1000);
+    await policy.record(decision, at);
+    const result = await policy.lookup(email, shop.businessId, phone);
+    assert.equal(result.blocked, true);
+    assert.equal(result.permissions[0].status, 'revoked');
+    await assert.rejects(policy.record(decision, new Date(clock.now().getTime() + 1)), { kind: 'invalid' });
+  });
 
   it('keeps a customer-initiated conversation separate from opt-in and the two purposes separate from each other', async () => {
     const { policy, email, inbox, worker, channel, grant, ticket, order, sources, sends, advance } = noticeFixture();
@@ -314,6 +582,115 @@ describe('WhatsApp worker and test line (real MongoDB)', { skip: !uri && 'set NE
     assert.deepEqual(sends.map(([, msg]) => msg.content.kind === 'template' && msg.content.parameters[1]),
       ['https://example.test/private/1', 'https://example.test/private/2']);
     assert.equal(JSON.stringify(await db.collection(outboxName).find({}).toArray()).includes('/private/'), false);
+  });
+
+  it('stops a service retry after a signed opt-out and counts only actual dispatches', async () => {
+    const { grant, ticket, channel, worker, sends, results, advance, inbox, clock } = await turnRequestFixture();
+    await grant('turnos');
+    results.push(temporary);
+    const creation = ticket('turn-created');
+    assert.equal((await channel.send(creation)).status, 'queued');
+    await worker.tick();
+    const history = () => queue.forTurn(shop.businessId, creation.ticketId);
+    const [pending] = await history();
+    assert.equal(pending.attempts, 1);
+    assert.equal(pending.nextAttemptAt?.getTime(), start + 30_000);
+    advance(1000);
+    await inbox.receive(webhook(shop, { messages: [text('wamid.stop', 'BAJA', clock.now().getTime())] }));
+    advance(29_000);
+    await worker.tick();
+    advance(day);
+    await worker.tick();
+    assert.equal(sends.length, 1);
+    assert.deepEqual(await history(), [{
+      requestId: pending.requestId, event: 'turn-created', mode: 'service', status: 'failed',
+      attempts: 1, reason: 'opted-out', at: new Date(start + 30_000),
+    }]);
+  });
+
+  it('checks a turn again after preparing the retry and hides internal response data from its history', async () => {
+    const { grant, sources, ticket, channel, worker, sends, results, advance } = noticeFixture();
+    let open = true;
+    sources.register('turnos', async () => {
+      const prepared = { trackingUrl: 'https://example.test/secret', isCurrent: async () => open };
+      if (sends.length) open = false;
+      return prepared;
+    });
+    await grant('turnos');
+    results.push(temporary);
+    const created = ticket('turn-created');
+    const result = await channel.send(created);
+    assert.equal(result.status, 'queued');
+    await worker.tick();
+    advance(30_000);
+    await worker.tick();
+    assert.equal(sends.length, 1);
+    assert.deepEqual(await queue.forTurn(shop.businessId, created.ticketId), [{
+      requestId: result.requestId, event: 'turn-created', mode: 'template', status: 'failed',
+      attempts: 1, reason: 'stale-event', at: new Date(start + 30_000),
+    }]);
+  });
+
+  for (const timing of ['already applied', 'in the inbox'] as const) {
+    it('does not resend when a delivery is ' + timing + ' during preparation of a retry', async () => {
+      const { grant, sources, ticket, channel, worker, sends, delivered, results, advance, inbox } = noticeFixture();
+      await grant('turnos');
+      sources.register('turnos', async () => {
+        if (sends.length) {
+          const requestId = sends[0][2];
+          const messageId = 'wamid.delayed';
+          if (timing === 'already applied') {
+            await queue.receipt(shop, {
+              kind: 'status', wabaId: shop.wabaId, phoneNumberId: shop.phoneNumberId, messageId, requestId,
+              status: 'delivered', occurredAt: new Date(start + 20_000),
+            });
+          } else {
+            await inbox.receive(webhook(shop, { statuses: [{
+              id: messageId, timestamp: (start + 20_000) / 1000, status: 'delivered', biz_opaque_callback_data: requestId,
+            }] }));
+          }
+        }
+        return {};
+      });
+      results.push(temporary);
+      const called = ticket('turn-called');
+      const result = await channel.send(called);
+      assert.equal(result.status, 'queued');
+      await worker.tick();
+      advance(30_000);
+      await worker.tick();
+      await worker.tick();
+      assert.equal(sends.length, 1);
+      if (timing === 'in the inbox') assert.deepEqual(delivered.map(d => d.status), ['delivered']);
+      assert.deepEqual(await queue.forTurn(shop.businessId, called.ticketId), [{
+        requestId: result.requestId, event: 'turn-called', mode: 'template', status: 'delivered',
+        attempts: 1, at: new Date(start + 20_000),
+      }]);
+    });
+  }
+
+  it('keeps a withdrawal effective for the old turn when another ticket grants permission on the same phone', async () => {
+    const { grant, policy, email, sources, ticket, channel, worker, sends, advance, clock } = noticeFixture();
+    await grant('turnos');
+    const original = clock.now();
+    advance(1000);
+    await policy.revoke(email, shop.businessId, phone, 'turnos');
+    advance(1000);
+    await grant('turnos');
+    const fresh = clock.now();
+    advance(1000);
+    await grant('turnos');
+    sources.register('turnos', async notice => ({ consentAt: notice.ticketId === 't1' ? original : fresh }));
+    const oldCall = ticket();
+    const newCall = { ...ticket(), ticketId: 't2', code: 'T-25' };
+    await channel.send(oldCall);
+    await channel.send(newCall);
+    await worker.tick();
+    const [old] = await queue.forTurn(shop.businessId, oldCall.ticketId);
+    assert.equal(old.reason, 'opted-out');
+    assert.equal(old.attempts, 0);
+    assert.equal(sends.length, 1);
+    assert.equal((await queue.forTurn(shop.businessId, newCall.ticketId))[0].status, 'accepted');
   });
 
   it('does not restart an earlier attempt after revocation, a replayed form or a fresh grant', async () => {

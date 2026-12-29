@@ -12,5 +12,6 @@ export interface WhatsAppConsentDecision {
 
 /** Server-only. A contact field, menu choice or incoming greeting is never permission to send notifications. */
 export abstract class WhatsAppConsent {
-  abstract record(input: WhatsAppConsentDecision): Promise<void>;
+  /** The server may pin a new decision to the creation time of its operation across transaction retries. */
+  abstract record(input: WhatsAppConsentDecision, decidedAt?: Date): Promise<void>;
 }

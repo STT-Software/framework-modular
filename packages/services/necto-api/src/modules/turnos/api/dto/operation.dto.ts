@@ -14,6 +14,9 @@ export class CreateTicketDto {
   @IsString({ message: 'customerPhone must be text' })
   @MaxLength(60)
   customerPhone?: string | null;
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean({ message: 'whatsappConsent must be a boolean' })
+  whatsappConsent?: boolean;
   @IsOptional()
   @IsString({ message: 'customerEmail must be text' })
   @MaxLength(320)

@@ -35,8 +35,10 @@ export class WhatsAppPolicyService extends WhatsAppConsent {
     private readonly clock: Clock,
   ) { super(); }
 
-  async record(input: WhatsAppConsentDecision) {
-    if (!input || !validContact(input.recipient) || !purposes.includes(input.purpose)
+  async record(input: WhatsAppConsentDecision, decidedAt?: Date) {
+    const now = this.clock.now();
+    const at = decidedAt === undefined ? now : new Date(decidedAt);
+    if (!Number.isFinite(at.getTime()) || at > now || !input || !validContact(input.recipient) || !purposes.includes(input.purpose)
       || (input.purpose === 'turnos' && input.recipient.kind !== 'phone')
       || !['granted', 'revoked'].includes(input.decision)
       || typeof input.reference !== 'string' || !input.reference.trim() || input.reference.length > 200
@@ -49,7 +51,7 @@ export class WhatsAppPolicyService extends WhatsAppConsent {
     if (!business || business.id !== change.businessId || (change.decision === 'granted'
       && (business.status !== 'active' || !business.modules.includes(change.purpose)))) throw new UnavailableBusiness();
     await this.permissions.record({
-      ...change, source: change.purpose === 'turnos' ? 'turnos-form' : 'pedidos-form', at: this.clock.now(),
+      ...change, source: change.purpose === 'turnos' ? 'turnos-form' : 'pedidos-form', at,
     });
   }
 
@@ -61,6 +63,10 @@ export class WhatsAppPolicyService extends WhatsAppConsent {
       at: event.occurredAt > now ? now : event.occurredAt,
       reference: JSON.stringify([line.wabaId, line.phoneNumberId, event.messageId]),
     });
+  }
+
+  revokedSince(line: Line, contact: WhatsAppContact, purpose: Purpose, since: Date) {
+    return this.permissions.revokedSince(line.businessId, contact, purpose, since);
   }
 
   async status(line: Line, contact: WhatsAppContact): Promise<Permissions> {

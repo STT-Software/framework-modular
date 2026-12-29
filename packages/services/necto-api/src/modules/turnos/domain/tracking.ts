@@ -9,6 +9,18 @@ export interface TrackingMessage {
   at: Date;
 }
 export interface TrackingKey { businessId: string; ticketId: string }
+export interface TrackingAttempt {
+  kind: 'created' | 'called';
+  at: Date;
+  requestId?: string;
+  reason?: string;
+}
+export interface TrackingNoticeStatus extends Pick<TrackingAttempt, 'kind' | 'at' | 'reason'> {
+  mode?: 'service' | 'template';
+  attempts?: number;
+  nextAttemptAt?: Date;
+  status: 'queued' | 'sending' | 'uncertain' | 'accepted' | 'sent' | 'delivered' | 'read' | 'failed' | 'rejected';
+}
 export interface TrackingDelivery extends TrackingKey, TrackingMessage {
   deduplicationKey: string;
   phone: string | null;
@@ -16,8 +28,12 @@ export interface TrackingDelivery extends TrackingKey, TrackingMessage {
 }
 export abstract class TrackingChannel {
   abstract deliver(delivery: TrackingDelivery): Promise<boolean>;
+  abstract isLive(businessId: string): boolean;
+  abstract notices(key: TrackingKey): Promise<TrackingNoticeStatus[]>;
 }
 export abstract class TrackingRepository {
+  abstract recordAttempt(key: TrackingKey, attempt: TrackingAttempt): Promise<void>;
+  abstract attempts(key: TrackingKey): Promise<TrackingAttempt[]>;
   abstract record(key: TrackingKey, deduplicationKey: string, message: TrackingMessage): Promise<boolean>;
   abstract history(key: TrackingKey): Promise<TrackingMessage[]>;
   abstract saveLink(key: TrackingKey, hash: string, expiresAt: Date): Promise<void>;

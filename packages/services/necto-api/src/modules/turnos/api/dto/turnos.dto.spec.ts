@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { validationExceptionFactory } from '../../../../platform/errors/validation-exception.factory';
-import { MoveTicketDto } from './operation.dto';
+import { CreateTicketDto, MoveTicketDto } from './operation.dto';
 import { DEFAULT_AUTOMATION } from '../../domain/configuration';
 import { ChangeProfileDto, DeleteQueueDto, OperatorDto, ProgressDto, QueueDto, RulesDto } from './turnos.dto';
 
@@ -16,6 +16,17 @@ async function check<T extends object>(type: new () => T, body: Record<string, u
 }
 
 describe('Turnos request bodies (shape only; the rules are the domain\'s)', () => {
+  it('only accepts an optional boolean for WhatsApp and rejects caller-supplied evidence', async () => {
+    for (const body of [{}, { whatsappConsent: false }, { whatsappConsent: true }]) {
+      assert.deepEqual((await check(CreateTicketDto, body)).errors, []);
+    }
+    for (const whatsappConsent of [null, 'true', 'false', 1, 0, { decision: 'granted' }]) {
+      assert.ok((await check(CreateTicketDto, { whatsappConsent })).fields.whatsappConsent);
+    }
+    for (const field of ['businessId', 'purpose', 'source', 'reference', 'decidedAt']) {
+      assert.ok((await check(CreateTicketDto, { whatsappConsent: true, [field]: 'forged' })).fields[field]);
+    }
+  });
   it('requires a ticket ID or an explicit null to move a waiting turn', async () => {
     for (const beforeTicketId of ['63c5cd0c-31bd-49b8-8bf5-c68a59fce18a', null]) {
       assert.deepEqual((await check(MoveTicketDto, { beforeTicketId })).errors, []);

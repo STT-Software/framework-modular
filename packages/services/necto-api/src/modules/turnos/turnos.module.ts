@@ -6,6 +6,7 @@ import { SecurityModule } from '../../platform/security/security.module';
 import { TimeModule } from '../../platform/time/time.module';
 import { BusinessAccessModule } from '../business-access/public';
 import { BusinessesModule } from '../businesses/public';
+import { WhatsAppModule } from '../whatsapp/public';
 import { TurnosInsightsController } from './api/turnos-insights.controller';
 import { TurnosOperationController } from './api/turnos-operation.controller';
 import { TurnosOperatorController } from './api/turnos-operator.controller';
@@ -35,9 +36,11 @@ import { TurnosTicketService } from './application/turnos-ticket.service';
 import { TurnosTrackingController } from './api/turnos-tracking.controller';
 import { TurnosTrackingService } from './application/turnos-tracking.service';
 import { TrackingChannel, TrackingRepository } from './domain/tracking';
-import { SimulatedWhatsAppChannel } from './infrastructure/simulated-whatsapp.channel';
+import { SimulatedWhatsAppChannel } from './application/simulated-whatsapp.channel';
+import { TurnosWhatsAppChannel } from './application/turnos-whatsapp.channel';
 import {
-  MongoTrackingRepository, TrackingLinkRecord, TrackingLinkSchema, TrackingSimulationRecord, TrackingSimulationSchema,
+  MongoTrackingRepository, TrackingAttemptRecord, TrackingAttemptSchema, TrackingLinkRecord, TrackingLinkSchema,
+  TrackingSimulationRecord, TrackingSimulationSchema,
 } from './infrastructure/mongo-tracking.repository';
 import { SurveyRepository } from './domain/survey.repository';
 import { TicketRepository } from './domain/ticket.repository';
@@ -54,7 +57,7 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
  * The Turnos module of a business: its CONFIGURATION (attention profile, queues with their extra fields, general rules, operators and what
  * each may see) and its OPERATION (creating, calling and completing turns, the dashboards and the report, the room screen settings, the
  * satisfaction surveys and the live updates). Owns the collections `turnos_configurations`, `turnos_tickets`, `turnos_counters`, `turnos_automatic_sessions`,
- * `turnos_workdays`, `turnos_closures` and `turnos_surveys`, plus temporary `turnos_tracking_links` and `turnos_tracking_simulations`. It learns about businesses only through
+ * `turnos_workdays`, `turnos_closures` and `turnos_surveys`, plus temporary `turnos_tracking_links`, `turnos_tracking_attempts` and `turnos_tracking_simulations`. It learns about businesses only through
  * the public door of `businesses`, and serves its operators through
  * `business-access` (the same login as the administrators): it registers itself there as the source of operator assignments, and
  * listens to the first sign-in of each operator to activate them.
@@ -67,6 +70,7 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
     MailModule,
     BusinessesModule,
     BusinessAccessModule,
+    WhatsAppModule,
     MongooseModule.forFeature([
       { name: TurnosConfigurationRecord.name, schema: TurnosConfigurationSchema },
       { name: ClosureRecord.name, schema: ClosureSchema },
@@ -77,6 +81,7 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
       { name: SurveyRecord.name, schema: SurveySchema },
       { name: TrackingLinkRecord.name, schema: TrackingLinkSchema },
       { name: TrackingSimulationRecord.name, schema: TrackingSimulationSchema },
+      { name: TrackingAttemptRecord.name, schema: TrackingAttemptSchema },
     ]),
   ],
   controllers: [TurnosController, TurnosOperatorController, TurnosOperationController, TurnosInsightsController, TurnosSurveyController, TurnosTrackingController],
@@ -88,7 +93,8 @@ import { MongoTurnosConfigurationRepository } from './infrastructure/mongo-turno
     { provide: TicketRepository, useClass: MongoTicketRepository },
     { provide: SurveyRepository, useClass: MongoSurveyRepository },
     { provide: TrackingRepository, useClass: MongoTrackingRepository },
-    { provide: TrackingChannel, useClass: SimulatedWhatsAppChannel },
+    SimulatedWhatsAppChannel,
+    { provide: TrackingChannel, useClass: TurnosWhatsAppChannel },
     TurnosTrackingService,
     TurnosConfigurationStore,
     TurnosRealtimeHub,

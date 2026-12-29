@@ -2,9 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Schema, type Model } from 'mongoose';
+import { inMongoTransaction } from '../../../platform/database/mongo-transaction';
 import type { CloudResult } from '../domain/cloud-api';
 import type { WhatsAppContact, WhatsAppSendResult } from '../domain/channel';
 import type { AssignedRoute } from '../domain/events';
+import { publicNoticeReasons, type WhatsAppNoticeHistory, type WhatsAppTurnDelivery } from '../domain/notice-history';
 import { moduleRoute, storedRoute } from '../domain/routing';
 import {
   WhatsAppQueue, type Line, type IncomingJob, type OutgoingJob, type Dispatch, type PendingText, type Receipt,
@@ -26,10 +28,12 @@ const common = {
 export const INBOX = 'WhatsAppInbox';
 export const OUTBOX = 'WhatsAppOutbox';
 export const InboxSchema = new Schema({
-  ...common, state: String, event: Schema.Types.Mixed, optOut: Boolean,
+  ...common, state: String, event: Schema.Types.Mixed, optOut: Boolean, serviceTurnId: String,
   route: Schema.Types.Mixed, assignedAt: Date, assignedBy: String, menuState: String, advisorGroup: String,
 }, { collection: 'whatsapp_inbox', versionKey: false });
 InboxSchema.index({ state: 1, dueAt: 1 });
+InboxSchema.index({ 'event.requestId': 1 }, { partialFilterExpression: { state: 'waiting', 'event.kind': 'status' } });
+InboxSchema.index({ businessId: 1, serviceTurnId: 1 }, { unique: true, partialFilterExpression: { serviceTurnId: { $type: 'string' } } });
 InboxSchema.index({ businessId: 1, phoneNumberId: 1, wabaId: 1, state: 1, 'event.from.value': 1, 'event.occurredAt': -1 });
 InboxSchema.index({ businessId: 1, phoneNumberId: 1, wabaId: 1, state: 1, 'event.occurredAt': 1, _id: 1 });
 InboxSchema.index({ advisorGroup: 1, state: 1 }, { sparse: true });
@@ -37,24 +41,25 @@ InboxSchema.index({ businessId: 1, 'event.from.value': 1 }, { partialFilterExpre
 
 export const OutboxSchema = new Schema({
   ...common, key: String, module: String, message: Schema.Types.Mixed, notice: Schema.Types.Mixed, status: String, statusAt: Date,
-  messageId: String, code: String, route: Schema.Types.Mixed, menuVersion: String, menuModules: String,
+  messageId: String, code: String, dispatchAttempts: Number, route: Schema.Types.Mixed, menuVersion: String, menuModules: String,
 }, { collection: 'whatsapp_outbox', versionKey: false, writeConcern: { w: 'majority' } });
 OutboxSchema.index({ businessId: 1, key: 1 }, { unique: true });
+OutboxSchema.index({ businessId: 1, 'notice.request.ticketId': 1 }, { partialFilterExpression: { module: 'turnos' } });
 OutboxSchema.index({ status: 1, dueAt: 1 });
 OutboxSchema.index({ phoneNumberId: 1, messageId: 1 }, { unique: true, partialFilterExpression: { messageId: { $type: 'string' } } });
 
 export type InboxRow = IncomingJob & {
   state: string; dueAt?: Date; createdAt: Date; route?: AssignedRoute; assignedAt?: Date; assignedBy?: string;
-  menuState?: MenuState; advisorGroup?: string; optOut?: boolean;
+  menuState?: MenuState; advisorGroup?: string; optOut?: boolean; serviceTurnId?: string;
 };
-export type OutboxRow = OutgoingJob & { dueAt?: Date; createdAt: Date };
+export type OutboxRow = OutgoingJob & { dueAt?: Date; createdAt: Date; dispatchAttempts?: number };
 
 function duplicate(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 11000;
 }
 
 @Injectable()
-export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
+export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit, WhatsAppNoticeHistory {
   constructor(
     @InjectModel(INBOX) private readonly inbox: Model<InboxRow>,
     @InjectModel(OUTBOX) private readonly outbox: Model<OutboxRow>,
@@ -164,13 +169,42 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
     return latest && latest.state !== 'waiting' ? latest : null;
   }
 
+  async turnRequest(line: Line, phone: string, ticketId: string) {
+    return this.inbox.findOne({
+      ...scope(line), state: 'assigned', serviceTurnId: ticketId, 'route.module': 'turnos', 'route.ticketId': ticketId,
+      'event.kind': 'text', 'event.from.kind': 'phone', 'event.from.value': phone,
+    }).lean<PendingText | null>();
+  }
+
   async enqueue(dispatch: Dispatch, now: Date): Promise<WhatsAppSendResult> {
     const requestId = randomUUID();
+    const { notice } = dispatch;
+    const row = {
+      _id: requestId, ...scope(dispatch), key: dispatch.key, message: dispatch.message, module: dispatch.module,
+      route: dispatch.route, notice, status: 'queued', attempts: 0, dispatchAttempts: 0, statusAt: now, createdAt: now, dueAt: now,
+    } as const;
     try {
-      await this.outbox.create({
-        _id: requestId, ...scope(dispatch), key: dispatch.key, message: dispatch.message, module: dispatch.module,
-        route: dispatch.route, notice: dispatch.notice, status: 'queued', attempts: 0, statusAt: now, createdAt: now, dueAt: now,
-      });
+      if (notice?.serviceSourceId && notice.request.event === 'turn-created') {
+        const { ticketId, recipient, occurredAt } = notice.request;
+        // Reserve the customer's request and its first reply together, including on concurrent retries.
+        return await inMongoTransaction<WhatsAppSendResult>(this.inbox.db, async session => {
+          const prior = await this.outbox.findOne({ ...scope(dispatch), key: dispatch.key }).session(session).lean();
+          if (prior) return { status: 'duplicate', requestId: prior._id };
+          const bound = await this.inbox.updateOne({
+            ...scope(dispatch), _id: notice.serviceSourceId, serviceTurnId: { $exists: false }, advisorGroup: { $exists: false },
+            'event.kind': 'text', 'event.from.kind': 'phone', 'event.from.value': recipient.value,
+            'event.occurredAt': { $lte: occurredAt }, createdAt: { $lte: occurredAt },
+            $or: [
+              { state: 'pending', route: { $exists: false } },
+              { state: 'assigned', 'route.module': 'turnos', 'route.ticketId': null },
+            ],
+          }, { $set: { state: 'assigned', route: { module: 'turnos', ticketId }, serviceTurnId: ticketId, assignedAt: now } }, { session });
+          if (!bound.modifiedCount) return { status: 'rejected', reason: 'stale-event' };
+          await this.outbox.create([row], { session });
+          return { status: 'queued', requestId };
+        });
+      }
+      await this.outbox.create(row);
       return { status: 'queued', requestId };
     } catch (error) {
       if (!duplicate(error)) throw error;
@@ -181,6 +215,34 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
 
   async findOutgoing(line: Line, key: string) {
     return this.outbox.findOne({ ...scope(line), key }).lean<OutgoingJob | null>();
+  }
+
+  async forTurn(businessId: string, ticketId: string): Promise<WhatsAppTurnDelivery[]> {
+    if (typeof businessId !== 'string' || !businessId.trim() || typeof ticketId !== 'string' || !ticketId.trim()) return [];
+    // Read the same rows the worker updates. Never copy provider payloads or contact data into Turnos.
+    return this.outbox.aggregate<WhatsAppTurnDelivery>([
+      { $match: {
+        businessId, module: 'turnos', 'route.module': 'turnos', 'route.ticketId': ticketId,
+        'notice.request.businessId': businessId, 'notice.request.module': 'turnos', 'notice.request.ticketId': ticketId,
+        'notice.request.event': { $in: ['turn-created', 'turn-called'] },
+        $or: [
+          { 'message.content.kind': 'template' },
+          { 'message.content.kind': 'text', 'notice.serviceSourceId': { $type: 'string' } },
+        ],
+      } },
+      { $sort: { createdAt: -1, _id: -1 } },
+      { $project: {
+        _id: 0, requestId: '$_id', event: '$notice.request.event', status: 1, at: '$statusAt',
+        mode: { $cond: [{ $eq: ['$message.content.kind', 'text'] }, 'service', 'template'] },
+        attempts: '$dispatchAttempts',
+        nextAttemptAt: { $cond: [{ $and: [
+          { $eq: ['$status', 'queued'] }, { $gt: ['$attempts', 0] },
+        ] }, '$dueAt', '$$REMOVE'] },
+        reason: { $cond: [{ $and: [
+          { $eq: ['$status', 'failed'] }, { $in: ['$code', publicNoticeReasons] },
+        ] }, '$code', '$$REMOVE'] },
+      } },
+    ]).exec();
   }
 
   async takeOutgoing(now: Date) {
@@ -194,6 +256,21 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
       { $set: { status: 'sending', statusAt: now, dueAt: new Date(now.getTime() + LEASE_MS) }, $inc: { attempts: 1 } },
       { sort: { dueAt: 1 }, returnDocument: 'after' },
     ).lean<OutgoingJob | null>();
+  }
+
+  async beginDispatch(job: OutgoingJob, now: Date): Promise<'send' | 'skip' | Receipt> {
+    if (job.attempts > 1) {
+      const pending = await this.inbox.findOne({
+        ...scope(job), state: 'waiting', 'event.kind': 'status', 'event.requestId': job._id,
+      }).select('event').lean();
+      if (pending?.event.kind === 'status') return pending.event;
+    }
+    // A lease counts worker claims. Count a provider attempt only when all local checks passed.
+    const claim = await this.outbox.updateOne({
+      ...scope(job), _id: job._id, status: 'sending', attempts: job.attempts, dueAt: { $gt: now },
+      messageId: { $exists: false }, dispatchAttempts: { $ne: job.attempts },
+    }, { $set: { dispatchAttempts: job.attempts } });
+    return claim.modifiedCount === 1 ? 'send' : 'skip';
   }
 
   async finishOutgoing(job: OutgoingJob, result: CloudResult, now: Date) {
@@ -226,7 +303,11 @@ export class MongoWhatsAppQueue extends WhatsAppQueue implements OnModuleInit {
     if (event.status === 'delivered' || event.status === 'read') prior.push('failed');
     if (event.status === 'read') prior.push('delivered');
     return this.outbox.findOneAndUpdate({
-      ...match, status: { $in: prior },
+      ...match, $and: [{ $or: [
+        { status: { $in: prior } },
+        // A delayed acknowledgement cancels a scheduled retry, never a first unsent attempt.
+        { status: 'queued', attempts: { $gt: 0 } },
+      ] }],
       ...(event.status === 'failed' && { $nor: [{ status: 'sent' as const, statusAt: { $gt: event.occurredAt } }] }),
     }, {
       $set: { status: event.status, statusAt: event.occurredAt, messageId: event.messageId,
